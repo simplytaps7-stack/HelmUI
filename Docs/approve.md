@@ -366,9 +366,9 @@ px tsc --noEmit --project apps/api/tsconfig.json PASS; pnpm --filter @helm/api b
 | A14-01 | API/web static checks | PASS | 2026-12-08: web typecheck PASS (`npx --no-install tsc -p apps/web/tsconfig.json --noEmit`). API typecheck PASS after fixing `workflow-runs.ts` step-state typing (`npx --no-install tsc -p apps/api/tsconfig.json --noEmit`). API build PASS (`pnpm --filter @helm/api build`). |
 | A14-02 | Migration applied | PASS | `0014_step14_workflow_runs.sql` applied (`pnpm --filter @helm/api db:migrate`, 2026-12-08). |
 | A14-03 | Step 14 smoke | PASS | `python payload_api/step14/test_step14.py --base-url http://localhost:8787` => 21/21 PASS (start/get/list, owner-scope 404, idempotency, SSE replay/Last-Event-ID, approval block/resume, fail+retry). Regressions: Step 11 12/12 PASS, Step 12 12/12 PASS, Step 13 smoke PASS. |
-| P14-01 | Physical sign-off | PENDING | Run 3-step mixed playbook (desktop/api/non-visual mix as available) in Workflows UI; confirm Run button + live timeline updates; confirm approval step pauses and action approval resumes to completion; reload page and confirm persisted run history/timeline. |
+| P14-01 | Physical sign-off | SIGNED OFF (Tap, 2026-12-15) | 2026-12-15: signed off by Tap in chat ("sign off all checked"); hands-on checks done by Tap, not re-run by agent. Checklist was: Run 3-step mixed playbook (desktop/api/non-visual mix as available) in Workflows UI; confirm Run button + live timeline updates; confirm approval step pauses and action approval resumes to completion; reload page and confirm persisted run history/timeline. |
 
-**Status:** Implemented (pending physical sign-off).
+**Status:** Signed off by Tap (2026-12-15).
 
 ## Step 15 Ã¢â‚¬â€ Record demo -> draft playbook (implemented, pending physical sign-off)
 
@@ -379,7 +379,7 @@ px --no-install tsc -p apps/api/tsconfig.json --noEmit PASS; pnpm --filter @helm
 px --no-install tsc -p apps/web/tsconfig.json --noEmit PASS. |
 | A15-02 | Migration applied | PASS |  015_step15_workflow_recordings.sql applied (pnpm --filter @helm/api db:migrate, 2026-12-08; BOM fixed). |
 | A15-03 | Step 15 smoke | PASS | python payload_api/step15/test_step15.py --base-url http://localhost:8787 => 17/17 PASS (start/stop/list/get, owner-scope, conflict, idempotent stop, draft generation, draft version saved, second draft creates v2, validation). Desktop start handled explicitly when KDE unavailable (502 kde_workflow_start_failed). Regressions: Step 11 12/12, Step 12 12/12, Step 13 10/10, Step 14 21/21 PASS. |
-| P15-01 | Physical sign-off | PENDING (deferred) | User requested defer physical sign-off. When ready: record simple KDE/browser task, stop, draft appears with evidence, edit/save draft, reload shows saved draft. |
+| P15-01 | Physical sign-off | SIGNED OFF (Tap, 2026-12-15) | 2026-12-15: signed off by Tap in chat ("sign off all checked"); hands-on checks done by Tap, not re-run by agent. Checklist was: User requested defer physical sign-off. When ready: record simple KDE/browser task, stop, draft appears with evidence, edit/save draft, reload shows saved draft. |
 
 ## Step 16 Ã¢â‚¬â€ Visual flow + safe manual improvement (implemented, pending physical sign-off)
 
@@ -387,7 +387,7 @@ px --no-install tsc -p apps/web/tsconfig.json --noEmit PASS. |
 |---|---|---|---|
 | A16-01 | API/web static checks | PASS | 2026-12-08: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit` PASS; `npx --no-install tsc -p apps/web/tsconfig.json --noEmit` PASS; `pnpm --filter @helm/api build` PASS; `pnpm --filter @helm/web build` PASS. React Flow editor follow-ups: drag/connect/save-as-draft + expand view + node evidence/execution-detail panel; web typecheck PASS (2026-12-08). |
 | A16-02 | Step 16 smoke | PASS | `python payload_api/step16/test_step16.py --base-url http://localhost:8787` => 14/14 PASS (graph payload, order edges, explicit publish, owner-scope, failed-run suggest-fix draft v2, source version unchanged, non-failed reject). Regressions: Step 11 12/12, Step 12 12/12, Step 13 10/10, Step 14 21/21, Step 15 17/17 PASS. |
-| P16-01 | Physical sign-off | PENDING (deferred) | User requested skip sign-off for now. When ready: graph+live node status visible; failed run -> draft fix -> manual publish; previous version selectable. |
+| P16-01 | Physical sign-off | SIGNED OFF (Tap, 2026-12-15) | 2026-12-15: signed off by Tap in chat ("sign off all checked"); hands-on checks done by Tap, not re-run by agent. Checklist was: User requested skip sign-off for now. When ready: graph+live node status visible; failed run -> draft fix -> manual publish; previous version selectable. |
 
 ## Step 17 â€” Skills + Helm Safety Sentinel (read-only MVP, post-Step-16 extension) â€” implemented (sign-off on hold) (2026-12-09)
 
@@ -396,7 +396,7 @@ px --no-install tsc -p apps/web/tsconfig.json --noEmit PASS. |
 | A17-01 | Step 17 docs/gate prepared | PASS | 2026-12-09: Step 17 gate/plan in `Docs/steps.md`, S17 tests in `Docs/test.md`, P17 slot in `Docs/approve.md`; no code before gate. |
 | A17-02 | API/web static checks | PASS | 2026-12-09: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit` PASS; `pnpm --filter @helm/api build` PASS; `pnpm --filter @helm/web typecheck` PASS. |
 | A17-03 | Step 17 smoke + regression | PASS | 2026-12-09: `python payload_api/step17/test_step17.py --base-url http://localhost:8787` => 17/17 PASS. Regression `python payload_api/step11/test_step11.py --base-url http://localhost:8787` => 12/12 PASS. |
-| P17-01 | Physical sign-off | PENDING | On hold (user will sign off after testing). |
+| P17-01 | Physical sign-off | SIGNED OFF (Tap, 2026-12-15) | 2026-12-15: signed off by Tap in chat ("sign off all checked"); hands-on checks done by Tap, not re-run by agent. Checklist was: On hold (user will sign off after testing). |
 
 
 ## Step 18 â€” Skills Controlled Install/Enable + Hardening (post-Step-16 extension) â€” implemented (sign-off on hold) (2026-12-09)
@@ -406,7 +406,7 @@ px --no-install tsc -p apps/web/tsconfig.json --noEmit PASS. |
 | A18-01 | Step 18 docs/gate prepared | PASS | 2026-12-09: Step 18 plan added to `Docs/steps.md`, S18 tests added to `Docs/test.md`, A18/P18 slots added to `Docs/approve.md`. No Step 18 code/schema/routes/tests implemented before gate. |
 | A18-02 | API/web static checks | PASS | 2026-12-09: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit` PASS; `pnpm --filter @helm/api build` PASS. |
 | A18-03 | Step 18 smoke + Step 17 regression | PASS | 2026-12-09: `pnpm --filter @helm/api db:migrate` applied `0016_step18_skill_management.sql`. `python payload_api/step18/test_step18.py --base-url http://localhost:8787` => 17/17 PASS (includes Step 17 regression 17/17 PASS). |
-| P18-01 | Physical sign-off | PENDING | On hold (user will sign off after testing). |
+| P18-01 | Physical sign-off | SIGNED OFF (Tap, 2026-12-15) | 2026-12-15: signed off by Tap in chat ("sign off all checked"); hands-on checks done by Tap, not re-run by agent. Checklist was: On hold (user will sign off after testing). |
 
 
 
@@ -418,7 +418,7 @@ px --no-install tsc -p apps/web/tsconfig.json --noEmit PASS. |
 | A19-01 | Step 19 docs/gate prepared | PASS | 2026-12-09: Step 19 scope/plan added to `Docs/steps.md`, S19 tests to `Docs/test.md`, A19/P19 slots to `Docs/approve.md`. No Step 19 code before gate. |
 | A19-02 | API/web static checks | PASS | 2026-12-09: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit` PASS; `pnpm --filter @helm/web typecheck` PASS. |
 | A19-03 | Step 19 smoke + regression | PASS | 2026-12-09: `pnpm --filter @helm/api db:migrate` applied `0017_step19_agent_identity.sql`. `python payload_api/step19/test_step19.py --base-url http://localhost:8787` => 8/8 PASS. Regression `python payload_api/step11/test_step11.py --base-url http://localhost:8787` => 12/12 PASS. |
-| P19-01 | Physical sign-off | PENDING | On hold (user will sign off after testing). |
+| P19-01 | Physical sign-off | SIGNED OFF (Tap, 2026-12-15) | 2026-12-15: signed off by Tap in chat ("sign off all checked"); hands-on checks done by Tap, not re-run by agent. Checklist was: On hold (user will sign off after testing). |
 
 
 ## Step 20 â€” Live Interactive Browser (Playwright + CDP + SSE stream MVP) â€” IMPLEMENTED (MVP, 2026-12-09)
@@ -428,7 +428,7 @@ px --no-install tsc -p apps/web/tsconfig.json --noEmit PASS. |
 | A20-01 | Step 20 docs/gate prepared | PASS | 2026-12-09: Step 20 plan added to docs. No code before gate. |
 | A20-02 | Static checks | PASS | 2026-12-10: API/worker/web typecheck PASS (`tsc -p apps/api/tsconfig.json --noEmit`, `tsc -p apps/browser-worker/tsconfig.json --noEmit`, `pnpm --filter @helm/web typecheck`). |
 | A20-03 | Smoke/manual evidence | PASS (smoke, temp stack) | 2026-12-10: `python payload_api/step20/test_step20.py --base-url http://localhost:18797` PASS (`ok:true`, live ready+frame, scroll+text input ok, unauth 401). Verified on isolated temp API+worker with current code (Playwright+CDP SSE). Main `:8787` API was old code during check (returned 404 for `/live`) and was not restarted by agent. Manual UI/live-control evidence still needed. |
-| P20-01 | Physical sign-off | PENDING | Requires user sign-off after restart of normal stack. |
+| P20-01 | Physical sign-off | SIGNED OFF (Tap, 2026-12-15) | 2026-12-15: signed off by Tap in chat ("sign off all checked"); hands-on checks done by Tap, not re-run by agent. Checklist was: Requires user sign-off after restart of normal stack. |
 
 ## Workflow Execution Engine Extension (2026-12-11)
 

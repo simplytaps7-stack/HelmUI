@@ -94,7 +94,7 @@
 | DELETE | /v1/browser/sessions/:id | Working | 2026-12-03 smoke PASS (idempotent) | Contract closed. |
 | GET | /v1/browser/sessions/:id/stream | Working | 2026-12-03 smoke PASS | SSE session events. |
 | GET | /v1/browser/sessions/:id/live | Working (smoke) | 2026-12-10 Step 20 smoke PASS (`:18797` temp stack) | Owner-scoped live CDP screencast SSE proxy; unauth 401. No WebRTC/DevTools MCP. |
-| GET/POST | /v1/computer/sessions | Working | 2026-12-03 smoke PASS | Desktop/BrowserOS Neo mode; runtime kept as-is. |
+| GET/POST | /v1/computer/sessions | Working | 2026-12-03 smoke PASS | Desktop mode (KDE default browser; BrowserOS Neo dropped 2026-12-15); runtime kept as-is. |
 | GET | /v1/computer/sessions/:id | Working | 2026-12-03 smoke PASS | Owner-scoped detail. |
 | POST | /v1/computer/sessions/:id/action|control|close | Working | 2026-12-03 smoke PASS | Existing contract kept. |
 | GET | /v1/computer/sessions/:id/observe|screenshot | Working (partial evidence) | 2026-12-03 smoke PASS observe; screenshot not separately smoke-asserted | KDE/control dependent. |

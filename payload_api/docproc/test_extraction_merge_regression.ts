@@ -29,7 +29,7 @@ async function main(){
 let pass=0; const t=async(name,fn)=>{ await fn(); pass++; console.log(`PASS ${name}`); };
 
 await t("image-only scanned fixture rejects binary/control digital text", async () => {
-  if (!small) { console.log(`SKIP scanned fixture case (missing SCANNED_PDF_FIXTURE_PATH): ${name}`); pass++; return; }
+  if (!small) { console.log(`SKIP scanned fixture case (missing SCANNED_PDF_FIXTURE_PATH)`); return; }
   const digital = extractDigitalPdfToMarkdown("file_scan", small);
   assert.equal(digital.pageCount, 1);
   assert.equal(digital.pages[0].text, "");
@@ -46,7 +46,7 @@ await t("valid digital PDF extraction remains usable", async () => {
 });
 
 await t("scanned PDF merge selects OCR text and keeps provenance/hash", async () => {
-  if (!small) { console.log(`SKIP scanned fixture case (missing SCANNED_PDF_FIXTURE_PATH): ${name}`); pass++; return; }
+  if (!small) { console.log(`SKIP scanned fixture case (missing SCANNED_PDF_FIXTURE_PATH)`); return; }
   const digital = extractDigitalPdfToMarkdown("file_scan", small);
   const merged = mergePdfOcrExtraction({
     fileId: "file_scan", digitalPages: digital.pages, totalPagesHint: 1, requestedRange: { mode: "all" },
@@ -62,7 +62,7 @@ await t("scanned PDF merge selects OCR text and keeps provenance/hash", async ()
 });
 
 await t("mixed PDF merges digital and OCR pages in order", async () => {
-  if (!small) { console.log(`SKIP scanned fixture case (missing SCANNED_PDF_FIXTURE_PATH): ${name}`); pass++; return; }
+  if (!small) { console.log(`SKIP scanned fixture case (missing SCANNED_PDF_FIXTURE_PATH)`); return; }
   const garbage = extractDigitalPdfToMarkdown("file_scan", small).pages[0];
   const mixed = mergePdfOcrExtraction({
     fileId: "file_mix",
@@ -82,7 +82,7 @@ await t("mixed PDF merges digital and OCR pages in order", async () => {
 });
 
 await t("image-only PDF with no readable OCR output fails closed (no invented text)", async () => {
-  if (!small) { console.log(`SKIP scanned fixture case (missing SCANNED_PDF_FIXTURE_PATH): ${name}`); pass++; return; }
+  if (!small) { console.log(`SKIP scanned fixture case (missing SCANNED_PDF_FIXTURE_PATH)`); return; }
   const digital = extractDigitalPdfToMarkdown("file_scan", small);
   const noText = mergePdfOcrExtraction({
     fileId: "file_none", digitalPages: digital.pages, totalPagesHint: 1, requestedRange: { mode: "all" },
@@ -94,7 +94,7 @@ await t("image-only PDF with no readable OCR output fails closed (no invented te
 });
 
 await t("semantic classification receives clean merged markdown", async () => {
-  if (!small) { console.log(`SKIP scanned fixture case (missing SCANNED_PDF_FIXTURE_PATH): ${name}`); pass++; return; }
+  if (!small) { console.log(`SKIP scanned fixture case (missing SCANNED_PDF_FIXTURE_PATH)`); return; }
   const digital = extractDigitalPdfToMarkdown("file_scan", small);
   const merged = mergePdfOcrExtraction({
     fileId: "file_scan", digitalPages: digital.pages, totalPagesHint: 1, requestedRange: { mode: "all" },

@@ -449,7 +449,7 @@ export function Provider({ children }: { children: ReactNode }) {
       if (lower.includes('hacker news') || lower.includes('browse') || lower.includes('search')) {
         const mode = computeModeByThread[tid] || 'browser';
         void value.createBrowser('https://news.ycombinator.com', mode).then(b => {
-          appendMessage(tid, { id: uid('a'), role: 'assistant', text: mode === 'desktop' ? 'Opened BrowserOS Neo desktop session for browsing.' : 'Opened browser session. You can take control at any time.', cards: [{ type:'browser', browserId: b.id }] });
+          appendMessage(tid, { id: uid('a'), role: 'assistant', text: mode === 'desktop' ? 'Opened desktop session for browsing.' : 'Opened browser session. You can take control at any time.', cards: [{ type:'browser', browserId: b.id }] });
         });
         return;
       }
