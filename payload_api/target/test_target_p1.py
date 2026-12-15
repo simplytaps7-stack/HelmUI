@@ -64,7 +64,7 @@ def main():
     fails += 0 if ok('browser screenshot 200 or 501', r.status in (200,501), f'status={r.status}') else 1
     r = c.req('POST', '/v1/computer/sessions', {'title': 'Target desktop smoke', 'url': 'https://example.com'})
     did = (r.body.get('session') or {}).get('id')
-    fails += 0 if ok('create desktop session', r.status == 201 and (r.body.get('session') or {}).get('provider')=='kde-browseros-neo', f'status={r.status} id={did}') else 1
+    fails += 0 if ok('create desktop session', r.status == 201 and (r.body.get('session') or {}).get('provider')=='kde-desktop', f'status={r.status} id={did}') else 1
     r = c.req('GET', f'/v1/computer/sessions/{did}/observe')
     fails += 0 if ok('desktop observe 200 or 501', r.status in (200,501), f'status={r.status}') else 1
     r = c.req('POST', f'/v1/computer/sessions/{did}/action', {'type':'open_url','url':'https://example.com'})

@@ -171,7 +171,7 @@
 - [x] Minimal Workflows UI (`apps/web/src/PlaybooksScreen.tsx`) wired to Workflow nav: create/edit mixed visual+non-visual steps, save version, reload/list.
 - [x] Verification: web typecheck PASS; API typecheck/build PASS (`npx --no-install tsc -p apps/api/tsconfig.json --noEmit` exit 0, build exit 0); migration applied; smoke `payload_api/step13/test_step13.py --base-url http://localhost:8787` => 10/10 PASS (2026-12-07).
 
-### Step 14 - Run engine + live history (implemented, pending physical sign-off)
+### Step 14 - Run engine + live history (implemented, signed off by Tap 2026-12-15)
 - [x] `0014_step14_workflow_runs.sql` + schema: `workflow_runs`, `workflow_run_events` (owner-scoped, step states, event seq).
 - [x] APIs: `POST/GET /v1/playbooks/:id/runs`, `GET /v1/workflow-runs/:id`, `GET /v1/workflow-runs/:id/events` (SSE + `Last-Event-ID` replay), `POST /v1/workflow-runs/:id/cancel`.
 - [x] Runner: DB job `workflow.run` handled by existing worker; approval step creates Step 3 `workflow.approval` action and pauses run; approve resumes, deny fails. Mixed step dispatch: api/script/file/condition/approval + limited browser/desktop actions.
@@ -183,7 +183,7 @@
 - [x] OPEN (2026-12-08, decided): In-memory process cache (Map+TTL) is required/sufficient for current single-instance HelmUI fast lookups; DB remains source of truth. Redis not required now (only if multi-instance/shared cache or restart-persistent cache is needed). Chat fast-path playbook lookup already uses in-memory cache (`cacheGet/cacheSet`, TTL 30s) with invalidation.
 - [x] OPEN (2026-12-08, done): Chat same-prompt fast result implemented (in-memory, single-instance). Added `apps/api/src/lib/chat-response-cache.ts` (Map+TTL, 120s, normalized `userId+computeMode+prompt` key) and cache check/return in `POST /v1/chat/runs` (`apps/api/src/routes/chat-v1.ts`) before deterministic/LLM work. Cached only safe completed responses (no-AI scripted fallback; LLM responses with no tool calls and no cards). No side-effect tool/playbook/desktop/browser mutation results cached. DB remains source of truth. Evidence: `npx tsc --noEmit -p apps/api/tsconfig.json` PASS (2026-12-08).
 
-### Step 15 - Record demo -> draft playbook (implemented, pending physical sign-off)
+### Step 15 - Record demo -> draft playbook (implemented, signed off by Tap 2026-12-15)
 - [x] `0015_step15_workflow_recordings.sql` + schema: `workflow_recordings` (owner/session/status/source/events/evidence/draft link).
 - [x] APIs: `POST /v1/workflow-recordings/start`, `POST /v1/workflow-recordings/:id/stop`, `GET /v1/workflow-recordings`, `GET /v1/workflow-recordings/:id`, `POST /v1/workflow-recordings/:id/draft`.
 - [x] Capture/converter: desktop records via existing KDE workflow control (`/workflow/start|stop` + `/workflows/:id` artifacts/events) and maps action events to draft desktop steps with evidence refs; browser records from `browser_session_events` window and maps navigate/input/screenshot/read to draft browser steps. Sensitive values redacted. Draft save creates NEW playbook/version (`status=draft`), never auto-publish.
@@ -194,7 +194,7 @@
 - [ ] PENDING (deferred; do later/out of app scope): true OS-global/background auto-record outside explicit Helm sessions (needs OS daemon/agent).
 - [x] OPEN (2026-12-08, closed with safe fallback): Recording capture maps supported browser/desktop actions to deterministic step inputs where available (desktop control-path, browser navigate/input/read/screenshot, sessionId carried in draft/replay). Remaining unsupported actions are explicit review-required/no-fake-replay failures (safe fallback; no silent fake execution).
 
-### Step 16 - Visual flow + safe manual improvement (implemented, pending physical sign-off)
+### Step 16 - Visual flow + safe manual improvement (implemented, signed off by Tap 2026-12-15)
 - [x] Graph API: `GET /v1/playbooks/:id/graph?version=` (owner-scoped nodes by step kind visual/non-visual, edges by dependsOn/order, backendOnly flag). (2026-12-08)
 - [x] Safe improvement: `POST /v1/workflow-runs/:id/suggest-fix` (failed run only) creates NEW draft version with `suggestedFix` metadata; does not mutate/publish source version; no permission/approval expansion. `POST /v1/playbooks/:id/versions/:version/publish` explicit publish only. (2026-12-08)
 - [x] UI (Workflows screen): version selector/rollback, visual flow strip (visual/backend nodes + dep/order edges + live run status overlay), run timeline outputs/errors, failed-run "Suggest fix (draft)" action, explicit Publish button. (2026-12-08)
@@ -420,7 +420,7 @@ AEX is complete only when all three Playbook creation sources can execute throug
 
 > Scope: add Helm-owned skills (instruction packages) and Helm Safety Sentinel (scan before install/enable/load). Additive only. Do not touch `Plan_Backend.md` rules. No arbitrary script/binary execution from skills. Skills grant no permissions/tools and cannot bypass owner-scope or Step 3 approvals. Desktop/agent-desktop remains session-scoped.
 
-### Step 17 - Safety Sentinel + read-only skills MVP (implemented, sign-off on hold)
+### Step 17 - Safety Sentinel + read-only skills MVP (implemented, signed off by Tap 2026-12-15)
 - [x] Gate/docs prepared and implementation completed (2026-12-09). Physical sign-off P17-01 on hold.
 - [x] Skill package (read-only MVP): `skills/*/SKILL.md` (frontmatter `name`,`description`; optional `version`,`tags`,`tools`,`source`) + bounded text resources only. Rejects malformed YAML, unknown types, binaries/executables, symlinks, path traversal, oversize. (`apps/api/src/lib/skills.ts`)
 - [x] Helm Safety Sentinel (static, no execution): discover -> ingest/hash (SHA-256) -> parse/validate -> scan -> score/report. Detects prompt-injection/override, secret exfil/credential theft, dangerous shell/download/exec, obfuscation, traversal/control chars. Decision `approved|warning|blocked|quarantined`; default deny on parse/scan error/high-risk.
@@ -429,20 +429,20 @@ AEX is complete only when all three Playbook creation sources can execute throug
 - [x] Audit/provenance: JSON scan report metadata persisted to `apps/api/.data/skill-scans/` (source/hash/files/findings/score/decision/scanner version/time). No secret content logged.
 - [x] Verification: API typecheck/build PASS; web typecheck PASS; `payload_api/step17/test_step17.py` => 17/17 PASS (benign allowed; malicious blocked: injection, exfil, shell/download, base64 obfuscation, traversal, binary; auth/404/validation/no-leak). Evidence in `Docs/test.md`/`Docs/book-apr.md`. Physical sign-off P17-01 pending (on hold).
 
-### Step 18 - Controlled install/enable + hardening (implemented, sign-off on hold)
+### Step 18 - Controlled install/enable + hardening (implemented, signed off by Tap 2026-12-15)
 - [x] Gate: Step 17 implemented + Step 18 docs prepared before code (2026-12-09: `Docs/steps.md` Step 18, `Docs/test.md` S18, `Docs/approve.md` A18/P18).
 - [x] Controlled install/enable (MVP): additive migration `0016_step18_skill_management.sql` + schema `skill_scans`/`skill_installations`; owner-scoped APIs `POST /v1/skills/scan`, `POST /v1/skills/install`, `POST /v1/skills/:id/approve|enable|disable`, `GET /v1/skills`, `GET /v1/skills/scans`; allowlisted bundled source only; blocked/quarantined cannot install/enable; warning requires manual approval before enable; installed disabled by default.
 - [x] Lifecycle hardening (MVP): rescan recorded per scan/install; changed hash/decision clears enabled/approval; CSRF/rate-limit/auth/owner-scope/Zod/redacted errors; no script execution/remote fetch/Step 3 bypass. (No separate UI added.)
 - [x] Verification: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit` PASS; `pnpm --filter @helm/api build` PASS; `pnpm --filter @helm/api db:migrate` PASS; `python payload_api/step18/test_step18.py --base-url http://localhost:8787` => 17/17 PASS (includes Step 17 regression 17/17 PASS).
 - [ ] PENDING: Physical sign-off P18-01 on hold (user will sign off after testing).
 
-## Step 17 - Skills + Helm Safety Sentinel (read-only MVP, post-Step-16 extension) - implemented, sign-off on hold (2026-12-09)
+## Step 17 - Skills + Helm Safety Sentinel (read-only MVP, post-Step-16 extension) - implemented (2026-12-09), signed off by Tap 2026-12-15
 - [x] Gate/docs prepared before implementation: Step 17 plan added to `Docs/steps.md` (17.1-17.8), tests S17-01..S17-09 added to `Docs/test.md`, approve slots A17/P17 added to `Docs/approve.md`.
 - [x] Implemented (read-only MVP): `apps/api/src/lib/skills.ts` (bundled/local allowlisted loader + static Safety Sentinel scan/score/decision + JSON scan report metadata to `apps/api/.data/skill-scans/`); Step 11 agent tools extended with `skills_list` + `skill_view` (approved-only, bounded, Zod-validated, no side effects, no Step 3 bypass) in `apps/api/src/routes/agent-tools.ts`; safe bundled demo skill `skills/helm-safe-demo/SKILL.md`.
 - [x] Verification: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit` PASS; `pnpm --filter @helm/api build` PASS; `pnpm --filter @helm/web typecheck` PASS; `python payload_api/step17/test_step17.py --base-url http://localhost:8787` => 17/17 PASS; regression `python payload_api/step11/test_step11.py --base-url http://localhost:8787` => 12/12 PASS.
 - [ ] PENDING: Physical sign-off P17-01 on hold (user will sign off after testing).
 
-## Step 19 - Agent identity customization (name/avatar/POV/chat commands) - implemented, sign-off on hold (2026-12-09)
+## Step 19 - Agent identity customization (name/avatar/POV/chat commands) - implemented (2026-12-09), signed off by Tap 2026-12-15
 - [x] Gate/docs prepared before implementation (2026-12-09): scope = Helm identity parity (pov + custom avatar/data-image URL, settings UI, /name /avatar + natural-language name/avatar change, prompt uses saved identity). P14-P18 sign-offs remain on hold.
 - [x] Implemented: additive migration `0017_step19_agent_identity.sql` (`agent_identities.pov`, avatar widened to text); API identity/me return+validate `pov` and safe avatar preset/`http(s)`/`data:image`; chat system prompt uses saved name/tone/POV (`apps/api/src/routes/chat-v1.ts`); web identity settings add POV + image URL/data-image upload + live avatar preview (`apps/web/src/AgentScreens.tsx`, `ui.tsx`, `types.ts`); chat supports `/name`, `/avatar`, natural-language name/avatar changes and shows agent name in `/status`/`/whoami` (`apps/web/src/Chat.tsx`).
 - [x] Verification: `pnpm --filter @helm/api db:migrate` PASS; `npx --no-install tsc -p apps/api/tsconfig.json --noEmit` PASS; `pnpm --filter @helm/web typecheck` PASS; `python payload_api/step19/test_step19.py --base-url http://localhost:8787` => 8/8 PASS; regression `python payload_api/step11/test_step11.py --base-url http://localhost:8787` => 12/12 PASS.
@@ -459,7 +459,7 @@ AEX is complete only when all three Playbook creation sources can execute throug
 
 
 
-## Step 20 - Live interactive browser (Playwright + CDP + SSE stream MVP) - IMPLEMENTED (MVP, smoke PASS; P20 pending 2026-12-10)
+## Step 20 - Live interactive browser (Playwright + CDP + SSE stream MVP) - IMPLEMENTED (MVP, smoke PASS 2026-12-10; P20 signed off by Tap 2026-12-15)
 - [x] Gate/docs prepared before implementation (2026-12-09).
 - [x] Implemented (MVP): Playwright owns `brs_*` lifecycle; `apps/browser-worker` attaches CDP and uses `Page.startScreencast` (JPEG) + SSE `GET /sessions/:id/stream`; API adds owner-scoped auth SSE proxy `GET /v1/browser/sessions/:id/live`; web `BrowserCardInline` renders live frames with screenshot fallback and sends click/scroll/text/key input via `POST /v1/browser/sessions/:id/input` (`actor:'human'`) when take-control is active. No WebRTC; no Chrome DevTools MCP.
 - [x] Static checks PASS (2026-12-10): `tsc -p apps/api/tsconfig.json --noEmit` (exit 0), `tsc -p apps/browser-worker/tsconfig.json --noEmit` (exit 0), `pnpm --filter @helm/web typecheck` PASS.
@@ -571,3 +571,8 @@ ode payload_api/email/test_email_management_e2e.mjs.
 ## Workflow 3 (Information Extraction) — scanned-PDF OCR merge fix (2026-12-15, not signed off)
 - Fixed: `extractDigitalPdfToMarkdown()` now rejects binary/control-garbage “digital” text (`isUsableDigitalPageText`); PDF OCR merge selects OCR text for invalid digital pages and preserves page order/provenance/hash/warnings (`page_*_ocr_preferred_over_invalid_digital`). Mixed/scanned routing uses usability (not char-count-only). Deterministic regression added: `payload_api/docproc/test_extraction_merge_regression.ts` (6/6 PASS). API typecheck PASS.
 - Next: restart/reload fixed API runtime, run real scanned-PDF E2E with valid scanned fixture (`scanned_invoice_small.pdf` / `SCANNED_PDF_FIXTURE_B64`, expected `TAX INVOICE`/`INV-2026-0091`/`1050.00 AED`) and confirm persisted markdown+OCR hash/provenance+semantic classification; rerun digital E2E, scanned PDF regression, WF2 technical, WF2 semantic business classification, Step 10; record evidence in `Docs/test.md`/`Docs/steps.md`. Then proceed with remaining Workflow 3 extraction work. WF4–10 not started/verified; no approve.md sign-off.
+
+## Steps 14-20 physical sign-off, Desktop browser decision, WF2 classifier restore (2026-12-15)
+- Steps 14, 15, 16, 17, 18, 19 and 20 (P14-01..P20-01): SIGNED OFF by Tap in chat on 2026-12-15 ("sign off all checked"). Hands-on checks were done by Tap; the agent did not re-run them. Recorded in `Docs/approve.md`.
+- Desktop mode: Tap decided on 2026-12-15 not to keep BrowserOS Neo. Desktop mode uses the KDE desktop default browser (`xdg-open` via KDE control-api, provider `kde-desktop`), which is what the API already does. `Target.md`, web copy and the P1 target test updated to match.
+- `apps/api/src/lib/business-document-classifier.ts` was imported but never committed (missing since 423de3b). Restored by reconstruction from its callers and the WF2 reopen plan: same exports/result shape, labels invoice/bank_statement/gst_return/itr/balance_sheet/ledger/audit_report/unknown, chunked scoring, fail-closed `unknown`. It uses TF-IDF cosine against reference descriptions, not all-MiniLM-L6-v2 (no embedding dependency in package.json); thresholds are provisional. May differ from the local original. Evidence: `payload_api/docproc/test_business_classifier.ts` 12/12 PASS; API typecheck/build PASS.

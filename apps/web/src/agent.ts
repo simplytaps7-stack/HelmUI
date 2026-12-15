@@ -136,12 +136,12 @@ export function buildTools(api: AgentApi): AgentTool[] {
     },
     {
       name: 'open_browser_session',
-      description: 'Open a browser/desktop browsing session using the currently selected compute mode. Browser mode uses Playwright web session; Desktop mode uses BrowserOS Neo in KDE computer. No silent mode switch.',
+      description: 'Open a browser/desktop browsing session using the currently selected compute mode. Browser mode uses Playwright web session; Desktop mode uses the default browser on the KDE desktop. No silent mode switch.',
       inputSchema: { type: 'object', properties: { url: { type: 'string', description: 'http(s) URL to open' } }, required: ['url'] },
       execute: async ({ url }) => {
         const mode = api.computeMode();
         await api.openBrowser(String(url));
-        return { ok: true, mode, provider: mode === 'desktop' ? 'kde-browseros-neo' : 'playwright-worker' };
+        return { ok: true, mode, provider: mode === 'desktop' ? 'kde-desktop' : 'playwright-worker' };
       },
     },
   ];
