@@ -29,6 +29,22 @@
 - Updates pushed from `Developement` are incremental additions to improve domain branches; they must not replace or change existing domain-branch work.
 - All branches sync regularly to track status; follow `Docs/implement.md` rules to track changes without conflict and keep development easy.
 
+## Developement updater rules (user-approved 2026-12-16; rules change explicitly requested)
+- **Role:** `Developement` (simplytaps7-stack/HelmUI) is the core updater. It pushes incremental core improvements to domain branches (e.g. `Domain-Plan-01-Tax-Auditing-*`, `Domain-Plan-06-Real-Estate-*`). It never pushes to `main`; `main` changes only when the user explicitly asks.
+- **Independence:** an update is additive only. Never delete, replace or rewrite domain-branch work (domain UI, domain routes/schema, domain docs). On conflict, the domain branch version wins; stop and report the file list instead of forcing.
+- **Update procedure (per domain branch):**
+  1. `git fetch origin` and record `git log -1 origin/<domain>` (pre-update SHA).
+  2. Tag rollback point: `git tag pre-sync/<domain>/<yyyymmdd-hhmm> origin/<domain>` and push the tag.
+  3. Merge (no rebase, no force-push): `git checkout <domain> && git merge --no-ff origin/Developement`.
+  4. Verify on the domain branch: API typecheck+build, web typecheck+build, and the relevant `payload_api` smokes. Push only if all pass.
+  5. Record one line in `Docs/implement.md` of that branch: date, Developement SHA merged, pre-sync tag, checks passed.
+- **Rollback (no force-push, history kept):** `git revert -m 1 <merge-sha>` on the domain branch, verify, push. If several commits went wrong: `git revert --no-edit <pre-sync-tag>..HEAD`. The pre-sync tag is the recovery source of truth.
+- **Sync/track:** at session start and before any update run `git fetch origin` and compare each domain branch with `Developement` (`git log --oneline Developement..origin/<domain> | wc -l` and the reverse). Report ahead/behind only; take nothing from domain branches into `Developement` unless the user says so.
+- **Low token usage:** read only this rules section and the newest status section, use `git diff --stat`/`--name-only` before reading files, read files by range, do not paste large logs, summarize evidence in one line.
+- **Session phrase:** when the user says "go read that repo" (or "read implement.md"), read these rules plus the latest status, then reply "I remember everything" with a short status (current branch, ahead/behind of domain branches, next step).
+- **Autonomy:** code may be changed and pushed without per-step sign-off when relevant static checks and tests pass and the evidence is recorded in `Docs/test.md`/`Docs/implement.md`. Physical UI sign-off in `Docs/approve.md` still needs the user. Failing or skipped tests are reported, never marked done.
+- **Never:** commit secrets (`.env`, keys, tokens), force-push shared branches, or change another owner's repository (e.g. Tapas15/HelmUI).
+
 
 ## Ã¢Å“â€¦ Step 4 - Ideas (Plan_Backend.md Ã‚Â§4) Ã¢â‚¬â€ signed off (2026-12-06)
 - Ã¢Å“â€¦ Ideas list/refresh/accept/dismiss (`/v1/ideas...`) with persisted, owner-scoped records and task creation on accept. Smoke 11/11 PASS. Signed off by user.
