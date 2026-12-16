@@ -10,6 +10,7 @@ import { AgentStatus, AppsScreen, GoalsScreen, IdeasScreen, MemoryScreen, TasksS
 import PlaybooksScreen from './PlaybooksScreen';
 import { Details } from './Details';
 import type { Section } from './types';
+import { api } from './api';
 
 const nav: { id: Section; label: string; icon: typeof MessagesSquare }[] = [
   { id: 'chat', label: 'Chat', icon: MessagesSquare },
@@ -70,11 +71,61 @@ function SectionPanel({ title, body, items }: { title: string; body: string; ite
   </div>;
 }
 
+// Leads & Clients: live data from /v1/re/leads (shared by Overview and the Leads screen).
+type ReLead = { id: string; name: string; email: string; phone: string; interest: string; budget: string; source: string; stage: string; notes: string; nextFollowUpAt: string | null; lastActivityAt: string };
+type ReLeadStats = { total: number; active: number; stages: Record<string, number> };
+const LEAD_STAGES: [string, string, string][] = [['new','New',''],['qualified','Qualified','green'],['follow_up','Follow-up','amber'],['viewing','Viewing','violet'],['negotiation','Negotiation','amber'],['won','Won','green'],['lost','Lost','red']];
+const stageMeta = (s: string) => LEAD_STAGES.find((x) => x[0] === s) || [s, s, ''];
+const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('') || '?';
+function relDay(iso: string) { const d = new Date(iso); const days = Math.floor((Date.now() - d.getTime()) / 86400000); return days <= 0 ? 'Today' : days === 1 ? 'Yesterday' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); }
+function useReLeads() {
+  const [leads, setLeads] = useState<ReLead[]>([]); const [stats, setStats] = useState<ReLeadStats | null>(null); const [error, setError] = useState('');
+  const load = () => api.get<{ leads: ReLead[]; stats: ReLeadStats }>('/v1/re/leads').then((r) => { setLeads(r.leads); setStats(r.stats); setError(''); }).catch((e) => setError(e?.message || 'Could not load leads'));
+  useEffect(() => { load(); }, []);
+  return { leads, stats, error, load };
+}
+function LeadRows({ leads, onStage }: { leads: ReLead[]; onStage?: (l: ReLead, stage: string) => void }) {
+  return <table className="lead-table"><thead><tr><th>Client</th><th>Interested in</th><th>Stage</th><th>Last activity</th></tr></thead><tbody>
+    {leads.map((l) => { const [, label, tone] = stageMeta(l.stage); return <tr key={l.id}>
+      <td><div className="lead-person"><div className="mini-avatar">{initials(l.name)}</div><div><strong>{l.name}</strong>{(l.phone || l.email) && <div className="lead-sub">{l.phone || l.email}</div>}</div></div></td>
+      <td>{l.interest || '—'}{l.budget && <div className="lead-sub">{l.budget}</div>}</td>
+      <td>{onStage ? <select className={`lead-stage pill ${tone}`} aria-label={`Stage for ${l.name}`} value={l.stage} onChange={(e) => onStage(l, e.target.value)}>{LEAD_STAGES.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select> : <span className={`pill ${tone}`}>{label}</span>}</td>
+      <td>{relDay(l.lastActivityAt)}</td></tr>; })}
+  </tbody></table>;
+}
+
+// shortcut: sample listings (no properties backend yet), replace with an API list when Properties persistence lands.
+const RE_PROPERTIES = [
+  { id: 'p1', tag: 'For sale', price: '₹1.85 Cr', area: 'Whitefield · Bengaluru', beds: 3, baths: 2, sqft: '2,140', status: 'Active listing', tone: 'green', img: 'photo-1600585154340-be6161a56a0c' },
+  { id: 'p2', tag: 'For rent', price: '₹65,000/mo', area: 'Indiranagar · Bengaluru', beds: 2, baths: 2, sqft: '1,420', status: 'Available', tone: 'green', img: 'photo-1600607687920-4e2a09cf159d' },
+  { id: 'p3', tag: 'New', price: '₹2.4 Cr', area: 'Sarjapur Road · Bengaluru', beds: 4, baths: 3, sqft: '2,680', status: 'Needs review', tone: 'violet', img: 'photo-1600566753086-00f18fb6b3ea' },
+  { id: 'p4', tag: 'For sale', price: '₹95 L', area: 'HSR Layout · Bengaluru', beds: 2, baths: 2, sqft: '1,180', status: 'Offer received', tone: 'amber', img: 'photo-1600047509807-ba8f99d2cdde' },
+  { id: 'p5', tag: 'For rent', price: '₹1.2 L/mo', area: 'Koramangala · Bengaluru', beds: 3, baths: 3, sqft: '1,950', status: 'Available', tone: 'green', img: 'photo-1600573472550-8090b5e0745e' },
+  { id: 'p6', tag: 'For sale', price: '₹3.1 Cr', area: 'Hebbal · Bengaluru', beds: 4, baths: 4, sqft: '3,200', status: 'Visit booked', tone: 'violet', img: 'photo-1605276374104-dee2a0ed3cd6' },
+];
+type ReProperty = typeof RE_PROPERTIES[number];
+
+function PropertyCard({ p }: { p: ReProperty }) {
+  const [saved, setSaved] = useState(false);
+  const [broken, setBroken] = useState(false);
+  return <article className="re-card property">
+    <div className="property-photo">
+      {broken ? <div className="photo-fallback" aria-hidden>⌂</div> : <img src={`https://images.unsplash.com/${p.img}?auto=format&fit=crop&w=700&q=80`} alt={`${p.area} property`} loading="lazy" onError={() => setBroken(true)} />}
+      <span className="photo-tag">{p.tag}</span>
+      <button className="photo-heart" aria-label={saved ? 'Remove from saved' : 'Save property'} aria-pressed={saved} onClick={() => setSaved(!saved)}>{saved ? '♥' : '♡'}</button>
+    </div>
+    <div className="property-body"><div className="property-price">{p.price}</div><div className="property-address">{p.area}</div>
+      <div className="property-meta"><span>⌂ {p.beds} beds</span><span>▱ {p.baths} baths</span><span>▧ {p.sqft} sq.ft.</span></div>
+      <div className="property-foot"><span className={`pill ${p.tone}`}>{p.status}</span><span className="subtle-link">Details →</span></div></div>
+  </article>;
+}
+
 function ReOverviewScreen({ onTab, onOpenActivity }: { onTab: (s: Section) => void; onOpenActivity: () => void }) {
+  const { leads, stats } = useReLeads();
   return <div className="re-proto">
     <div className="grid stats">
       <div className="re-card stat"><div className="stat-top"><span className="stat-label">Active properties</span><span className="stat-icon">⌂</span></div><div className="stat-value">24</div><div className="stat-foot"><span className="up">↗ 8.2%</span> from last month</div></div>
-      <div className="re-card stat"><div className="stat-top"><span className="stat-label">Active leads</span><span className="stat-icon">♙</span></div><div className="stat-value">86</div><div className="stat-foot"><span className="up">↗ 12.4%</span> from last month</div></div>
+      <div className="re-card stat"><div className="stat-top"><span className="stat-label">Active leads</span><span className="stat-icon">♙</span></div><div className="stat-value">{stats ? stats.active : '—'}</div><div className="stat-foot">{stats ? `${stats.total} total · ${stats.stages.follow_up || 0} need follow-up` : 'Loading leads…'}</div></div>
       <div className="re-card stat"><div className="stat-top"><span className="stat-label">Deals in progress</span><span className="stat-icon">◇</span></div><div className="stat-value">12</div><div className="stat-foot">4 require follow-up</div></div>
       <div className="re-card stat"><div className="stat-top"><span className="stat-label">Visits scheduled</span><span className="stat-icon">▣</span></div><div className="stat-value">9</div><div className="stat-foot">Next visit today, 2:30 PM</div></div>
     </div>
@@ -83,17 +134,11 @@ function ReOverviewScreen({ onTab, onOpenActivity }: { onTab: (s: Section) => vo
         <div className="hero-card"><div className="hero-image" /><div className="hero-copy"><div className="eyebrow">Your real-estate workspace</div><h2>Make every property move count.</h2><p>Bring listings, clients, visits and day-to-day operations into one considered workspace.</p><button onClick={() => onTab('re-properties')}>Explore properties&nbsp; →</button></div></div>
         <div className="re-card section-card"><div className="section-head"><h3>Properties to keep an eye on</h3><button className="subtle-link" onClick={() => onTab('re-properties')}>View all properties →</button></div>
           <div className="grid property-grid">
-            <article className="re-card property"><div className="property-photo"><img src="https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=700&q=80" alt="" /><span className="photo-tag">For sale</span><button className="photo-heart" aria-label="Save property">♡</button></div><div className="property-body"><div className="property-price">₹1.85 Cr</div><div className="property-address">Whitefield · Bengaluru</div><div className="property-meta"><span>⌂ 3 beds</span><span>▱ 2 baths</span><span>▧ 2,140 sq.ft.</span></div><div className="property-foot"><span className="pill green">Active listing</span><span className="subtle-link">Details →</span></div></div></article>
-            <article className="re-card property"><div className="property-photo"><img src="https://images.unsplash.com/photo-1600607687920-4e2a09cf159d?auto=format&fit=crop&w=700&q=80" alt="" /><span className="photo-tag">For rent</span><button className="photo-heart" aria-label="Save property">♡</button></div><div className="property-body"><div className="property-price">₹65,000/mo</div><div className="property-address">Indiranagar · Bengaluru</div><div className="property-meta"><span>⌂ 2 beds</span><span>▱ 2 baths</span><span>▧ 1,420 sq.ft.</span></div><div className="property-foot"><span className="pill green">Available</span><span className="subtle-link">Details →</span></div></div></article>
-            <article className="re-card property"><div className="property-photo"><img src="https://images.unsplash.com/photo-1600566753086-00f18fb6b3ea?auto=format&fit=crop&w=700&q=80" alt="" /><span className="photo-tag">New</span><button className="photo-heart" aria-label="Save property">♡</button></div><div className="property-body"><div className="property-price">₹2.4 Cr</div><div className="property-address">Sarjapur Road · Bengaluru</div><div className="property-meta"><span>⌂ 4 beds</span><span>▱ 3 baths</span><span>▧ 2,680 sq.ft.</span></div><div className="property-foot"><span className="pill violet">Needs review</span><span className="subtle-link">Details →</span></div></div></article>
+            {RE_PROPERTIES.slice(0, 3).map((p) => <PropertyCard key={p.id} p={p} />)}
           </div>
         </div>
         <div className="re-card section-card"><div className="section-head"><h3>Recent leads & clients</h3><button className="subtle-link" onClick={() => onTab('re-leads')}>Open lead list →</button></div>
-          <table className="lead-table"><thead><tr><th>Client</th><th>Interested in</th><th>Stage</th><th>Last activity</th></tr></thead><tbody>
-            <tr><td><div className="lead-person"><div className="mini-avatar">AR</div><strong>Ananya Rao</strong></div></td><td>3 BHK · Whitefield</td><td><span className="pill green">Qualified</span></td><td>Today</td></tr>
-            <tr><td><div className="lead-person"><div className="mini-avatar" style={{background:'#e3e9f3',color:'#52617c'}}>SM</div><strong>Siddharth Mehta</strong></div></td><td>Villa · Sarjapur</td><td><span className="pill amber">Follow-up</span></td><td>Yesterday</td></tr>
-            <tr><td><div className="lead-person"><div className="mini-avatar" style={{background:'#f2e3e7',color:'#8b5364'}}>PK</div><strong>Priya Kapoor</strong></div></td><td>2 BHK · Indiranagar</td><td><span className="pill violet">Viewing</span></td><td>12 Dec</td></tr>
-          </tbody></table>
+          {leads.length ? <LeadRows leads={leads.slice(0, 3)} /> : <div className="re-prop-empty">No leads yet. <button className="subtle-link" onClick={() => onTab('re-leads')}>Add your first lead →</button></div>}
         </div>
       </div>
       <div className="grid" style={{alignContent:'start',gap:16}}>
@@ -117,23 +162,64 @@ function ReOverviewScreen({ onTab, onOpenActivity }: { onTab: (s: Section) => vo
   </div>;
 }
 function ReLeadsScreen() {
-  return <SectionPanel title="Leads & Clients" body="A considered space for client context, lead stages and follow-up." items={[
-    'Capture and organize buyer, seller and prospect leads',
-    'Track lead stage, notes and next follow-up',
-    'Keep communication context in one place',
-    'See which leads need attention next',
-    'Match interested clients with suitable properties',
-  ]} />;
+  const { leads, stats, error, load } = useReLeads();
+  const blank = { name: '', phone: '', email: '', interest: '', budget: '', source: 'manual', stage: 'new' };
+  const [form, setForm] = useState(blank); const [open, setOpen] = useState(false); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState('');
+  const [q, setQ] = useState(''); const [stage, setStage] = useState('all');
+  const list = leads.filter((l) => (stage === 'all' || l.stage === stage) && `${l.name} ${l.interest} ${l.phone} ${l.email}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const add = async (e: any) => { e.preventDefault(); if (!form.name.trim()) return; setBusy(true); setMsg('');
+    try { await api.post('/v1/re/leads', form); setForm(blank); setOpen(false); await load(); } catch (err: any) { setMsg(err?.message || 'Could not save lead'); } finally { setBusy(false); } };
+  const changeStage = async (l: ReLead, next: string) => { try { await api.patch(`/v1/re/leads/${l.id}`, { stage: next }); await load(); } catch (err: any) { setMsg(err?.message || 'Could not update stage'); } };
+  const set = (k: string) => (e: any) => setForm({ ...form, [k]: e.target.value });
+  return <div className="re-proto">
+    <div className="grid stats">
+      <div className="re-card stat"><div className="stat-top"><span className="stat-label">Active leads</span><span className="stat-icon">♙</span></div><div className="stat-value">{stats?.active ?? '—'}</div><div className="stat-foot">{stats?.total ?? 0} total</div></div>
+      <div className="re-card stat"><div className="stat-top"><span className="stat-label">Need follow-up</span><span className="stat-icon">✉</span></div><div className="stat-value">{stats?.stages.follow_up ?? 0}</div><div className="stat-foot">Waiting on your reply</div></div>
+      <div className="re-card stat"><div className="stat-top"><span className="stat-label">Viewings</span><span className="stat-icon">▣</span></div><div className="stat-value">{stats?.stages.viewing ?? 0}</div><div className="stat-foot">Clients visiting properties</div></div>
+      <div className="re-card stat"><div className="stat-top"><span className="stat-label">Won</span><span className="stat-icon">◇</span></div><div className="stat-value">{stats?.stages.won ?? 0}</div><div className="stat-foot">Converted to clients</div></div>
+    </div>
+    <div className="re-card section-card">
+      <div className="section-head"><h3>Leads & clients</h3><button className="primary-btn" onClick={() => setOpen(!open)}>{open ? 'Close' : '＋ Add lead'}</button></div>
+      {open && <form className="re-lead-form" onSubmit={add}>
+        <input required placeholder="Full name *" aria-label="Full name" value={form.name} onChange={set('name')} />
+        <input placeholder="Phone" aria-label="Phone" value={form.phone} onChange={set('phone')} />
+        <input type="email" placeholder="Email" aria-label="Email" value={form.email} onChange={set('email')} />
+        <input placeholder="Interested in (e.g. 3 BHK · Whitefield)" aria-label="Interested in" value={form.interest} onChange={set('interest')} />
+        <input placeholder="Budget (e.g. ₹1.5 Cr)" aria-label="Budget" value={form.budget} onChange={set('budget')} />
+        <select aria-label="Source" value={form.source} onChange={set('source')}>{['manual', 'website', 'referral', 'portal', 'walk-in', 'social'].map((v) => <option key={v} value={v}>{v}</option>)}</select>
+        <select aria-label="Stage" value={form.stage} onChange={set('stage')}>{LEAD_STAGES.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
+        <button className="primary-btn" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save lead'}</button>
+      </form>}
+      <div className="re-prop-toolbar">
+        <div className="re-prop-filters" role="tablist" aria-label="Filter by stage">{[['all', 'All'], ...LEAD_STAGES.map(([v, t]) => [v, t])].map(([v, t]) => <button key={v} role="tab" aria-selected={stage === v} className={`tab ${stage === v ? 'active' : ''}`} onClick={() => setStage(v)}>{t}{v !== 'all' && stats ? ` · ${stats.stages[v] || 0}` : ''}</button>)}</div>
+        <input className="re-prop-search" type="search" placeholder="Search name, phone or interest" aria-label="Search leads" value={q} onChange={(e) => setQ(e.target.value)} />
+      </div>
+      {(error || msg) && <div className="pill red" role="alert" style={{marginBottom:12}}>{error || msg}</div>}
+      {list.length ? <LeadRows leads={list} onStage={changeStage} /> : <div className="re-prop-empty">{leads.length ? 'No leads match this filter.' : 'No leads yet. Add your first lead to start tracking follow-ups.'}</div>}
+    </div>
+  </div>;
 }
 function RePropertiesScreen() {
-  return <SectionPanel title="Properties" body="Track listings and inventory with the context your team needs." items={[
-    'Property inventory and listings',
-    'Location, pricing, size and amenities',
-    'Owner and agent information',
-    'Property photographs and documents',
-    'Availability and listing status',
-    'Buyer-property matching',
-  ]} />;
+  const [filter, setFilter] = useState('All');
+  const [q, setQ] = useState('');
+  const filters = ['All', 'For sale', 'For rent', 'New'];
+  const list = RE_PROPERTIES.filter((p) => (filter === 'All' || p.tag === filter) && `${p.area} ${p.price} ${p.status}`.toLowerCase().includes(q.trim().toLowerCase()));
+  return <div className="re-proto">
+    <div className="grid stats">
+      <div className="re-card stat"><div className="stat-top"><span className="stat-label">Listed properties</span><span className="stat-icon">⌂</span></div><div className="stat-value">{RE_PROPERTIES.length}</div><div className="stat-foot">Sample inventory</div></div>
+      <div className="re-card stat"><div className="stat-top"><span className="stat-label">For sale</span><span className="stat-icon">◇</span></div><div className="stat-value">{RE_PROPERTIES.filter((p) => p.tag === 'For sale').length}</div><div className="stat-foot">Active sale listings</div></div>
+      <div className="re-card stat"><div className="stat-top"><span className="stat-label">For rent</span><span className="stat-icon">▣</span></div><div className="stat-value">{RE_PROPERTIES.filter((p) => p.tag === 'For rent').length}</div><div className="stat-foot">Rental listings</div></div>
+      <div className="re-card stat"><div className="stat-top"><span className="stat-label">Needs review</span><span className="stat-icon">✳</span></div><div className="stat-value">{RE_PROPERTIES.filter((p) => p.tone !== 'green').length}</div><div className="stat-foot">Offers, visits or new listings</div></div>
+    </div>
+    <div className="re-card section-card">
+      <div className="re-prop-toolbar">
+        <div className="re-prop-filters" role="tablist" aria-label="Filter properties">{filters.map((f) => <button key={f} role="tab" aria-selected={filter === f} className={`tab ${filter === f ? 'active' : ''}`} onClick={() => setFilter(f)}>{f}</button>)}</div>
+        <input className="re-prop-search" type="search" placeholder="Search area, price or status" aria-label="Search properties" value={q} onChange={(e) => setQ(e.target.value)} />
+      </div>
+      {list.length ? <div className="grid property-grid">{list.map((p) => <PropertyCard key={p.id} p={p} />)}</div>
+        : <div className="re-prop-empty">No properties match “{q || filter}”.</div>}
+    </div>
+  </div>;
 }
 function ReDealsScreen() {
   return <SectionPanel title="Deals & Sales" body="Track opportunities from negotiation to close." items={[

@@ -985,3 +985,22 @@ export const procedureSkillRuns = pgTable("procedure_skill_runs", {
   userCreatedIdx: index("procedure_skill_runs_user_created_idx").on(table.userId, table.createdAt),
 }));
 
+
+export const reLeads = pgTable("re_leads", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: varchar("name", { length: 200 }).notNull(),
+  email: varchar("email", { length: 320 }).notNull().default(""),
+  phone: varchar("phone", { length: 40 }).notNull().default(""),
+  interest: varchar("interest", { length: 300 }).notNull().default(""),
+  budget: varchar("budget", { length: 80 }).notNull().default(""),
+  source: varchar("source", { length: 80 }).notNull().default("manual"),
+  stage: varchar("stage", { length: 32 }).notNull().default("new"),
+  notes: text("notes").notNull().default(""),
+  nextFollowUpAt: timestamp("next_follow_up_at", { withTimezone: true }),
+  lastActivityAt: timestamp("last_activity_at", { withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  userActivityIdx: index("re_leads_user_activity_idx").on(table.userId, table.lastActivityAt),
+}));
