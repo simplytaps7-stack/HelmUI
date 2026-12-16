@@ -240,7 +240,7 @@ function CardView({ card, messageId }: { card: ChatCard; messageId: string }) {
 }
 export default function ChatScreen() {
   const { runTrail, threads, threadId, sendMessage, addLocalChat, clearThreadMessages, newThread, workspace, agent, shellReady, shellError, authRequired, navigate, aiMode, aiLabel, aiBusy, stopReply, computeMode, setComputeMode, saveIdentity, uploadChatFile } = useStore() as any;
-  const thread = threads.find((t) => t.id === threadId) || threads[0];
+  const thread = threads.find((t) => t.id === threadId || (threadId === 'main' && t.main)) || threads[0];
   const [draft, setDraft] = useState('');
   const [focused, setFocused] = useState(false);
   const [picking, setPicking] = useState(false);

@@ -647,3 +647,14 @@ Built once on `Developement` only. User 2026-12-16: "only we will focus on devel
 - Not verified here: the step trail, bell alerts and Copilot bubble in a real browser (the browser run was stopped by the user); Copilot tokens are budget-checked but not written to `ai_usage`.
 - Next (proposed, not approved): Copilot only on Findings/Files/Workflow runs/Activity with per-screen actions; remove the hand-off actions.
 
+## P1 — AI pointer: chat controls the Helm app like a mouse (2026-12-16, user request; Developement only)
+User: "create a motion-dev mouse pointer and do setting that controls my apps like a mouse through chat in all windows and mobile".
+- [x] Chat tool `control_app` (steps: open screen, click, type, scroll, point) -> `pointer` card; the browser carries the steps out.
+- [x] Animated pointer (Motion library) glides to each target, shows a click ripple, then acts; works on every screen, sheets and mobile (touch-dot style).
+- [x] Safety: the pointer never presses Approve/Deny/Send/Delete/Pay/Sign out or anything inside an approval card; it stops and says so. Only acts inside the Helm tab.
+- [x] Setting (Apps -> Settings): AI pointer on/off and speed; when off, steps still run without animation.
+- [x] Outside the Helm app (other OS windows) stays with the existing approval-gated desktop control.
+- [x] Fix found while testing (old bug, not from P1): chat runs sent with thread id `main` were saved under the literal id `main`, and the web store only matched real ids, so after pressing the Chat nav new messages vanished until reload. Fix: API stores under the resolved main thread id; web treats `main` as the main thread alias; migration 0027 moves rows saved under `main` to each user's main thread (nothing dropped).
+- Tests: pointer smoke in browser (Playwright, desktop + iPhone 13) and live chat runs; evidence in `Docs/test.md` P1. No separate API test: `control_app` is only reachable through an LLM run, so the refusal is evidenced from the stored run events.
+- Not done: physical sign-off by the user (pending).
+

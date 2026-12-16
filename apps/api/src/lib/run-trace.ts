@@ -27,6 +27,7 @@ const LABELS: Record<string, (a: any) => string> = {
   desktop_workflow: (a) => `Desktop recording: ${a.op}`,
   create_approval_action: (a) => `Asking approval: ${short(a.title)}`,
   show_plan: (a) => `Plan: ${short(a.title)}`,
+  control_app: (a) => `Using the app: ${(a.steps || []).map((x: any) => `${x.action} ${short(x.target, 24)}`).join(" → ")}`,
 };
 
 export function toolSummary(name: string, args: any) {

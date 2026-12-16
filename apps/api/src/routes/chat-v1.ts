@@ -14,6 +14,9 @@ import { assertPublicUrl } from "../lib/net-guard.js";
 import { collectSources, toolSummary, type Source } from "../lib/run-trace.js";
 import { domainInstructions } from "../lib/domain-packs.js";
 
+// The app pointer never presses decisions that belong to the user (web/src/agentPointer.ts has the same list).
+const POINTER_BLOCKED = /\b(approve|deny|reject|send|delete|remove|pay|purchase|confirm|sign ?out|log ?out|disconnect|revoke)\b/i;
+
 // Single-quote for bash: nothing inside is expanded ($(), backticks, $VAR).
 const shq = (v: string) => `'${v.replace(/'/g, "'\\''")}'`;
 import { workerFetch } from "../lib/browser-worker.js";
@@ -129,6 +132,7 @@ const uiToolDefs: any[] = [
   { type:"function", function:{ name:"desktop_action", description:"Run a deterministic desktop action in an existing desktop session. Primary for agent-desktop semantic control; falls back to KDE primitives. Use snapshot via agent_desktop args ['snapshot','-i','--compact'] then act on refs, then verify.", parameters:{ type:"object", properties:{ sessionId:{type:"string"}, type:{type:"string",enum:["open_url","click","type","key","scroll","wait","screenshot","move","drag","wait_for","observe","launch","bash","clipboard_get","clipboard_set","window_focus","windows","agent_desktop"]}, url:{type:"string"}, x:{type:"number"}, y:{type:"number"}, from_x:{type:"number"}, from_y:{type:"number"}, to_x:{type:"number"}, to_y:{type:"number"}, text:{type:"string"}, key:{type:"string"}, deltaY:{type:"number"}, seconds:{type:"number"}, ms:{type:"number"}, command:{type:"string"}, timeout:{type:"number"}, name:{type:"string"}, contains:{type:"string"}, args:{type:"array",items:{type:["string","number"]}}, mode:{type:"string",enum:["auto","session","fresh"]} }, required:["sessionId","type"] } } },
   { type:"function", function:{ name:"desktop_workflow", description:"Create/manage a deterministic desktop workflow recording (screenshots + optional video) for the active desktop session.", parameters:{ type:"object", properties:{ sessionId:{type:"string"}, op:{type:"string",enum:["start","step","stop","status","list"]}, name:{type:"string"}, label:{type:"string"}, note:{type:"string"}, video:{type:"boolean"}, fps:{type:"number"} }, required:["sessionId","op"] } } },
   { type:"function", function:{ name:"create_approval_action", description:"Create a backend approval action and render approval card. Sensitive/external actions must use this.", parameters:{ type:"object", properties:{ title:{type:"string"}, kind:{type:"string",enum:["email.send","calendar.create","calendar.update","calendar.delete"]}, data:{type:"object"} }, required:["title","kind","data"] } } },
+  { type:"function", function:{ name:"control_app", description:"Operate the Helm app for the user like a mouse, with a visible pointer in their browser: open a screen, click a button/tab/link by its visible label, type into a field (by its label or placeholder), scroll, or point at something to show where it is. Screens: chat, activity, workflow, apps, settings, mail, calendar, files, computer, goals, ideas, tasks, memory, connections, today. It never presses Approve/Deny/Send/Delete/Pay/Sign out: tell the user to press those. Up to 10 steps.", parameters:{ type:"object", properties:{ steps:{ type:"array", items:{ type:"object", properties:{ action:{type:"string",enum:["open","click","type","scroll","point"]}, target:{type:"string"}, text:{type:"string"} }, required:["action"] } } }, required:["steps"] } } },
   { type:"function", function:{ name:"show_plan", description:"Before a multi-step job (checks, reports, several tools), show the plan as numbered steps so the user sees what will happen. Then do the steps.", parameters:{ type:"object", properties:{ title:{type:"string"}, steps:{type:"array", items:{type:"string"}} }, required:["title","steps"] } } },
   ...agentToolDefs,
 ];
@@ -144,6 +148,15 @@ async function executeUiTool(name: string, args: any, ctx: { userId: string; thr
     const outCards = (out as any)?.output?.cards;
     if (Array.isArray(outCards)) { cards.push(...outCards.slice(0, 5)); delete (out as any).output.cards; }
     return { cards, result: out };
+  }
+  if (name === "control_app") {
+    const steps = (Array.isArray(args.steps) ? args.steps : []).slice(0, 10).map((x: any) => ({ action: String(x?.action || ""), target: String(x?.target ?? "").slice(0, 120), ...(x?.text != null ? { text: String(x.text).slice(0, 2000) } : {}) }))
+      .filter((x: any) => ["open", "click", "type", "scroll", "point"].includes(x.action));
+    if (!steps.length) return { cards, result: { ok:false, error: { code:"no_steps", message:"control_app needs at least one valid step" } } };
+    const blocked = steps.find((x: any) => x.action !== "type" && POINTER_BLOCKED.test(x.target));
+    if (blocked) return { cards, result: { ok:false, error: { code:"user_decision", message:`"${blocked.target}" is a decision the user makes; ask them to press it.` } } };
+    cards.push({ type:"ui", card:{ kind:"pointer", id: newId("ptr"), steps } });
+    return { cards, result: { ok:true, queued: steps.length, note:"The steps run in the user's browser with a visible pointer; it stops at anything it cannot find." } };
   }
   if (name === "show_plan") {
     const steps = (Array.isArray(args.steps) ? args.steps : []).slice(0, 12).map((x: any) => String(x).slice(0, 200));
@@ -324,7 +337,7 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
   const userId = req.user!.id;
   const body = req.body as z.infer<typeof runSchema>;
   try {
-    await assertThread(userId, body.threadId);
+    body.threadId = (await assertThread(userId, body.threadId)).id; // "main" is an alias: store under the real main thread id
     const now = new Date();
     const runId = newId("run");
     const promptMessageId = newId("msg");

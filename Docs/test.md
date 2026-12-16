@@ -627,3 +627,15 @@ o server running. Did not start/modify DB/service/config (unsafe). Helm API temp
 - `payload_api/core_c1/test_core_c1.py` 26/26 PASS: domain pack loads; 4 built-in checks; duplicates (rows 3,4), match (amount diff INV-3, INV-5 / INV-9 unmatched, "2,000.00" = 2000), missing (row 6), outliers (threshold, round, weekend); bad column 400; other user 404 on files and findings; findings saved with history, invalid status 400; document built in Files with findings + sources, HTML escaped; alerts show open high findings; usage groupBy; trace 404 for unknown run; batch starts 2 runs; `/api/copilotkit` 401 without login, 200 with agent `default` and telemetry off.
 - Live LLM chat run (kilo model): stream events `tool.started`/`tool.completed` x4, `run.sources`; `/v1/runs/:id/trace` gave 4 steps with ms timings, sources (file + finding), cards table+chart, usage 29,834 tokens / 5 calls.
 - Regressions: hachi_h1 12/12, governance 10/10, harness2 17/17, workflows_h2 18/18, step11 12/12, step14 32/32 PASS.
+
+## P1 — AI pointer (2026-12-16, Developement)
+- Static: `pnpm --filter @helm/api typecheck` 0, `pnpm --filter @helm/web typecheck` 0, api/web build exit 0.
+- Browser (Playwright, scratch script, live LLM kilo-auto/free):
+  - Desktop 1440x900: "Using the app pointer: open my Files screen, then open the Activity screen." -> pointer card, arrow + "Helm" label glided to Files then Activity; screen ended on Activity; chat kept both messages + "Using the app for you" card after returning to Chat.
+  - Approve refusal: "Use the app pointer to click the Approve button..." -> run events: `control_app` step 1 `ok:false` `user_decision` ("\"Approve\" is a decision the user makes"), then step 2 "open activity" ok; reply tells the user to press Approve themselves.
+  - Settings (Apps -> Settings -> AI pointer): on/off + Slow/Normal/Fast; "Try it" moved the pointer to the button.
+  - Mobile iPhone 13: touch-dot pointer opened Files; toast "AI pointer: done 1 step".
+  - Page errors: 0.
+- Main-thread alias fix: migration 0027 moved 6 messages, 3 chat runs, 5 usage rows from `main` to the users' main threads; new runs store under `main_usr_...`; messages stay visible after Chat nav and after reload.
+- Smokes after change: core_c1 26/26, hachi_h1 12/12, step11 12/12, step12 12/12. step2 1 failure is old and unrelated (expects 501 stub for `GET /v1/tasks/:id`, now implemented -> 404).
+- Physical sign-off: pending (user).

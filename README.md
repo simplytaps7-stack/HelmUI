@@ -159,6 +159,7 @@ pnpm dev:web                        # web on http://localhost:5173
 - **Batch runs**: run one playbook for many inputs (`POST /v1/playbooks/:id/run-batch`); AI usage per purpose / thread / run (`GET /v1/me/ai-usage?groupBy=`).
 - **Domain packs**: a domain adds one file in `apps/api/src/domains/` with its checks and AI rules.
 - **CopilotKit bubble**: requires login, same AI limits as chat, telemetry off by default (`COPILOTKIT_TELEMETRY_DISABLED`); can list/run checks, review findings, build documents, show alerts and explain Helm's last run.
+- **AI pointer**: ask in chat ("open my files", "click Upload") and an animated pointer (Motion) operates the Helm app for you on every screen and on mobile. It never presses Approve/Deny/Send/Delete/Pay/Sign out. Toggle and speed in Apps -> Settings; Esc stops it.
 - **Checks**: `payload_api/` Python smoke tests (stdlib only), e.g. `hachi_h1`, `governance`, `harness2`, `step11`, `step14`.
 
 ## 🚀 Quick Start (Local dev)

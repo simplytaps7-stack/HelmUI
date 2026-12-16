@@ -3,11 +3,12 @@ import { useMemo, useState } from 'react';
 import { useStore } from './store';
 import { Btn, Card, Field } from './ui';
 import type { UiCard } from './types';
+import { runPointer } from './agentPointer';
 
 function clamp(n:number,min:number,max:number){ return Math.max(min, Math.min(max,n)); }
 
 export function UiCardView({ card, messageId }: { card: UiCard; messageId: string }) {
-  const { chooseOption, sendMessage, threadId, decideAction, open, workspace } = useStore();
+  const { chooseOption, sendMessage, threadId, decideAction, open, workspace, navigate, notify } = useStore();
   const [values, setValues] = useState<Record<string,string>>(card.kind==='form' ? (card.values||{}) : {});
   const [submitted, setSubmitted] = useState(false);
 
@@ -72,6 +73,15 @@ export function UiCardView({ card, messageId }: { card: UiCard; messageId: strin
       <div style={{height:10,background:'var(--surface-2)',borderRadius:999,overflow:'hidden'}}><div style={{width:`${pct}%`,height:'100%',background:'var(--accent)'}} /></div>
       {(card.status||card.detail) && <div className="small muted">{[card.status, card.detail].filter(Boolean).join(' - ')}</div>}
       {Array.isArray(card.steps) && card.steps.length > 0 && <ol className="plan-steps">{card.steps.map((s: string, i: number) => <li key={i}>{s}</li>)}</ol>}
+    </Card>;
+  }
+
+  if (card.kind === 'pointer') {
+    const steps = Array.isArray(card.steps) ? card.steps : [];
+    return <Card style={{padding:14,display:'flex',flexDirection:'column',gap:8}}>
+      <div className="between"><div style={{fontWeight:600}}>Using the app for you</div><Btn small onClick={() => void runPointer(steps, { navigate, notify })}>Run again</Btn></div>
+      <ol className="plan-steps">{steps.map((s: any, i: number) => <li key={i}>{s.action === 'open' ? `Open ${s.target}` : s.action === 'type' ? `Type into ${s.target}` : s.action === 'scroll' ? `Scroll ${s.target || 'down'}` : s.action === 'point' ? `Show ${s.target}` : `Click ${s.target}`}</li>)}</ol>
+      <div className="small muted">Press Esc to stop. Approve, Deny, Send and Delete are always left to you.</div>
     </Card>;
   }
 

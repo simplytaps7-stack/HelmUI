@@ -2,6 +2,7 @@
 import { createContext, createElement, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { detectProvider, type AiMode, type AiProvider, type ChatTurn } from './ai';
 import { buildInstructions, buildTools } from './agent';
+import { runPointer } from './agentPointer';
 import { api, type ActionDto, type ActivityDto, type BrowserSessionDto, type CalendarEventDto, type FileDto, type GoalDto, type IdeaDto, type MailDto, type MePayload, type NotificationDto, type TaskDto, type TaskEventDto, type ThreadDto, type ThreadMessageDto, type UploadFileDto, ApiClientError, streamChatRun } from './api';
 import type { ActionProposal, AgentArtifact, AgentTask, AgentWorkspace, Artifact, BrowserSession, CalendarEvent, ChatCard, ChatMessage, Detail, EmailDraft, Goal, Idea, Mail, Monitor, Section, Thread, Workspace } from './types';
 import { initialAgent, initialThreads, initialWorkspace } from './mockData';
@@ -41,7 +42,7 @@ const Store = createContext<Ctx | null>(null);
 const ls = <T,>(_k: string, fallback: T): T => fallback;
 const save = (_k: string, _v: unknown) => {};
 
-function withThreadUpdate(threads: Thread[], id: string, fn: (t: Thread) => Thread) { return threads.map(t => t.id === id ? fn(t) : t); }
+function withThreadUpdate(threads: Thread[], id: string, fn: (t: Thread) => Thread) { return threads.map(t => t.id === id || (id === 'main' && t.main) ? fn(t) : t); } // 'main' is the alias the nav uses for the main thread
 function makeArtifact(taskId: string, kind: AgentArtifact['kind'], title: string, summary: string, data: Record<string, unknown>): AgentArtifact { return { id: uid('art'), taskId, kind, title, summary, data, createdAt: nowIso() }; }
 function threadFromDto(dto: ThreadDto, existing?: Thread): Thread {
   return {
@@ -346,6 +347,8 @@ export function Provider({ children }: { children: ReactNode }) {
             return { ...m, cards };
           });
           if (card.type === 'browser') void refreshBrowserSessions();
+          // Live pointer cards run now; replayed history only shows them (the user can press Run again).
+          if (card.type === 'ui' && card.card?.kind === 'pointer') void runPointer(card.card.steps || [], { navigate, notify });
         },
         onCompleted: (data) => {
           const targetId = activeRunRef.current?.assistantMessageId || assistantId;
