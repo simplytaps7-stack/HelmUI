@@ -641,3 +641,22 @@ Task cancellation stops further actions.
 **My strongest recommendation:** Start with Step 0, then Step 1. Do not ask Kilo Code to implement all seven steps in one instruction. Each step should produce an architecture report, code changes, tests and a completion report before you approve the next step.
 
 This approach protects the work you've already done and gives Helm a path toward a genuinely autonomous personal agent.
+
+## DDM workflow status (future plan — not now)
+
+DDM (digital document) workflow completion is deferred. Do not start/build these now unless explicitly approved; domain-branch work can continue independently.
+
+| # | DDM workflow | Current status |
+|---|---|---|
+| 1 | Document Intake & Upload | Complete / signed off |
+| 2 | Technical Document Detection | Complete / signed off |
+| 3 | Information Extraction | Partial / in progress |
+| 4 | Document Search & Retrieval | Not complete |
+| 5 | Document Comparison | Not verified |
+| 6 | Data Validation | Not verified |
+| 7 | Data Reconciliation | Not verified |
+| 8 | Research & Source Verification | Not verified |
+| 9 | Exception Detection | Not verified |
+| 10 | Evidence Collection & Audit Trail | Not verified |
+
+**What is left (future):** finish WF3 real scanned-PDF E2E + remaining extraction; complete WF4 search/retrieval; implement/verify WF5 comparison, WF6 validation, WF7 reconciliation, WF8 research/source verification, WF9 exception detection, WF10 evidence collection/audit trail; record evidence and obtain required sign-off before marking complete.

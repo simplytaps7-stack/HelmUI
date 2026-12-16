@@ -1,17 +1,16 @@
 import { and, desc, eq, ilike, or } from "drizzle-orm";
 import { Router } from "express";
 import { createHash } from "node:crypto";
-import fs from "node:fs/promises";
-import { resolveStoragePath } from "../lib/file-storage.js";
 import { z } from "zod";
 import { getDb } from "../db/client.js";
-import { actions, activityEntries, agentToolRuns, calendarEventsCache, fileDerivatives, files, goalMilestones, goals, mailDrafts, mailMessages, taskEvents, tasks } from "../db/schema.js";
+import { actions, activityEntries, agentToolRuns, calendarEventsCache, goalMilestones, goals, mailDrafts, mailMessages, taskEvents, tasks } from "../db/schema.js";
 import { newId } from "../lib/ids.js";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError, validateBody } from "../middleware/errors.js";
 import { getApprovedSkill, listApprovedSkills } from "../lib/skills.js";
 import { getProcedureSkillDetail, listProcedureSkills } from "../lib/procedure-skills.js";
 import { assertActionKindAllowed, computeActionHash } from "../lib/approval-policy.js";
+import { searchDocumentEvidence } from "../lib/document-search.js";
 
 export const agentToolsRouter = Router();
 
@@ -102,38 +101,7 @@ const defs: ToolDef[] = [
   { name: "search_document_evidence", description: "Search processed document markdown derivatives for evidence snippets with source/page references. Read-only and owner-scoped.", risk: "low", requiresApproval: false, inputSchema: { type:"object", properties:{ query:{type:"string"}, fileId:{type:"string"}, limit:{type:"number"}, maxCharsPerSnippet:{type:"number"} }, required:["query"] },
     async execute({ userId, input }) {
       const body = schemas.search_document_evidence.parse(input);
-      const terms = body.query.toLowerCase().split(/\s+/).map((t: string) => t.trim()).filter((t: string) => t.length >= 2).slice(0, 12);
-      if (terms.length === 0) return { evidence: [], found: false, query: body.query, note: "Query too short after normalization." };
-      const db = getDb();
-      const where = body.fileId
-        ? and(eq(fileDerivatives.userId, userId), eq(fileDerivatives.kind, "markdown"), eq(fileDerivatives.status, "succeeded"), eq(fileDerivatives.fileId, body.fileId))
-        : and(eq(fileDerivatives.userId, userId), eq(fileDerivatives.kind, "markdown"), eq(fileDerivatives.status, "succeeded"));
-      const ders = await db.select().from(fileDerivatives).where(where as any).orderBy(desc(fileDerivatives.updatedAt)).limit(20);
-      const out: any[] = [];
-      for (const d of ders) {
-        if (out.length >= body.limit) break;
-        if (!d.storageKey) continue;
-        const [fileRow] = await db.select().from(files).where(and(eq(files.id, d.fileId), eq(files.userId, userId))).limit(1);
-        if (!fileRow) continue;
-        let md = "";
-        try { md = (await fs.readFile(resolveStoragePath(d.storageKey))).toString("utf8"); } catch { continue; }
-        const lower = md.toLowerCase();
-        let score = 0; for (const t of terms) { if (lower.includes(t)) score++; }
-        if (score === 0) continue;
-        let bestIdx = -1;
-        for (const t of terms) { const idx = lower.indexOf(t); if (idx >= 0 && (bestIdx < 0 || idx < bestIdx)) bestIdx = idx; }
-        if (bestIdx < 0) bestIdx = 0;
-        const before = md.slice(0, bestIdx);
-        const refs = Array.from(before.matchAll(/<!--\s*source:\s*([^>]+?)\s*-->/g));
-        const sourceRef = refs.length ? String((refs[refs.length - 1] as any)[1]).trim() : (((d.metadata as any)?.pages?.[0]?.sourceRef) || `file:${d.fileId}`);
-        const start = Math.max(0, bestIdx - Math.floor(body.maxCharsPerSnippet / 3));
-        const end = Math.min(md.length, start + body.maxCharsPerSnippet);
-        const snippet = md.slice(start, end).replace(/\s+/g, " ").trim();
-        out.push({ fileId: d.fileId, filename: fileRow.name, sourceRef, sourceHash: String((d.metadata as any)?.sourceHash || ""), snippet, score, derivativeId: d.id, pageCount: d.pageCount ?? 0 });
-      }
-      out.sort((a, b) => b.score - a.score || a.filename.localeCompare(b.filename));
-      const evidence = out.slice(0, body.limit);
-      return { evidence, found: evidence.length > 0, query: body.query, note: evidence.length ? "Evidence returned from stored document derivatives." : "No matching evidence found in processed documents." };
+      return await searchDocumentEvidence({ userId, query: body.query, fileId: body.fileId, limit: body.limit, maxCharsPerSnippet: body.maxCharsPerSnippet });
     } },
   { name: "list_mail", description: "List recent mail messages (owner-scoped). Supports q/label/unread filters.", risk: "low", requiresApproval: false, inputSchema: { type:"object", properties:{ q:{type:"string"}, label:{type:"string"}, unread:{type:"boolean"}, limit:{type:"number"} } },
     async execute({ userId, input }) {

@@ -61,7 +61,7 @@ async function waitForProcessing(cookie, fileId, timeoutMs=15000){
   while(Date.now()-start < timeoutMs){
     const r = await api(`/v1/files/${encodeURIComponent(fileId)}`, {}, cookie);
     const st = r.json?.file?.metadata?.processing?.status;
-    if (st === "succeeded" || st === "failed") return r;
+    if (st === "succeeded" || st === "failed" || st === "unsupported") return r;
     await sleep(500);
   }
   return api(`/v1/files/${encodeURIComponent(fileId)}`, {}, cookie);
@@ -102,19 +102,34 @@ async function waitForProcessing(cookie, fileId, timeoutMs=15000){
   const scanId = upScan.json?.file?.id;
   const scanDone = scanId ? await waitForProcessing(cookie, scanId) : null;
   const scanProc = scanDone?.json?.file?.metadata?.processing;
-  step("scanned PDF clear unsupported status", upScan.status===201 && scanProc?.status==="failed" && String(scanProc?.error||"").includes("scanned_pdf_not_supported"), { status: upScan.status, procStatus: scanProc?.status, error: scanProc?.error, classification: scanDone?.json?.file?.metadata?.classification });
+  const ocrConfigured = Boolean(process.env.PADDLEOCR_VL_URL && process.env.PADDLEOCR_VL_SERVICE_TOKEN);
+  if (ocrConfigured) {
+    step("scanned PDF processed via PaddleOCR-VL", upScan.status===201 && scanProc?.status==="succeeded" && scanProc?.markdownGenerated===true, { status: upScan.status, procStatus: scanProc?.status, error: scanProc?.error, ocr: scanProc?.ocr, warnings: scanProc?.warnings });
+  } else {
+    step("scanned PDF fails clearly when PaddleOCR-VL not configured", upScan.status===201 && scanProc?.status==="failed" && /paddleocr_vl_not_configured|paddleocr_vl_token_missing/.test(String(scanProc?.error||"")), { status: upScan.status, procStatus: scanProc?.status, error: scanProc?.error, reason: scanProc?.reason, classification: scanDone?.json?.file?.metadata?.classification });
+  }
+
+  // genuine processing exception must still fail (not unsupported)
+  const badJson = Buffer.from("{\"broken\":", "utf8");
+  const upBad = await uploadFile(cookie, "broken.json", "application/json", badJson);
+  const badId = upBad.json?.file?.id;
+  const badDone = badId ? await waitForProcessing(cookie, badId) : null;
+  const badProc = badDone?.json?.file?.metadata?.processing;
+  step("genuine processing exception => failed (not unsupported)", upBad.status===201 && badProc?.status==="failed" && !!badProc?.error && badProc?.status!=="unsupported", { status: upBad.status, procStatus: badProc?.status, error: badProc?.error });
 
   const ev = await api("/v1/agent/tools/search_document_evidence/execute", { method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({ input:{ query:"Invoice Total AED 1250.50", limit:3 } }) }, cookie);
-  const evidence = ev.json?.result?.output?.evidence || [];
-  const found = ev.json?.result?.output?.found === true;
+  const evOut = ev.json?.output || ev.json?.result?.output || {};
+  const evidence = evOut.evidence || [];
+  const found = evOut.found === true;
   const match = evidence.find(e=>e.fileId===pdfId && typeof e.sourceRef==="string" && e.sourceRef.includes("#page=") && typeof e.sourceHash==="string" && e.sourceHash.length>10 && typeof e.snippet==="string" && e.snippet.toLowerCase().includes("aed")) || evidence.find(e=>typeof e.sourceRef==="string" && e.sourceRef.includes("#page=") && typeof e.sourceHash==="string" && String(e.snippet||"").toLowerCase().includes("1250.50"));
   const hasRef = !!match;
   step("evidence search found with source refs", ev.status===200 && found && hasRef, { status: ev.status, found, count: evidence.length, sample: evidence[0] });
 
   const evNo = await api("/v1/agent/tools/search_document_evidence/execute", { method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({ input:{ query:"zzzz-no-such-token-991122", limit:3 } }) }, cookie);
-  const noFound = evNo.json?.result?.output?.found === false;
-  const noEvidence = Array.isArray(evNo.json?.result?.output?.evidence) && evNo.json?.result?.output?.evidence.length===0;
-  step("evidence search explicit not-found", evNo.status===200 && noFound && noEvidence, { status: evNo.status, found: evNo.json?.result?.output?.found, count: evNo.json?.result?.output?.evidence?.length, note: evNo.json?.result?.output?.note });
+  const evNoOut = evNo.json?.output || evNo.json?.result?.output || {};
+  const noFound = evNoOut.found === false;
+  const noEvidence = Array.isArray(evNoOut.evidence) && evNoOut.evidence.length===0;
+  step("evidence search explicit not-found", evNo.status===200 && noFound && noEvidence, { status: evNo.status, found: evNoOut.found, count: evNoOut.evidence?.length, note: evNoOut.note });
 
   const picked = match || evidence[0];
   const answer = found && picked ? `Invoice evidence: ${picked.snippet} (source: ${picked.filename} ${picked.sourceRef})` : null;

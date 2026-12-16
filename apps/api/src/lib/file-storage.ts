@@ -1,4 +1,4 @@
-﻿import fs from "node:fs/promises";
+import fs from "node:fs/promises";
 import path from "node:path";
 
 const DATA_DIR = process.env.FILES_DATA_DIR?.trim() || path.resolve(process.cwd(), "data", "files");
@@ -44,6 +44,8 @@ export function toPublicFile(f: any) {
   const processing = (meta.processing && typeof meta.processing === "object") ? meta.processing as Record<string, unknown> : undefined;
   const documentType = typeof meta.documentType === "string" ? meta.documentType : undefined;
   const classification = typeof meta.classification === "string" ? meta.classification : undefined;
+  const detection = (meta.detection && typeof meta.detection === "object") ? meta.detection as Record<string, unknown> : undefined;
+  const businessClassification = (meta.businessClassification && typeof meta.businessClassification === "object") ? meta.businessClassification as Record<string, unknown> : undefined;
   return {
     id: f.id,
     name: f.name,
@@ -60,7 +62,9 @@ export function toPublicFile(f: any) {
     folder,
     documentType,
     classification,
+    detection,
     processing,
+    businessClassification,
     metadata: { ...meta, folder },
   };
 }

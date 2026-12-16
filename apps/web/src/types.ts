@@ -7,8 +7,26 @@ export interface CalendarEvent {
   id: string; calendarId: string; title: string; start: string; end: string; allDay: boolean; timeZone: string; location: string; description: string; attendees: string[];
 }
 export interface ArtifactField { name: string; value: string; type: 'text' | 'checkbox' | 'unsupported'; }
+export interface DocumentDetectionInfo {
+  documentType?: string; classification?: string; confidence?: 'high' | 'medium' | 'low' | string;
+  reasons?: string[]; signature?: string | null; extension?: string; normalizedMimeType?: string;
+}
+export interface BusinessClassificationInfo {
+  label?: string;
+  confidenceScore?: number;
+  confidenceBand?: 'high' | 'medium' | 'low' | 'unknown' | string;
+  model?: string;
+  method?: string;
+  topMatches?: Array<{ label: string; score: number }>;
+  evidence?: { chunksUsed?: number; chunkCount?: number; aggregation?: string };
+  fallbackReason?: string | null;
+  classifiedAt?: string;
+}
 export interface Artifact {
   id: string; name: string; mimeType: string; size: number; pageCount: number; url: string; createdAt: string; source: string; parentId?: string; folder?: string; fields?: ArtifactField[];
+  documentType?: string; classification?: string; detection?: DocumentDetectionInfo;
+  businessClassification?: BusinessClassificationInfo;
+  processing?: { status: string; markdownGenerated?: boolean; error?: string; pageCount?: number };
 }
 export type ComputeMode = 'browser' | 'desktop';
 export interface BrowserSession {
@@ -83,5 +101,3 @@ export type Detail =
   | { type: 'delegate'; goalId?: string; milestoneId?: string }
   | { type: 'notifications' }
   | { type: 'computer' };
-
-

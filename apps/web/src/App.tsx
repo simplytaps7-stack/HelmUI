@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { Bell, Book, BookHeart, Brain, BriefcaseBusiness, Building2, CalendarCheck2, ChartColumnIncreasing, Check, CheckSquare, ClipboardList, FileStack, Grid2x2Plus, Handshake, Laptop, LayoutDashboard, Lightbulb, Megaphone, Menu, MessagesSquare, Monitor, Orbit, Palette, Plus, Trophy, Users, Workflow, X } from 'lucide-react';
+import { BadgeCheck, Bell, Book, BookHeart, Brain, Calculator, ChartColumnIncreasing, Check, CheckSquare, ClipboardList, FileSearch, FileStack, Grid2x2Plus, Landmark, Laptop, LayoutDashboard, Lightbulb, Menu, MessagesSquare, Monitor, Orbit, Palette, Plus, ReceiptText, Scale, Trophy, Workflow, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { useStore } from './store';
 import { useDevice } from './device';
@@ -34,15 +34,15 @@ const personalTabs: { id: Section; label: string; icon: typeof Lightbulb }[] = [
 
 const professionalTabs: { id: Section; label: string; icon: typeof Lightbulb }[] = [
   { id: 're-overview', label: 'Overview', icon: LayoutDashboard },
-  { id: 're-leads', label: 'Leads & Clients', icon: Users },
-  { id: 're-properties', label: 'Properties', icon: Building2 },
-  { id: 're-deals', label: 'Deals & Sales', icon: Handshake },
-  { id: 're-marketing', label: 'Marketing', icon: Megaphone },
-  { id: 're-workflows', label: 'Workflows', icon: Workflow },
-  { id: 're-calendar', label: 'Calendar & Visits', icon: CalendarCheck2 },
-  { id: 're-team', label: 'Team & Partners', icon: BriefcaseBusiness },
-  { id: 're-documents', label: 'Documents', icon: FileStack },
-  { id: 're-reports', label: 'Reports & Finance', icon: ChartColumnIncreasing },
+  { id: 're-leads', label: 'Tax Management', icon: Calculator },
+  { id: 're-properties', label: 'Transaction Audit', icon: ReceiptText },
+  { id: 're-deals', label: 'GST Verification', icon: BadgeCheck },
+  { id: 're-marketing', label: 'TDS Verification', icon: Scale },
+  { id: 're-workflows', label: 'Financial Audit', icon: Landmark },
+  { id: 're-calendar', label: 'Audit Evidence', icon: FileSearch },
+  { id: 're-team', label: 'Compliance & Filing', icon: ClipboardList },
+  { id: 're-documents', label: 'Audit Reports', icon: ChartColumnIncreasing },
+  { id: 're-reports', label: 'AI Workflows', icon: Workflow },
   { id: 'memory', label: 'Identity', icon: Brain },
 ];
 
@@ -66,105 +66,114 @@ function SectionPanel({ title, body, items }: { title: string; body: string; ite
 }
 
 function ReOverviewScreen() {
-  return <SectionPanel title="Overview" body="Business overview and priorities for your real estate workspace." items={[
-    'New leads and active prospects',
-    'Available properties',
-    'Upcoming property visits',
-    'Pending follow-ups',
-    'Active deals',
-    'AI-generated business insights',
-    'Tasks requiring your attention',
+  return <SectionPanel title="Overview" body="Tax and audit priorities, exceptions, and filing readiness for your workspace." items={[
+    'Pending tax calculations and reviews',
+    'Unverified transactions and mismatches',
+    'GST / TDS reconciliation status',
+    'Missing documents and evidence gaps',
+    'Upcoming compliance deadlines',
+    'AI-generated audit insights',
+    'Items requiring human approval',
   ]} />;
 }
 function ReLeadsScreen() {
-  return <SectionPanel title="Leads & Clients" body="Manage buyers, sellers and prospects in one place." items={[
-    'Capture leads from connected sources',
-    'Understand buyer budgets and preferences',
-    'Match buyers with properties',
-    'Track communication history',
-    'Prepare personalized follow-ups',
-    'Identify leads that need attention',
+  return <SectionPanel title="Tax Management" body="Calculate tax positions with source-backed, reviewable outputs." items={[
+    'Income tax calculations',
+    'GST calculations and verification',
+    'TDS calculations and verification',
+    'Professional/consultancy income tax tracking',
+    'Business income and capital gains calculations',
+    'Tax deduction and expense verification',
+    'Tax liability summaries and advance tax estimates',
   ]} />;
 }
 function RePropertiesScreen() {
-  return <SectionPanel title="Properties" body="Track listings and inventory with the context your team needs." items={[
-    'Property inventory and listings',
-    'Location, pricing, size and amenities',
-    'Owner and agent information',
-    'Property photographs and documents',
-    'Availability and listing status',
-    'Buyer-property matching',
+  return <SectionPanel title="Transaction Audit" body="Verify transactions against source records and surface exceptions." items={[
+    'Transaction, sales, and purchase verification',
+    'Payment and income verification',
+    'Bank and cash transaction reconciliation',
+    'Invoice and receipt verification',
+    'Identify duplicate transactions',
+    'Identify missing financial records',
   ]} />;
 }
 function ReDealsScreen() {
-  return <SectionPanel title="Deals & Sales" body="Track opportunities from negotiation to close." items={[
-    'Deal pipeline',
-    'Buyer and seller negotiations',
-    'Offer preparation',
-    'Deal status tracking',
-    'Commission calculations',
-    'Transaction follow-ups',
+  return <SectionPanel title="GST Verification" body="Reconcile GST records and validate ITC with evidence." items={[
+    'GST invoice verification',
+    'Input Tax Credit (ITC) verification',
+    'Output GST calculation verification',
+    'Purchase and sales reconciliation',
+    'GST return data verification',
+    'Identify mismatches and missing invoices',
+    'GST liability reconciliation',
   ]} />;
 }
 function ReMarketingScreen() {
-  return <SectionPanel title="Marketing" body="Create and manage property marketing with approval before publishing." items={[
-    'Property listing descriptions',
-    'Social media content',
-    'Marketing campaigns',
-    'Email and WhatsApp message drafts',
-    'Lead-generation campaigns',
-    'Campaign performance',
+  return <SectionPanel title="TDS Verification" body="Check TDS applicability, deductions, and certificates." items={[
+    'TDS applicability checks',
+    'TDS calculation verification',
+    'Professional/contractor payment TDS verification',
+    'Rent-related TDS verification',
+    'Vendor payment verification',
+    'TDS deduction and certificate reconciliation',
+    'Identify short deductions and defaults',
   ]} />;
 }
 function ReWorkflowsScreen() {
-  return <SectionPanel title="Workflows" body="Reusable AI workflows that execute real work with approvals and control." items={[
-    'New lead handling — capture, qualify and organize leads',
-    'Buyer-property matching — find suitable properties',
-    'Property listing — prepare content and publish after approval',
-    'Follow-up automation — prepare and schedule follow-ups',
-    'Property visit — coordinate availability and appointments',
-    'Market research — collect and summarize market information',
-    'Deal documentation — prepare document checklists and drafts',
-    'Weekly business report — compile activity and sales performance',
+  return <SectionPanel title="Financial Audit" body="Review financial statements and detect discrepancies with traceable evidence." items={[
+    'Income and expense verification',
+    'Bank statement and ledger reconciliation',
+    'Profit and loss verification',
+    'Balance sheet verification',
+    'Payables and receivables verification',
+    'Expense classification',
+    'Financial discrepancy detection',
   ]} />;
 }
 function ReCalendarScreen() {
-  return <SectionPanel title="Calendar & Visits" body="Coordinate meetings and property visits." items={[
-    'Property viewing appointments',
-    'Client meetings',
-    'Follow-up reminders',
-    'Agent availability',
-    'Appointment confirmations',
+  return <SectionPanel title="Audit Evidence & Documents" body="Collect, extract, and match evidence to every transaction and calculation." items={[
+    'Collect invoices and receipts',
+    'Extract financial information from PDFs',
+    'Read bank statements',
+    'Extract information from agreements',
+    'Match documents with transactions',
+    'Maintain source references and page numbers',
+    'Identify missing documents',
+    'Generate audit evidence packages',
   ]} />;
 }
 function ReTeamScreen() {
-  return <SectionPanel title="Team & Partners" body="Manage people, responsibilities and collaboration." items={[
-    'Agents and employees',
-    'Property owners',
-    'Developers and brokers',
-    'Assigned responsibilities',
-    'Collaboration and approvals',
-    'Role-based access',
+  return <SectionPanel title="Compliance & Filing Preparation" body="Prepare filing-ready outputs with deadlines and mandatory human approval." items={[
+    'GST return preparation',
+    'TDS return preparation',
+    'Income tax return data preparation',
+    'Advance tax preparation',
+    'Compliance deadline tracking',
+    'Identify pending compliance activities',
+    'Prepare filing-ready reports',
+    'Human approval before submission',
   ]} />;
 }
 function ReDocumentsScreen() {
-  return <SectionPanel title="Documents" body="Keep property and transaction documents organized and reviewable." items={[
-    'Property documents',
-    'Agreements and contracts',
-    'Client documents',
-    'Marketing assets',
-    'Document extraction and summaries',
-    'Expiry and missing-document alerts',
+  return <SectionPanel title="Audit Reports & Insights" body="Review evidence-backed reports across tax, GST, TDS, and financial audits." items={[
+    'Tax liability reports',
+    'GST reconciliation reports',
+    'TDS reconciliation reports',
+    'Transaction audit reports',
+    'Income and expense reports',
+    'Unverified transaction reports',
+    'Financial discrepancy reports',
+    'Audit completion summaries',
   ]} />;
 }
 function ReReportsScreen() {
-  return <SectionPanel title="Reports & Finance" body="Understand performance across sales, marketing and operations." items={[
-    'Lead conversion',
-    'Sales pipeline',
-    'Revenue and commission',
-    'Marketing expenditure',
-    'Agent performance',
-    'Business expenses',
+  return <SectionPanel title="AI Execution Workflows" body="Specialist agents execute auditable workflows; humans approve final actions." items={[
+    'Transaction Audit - collect, match, verify, report, seek approval',
+    'GST Verification - extract, reconcile, flag exceptions, request CA approval',
+    'Income Tax Calculation - classify, compute, cite sources, verify',
+    'Bank Reconciliation - import, match, flag anomalies, report',
+    'TDS Verification - check applicability, compute, reconcile, report',
+    'Human approval mandatory before filing, record changes, or final reports',
   ]} />;
 }
 
@@ -174,7 +183,7 @@ function OneSphereScreen({ tab, onTab }: { tab: Section; onTab: (s: Section) => 
   const tabs = mode === 'professional' ? professionalTabs : personalTabs;
   return <div className="stack" style={{ gap: 16 }}>
     <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-      {([{ id: 'personal', label: 'Personal' }, { id: 'professional', label: 'Professional · Real Estate' }] as const).map(m => {
+      {([{ id: 'personal', label: 'Personal' }, { id: 'professional', label: 'Professional · Tax & Auditing' }] as const).map(m => {
         const selected = mode === m.id;
         return <button key={m.id} onClick={() => onTab(m.id === 'personal' ? 'ideas' : 're-overview')} aria-pressed={selected} style={{ padding: '8px 14px', borderRadius: 999, border: `1px solid ${selected ? 'var(--accent)' : 'var(--line)'}`, background: selected ? 'var(--accent-soft)' : 'transparent', color: selected ? 'var(--accent)' : 'var(--muted)', cursor: 'pointer', fontWeight: 700 }}>
           {m.label}
@@ -182,8 +191,8 @@ function OneSphereScreen({ tab, onTab }: { tab: Section; onTab: (s: Section) => 
       })}
     </div>
     {mode === 'professional' && <Card style={{ padding: 14, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
-      <div style={{ fontWeight: 700 }}>Real Estate AI Operations Workspace</div>
-      <div className="small" style={{ marginTop: 4 }}>Manage leads, properties, deals and daily operations. AI executes work across connected apps with your approvals.</div>
+      <div style={{ fontWeight: 700 }}>Tax & Auditing AI Operations Workspace</div>
+      <div className="small" style={{ marginTop: 4 }}>Collect evidence, verify transactions, calculate tax, detect discrepancies, and prepare filing-ready reports. Specialist agents execute with your approval.</div>
     </Card>}
     <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
       {tabs.map(t => {
@@ -216,22 +225,22 @@ function OneSphereScreen({ tab, onTab }: { tab: Section; onTab: (s: Section) => 
 const pages: Partial<Record<Section, { title: string; subtitle: string; Screen: ComponentType }>> = {
   activity: { title: 'Activity', subtitle: 'Plans, progress, decisions and results.', Screen: ActivityScreen },
   workflow: { title: 'Workflow', subtitle: 'Workflow features coming later.', Screen: WorkflowScreen },
-  onesphere: { title: 'OneSphere', subtitle: 'Personal and real estate work in one place.', Screen: () => null },
+  onesphere: { title: 'OneSphere', subtitle: 'Personal and tax & auditing work in one place.', Screen: () => null },
   ideas: { title: 'Ideas', subtitle: 'Useful next steps, grounded in your world.', Screen: IdeasScreen },
   goals: { title: 'Goals', subtitle: 'Longer-term goals and things to keep an eye on.', Screen: GoalsScreen },
   tasks: { title: 'Tasks', subtitle: 'Tasks, progress, and related work.', Screen: TasksScreen },
   library: { title: 'Library', subtitle: 'Documents, files and saved artifacts.', Screen: FilesScreen },
   memory: { title: 'Identity', subtitle: 'Identity, personality and what your agent remembers.', Screen: MemoryScreen },
-  're-overview': { title: 'Overview', subtitle: 'Business overview and priorities.', Screen: ReOverviewScreen },
-  're-leads': { title: 'Leads & Clients', subtitle: 'Buyers, sellers and prospects.', Screen: ReLeadsScreen },
-  're-properties': { title: 'Properties', subtitle: 'Listings and inventory.', Screen: RePropertiesScreen },
-  're-deals': { title: 'Deals & Sales', subtitle: 'Opportunities and transactions.', Screen: ReDealsScreen },
-  're-marketing': { title: 'Marketing', subtitle: 'Campaigns and lead generation.', Screen: ReMarketingScreen },
-  're-workflows': { title: 'Workflows', subtitle: 'Automated business processes with approvals.', Screen: ReWorkflowsScreen },
-  're-calendar': { title: 'Calendar & Visits', subtitle: 'Meetings and property visits.', Screen: ReCalendarScreen },
-  're-team': { title: 'Team & Partners', subtitle: 'Agents, owners and collaborators.', Screen: ReTeamScreen },
-  're-documents': { title: 'Documents', subtitle: 'Contracts and property files.', Screen: ReDocumentsScreen },
-  're-reports': { title: 'Reports & Finance', subtitle: 'Revenue, pipeline and performance.', Screen: ReReportsScreen },
+  're-overview': { title: 'Overview', subtitle: 'Tax and audit priorities and exceptions.', Screen: ReOverviewScreen },
+  're-leads': { title: 'Tax Management', subtitle: 'Calculations, liabilities, and deductions.', Screen: ReLeadsScreen },
+  're-properties': { title: 'Transaction Audit', subtitle: 'Verify transactions against source records.', Screen: RePropertiesScreen },
+  're-deals': { title: 'GST Verification', subtitle: 'Invoices, ITC, and GST reconciliation.', Screen: ReDealsScreen },
+  're-marketing': { title: 'TDS Verification', subtitle: 'Applicability, deductions, and certificates.', Screen: ReMarketingScreen },
+  're-workflows': { title: 'Financial Audit', subtitle: 'Statements, ledgers, and discrepancies.', Screen: ReWorkflowsScreen },
+  're-calendar': { title: 'Audit Evidence', subtitle: 'Documents, extraction, and evidence packages.', Screen: ReCalendarScreen },
+  're-team': { title: 'Compliance & Filing', subtitle: 'Filing prep with deadlines and approvals.', Screen: ReTeamScreen },
+  're-documents': { title: 'Audit Reports', subtitle: 'Evidence-backed audit and reconciliation reports.', Screen: ReDocumentsScreen },
+  're-reports': { title: 'AI Workflows', subtitle: 'Agent workflows with mandatory human approval.', Screen: ReReportsScreen },
   apps: { title: 'Apps', subtitle: 'Connections, capabilities and what your agent remembers.', Screen: AppsScreen },
   computer: { title: 'Computer', subtitle: 'Live desktop and session history.', Screen: ComputerScreen },
   mail: { title: 'Mail', subtitle: 'The conversations behind your work.', Screen: MailScreen },
