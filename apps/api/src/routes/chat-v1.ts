@@ -8,7 +8,12 @@ import { getDb } from "../db/client.js";
 import { actionAudits, actions, activityEntries, agentIdentities, browserSessionEvents, browserSessions, chatRunEvents, chatRuns, threadMessages, threads } from "../db/schema.js";
 import { newId } from "../lib/ids.js";
 import { env, aiConfig } from "../config/env.js";
-import OpenAI from "openai";
+import { aiComplete, assertAiBudget } from "../lib/ai.js";
+import { toolResultForModel, UNTRUSTED_SYSTEM_RULE } from "../lib/untrusted.js";
+import { assertPublicUrl } from "../lib/net-guard.js";
+
+// Single-quote for bash: nothing inside is expanded ($(), backticks, $VAR).
+const shq = (v: string) => `'${v.replace(/'/g, "'\\''")}'`;
 import { workerFetch } from "../lib/browser-worker.js";
 import { kdeControl } from "../lib/kde-control.js";
 import { computeActionHash } from "./actions.js";
@@ -63,6 +68,7 @@ async function recordAction(userId: string, title: string, kind: string, data: R
 }
 
 async function createBrowserSession(userId: string, threadId: string, url: string, mode: "browser"|"desktop", title?: string) {
+  if (url) await assertPublicUrl(url);
   const now = new Date();
   const id = mode === "desktop" ? newId("dks") : newId("brs");
   const row = { id, userId, threadId, mode, provider: mode==="desktop" ? "kde-desktop" : "playwright-worker", status: "starting", controlState: "agent", title: title?.trim() || (mode==="desktop"?"Desktop session":"Browser session"), url, screenshotArtifactId: null, lastError: null, metadata: {}, createdAt: now, updatedAt: now, closedAt: null } as any;
@@ -82,9 +88,8 @@ async function createBrowserSession(userId: string, threadId: string, url: strin
     const wake = await kdeControl("/info");
     if (wake.ok) {
       await getDb().update(browserSessions).set({ status: "active", lastError: null, updatedAt: new Date() }).where(eq(browserSessions.id, id));
-      const escapedUrl = (url || "").replace(/'/g, "'\\''");
       const cmd = url
-        ? `export DISPLAY=:1; nohup xdg-open ${JSON.stringify(url)} >/tmp/desktop-open.log 2>&1 &`
+        ? `export DISPLAY=:1; nohup xdg-open ${shq(url)} >/tmp/desktop-open.log 2>&1 &`
         : "true";
       if (cmd !== "true") {
         const bash = await kdeControl("/bash", { method: "POST", body: JSON.stringify({ command: cmd, timeout: 15 }) });
@@ -227,7 +232,8 @@ async function executeUiTool(name: string, args: any, ctx: { userId: string; thr
     if (type === "open_url") {
       const url = String(args.url || "");
       if (!/^https?:\/\//i.test(url)) throw new Error("open_url requires http(s) url");
-      const cmd = `export DISPLAY=:1; nohup xdg-open ${JSON.stringify(url)} >/tmp/desktop-open.log 2>&1 &`;
+      await assertPublicUrl(url);
+      const cmd = `export DISPLAY=:1; nohup xdg-open ${shq(url)} >/tmp/desktop-open.log 2>&1 &`;
       r = await kdeControl("/bash", { method: "POST", body: JSON.stringify({ command: cmd, timeout: 15 }) });
       if (r.ok) await getDb().update(browserSessions).set({ url, status: "active", updatedAt: new Date(), lastError: null }).where(eq(browserSessions.id, sessionId));
     } else if (type === "click") {
@@ -249,10 +255,13 @@ async function executeUiTool(name: string, args: any, ctx: { userId: string; thr
       r = await kdeControl("/drag", { method: "POST", body: JSON.stringify({ from_x: args.from_x, from_y: args.from_y, to_x: args.to_x, to_y: args.to_y, button: args.button || "left" }) });
     } else if (type === "observe") {
       r = await kdeControl("/observe");
-    } else if (type === "launch") {
-      r = await kdeControl("/launch", { method: "POST", body: JSON.stringify({ command: args.command || "" }) });
-    } else if (type === "bash") {
-      r = await kdeControl("/bash", { method: "POST", body: JSON.stringify({ command: args.command || "", timeout: args.timeout || 30 }) });
+    } else if (type === "launch" || type === "bash") {
+      // Arbitrary shell on the desktop is high risk: it waits for the user's approval instead of running now.
+      const command = String(args.command || "").trim();
+      if (!command) throw new Error("command is required");
+      const action = await recordAction(ctx.userId, `Run on desktop: ${command.slice(0, 80)}`, "desktop.command", { op: type, command, timeout: Number(args.timeout) || 30, sessionId });
+      cards.push({ type:"review", actionId: action.id });
+      return { cards, result: { ok:true, sessionId, type, status: "awaiting_review", actionId: action.id, note: "Command not run yet: it runs once the user approves it." } };
     } else if (type === "clipboard_get") {
       r = await kdeControl("/clipboard");
     } else if (type === "clipboard_set") {
@@ -698,8 +707,10 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       `Tone: ${agentTone}.`,
       agentPov ? `Point of view / personality instructions: ${agentPov}` : "",
       "Use tools when they match the request. Step 11 real task tools (execute directly when asked): create_goal, list_goals, list_tasks, read_email, search_email, draft_email, remember, open_screen. propose_event creates an approval-gated calendar action (no direct calendar mutation) and you must say approval is required. track_website is not implemented. For UI cards use show_* tools. For browser/desktop requests call open_browser_session. For Playwright browser sessions (brs_*) use browser_action to navigate/click/type/key/scroll/wait/select/read/screenshot in sequence. For desktop control use desktop_action/desktop_workflow. For sensitive/external actions also use create_approval_action when appropriate; never claim external side effects are done without approval flow. Keep text concise and report actual tool results.",
+      UNTRUSTED_SYSTEM_RULE,
     ].filter(Boolean).join(" ");
 
+    await assertAiBudget({ userId, threadId: body.threadId }); // refuse before streaming starts, so the client gets a clean 429
     if (wantsStream) {
       res.setHeader("Content-Type", "text/event-stream");
       res.setHeader("Cache-Control", "no-cache");
@@ -707,7 +718,7 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       emit("run.started", { runId, threadId: body.threadId, assistantMessageId });
     }
 
-    const openai = new OpenAI({ apiKey: aiConfig.apiKey, ...(aiConfig.baseURL ? { baseURL: aiConfig.baseURL } : {}) });
+    const turn = { tokens: 0 };
     const history = await getDb().select().from(threadMessages)
       .where(and(eq(threadMessages.threadId, body.threadId), eq(threadMessages.userId, userId)))
       .orderBy(desc(threadMessages.createdAt)).limit(20);
@@ -719,7 +730,13 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
     // full declared above
     let hadToolCalls = false;
     for (let round = 0; round < 5; round++) {
-      const completion = await openai.chat.completions.create({ model: aiConfig.model, messages, tools: uiToolDefs, tool_choice: "auto" }, { signal: controller.signal });
+      let completion: any;
+      try {
+        completion = await aiComplete({ messages, tools: uiToolDefs, tool_choice: "auto" }, { userId, threadId: body.threadId, purpose: "chat", signal: controller.signal, turn });
+      } catch (e: any) {
+        if (e instanceof AppError && (e.code === "budget_exceeded" || e.code === "ai_unavailable")) { full = `I had to stop: ${e.message}`; await persistMessageState(full); if (wantsStream) emit("message.delta", { runId, assistantMessageId, delta: full }); break; }
+        throw e;
+      }
       const msg: any = completion.choices[0]?.message || {};
       if (msg.tool_calls?.length) {
         messages.push(msg);
@@ -729,7 +746,7 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
           try {
             const out = await executeUiTool(tc.function?.name || "", args, { userId, threadId: body.threadId, computeMode: (body.computeMode === "desktop" ? "desktop" : "browser") as "browser" | "desktop" });
             for (const card of out.cards || []) await pushCard(card);
-            messages.push({ role: "tool", tool_call_id: tc.id, content: JSON.stringify(out.result || { ok:true }) });
+            messages.push({ role: "tool", tool_call_id: tc.id, content: toolResultForModel(tc.function?.name || "", out.result || { ok:true }) });
           } catch (e:any) {
             messages.push({ role: "tool", tool_call_id: tc.id, content: JSON.stringify({ ok:false, error: e?.message || String(e) }) });
           }

@@ -1,4 +1,5 @@
 ﻿import { and, desc, eq } from "drizzle-orm";
+import { guardedFetch } from "../lib/net-guard.js";
 import { Router } from "express";
 import { z } from "zod";
 import { getDb } from "../db/client.js";
@@ -216,19 +217,13 @@ filesRouter.post("/import", requireAuth, validateBody(importSchema), async (req,
     let source = body.source?.trim() || "import";
     const metadata: Record<string, unknown> = { ...safeMetadata(body.metadata), folder: (body.folder || (safeMetadata(body.metadata).folder as string) || "Imported").trim() || "Imported" };
     if (!buf && body.url) {
-      const url = new URL(body.url);
-      if (!["http:", "https:"].includes(url.protocol)) throw new AppError({ code: "invalid_url", message: "Only http/https URLs are supported", status: 400, retryable: false });
-      const host = url.hostname.toLowerCase();
-      if (host === "localhost" || host === "127.0.0.1" || host === "::1" || host.startsWith("10.") || host.startsWith("192.168.") || host.startsWith("169.254.") || /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)) {
-        throw new AppError({ code: "invalid_url", message: "URL host is not allowed", status: 400, retryable: false });
-      }
-      const r = await fetch(url.toString(), { redirect: "follow", signal: AbortSignal.timeout(10000) });
+      const r = await guardedFetch(body.url, { signal: AbortSignal.timeout(10000) }); // http(s) + public hosts only, every redirect re-checked
       if (!r.ok) throw new AppError({ code: "import_failed", message: `Failed to fetch URL (${r.status})`, status: 502, retryable: r.status >= 500 });
       const arr = Buffer.from(await r.arrayBuffer());
       if (arr.length > MAX_FILE_BYTES) throw new AppError({ code: "file_too_large", message: `File exceeds max size (${MAX_FILE_BYTES} bytes)`, status: 413, retryable: false });
       buf = arr;
       source = "url_import";
-      metadata.importedFromUrl = url.toString();
+      metadata.importedFromUrl = body.url;
     }
     if (!buf) throw new AppError({ code: "invalid_file", message: "No import content provided", status: 400, retryable: false });
     const id = newId("file");

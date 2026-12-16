@@ -92,6 +92,7 @@ const handlers: Record<string, Handler> = {
   "action.execute.calendar.create": handleActionExecute,
   "action.execute.calendar.update": handleActionExecute,
   "action.execute.calendar.delete": handleActionExecute,
+  "action.execute.desktop.command": handleActionExecute,
   "mail.sync": handleMailSync,
   "calendar.sync": handleCalendarSync,
   "ideas.refresh": handleIdeasRefresh,

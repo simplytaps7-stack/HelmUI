@@ -614,3 +614,14 @@ ode payload_api/email/test_email_management_e2e.mjs.
 - [x] Audit record: `GET /v1/workflow-runs/:id/audit` (trigger, requester, version, ordered run + approval timeline, step results, approvals, model usage 0 for deterministic runs).
 - [x] UI (Workflows): Auto-run button, Improve (Harness 2), Audit panel with download. Version numbers allocated at insert time (fixes race between automatic and manual improvements; also for procedure skills).
 - Evidence: `Docs/test.md` WF-H2-01. Not verified here: real KDE desktop and browser-worker execution (not available in this sandbox).
+
+## Hachi H1 — AI resilience, spend caps, untrusted content, network guard, chat shell approval (2026-12-16, verified, autonomy rule)
+- [x] Resilient AI calls (`apps/api/src/lib/ai.ts` `aiComplete`): timeout `AI_TIMEOUT_MS`, SDK retries `AI_MAX_RETRIES`, fallback model `LLM_FALLBACK_MODEL` on provider-side errors; used by chat, legacy chat, agent runs, Harness 2 (skills + playbooks).
+- [x] Spend caps + ledger: table `ai_usage` (migration 0025); caps per turn / thread / user-day (`AI_*_TOKEN_CAP`, 0 disables); chat stops with a message, HTTP 429 `budget_exceeded`; `GET /v1/me/ai-usage`.
+- [x] `/api/chat` legacy proxy requires login (was open).
+- [x] Untrusted-content wrapping (`lib/untrusted.ts`): browser, desktop, email, document-evidence, website and skill tool output reaches the model as `untrusted_content` data + system rule.
+- [x] Network guard (`lib/net-guard.ts`): http(s) only, no localhost/private/link-local/metadata (DNS-resolved), redirects re-checked; wired into track_website, file URL import, browser-worker `/sessions` + `/navigate`, desktop open_url / desktop session start. `NET_GUARD_ALLOW_PRIVATE=true` for local LAN testing. Desktop xdg-open URL now single-quoted for bash (was JSON-quoted, `$()` could expand).
+- [x] Chat desktop `bash`/`launch` create a `desktop.command` approval action (review card) instead of running; executor runs it via KDE control after Approve.
+- [x] Docs: README install steps, `.env` key table, features list; `apps/api/.env.example` lists every key; docker-compose passes the AI safety keys; root `.env.example` no longer carries an LLM key.
+- Migration rule: a new migration's journal `when` must be the current time (later than every branch's last migration), or Drizzle skips it on databases that already ran a newer entry.
+- Evidence: `Docs/test.md` HACHI-H1. Not verified here: a live LLM fallback switch (no second provider in sandbox) and approved desktop commands on a real KDE desktop.

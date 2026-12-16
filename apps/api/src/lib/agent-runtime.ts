@@ -4,6 +4,7 @@ import { agentRunCycles, agentRunEvents, agentRuns, workflowRuns, playbooks, pla
 import { newId } from "./ids.js";
 import { enqueueJob } from "./jobs.js";
 import { executeAgentTool, listAgentToolManifests } from "../routes/agent-tools.js";
+import { aiComplete } from "./ai.js";
 import { aiConfig } from "../config/env.js";
 import { startWorkflowRun } from "./workflow-runs.js";
 
@@ -143,7 +144,7 @@ function allowedToolNamesForMode(mode: string) {
   return allowed;
 }
 
-async function llmPickTool(objective: string, cycle: number, mode: string, meta?: Record<string, unknown>) {
+async function llmPickTool(userId: string, objective: string, cycle: number, mode: string, meta?: Record<string, unknown>) {
   const allowedNames = allowedToolNamesForMode(mode);
   const allowed: Array<{name:string;description:string;inputSchema:any}> = listAgentToolManifests().filter((t) => allowedNames.has(t.name)).map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema }));
   // Add hybrid-only virtual tools not in manifest list.
@@ -159,17 +160,14 @@ async function llmPickTool(objective: string, cycle: number, mode: string, meta?
   }
   if (!aiConfig.apiKey) return { ...pickSafeTool(objective, mode, meta), reason: "no_llm_fallback" };
   try {
-    const OpenAI = (await import("openai")).default;
-    const client = new OpenAI({ apiKey: aiConfig.apiKey, ...(aiConfig.baseURL ? { baseURL: aiConfig.baseURL } : {}) });
-    const resp = await client.chat.completions.create({
-      model: aiConfig.model,
+    const resp: any = await aiComplete({
       temperature: 0,
       messages: [
         { role: "system", content: "Select the next safe tool for an autonomous agent. Return strict JSON: {\"tool\":string,\"input\":object,\"done\":boolean,\"summary\":string}. Choose only from allowed tools. In hybrid mode you may invoke an approved deterministic playbook via invoke_playbook. Never choose side-effectful tools outside policy. Prefer done=true when objective is satisfied." },
         { role: "user", content: JSON.stringify({ objective, cycle, mode, allowed }) },
       ] as any,
       response_format: { type: "json_object" } as any,
-    } as any);
+    } as any, { userId, purpose: "agent_run" });
     const raw = resp.choices?.[0]?.message?.content || "{}";
     const parsed = JSON.parse(raw);
     const name = String(parsed.tool || "");
@@ -245,7 +243,7 @@ export async function processAgentRun(runId: string, workerId: string) {
   }
 
   await addAgentRunEvent(runId, run.userId, "cycle.started", { cycleNo, workerId }, cycleNo);
-  const decision: any = await llmPickTool(run.objective, cycleNo, String(run.mode || 'autonomous'), asObj((run as any).metadata));
+  const decision: any = await llmPickTool(run.userId, run.objective, cycleNo, String(run.mode || 'autonomous'), asObj((run as any).metadata));
   if (decision.done) {
     await db.update(agentRuns).set({ status: "completed", currentCycle: cycleNo, result: { summary: decision.summary || "completed" }, finishedAt: now(), updatedAt: now() } as any).where(eq(agentRuns.id, runId));
     await addAgentRunEvent(runId, run.userId, "run.completed", { summary: decision.summary || "completed" }, cycleNo);

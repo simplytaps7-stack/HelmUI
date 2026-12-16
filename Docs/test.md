@@ -615,3 +615,9 @@ o server running. Did not start/modify DB/service/config (unsafe). Helm API temp
 - Change: Harness 2 compose keeps a further edit only if it raises the score (skills + playbooks); fixes LLM rewrite undoing earlier fixes.
 - Evidence (fresh DB helm_sync0, API 8787): test_harness2 17/17 PASS twice; test_workflows_h2 18/18 PASS; test_governance 10/10 PASS; API typecheck + build exit 0.
 - Before fix the same suite showed 15/17 and 14/17 on the Tax-Auditing merge.
+
+## HACHI-H1 — AI resilience, caps, untrusted content, network guard, chat shell approval (2026-12-16)
+- API typecheck + build exit 0; web typecheck + build exit 0 (fresh DB helm_sync0, API 8787, migration 0025 applied).
+- `payload_api/hachi_h1/test_hachi_h1.py` 12/12 PASS: `/api/chat` 401 without login; `/v1/me/ai-usage` shape and zero for new user; track_website blocks 127.0.0.1, 169.254.169.254, localhost, 10.0.0.5 (400 `url_not_allowed`); file URL import blocks loopback and ftp; `desktop.command` action awaits review; approved without a desktop ends `failed` (never fake success).
+- Budget cap (manual): seeded 1,100,000 tokens in `ai_usage` for a user, `POST /v1/chat/runs` -> HTTP 429 `budget_exceeded` (`scope: daily, used 1100000, cap 1000000`).
+- Regressions: governance 10/10, harness2 17/17, workflows_h2 18/18, step11 12/12, step14 32/32 PASS.

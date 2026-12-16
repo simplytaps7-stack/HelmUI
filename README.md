@@ -100,18 +100,28 @@ All JavaScript packages (Express, Drizzle, React, Vite, OpenAI SDK, `@huggingfac
 pnpm install
 ```
 
-**`apps/api/.env` keys you must set** (copy from `apps/api/.env.example`, then add the missing ones):
+**Step-by-step install:**
 
 ```bash
-DATABASE_URL=postgres://helm:helm@localhost:5432/helm
-PORT=8787                       # the web dev proxy expects 8787
-CORS_ORIGIN=http://localhost:5173
-ALLOW_DEV_SESSION=true          # local login without Google
-LLM_API_KEY=... LLM_BASE_URL=... LLM_MODEL=...   # or OPENAI_API_KEY / OPENAI_MODEL
-# Optional KDE desktop control:
-KDE_CONTROL_URL=http://localhost:8080   # use http://desktop:8080 only when Helm itself runs in docker-compose
-KDE_CONTROL_TOKEN=...
+git clone <your fork of HelmUI> && cd HelmUI && git checkout Developement
+corepack enable && corepack prepare pnpm@10.15.0 --activate
+pnpm install
+docker compose up -d postgres            # or point DATABASE_URL at your own Postgres 16
+cp apps/api/.env.example apps/api/.env   # then fill in the AI key (below)
+pnpm db:migrate
 ```
+
+**`apps/api/.env`**: `apps/api/.env.example` lists every key with comments. Only `DATABASE_URL` is required; empty keys switch their feature off.
+
+| Group | Keys | Needed for |
+|---|---|---|
+| Core | `DATABASE_URL`, `PORT=8787`, `CORS_ORIGIN`, `SESSION_SECRET`, `REDIS_URL` (optional) | everything; the web dev proxy expects port 8787 |
+| Login | `ALLOW_DEV_SESSION=true` (local only), `GOOGLE_CLIENT_ID/SECRET`, `GOOGLE_OAUTH_REDIRECT_URL`, `AUTH_COOKIE_*`, `CSRF_ENFORCE` | dev login without Google, or Google Sign-In |
+| AI model | `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` (or `OPENAI_API_KEY` / `OPENAI_BASE_URL` / `OPENAI_MODEL`) | chat, agent runs, Harness 2 rewrites |
+| AI safety | `AI_TIMEOUT_MS` (45000), `AI_MAX_RETRIES` (2), `LLM_FALLBACK_MODEL`, `AI_TURN_TOKEN_CAP` (60000), `AI_SESSION_TOKEN_CAP` (400000), `AI_DAILY_TOKEN_CAP` (1000000), `NET_GUARD_ALLOW_PRIVATE` (false) | timeouts, fallback model, spend caps, blocking internal URLs |
+| Mail / calendar | `COMPOSIO_API_KEY`, `COMPOSIO_GMAIL_AUTH_CONFIG_ID`, `COMPOSIO_GOOGLECALENDAR_AUTH_CONFIG_ID` | Gmail and Google Calendar connections |
+| Computer | `BROWSER_WORKER_URL`, `WORKER_TOKEN`, `KDE_CONTROL_URL` (`http://localhost:8080`; `http://desktop:8080` only inside docker-compose), `KDE_CONTROL_TOKEN`, `DESKTOP_URL` | browser sessions and the KDE desktop |
+| Documents | `PADDLEOCR_VL_*`, `HELM_OCR_ARTIFACT_SECRET` | optional OCR service |
 
 Never commit `apps/api/.env`.
 
@@ -125,7 +135,24 @@ pnpm dev:web                        # web on http://localhost:5173
 
 **Optional KDE desktop** (agent-desktop v1.4.0 is installed in the image): `docker compose build desktop && docker compose up -d desktop`, then open http://localhost:3000.
 
-**Check it works:** `python3 payload_api/governance/test_governance.py --base-url http://localhost:8787` should print `SUMMARY 10/10 PASS`.
+**Check it works:** `python3 payload_api/governance/test_governance.py --base-url http://localhost:8787` should print `SUMMARY 10/10 PASS`; `python3 payload_api/hachi_h1/test_hachi_h1.py --base-url http://localhost:8787` should print `12/12 passed`.
+
+### Features included (Developement)
+
+- **Chat assistant** with tools: mail, calendar, files, tasks, memory notes, website tracking, browser and desktop control. Answers stream; runs can be cancelled.
+- **Approvals before side effects**: sending email, calendar changes, and desktop shell/launch commands from chat wait for your Approve/Deny. Each one is bound to its exact inputs and audited.
+- **Computer**: a browser worker plus a KDE desktop (agent-desktop v1.4.0) that the agent can drive; you can take over (human control).
+- **Playbooks and workflows**: step graphs (desktop, browser, API, script, file, condition, approval, email). Destructive steps pause for approval; file paths stay inside the workspace.
+- **Harness 2**: practices a skill or playbook, proposes improvements and keeps them only when they score better. Includes a scheduled auto-runner and a run audit record.
+- **Files and documents**: upload, URL import, evidence search, optional OCR.
+- **Connections**: Gmail and Google Calendar via Composio; Google Sign-In.
+- **AI safety (from the Hachi review, 2026-12-16)**:
+  - *Resilient AI calls*: per-call timeout, retries with backoff, and an optional fallback model (`LLM_FALLBACK_MODEL`).
+  - *Spend caps*: token caps per turn, per chat thread and per user per day. Every call is logged in `ai_usage`. You can check today's usage at `GET /v1/me/ai-usage`. A chat that hits a cap stops with a clear message (HTTP 429 `budget_exceeded`).
+  - *Untrusted-content wrapping*: web pages, emails, documents and desktop output reach the model marked as data, never as instructions (prompt-injection defence).
+  - *Network guard*: server-side fetches refuse localhost, private, link-local and cloud-metadata addresses. This covers website tracking, URL file import and browser/desktop open URL, and every redirect is re-checked.
+  - *Login required* on the legacy `/api/chat` proxy.
+- **Checks**: `payload_api/` Python smoke tests (stdlib only), e.g. `hachi_h1`, `governance`, `harness2`, `step11`, `step14`.
 
 ## 🚀 Quick Start (Local dev)
 

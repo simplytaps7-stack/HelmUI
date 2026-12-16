@@ -7,6 +7,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { getDb } from "../db/client.js";
 import { playbookVersions, playbooks } from "../db/schema.js";
 import { aiConfig } from "../config/env.js";
+import { aiComplete } from "./ai.js";
 import { newId } from "./ids.js";
 import { AppError } from "../middleware/errors.js";
 import { executeAgentTool, listAgentToolManifests } from "../routes/agent-tools.js";
@@ -102,18 +103,16 @@ function proposeEdits(steps: PStep[], probe: Probe): Edit[] {
   return edits;
 }
 
-async function proposeLlmEdit(steps: PStep[], probe: Probe, lessons: Record<string, unknown>): Promise<Edit | null> {
+async function proposeLlmEdit(userId: string, steps: PStep[], probe: Probe, lessons: Record<string, unknown>): Promise<Edit | null> {
   if (!aiConfig.apiKey) return null;
   try {
-    const OpenAI = (await import("openai")).default;
-    const client = new OpenAI({ apiKey: aiConfig.apiKey, ...(aiConfig.baseURL ? { baseURL: aiConfig.baseURL } : {}), timeout: 20000 });
-    const resp = await client.chat.completions.create({
-      model: aiConfig.model, temperature: 0, response_format: { type: "json_object" } as any,
+    const resp: any = await aiComplete({
+      temperature: 0, response_format: { type: "json_object" } as any,
       messages: [
         { role: "system", content: "You improve a deterministic workflow (playbook). Step kinds: desktop, browser, api, script, file, condition, approval, email_send. api steps use inputs.tool from the tool list and inputs.input for arguments. Keep ids stable, keep steps that work, fix or remove failing ones, keep dependsOn valid, require approval on steps that change data. Return strict JSON {\"steps\":[...],\"reason\":string}." },
         { role: "user", content: JSON.stringify({ steps, practiceTrace: probe.trace, lessons, tools: listAgentToolManifests().map((t) => t.name) }) },
       ] as any,
-    } as any);
+    }, { userId, purpose: "harness2", timeoutMs: 20000 });
     const parsed = JSON.parse(resp.choices?.[0]?.message?.content || "{}");
     const next = normSteps(parsed.steps).slice(0, 200);
     if (!next.length || new Set(next.map((s) => s.id)).size !== next.length) return null;
@@ -134,7 +133,7 @@ export async function improvePlaybookFromRun(userId: string, runId: string, opts
 
   const baseSteps = normSteps(ver.steps);
   const baseline = await practicePlaybook(userId, baseSteps, realFailures);
-  const llm = await proposeLlmEdit(baseSteps, baseline, lessons.stats);
+  const llm = await proposeLlmEdit(userId, baseSteps, baseline, lessons.stats);
   const proposals = [...proposeEdits(baseSteps, baseline), ...(llm ? [llm] : [])].sort((a, b) => lessons.order.indexOf(a.type) - lessons.order.indexOf(b.type)).slice(0, k);
   const candidates: { edit: Edit; steps: PStep[]; probe: Probe }[] = [];
   for (const edit of proposals) { const steps = edit.apply(baseSteps); candidates.push({ edit, steps, probe: await practicePlaybook(userId, steps, realFailures) }); }
