@@ -139,8 +139,13 @@ export async function improvePlaybookFromRun(userId: string, runId: string, opts
   const candidates: { edit: Edit; steps: PStep[]; probe: Probe }[] = [];
   for (const edit of proposals) { const steps = edit.apply(baseSteps); candidates.push({ edit, steps, probe: await practicePlaybook(userId, steps, realFailures) }); }
   const helpful = candidates.filter((c) => c.probe.score > baseline.score);
-  let composed: { steps: PStep[]; probe: Probe } | null = null;
-  if (helpful.length > 1) { const steps = helpful.reduce((ss, c) => c.edit.apply(ss), baseSteps); composed = { steps, probe: await practicePlaybook(userId, steps, realFailures) }; }
+  // Greedy compose: start from the best single edit, keep each further edit only if it raises the score (a later edit, e.g. llm_rewrite, can undo earlier fixes).
+  let composed: { steps: PStep[]; probe: Probe; from: string[] } | null = null;
+  if (helpful.length > 1) {
+    const [first, ...rest] = [...helpful].sort((a, b) => b.probe.score - a.probe.score);
+    composed = { steps: first.steps, probe: first.probe, from: [first.edit.type] };
+    for (const c of rest) { const steps = c.edit.apply(composed.steps); const probe = await practicePlaybook(userId, steps, realFailures); if (probe.score > composed.probe.score) composed = { steps, probe, from: [...composed.from, c.edit.type] }; }
+  }
   const best = [...helpful.map((c) => ({ steps: c.steps, probe: c.probe, from: c.edit.type })), ...(composed ? [{ ...composed, from: "composed" }] : [])].sort((a, b) => b.probe.score - a.probe.score)[0];
 
   let adoptedVersion: number | null = null;
@@ -162,7 +167,7 @@ export async function improvePlaybookFromRun(userId: string, runId: string, opts
     outcome: adoptedVersion ? "adopted_pending_review" : "no_improvement", adoptedVersion,
     baseline: { score: baseline.score, trace: baseline.trace },
     candidates: candidates.map((c) => ({ edit: c.edit.type, reason: c.edit.reason, score: c.probe.score, helped: c.probe.score > baseline.score })),
-    composed: composed ? { score: composed.probe.score, from: helpful.map((c) => c.edit.type) } : null,
+    composed: composed ? { score: composed.probe.score, from: composed.from } : null,
     best: best ? { from: best.from, score: best.probe.score, needsRealRun: best.probe.trace.some((t) => t.outcome === "unverified") } : null,
     lessons: candidates.map((c) => ({ edit: c.edit.type, helped: c.probe.score > baseline.score, delta: c.probe.score - baseline.score })),
     editOrderUsed: lessons.order,

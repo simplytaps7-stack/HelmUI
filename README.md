@@ -81,6 +81,52 @@ docker compose down
 
 ---
 
+## 📦 Local install: dependencies (Developement, 2026-12-16)
+
+Install these once on your machine, then follow **Quick Start (Local dev)** below.
+
+| Need | Version | Used for | Install |
+|---|---|---|---|
+| Node.js | 22.x LTS (min 20.19) | API + web | https://nodejs.org |
+| pnpm | 10.15.0 (pinned in `package.json`) | workspace install/scripts | `corepack enable && corepack prepare pnpm@10.15.0 --activate` |
+| PostgreSQL | 16 | database | `docker compose up -d postgres` (or a native Postgres 16) |
+| Git | latest | source control | https://git-scm.com |
+| Python | 3.10+ (stdlib only, no pip packages) | smoke tests in `payload_api/` | https://python.org |
+| Docker | latest | optional: Postgres container + KDE desktop (`desktop` service) | https://docker.com |
+
+All JavaScript packages (Express, Drizzle, React, Vite, OpenAI SDK, `@huggingface/transformers` on domain branches, ...) install with one command:
+
+```bash
+pnpm install
+```
+
+**`apps/api/.env` keys you must set** (copy from `apps/api/.env.example`, then add the missing ones):
+
+```bash
+DATABASE_URL=postgres://helm:helm@localhost:5432/helm
+PORT=8787                       # the web dev proxy expects 8787
+CORS_ORIGIN=http://localhost:5173
+ALLOW_DEV_SESSION=true          # local login without Google
+LLM_API_KEY=... LLM_BASE_URL=... LLM_MODEL=...   # or OPENAI_API_KEY / OPENAI_MODEL
+# Optional KDE desktop control:
+KDE_CONTROL_URL=http://localhost:8080   # use http://desktop:8080 only when Helm itself runs in docker-compose
+KDE_CONTROL_TOKEN=...
+```
+
+Never commit `apps/api/.env`.
+
+**Run locally (two terminals):**
+
+```bash
+pnpm db:migrate                     # create/upgrade tables
+pnpm dev:api                        # API on http://localhost:8787
+pnpm dev:web                        # web on http://localhost:5173
+```
+
+**Optional KDE desktop** (agent-desktop v1.4.0 is installed in the image): `docker compose build desktop && docker compose up -d desktop`, then open http://localhost:3000.
+
+**Check it works:** `python3 payload_api/governance/test_governance.py --base-url http://localhost:8787` should print `SUMMARY 10/10 PASS`.
+
 ## 🚀 Quick Start (Local dev)
 
 > [!TIP]
