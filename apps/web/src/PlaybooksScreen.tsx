@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
-import { Circle, GitBranch, Maximize2, Minimize2, Play, Plus, RefreshCw, Save, Square, Trash2, Upload, Video, Wand2 } from 'lucide-react';
+import { Circle, Clock, FileText, GitBranch, Maximize2, Minimize2, Play, Plus, RefreshCw, Save, Sparkles, Square, Trash2, Upload, Video, Wand2 } from 'lucide-react';
 import { addEdge, Background, Controls, MiniMap, ReactFlow, useEdgesState, useNodesState, MarkerType } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { api, type AgentRunCycleDto, type AgentRunDto, type AgentRunEventDto, type BrowserSessionDto, type PlaybookDto, type PlaybookGraphDto, type PlaybookStepDto, type PlaybookVersionDto, type WorkflowRecordingDto, type WorkflowRunDto } from './api';
@@ -80,6 +80,8 @@ export default function PlaybooksScreen() {
   const [runs, setRuns] = useState<WorkflowRunDto[]>([]);
   const [activeRun, setActiveRun] = useState<WorkflowRunDto|null>(null);
   const [runEvents, setRunEvents] = useState<any[]>([]);
+  const [audit, setAudit] = useState<any>(null);
+  const [h2Msg, setH2Msg] = useState('');
   const esRef = useRef<EventSource|null>(null);
   const [workflowGraph, setWorkflowGraph] = useState<PlaybookGraphDto|null>(null);
   const [workflowGraphRunId, setWorkflowGraphRunId] = useState<string>('');
@@ -365,6 +367,10 @@ export default function PlaybooksScreen() {
   };
 
   const publishVersion = async () => { if (!sel || !selectedVersion) return; setBusy(true); setErr(''); try { await api.post(`/v1/playbooks/${sel.id}/versions/${selectedVersion}/publish`, {}); await loadVersions(sel.id, Number(selectedVersion)); await load(); } catch(e:any){ setErr(e?.message||'Publish failed'); } finally { setBusy(false); } };
+  // Harness 2: practice-mode improvement of this run's playbook -> draft version for review
+  const improveRun = async () => { if (!activeRun) return; setBusy(true); setErr(''); setH2Msg(''); try { const r = await api.post<any>(`/v1/workflow-runs/${activeRun.id}/improve`, {}); const imp = r?.improvement || {}; setH2Msg(imp.outcome === 'adopted_pending_review' ? `Harness 2: score ${imp.baseline?.score} -> ${imp.best?.score} (${imp.best?.from}). Draft v${imp.adoptedVersion} ready for review${imp.best?.needsRealRun ? '; needs a real run to confirm desktop/browser fixes' : ''}.` : 'Harness 2: no better version found; nothing changed.'); if (sel && imp.adoptedVersion) { await loadVersions(sel.id, imp.adoptedVersion); await pickVersion(sel.id, imp.adoptedVersion); } } catch(e:any){ setErr(e?.message||'Improve failed'); } finally { setBusy(false); } };
+  const loadAudit = async () => { if (!activeRun) return; try { const r = await api.get<any>(`/v1/workflow-runs/${activeRun.id}/audit`); setAudit(r?.audit || null); } catch(e:any){ setErr(e?.message||'Audit failed'); } };
+  const editSchedule = async () => { if (!sel) return; const cur = (sel as any)?.metadata?.schedule?.everyMinutes; const v = window.prompt('Run the latest PUBLISHED version automatically every N minutes (empty = off):', cur ? String(cur) : ''); if (v === null) return; const n = v.trim() ? Math.max(1, Math.floor(Number(v))) : null; if (v.trim() && !Number.isFinite(Number(v))) return; setBusy(true); try { await api.put(`/v1/playbooks/${sel.id}/schedule`, { everyMinutes: n }); setH2Msg(n ? `Auto-run every ${n} min (published version only).` : 'Auto-run off.'); await load(); } catch(e:any){ setErr(e?.message||'Schedule failed'); } finally { setBusy(false); } };
   const suggestFix = async () => { if (!activeRun || activeRun.status !== 'failed') return; setBusy(true); setErr(''); try { const r = await api.post<any>(`/v1/workflow-runs/${activeRun.id}/suggest-fix`, { note: 'Suggested fix from failed run (manual review required).' }); await load(); if (sel) { await loadVersions(sel.id, r?.draftVersion?.version); await pickVersion(sel.id, r?.draftVersion?.version); } } catch(e:any){ setErr(e?.message||'Suggest fix failed'); } finally { setBusy(false); } };
 
   const saveRunAsPlaybook = async () => {
@@ -619,6 +625,7 @@ export default function PlaybooksScreen() {
           {sel ? <Btn primary icon={Save} disabled={busy} onClick={()=>void saveGraphAsDraft()}>Save draft</Btn> : <Btn primary icon={Save} disabled={busy} onClick={()=>void saveNew()}>Create playbook</Btn>}
           {sel && selectedVersion && <Btn small ghost icon={Upload} disabled={busy} onClick={()=>void publishVersion()}>Publish</Btn>}
           {sel && <Btn icon={Play} disabled={busy || !(selectedVersion || sel.latestVersion)} onClick={()=>void runPlaybook()}>Run</Btn>}
+          {sel && <Btn small ghost icon={Clock} disabled={busy} onClick={()=>void editSchedule()}>{(sel as any)?.metadata?.schedule?.everyMinutes ? `Auto-run: ${(sel as any).metadata.schedule.everyMinutes}m` : 'Auto-run'}</Btn>}
         </div>
       </div>
       <ErrorNotice error={err} />
@@ -784,8 +791,13 @@ export default function PlaybooksScreen() {
         </div>
         <div>
           {activeRun ? <div style={{border:'1px solid var(--line)',borderRadius:12,padding:12,display:'flex',flexDirection:'column',gap:8}}>
-            <div className="between" style={{gap:8,flexWrap:'wrap'}}><div style={{fontWeight:600}}>Run timeline</div><div className="row" style={{gap:8,flexWrap:'wrap'}}>{pill(activeRun.status==='succeeded'?'good':activeRun.status==='failed'?'bad':activeRun.status==='waiting_approval'?'warn':'neutral', activeRun.status)}{activeRun.status==='succeeded' && <Btn small icon={Save} disabled={busy} onClick={()=>void saveRunAsPlaybook()}>Save as playbook</Btn>}{activeRun.status==='failed' && <Btn small icon={Wand2} disabled={busy} onClick={()=>void suggestFix()}>Suggest fix (draft)</Btn>}{(activeRun.status==='running'||activeRun.status==='queued'||activeRun.status==='waiting_approval') && <Btn small ghost icon={Square} disabled={busy} onClick={()=>void cancelRun()}>Cancel</Btn>}</div></div>
+            <div className="between" style={{gap:8,flexWrap:'wrap'}}><div style={{fontWeight:600}}>Run timeline</div><div className="row" style={{gap:8,flexWrap:'wrap'}}>{pill(activeRun.status==='succeeded'?'good':activeRun.status==='failed'?'bad':activeRun.status==='waiting_approval'?'warn':'neutral', activeRun.status)}{activeRun.status==='succeeded' && <Btn small icon={Save} disabled={busy} onClick={()=>void saveRunAsPlaybook()}>Save as playbook</Btn>}{activeRun.status==='failed' && <Btn small icon={Wand2} disabled={busy} onClick={()=>void suggestFix()}>Suggest fix (draft)</Btn>}{['failed','succeeded'].includes(activeRun.status) && <Btn small icon={Sparkles} disabled={busy} onClick={()=>void improveRun()}>Improve (Harness 2)</Btn>}<Btn small ghost icon={FileText} onClick={()=>void loadAudit()}>Audit</Btn>{(activeRun.status==='running'||activeRun.status==='queued'||activeRun.status==='waiting_approval') && <Btn small ghost icon={Square} disabled={busy} onClick={()=>void cancelRun()}>Cancel</Btn>}</div></div>
             <div className="small muted">Run: {activeRun.id}{activeRun.error ? ` · ${activeRun.error}` : ''}</div>
+            {h2Msg && <div className="small" style={{color:'var(--accent)'}}>{h2Msg}</div>}
+            {audit && audit.run?.id === activeRun.id && <div style={{border:'1px solid var(--line)',borderRadius:8,padding:8,maxHeight:220,overflowY:'auto'}}>
+              <div className="between"><div className="small" style={{fontWeight:600}}>Audit · trigger {audit.run.trigger} · v{audit.run.playbookVersion} · model tokens {audit.modelUsage?.tokens ?? 0} · approvals {audit.approvals?.length ?? 0}</div><a className="small" download={`audit-${activeRun.id}.json`} href={`data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(audit, null, 2))}`}>Download</a></div>
+              {(audit.timeline||[]).map((e:any,i:number)=><div key={i} className="small muted">{new Date(e.at).toLocaleTimeString()} · {e.source} · {e.event}{e.stepId ? ` · ${e.stepId}` : ''}</div>)}
+            </div>}
             {(() => { const linked = String((activeRun as any)?.linkedAgentRunId || (activeRun as any)?.input?.parentAgentRunId || (activeRun as any)?.input?.metadata?.parentAgentRunId || ''); return linked ? <div className="small muted">Linked agent run: <button className="link-btn" style={{padding:0}} onClick={()=>void loadAgentRun(linked)}>{linked}</button></div> : null; })()}
             {(() => { const stepStates = ((activeRun.stepRuns||activeRun.stepStates||[]) as any[]); const total = stepStates.length; const done = stepStates.filter((s:any)=>['succeeded','failed','skipped','cancelled'].includes(String(s.status))).length; const cur = activeRun.currentStepId ? stepStates.find((s:any)=>(s.stepId||s.id)===activeRun.currentStepId) : stepStates.find((s:any)=>['running','waiting_approval','blocked'].includes(String(s.status))); return <div className="small muted">Progress: {done}/{total} complete{cur ? ` · Current: ${String(cur.title||cur.stepId||cur.id||'step')} (${statusLabel(String(cur.status||'pending'))})` : ''} · node status overlay is read-only</div>; })()}
             <div style={{display:'flex',gap:8,overflowX:'auto',padding:'4px 0'}}>{((activeRun.stepRuns||activeRun.stepStates||[]) as any[]).map((s:any,i:number)=>{ const color=statusColor(s.status); const sid=s.stepId||s.id; const current = activeRun.currentStepId===sid || ['running','waiting_approval','blocked'].includes(String(s.status)); return <button key={sid||i} onClick={()=>{ setSelectedNodeId(String(sid)); }} style={{minWidth:150,border:`2px solid ${color}`,borderRadius:10,padding:8,background: current ? 'var(--accent-soft)' : 'var(--bg-2)', textAlign:'left', cursor:'pointer'}}><div className="small muted">{i+1}. {s.kind}</div><div style={{fontWeight:600,fontSize:12}}>{s.title||sid}</div><div className="small" style={{color}}>{statusLabel(String(s.status))}</div></button>; })}</div>

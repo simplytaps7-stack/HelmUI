@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { getDb } from "../db/client.js";
 import { agentRunCycles, agentRuns, playbookVersions, playbooks, procedureSkillRuns, procedureSkillVersions, procedureSkills, workflowRuns } from "../db/schema.js";
 import { newId } from "./ids.js";
@@ -67,10 +67,18 @@ export async function createProcedureSkillDraft(userId:string, body: {name:strin
 
 export async function createProcedureSkillVersion(userId:string, skillId:string, body: {description?:string; instructions?:string; inputs?:any[]; prerequisites?:string[]; toolRequirements?:string[]; steps?:any[]; provenance?:Json}) {
   const skill = await getOwnedSkill(userId,skillId);
-  const version = (skill.latestVersion||0) + 1;
   const spec = validateSpec({ name: skill.name, description: body.description || skill.description, steps: body.steps || [], toolRequirements: body.toolRequirements || [] });
-  const [row] = await getDb().insert(procedureSkillVersions).values({ id:newId('pskv'), skillId, userId, version, status:'draft', description: spec.description, instructions: clamp(body.instructions||'',20000), inputs: asArr(body.inputs).slice(0,100), prerequisites: asArr(body.prerequisites).map((x:any)=>clamp(String(x),240)).filter(Boolean).slice(0,100), toolRequirements: spec.toolRequirements, steps: spec.steps, validationReport: spec, testReport:null, provenance: body.provenance || skill.provenance || {}, approvedByUserId:null, approvedAt:null, publishedAt:null, createdAt: now() } as any).returning();
-  await getDb().update(procedureSkills).set({ latestVersion: version, updatedAt: now(), description: spec.description } as any).where(and(eq(procedureSkills.id,skillId), eq(procedureSkills.userId,userId)));
+  // version number taken at insert time; retry if a concurrent writer (e.g. Harness 2 job) took it first
+  let row: any; let version = 0;
+  for (let attempt = 0; ; attempt++) {
+    const [mx] = await getDb().select({ v: sql<number>`max(${procedureSkillVersions.version})` }).from(procedureSkillVersions).where(eq(procedureSkillVersions.skillId, skillId));
+    version = Number(mx?.v || 0) + 1;
+    try {
+  [row] = await getDb().insert(procedureSkillVersions).values({ id:newId('pskv'), skillId, userId, version, status:'draft', description: spec.description, instructions: clamp(body.instructions||'',20000), inputs: asArr(body.inputs).slice(0,100), prerequisites: asArr(body.prerequisites).map((x:any)=>clamp(String(x),240)).filter(Boolean).slice(0,100), toolRequirements: spec.toolRequirements, steps: spec.steps, validationReport: spec, testReport:null, provenance: body.provenance || skill.provenance || {}, approvedByUserId:null, approvedAt:null, publishedAt:null, createdAt: now() } as any).returning();
+      break;
+    } catch (e: any) { if ((e?.code ?? e?.cause?.code) !== "23505" || attempt >= 2) throw e; }
+  }
+  await getDb().update(procedureSkills).set({ latestVersion: sql`greatest(${procedureSkills.latestVersion}, ${version})`, updatedAt: now(), description: spec.description } as any).where(and(eq(procedureSkills.id,skillId), eq(procedureSkills.userId,userId)));
   return row;
 }
 

@@ -605,3 +605,11 @@ ode payload_api/email/test_email_management_e2e.mjs.
 - [x] Loop: a failed skill run queues `harness2.improve`; skipped while an earlier Harness 2 draft awaits review. Lessons (`GET /v1/procedure-skills/harness2/lessons`) order the next run's edits.
 - [x] API: `POST /v1/procedure-skills/:id/improve` {version?, k?}.
 - Evidence: `Docs/test.md` H2-01. Not done: no UI panel yet; workflows (playbooks) are not yet improved by Harness 2, only procedure skills.
+
+## Workflows: Harness 2, auto-runner, audit record, KDE shell gate (2026-12-16, verified, autonomy rule)
+- [x] Governance: desktop `bash` steps (shell on the KDE machine) pause for approval like `script`.
+- [x] Harness 2 for playbooks (`apps/api/src/lib/harness2-playbooks.ts`): practice probe (structural checks; read-only api tools execute; desktop/browser/script/file/email simulated), editors fix_unknown_tool, fix_broken_dependency, guard_side_effects, add_wait_before_ui_step (real desktop failure -> wait step; browser -> retry; marked needsRealRun), dedupe_steps, drop_failing_step, llm_rewrite. Adopts a draft version; human publishes. Auto-queued after a failed step; recorded as run event `harness2.improvement`; lessons shared with skills.
+- [x] Auto-runner (`apps/api/src/lib/playbook-schedule.ts`): `PUT /v1/playbooks/:id/schedule {everyMinutes|null}`; worker runs the latest PUBLISHED version (trigger `schedule`), skips unpublished playbooks; no chat, no model calls.
+- [x] Audit record: `GET /v1/workflow-runs/:id/audit` (trigger, requester, version, ordered run + approval timeline, step results, approvals, model usage 0 for deterministic runs).
+- [x] UI (Workflows): Auto-run button, Improve (Harness 2), Audit panel with download. Version numbers allocated at insert time (fixes race between automatic and manual improvements; also for procedure skills).
+- Evidence: `Docs/test.md` WF-H2-01. Not verified here: real KDE desktop and browser-worker execution (not available in this sandbox).

@@ -167,7 +167,7 @@ export async function getOwnedPlaybook(userId: string, id: string) {
   return row;
 }
 
-export async function startWorkflowRun(args: { userId: string; playbookId: string; version?: number; input?: Record<string, unknown>; idempotencyKey?: string | null }) {
+export async function startWorkflowRun(args: { userId: string; playbookId: string; version?: number; input?: Record<string, unknown>; idempotencyKey?: string | null; trigger?: string }) {
   const db = getDb();
   const pb = await getOwnedPlaybook(args.userId, args.playbookId);
   const versionNum = args.version ?? pb.latestVersion;
@@ -197,7 +197,7 @@ export async function startWorkflowRun(args: { userId: string; playbookId: strin
     sourceVersion: versionNum,
     createdBy: args.userId,
   });
-  const row = { id: runId, userId: args.userId, playbookId: pb.id, playbookVersion: versionNum, status: "queued" as const, trigger: "manual", input: { ...(args.input ?? {}), provenance: runProv }, stepStates, currentStepId: null, result: null, error: null, requestedBy: args.userId, idempotencyKey: idem, startedAt: null, finishedAt: null, createdAt: now, updatedAt: now };
+  const row = { id: runId, userId: args.userId, playbookId: pb.id, playbookVersion: versionNum, status: "queued" as const, trigger: args.trigger || "manual", input: { ...(args.input ?? {}), provenance: runProv }, stepStates, currentStepId: null, result: null, error: null, requestedBy: args.userId, idempotencyKey: idem, startedAt: null, finishedAt: null, createdAt: now, updatedAt: now };
   await db.insert(workflowRuns).values(row as any);
   await syncStepRunRows({ id: runId, userId: args.userId }, stepStates);
   await appendRunEvent(runId, args.userId, "run.queued", { playbookId: pb.id, version: versionNum, stepCount: steps.length });
@@ -391,6 +391,7 @@ const MUTATING_FILE_OPS = new Set(["write", "append", "mkdir", "delete", "remove
 export function isDestructiveStep(kind: string, input: Record<string, unknown>) {
   if (kind === "script") return true;
   if (kind === "file") return MUTATING_FILE_OPS.has(String(input.operation || input.op || input.action || "read").trim().toLowerCase());
+  if (kind === "desktop") return String(input.action || "").trim().toLowerCase() === "bash"; // shell on the KDE machine
   return false;
 }
 function insideRoot(target: string, root: string) { return target === root || target.startsWith(root + path.sep); }
@@ -788,6 +789,8 @@ export async function processWorkflowRun(runId: string, workerId: string) {
       await persistRun(run.id, run.userId, states, { status: "failed", currentStepId: step.id, error: msg, finishedAt: new Date() });
       await appendRunEvent(run.id, run.userId, "step.failed", { error: msg, idempotencyKey: stepIdempotencyKey }, step.id);
       await appendRunEvent(run.id, run.userId, "run.failed", { error: msg, stepId: step.id });
+      // Harness 2 loop: a failed step queues a practice-mode improvement (draft version awaiting human publish).
+      await enqueueJob({ userId: run.userId, kind: "harness2.playbook", payload: { runId: run.id }, idempotencyKey: `harness2:wfr:${run.id}`, maxAttempts: 2 }).catch(() => null);
       try {
         const parentAgentRunId = String((asObj((run as any).input) as any).parentAgentRunId || "");
         if (parentAgentRunId) {

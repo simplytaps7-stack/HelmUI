@@ -5,7 +5,7 @@
 // An adopted improvement is a draft version (validated + controlled-tested) and needs human approve + publish.
 import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "../db/client.js";
-import { procedureSkillRuns, procedureSkills, procedureSkillVersions } from "../db/schema.js";
+import { procedureSkillRuns, procedureSkills, procedureSkillVersions, workflowRunEvents } from "../db/schema.js";
 import { newId } from "./ids.js";
 import { aiConfig } from "../config/env.js";
 import { AppError } from "../middleware/errors.js";
@@ -19,7 +19,7 @@ type Edit = { type: string; reason: string; apply: (steps: Step[]) => Step[] };
 
 // Tools that only read data; everything else is simulated during practice.
 export const PRACTICE_SAFE_TOOLS = new Set(["list_tasks", "list_goals", "list_mail", "list_drafts", "get_draft", "read_email", "search_email", "search_document_evidence", "skills_list", "skill_view", "procedure_skills_list", "procedure_skill_view"]);
-const EDIT_TYPES = ["fix_unknown_tool", "guard_side_effects", "dedupe_steps", "drop_failing_step", "llm_rewrite"];
+const EDIT_TYPES = ["fix_unknown_tool", "fix_broken_dependency", "guard_side_effects", "add_wait_before_ui_step", "dedupe_steps", "drop_failing_step", "llm_rewrite"];
 const asObj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v)) ? v as Record<string, unknown> : {};
 
 function normSteps(raw: unknown): Step[] {
@@ -54,7 +54,7 @@ export async function practiceRun(userId: string, steps: Step[]): Promise<Probe>
   return { score, trace };
 }
 
-function closestTool(name: string, known: string[]) {
+export function closestTool(name: string, known: string[]) {
   const dist = (a: string, b: string) => {
     const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
     for (let j = 1; j <= b.length; j++) d[0][j] = j;
@@ -104,13 +104,15 @@ async function proposeLlmEdit(steps: Step[], probe: Probe, lessons: Record<strin
 // Harnessing level: aggregate which edit types helped in past improvements.
 export async function getHarnessLessons(userId: string) {
   const rows = await getDb().select().from(procedureSkillRuns).where(and(eq(procedureSkillRuns.userId, userId), eq(procedureSkillRuns.status, "harness2"))).orderBy(desc(procedureSkillRuns.createdAt)).limit(100);
+  // workflow improvements are recorded as run events; skills and workflows share one lesson pool
+  const wf = await getDb().select().from(workflowRunEvents).where(and(eq(workflowRunEvents.userId, userId), eq(workflowRunEvents.event, "harness2.improvement"))).orderBy(desc(workflowRunEvents.createdAt)).limit(100);
   const stats: Record<string, { tried: number; helped: number }> = {};
-  for (const r of rows) for (const l of (asObj(r.metadata).lessons as any[]) || []) {
+  for (const r of [...rows.map((x) => x.metadata), ...wf.map((x) => x.data)]) for (const l of (asObj(r).lessons as any[]) || []) {
     const s = (stats[l.edit] ||= { tried: 0, helped: 0 });
     s.tried++; if (l.helped) s.helped++;
   }
   const order = [...EDIT_TYPES].sort((a, b) => ((stats[b]?.helped ?? 0) + 1) / ((stats[b]?.tried ?? 0) + 2) - ((stats[a]?.helped ?? 0) + 1) / ((stats[a]?.tried ?? 0) + 2));
-  return { stats, order, improvements: rows.length };
+  return { stats, order, improvements: rows.length + wf.length };
 }
 
 export async function improveProcedureSkill(userId: string, skillId: string, opts: { version?: number; k?: number; trigger?: string } = {}) {

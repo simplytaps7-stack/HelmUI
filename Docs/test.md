@@ -604,3 +604,9 @@ o server running. Did not start/modify DB/service/config (unsafe). Helm API temp
 - `payload_api/harness2/test_harness2.py` 17/17 PASS with LLM editor (model rewrite probed alongside deterministic edits) and 17/17 PASS with no LLM key (composed edits score 3 > best single 2.25 > baseline 0.25).
 - Shows: faults found in practice, data-changing step simulated (task count unchanged), every edit probed, composition, v2 adopted as `tested` draft (not live), human approve+publish, no change for a good skill, lessons recorded and reused, failed run auto-triggers improvement, no pile-up while a draft awaits review.
 - Regressions: procedure skills harness 12/12, step7 harness 15/15, step1 harness 12/12, governance 10/10, step11 12/12, step12 12/12, step14 32/32, step16 14/14; ewf1 9/10 (sandbox blocks example.com, unrelated).
+
+## WF-H2-01 — Workflows: Harness 2, auto-runner, audit, KDE shell gate (2026-12-16)
+- API typecheck/build PASS; web typecheck/build PASS.
+- `payload_api/harness2/test_workflows_h2.py` 18/18 PASS: KDE shell step pauses; failed playbook auto-improved (tool fix, broken link fix, approval on change) as draft; human publish; direct run pauses before change, completes after approval; audit has trigger/requester/version, ordered run+approval events, 0 model tokens; failed KDE click -> wait step + needsRealRun; healthy run -> no change; scheduled published playbook auto-runs; unpublished skipped; workflow lessons shared.
+- Playwright UI click-through (Workflows screen): Run -> Improve (Harness 2) -> "score 0 -> 2, Draft v3 ready" -> Audit panel; 0 page errors. Found and fixed version-number race (auto + manual improvement).
+- Regressions: skills Harness 2 17/17, governance 10/10, step11 12/12, step12 12/12, step14 32/32, step16 14/14, harness step1 12/12, step3 8/8, step6 12/12, step7 15/15; ewf1 9/10 (sandbox blocks example.com).
