@@ -1,8 +1,9 @@
-﻿import { and, desc, eq } from "drizzle-orm";
+﻿import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
 import { getDb } from "../db/client.js";
-import { playbookVersions, playbooks, workflowRunEvents, workflowRuns } from "../db/schema.js";
+import { actionAudits, actions, playbookVersions, playbooks, workflowRunEvents, workflowRuns } from "../db/schema.js";
+import { improvePlaybookFromRun } from "../lib/harness2-playbooks.js";
 import { newId } from "../lib/ids.js";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError, validateBody } from "../middleware/errors.js";
@@ -106,6 +107,36 @@ workflowRunsRouter.post("/:id/cancel", requireAuth, async (req, res, next) => {
 const suggestFixSchema = z.object({
   note: z.string().trim().max(2000).optional().default(""),
 }).strict();
+
+// Harness 2: improve this run's playbook in practice mode; result is a draft version awaiting publish.
+const improveRunSchema = z.object({ k: z.number().int().min(1).max(6).optional() }).strict();
+workflowRunsRouter.post("/:id/improve", requireAuth, validateBody(improveRunSchema), async (req, res, next) => {
+  try { res.json({ improvement: await improvePlaybookFromRun(req.user!.id, String(req.params.id), req.body as any) }); } catch (err) { next(err); }
+});
+
+// Audit record: who started the run and how, every event, every approval decision, step results, model usage.
+workflowRunsRouter.get("/:id/audit", requireAuth, async (req, res, next) => {
+  try {
+    const userId = req.user!.id;
+    const run = await getOwnedRun(userId, String(req.params.id));
+    const events = await getDb().select().from(workflowRunEvents).where(and(eq(workflowRunEvents.runId, run.id), eq(workflowRunEvents.userId, userId))).orderBy(asc(workflowRunEvents.seq));
+    const states = Array.isArray(run.stepStates) ? run.stepStates as any[] : [];
+    const actionIds = Array.from(new Set([...states.flatMap((s) => [s?.actionId, s?.output?.approvalActionId]), ...events.map((e) => (e.data as any)?.actionId)].filter(Boolean).map(String)));
+    const acts = actionIds.length ? await getDb().select().from(actions).where(and(eq(actions.userId, userId), inArray(actions.id, actionIds))) : [];
+    const audits = actionIds.length ? await getDb().select().from(actionAudits).where(and(eq(actionAudits.userId, userId), inArray(actionAudits.actionId, actionIds))) : [];
+    const timeline = [
+      ...events.map((e) => ({ at: e.createdAt.toISOString(), source: "run", event: e.event, stepId: e.stepId ?? null, data: e.data ?? {} })),
+      ...audits.map((a) => ({ at: a.createdAt.toISOString(), source: "approval", event: a.event, actionId: a.actionId, data: a.detail ?? {} })),
+    ].sort((x, y) => x.at.localeCompare(y.at));
+    res.json({ audit: {
+      run: { id: run.id, playbookId: run.playbookId, playbookVersion: run.playbookVersion, status: run.status, trigger: run.trigger, requestedBy: run.requestedBy, createdAt: run.createdAt.toISOString(), startedAt: run.startedAt?.toISOString() ?? null, finishedAt: run.finishedAt?.toISOString() ?? null, error: run.error ?? null },
+      modelUsage: { llmCalls: 0, tokens: 0, note: "Deterministic playbook runs make no model calls." },
+      steps: await listStepRuns(run.id, userId),
+      approvals: acts.map((a) => ({ id: a.id, kind: a.kind, title: a.title, status: a.status, decidedAt: a.decidedAt?.toISOString() ?? null })),
+      timeline,
+    } });
+  } catch (err) { next(err); }
+});
 
 workflowRunsRouter.post("/:id/suggest-fix", requireAuth, validateBody(suggestFixSchema), async (req, res, next) => {
   try {

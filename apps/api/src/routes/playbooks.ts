@@ -126,6 +126,12 @@ async function getOwnedPlaybook(userId: string, id: string) {
   return row;
 }
 
+// Auto-runner: run the latest published version every N minutes (null turns it off).
+const scheduleSchema = z.object({ everyMinutes: z.number().int().min(1).max(10080).nullable() }).strict();
+playbooksRouter.put("/:id/schedule", requireAuth, validateBody(scheduleSchema), async (req, res, next) => {
+  try { const { setPlaybookSchedule } = await import("../lib/playbook-schedule.js"); res.json({ schedule: await setPlaybookSchedule(req.user!.id, String(req.params.id), (req.body as any).everyMinutes) }); } catch (err) { next(err); }
+});
+
 playbooksRouter.get("/", requireAuth, async (req, res, next) => {
   try {
     const userId = req.user!.id;

@@ -167,7 +167,7 @@ export async function getOwnedPlaybook(userId: string, id: string) {
   return row;
 }
 
-export async function startWorkflowRun(args: { userId: string; playbookId: string; version?: number; input?: Record<string, unknown>; idempotencyKey?: string | null }) {
+export async function startWorkflowRun(args: { userId: string; playbookId: string; version?: number; input?: Record<string, unknown>; idempotencyKey?: string | null; trigger?: string }) {
   const db = getDb();
   const pb = await getOwnedPlaybook(args.userId, args.playbookId);
   const versionNum = args.version ?? pb.latestVersion;
@@ -197,7 +197,7 @@ export async function startWorkflowRun(args: { userId: string; playbookId: strin
     sourceVersion: versionNum,
     createdBy: args.userId,
   });
-  const row = { id: runId, userId: args.userId, playbookId: pb.id, playbookVersion: versionNum, status: "queued" as const, trigger: "manual", input: { ...(args.input ?? {}), provenance: runProv }, stepStates, currentStepId: null, result: null, error: null, requestedBy: args.userId, idempotencyKey: idem, startedAt: null, finishedAt: null, createdAt: now, updatedAt: now };
+  const row = { id: runId, userId: args.userId, playbookId: pb.id, playbookVersion: versionNum, status: "queued" as const, trigger: args.trigger || "manual", input: { ...(args.input ?? {}), provenance: runProv }, stepStates, currentStepId: null, result: null, error: null, requestedBy: args.userId, idempotencyKey: idem, startedAt: null, finishedAt: null, createdAt: now, updatedAt: now };
   await db.insert(workflowRuns).values(row as any);
   await syncStepRunRows({ id: runId, userId: args.userId }, stepStates);
   await appendRunEvent(runId, args.userId, "run.queued", { playbookId: pb.id, version: versionNum, stepCount: steps.length });
@@ -261,7 +261,7 @@ async function createWorkflowApprovalAction(userId: string, run: RunRow, step: a
   }
   const now = new Date();
   const expiresAt = new Date(Date.now() + 24*60*60*1000);
-  const data = { workflowRunId: run.id, workflowStepId: step.id, playbookId: run.playbookId, playbookVersion: run.playbookVersion, stepTitle: step.title, stepKind: step.kind, note: "Approve to continue workflow run." };
+  const data = { workflowRunId: run.id, workflowStepId: step.id, playbookId: run.playbookId, playbookVersion: run.playbookVersion, stepTitle: step.title, stepKind: step.kind, stepInputs: asObj(step.inputs), note: "Approve to continue workflow run." };
   const kind = "workflow.approval";
   const hash = computeActionHash(userId, kind, data as any);
   const id = `action_wfr_${createHash("sha256").update(`${userId}:${run.id}:${step.id}:approval`).digest("hex").slice(0, 24)}`;
@@ -386,6 +386,16 @@ async function resolveWorkflowEmailSendPayload(run: RunRow, step: any, states: S
   return { to, cc, bcc, subject, body };
 }
 
+// Governance: steps that run commands or mutate files need a human approval bound to their exact inputs.
+const MUTATING_FILE_OPS = new Set(["write", "append", "mkdir", "delete", "remove", "move", "rename"]);
+export function isDestructiveStep(kind: string, input: Record<string, unknown>) {
+  if (kind === "script") return true;
+  if (kind === "file") return MUTATING_FILE_OPS.has(String(input.operation || input.op || input.action || "read").trim().toLowerCase());
+  if (kind === "desktop") return String(input.action || "").trim().toLowerCase() === "bash"; // shell on the KDE machine
+  return false;
+}
+function insideRoot(target: string, root: string) { return target === root || target.startsWith(root + path.sep); }
+
 async function executeStep(run: RunRow, step: any, states: StepState[]): Promise<WorkflowStepResult>{
   const input = asObj(step.inputs);
   const kind = String(step.kind);
@@ -411,7 +421,7 @@ async function executeStep(run: RunRow, step: any, states: StepState[]): Promise
     }
     return { ok: false, output: { approvalActionId: fresh.id, actionId: fresh.id, emailSend: evidence }, error: `Unsupported email action status: ${fresh.status}` };
   }
-  if ((kind === "approval" || step.requiresApproval) && !approved) {
+  if ((kind === "approval" || step.requiresApproval || isDestructiveStep(kind, input)) && !approved) {
     const action = await createWorkflowApprovalAction(run.userId, run, step);
     return { ok: true, waitingApprovalActionId: action.id, output: { approvalActionId: action.id, status: "awaiting_review" } };
   }
@@ -428,7 +438,12 @@ async function executeStep(run: RunRow, step: any, states: StepState[]): Promise
     const tool = String(input.tool || input.name || "").trim();
     if (tool) {
       const { executeAgentTool } = await import("../routes/agent-tools.js");
-      const out = await executeAgentTool({ userId: run.userId, name: tool, input: asObj(input.input), idempotencyKey: sideEffectIdempotencyKey });
+      const out: any = await executeAgentTool({ userId: run.userId, name: tool, input: asObj(input.input), idempotencyKey: sideEffectIdempotencyKey });
+      if (out?.requiresApproval && out?.actionId) {
+        const [act] = await getDb().select().from(actions).where(and(eq(actions.id, String(out.actionId)), eq(actions.userId, run.userId))).limit(1);
+        if (!act || act.status === "awaiting_review" || act.status === "executing") return { ok: true, waitingApprovalActionId: String(out.actionId), output: { ...out, approvalActionId: String(out.actionId) } };
+        if (act.status !== "succeeded") return { ok: false, output: out, error: act.result || `Action ${act.status}` };
+      }
       return { ok: true, output: out };
     }
     return { ok: false, error: "API step missing inputs.tool/name (no fake replay)." };
@@ -440,7 +455,7 @@ async function executeStep(run: RunRow, step: any, states: StepState[]): Promise
     const cwdRaw = String(input.cwd || "").trim();
     const cwd = cwdRaw ? path.resolve(process.cwd(), cwdRaw) : process.cwd();
     const root = path.resolve(process.cwd());
-    if (!cwd.startsWith(root)) return { ok: false, error: "Script cwd must be inside workspace." };
+    if (!insideRoot(cwd, root)) return { ok: false, error: "Script cwd must be inside workspace." };
     try {
       const { stdout, stderr } = await exec(command, { cwd, timeout, windowsHide: true, maxBuffer: 1024 * 1024 });
       return { ok: true, output: { command, cwd, exitCode: 0, stdout: String(stdout || "").slice(0, 20000), stderr: String(stderr || "").slice(0, 20000) } };
@@ -454,7 +469,7 @@ async function executeStep(run: RunRow, step: any, states: StepState[]): Promise
     if (!rawPath) return { ok: false, error: "File step missing inputs.path." };
     const full = path.resolve(process.cwd(), rawPath);
     const root = path.resolve(process.cwd());
-    if (!full.startsWith(root)) return { ok: false, error: "File path must be inside workspace." };
+    if (!insideRoot(full, root)) return { ok: false, error: "File path must be inside workspace." };
     try {
       if (op === "read") {
         const content = await fs.readFile(full, "utf8");
@@ -641,10 +656,10 @@ export async function processWorkflowRun(runId: string, workerId: string) {
     if (waiting?.actionId) {
       const [act] = await db.select().from(actions).where(and(eq(actions.id, waiting.actionId), eq(actions.userId, runRow.userId))).limit(1);
       if (act?.status === "succeeded") {
-        const gateOnly = String(act.kind || "") === "workflow.approval" || String((waiting as any).kind || "") === "approval";
+        const gateOnly = String((waiting as any).kind || "") === "approval";
         const nextStates = mergeStepStates(states, waiting.id, gateOnly
           ? { status: "succeeded", finishedAt: waiting.finishedAt || nowIso(), output: { ...(asObj(waiting.output)), approved: true, approvalActionId: act.id }, actionId: act.id }
-          : { status: "pending", error: undefined, output: { ...(asObj(waiting.output)), approvalActionId: act.id, actionId: act.id, actionStatus: act.status }, actionId: act.id });
+          : { status: "pending", error: undefined, output: { ...(asObj(waiting.output)), approved: String(act.kind || "") === "workflow.approval", approvalActionId: act.id, actionId: act.id, actionStatus: act.status }, actionId: act.id });
         await persistRun(runRow.id, runRow.userId, nextStates, { status: "queued", error: null, finishedAt: null, currentStepId: null });
         await appendRunEvent(runRow.id, runRow.userId, "step.approved", { actionId: act.id, recovered: true, gateOnly }, waiting.id);
         await appendRunEvent(runRow.id, runRow.userId, "run.resumed", { actionId: act.id, stepId: waiting.id, recovered: true, gateOnly });
@@ -774,6 +789,8 @@ export async function processWorkflowRun(runId: string, workerId: string) {
       await persistRun(run.id, run.userId, states, { status: "failed", currentStepId: step.id, error: msg, finishedAt: new Date() });
       await appendRunEvent(run.id, run.userId, "step.failed", { error: msg, idempotencyKey: stepIdempotencyKey }, step.id);
       await appendRunEvent(run.id, run.userId, "run.failed", { error: msg, stepId: step.id });
+      // Harness 2 loop: a failed step queues a practice-mode improvement (draft version awaiting human publish).
+      await enqueueJob({ userId: run.userId, kind: "harness2.playbook", payload: { runId: run.id }, idempotencyKey: `harness2:wfr:${run.id}`, maxAttempts: 2 }).catch(() => null);
       try {
         const parentAgentRunId = String((asObj((run as any).input) as any).parentAgentRunId || "");
         if (parentAgentRunId) {
@@ -808,12 +825,12 @@ export async function resumeWorkflowRunAfterApproval(args: { userId: string; run
   const [actionRow] = await getDb().select().from(actions).where(and(eq(actions.id, args.actionId), eq(actions.userId, args.userId))).limit(1);
   const actionKind = String((actionRow as any)?.kind || "");
   if (args.approved) {
-    // Approval-gate steps complete on approval. Side-effect steps (e.g. email.send) must be re-evaluated by the runner
+    // Approval-gate steps complete on approval. Gated steps (script/file/side effects) must be re-evaluated by the runner
     // so the step records real execution evidence/outcome and never assumes delivery.
-    const isGateOnly = actionKind === "workflow.approval" || String((st as any).kind || "") === "approval";
+    const isGateOnly = String((st as any).kind || "") === "approval";
     const nextStates = mergeStepStates(states, args.stepId, isGateOnly
       ? { status: "succeeded", finishedAt: nowIso(), actionId: args.actionId, output: { ...(asObj(st.output)), approved: true, approvalActionId: args.actionId } }
-      : { status: "pending", actionId: args.actionId, error: undefined, output: { ...(asObj(st.output)), approvalActionId: args.actionId, actionStatus: actionRow?.status || "succeeded" } });
+      : { status: "pending", actionId: args.actionId, error: undefined, output: { ...(asObj(st.output)), approved: actionKind === "workflow.approval", approvalActionId: args.actionId, actionStatus: actionRow?.status || "succeeded" } });
     await persistRun(run.id, run.userId, nextStates, { status: "queued", error: null, finishedAt: null, currentStepId: null });
     await appendRunEvent(run.id, run.userId, "step.approved", { actionId: args.actionId, actionKind: actionKind || null, gateOnly: isGateOnly }, args.stepId);
     await appendRunEvent(run.id, run.userId, "run.resumed", { actionId: args.actionId, stepId: args.stepId, gateOnly: isGateOnly });
