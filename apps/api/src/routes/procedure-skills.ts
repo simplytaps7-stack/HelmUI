@@ -4,6 +4,8 @@ import { requireAuth } from "../middleware/auth.js";
 import { validateBody } from "../middleware/errors.js";
 import { approveProcedureSkillVersion, controlledTestProcedureSkillVersion, createProcedureSkillDraft, createProcedureSkillVersion, draftProcedureSkillFromRun, getProcedureSkillDetail, listProcedureSkills, publishProcedureSkillVersion, recordProcedureSkillRun, rollbackProcedureSkill, setProcedureSkillStatus, validateProcedureSkillVersion } from "../lib/procedure-skills.js";
 
+import { getHarnessLessons, improveProcedureSkill } from "../lib/harness2.js";
+
 export const procedureSkillsRouter = Router();
 
 const stepSchema = z.object({
@@ -44,6 +46,9 @@ const rollbackSchema = z.object({ version: z.number().int().min(1) }).strict();
 const statusSchema = z.object({ status: z.enum(["active","disabled","deprecated"]) }).strict();
 const runSchema = z.object({ status: z.enum(["succeeded","failed"]), skillVersion: z.number().int().min(1).optional(), sourceRunId: z.string().trim().max(64).optional(), note: z.string().trim().max(2000).optional(), error: z.string().trim().max(2000).optional(), metadata: z.record(z.unknown()).optional().default({}) }).strict();
 
+const improveSchema = z.object({ version: z.number().int().min(1).optional(), k: z.number().int().min(1).max(5).optional() }).strict();
+procedureSkillsRouter.get("/harness2/lessons", requireAuth, async (req,res,next)=>{ try { res.json(await getHarnessLessons(req.user!.id)); } catch(err){ next(err);} });
+procedureSkillsRouter.post("/:id/improve", requireAuth, validateBody(improveSchema), async (req,res,next)=>{ try { res.json({ improvement: await improveProcedureSkill(req.user!.id, String(req.params.id), req.body as any) }); } catch(err){ next(err);} });
 procedureSkillsRouter.get("/", requireAuth, async (req,res,next)=>{ try { res.json({ skills: await listProcedureSkills(req.user!.id) }); } catch(err){ next(err);} });
 procedureSkillsRouter.post("/", requireAuth, validateBody(draftSchema), async (req,res,next)=>{ try { const out = await createProcedureSkillDraft(req.user!.id, req.body as any); res.status(201).json(out); } catch(err){ next(err);} });
 procedureSkillsRouter.post("/from-run", requireAuth, validateBody(fromRunSchema), async (req,res,next)=>{ try { const out = await draftProcedureSkillFromRun(req.user!.id, req.body as any); res.status(201).json(out); } catch(err){ next(err);} });
