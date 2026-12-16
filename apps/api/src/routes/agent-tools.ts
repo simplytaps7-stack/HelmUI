@@ -1,4 +1,5 @@
 import { and, desc, eq, ilike, or } from "drizzle-orm";
+import { guardedFetch } from "../lib/net-guard.js";
 import { Router } from "express";
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -230,7 +231,7 @@ const defs: ToolDef[] = [
   { name: "track_website", description: "Track a website by snapshotting current content hash (local monitor record; no background scheduler).", risk: "medium", requiresApproval: false, inputSchema: { type:"object", properties:{ url:{type:"string"}, instruction:{type:"string"}, notify:{type:"boolean"} }, required:["url"] },
     async execute({ userId, input }) {
       const body = schemas.track_website.parse(input);
-      const res = await fetch(body.url, { method: "GET", redirect: "follow", headers: { "user-agent": "HelmTrack/1.0" } });
+      const res = await guardedFetch(body.url, { method: "GET", headers: { "user-agent": "HelmTrack/1.0" }, signal: AbortSignal.timeout(15000) });
       if (!res.ok) throw new AppError({ code: "track_fetch_failed", message: `Failed to fetch URL (${res.status})`, status: 502, retryable: res.status >= 500 });
       const text = (await res.text()).slice(0, 200000);
       const hash = createHash("sha256").update(text).digest("hex");

@@ -4,6 +4,8 @@ import { requireAuth } from "../middleware/auth.js";
 import { AppError, validateBody } from "../middleware/errors.js";
 import { getDb } from "../db/client.js";
 import { userPreferences } from "../db/schema.js";
+import { aiUsageToday } from "../lib/ai.js";
+import { aiLimits } from "../config/env.js";
 import { getMePayload, getOrCreatePreferences, preferencesPatchSchema } from "./shell.js";
 
 export const meRouter = Router();
@@ -34,4 +36,12 @@ meRouter.patch("/preferences", requireAuth, validateBody(preferencesPatchSchema)
   } catch (err) {
     next(err);
   }
+});
+
+// Today's AI spend against the caps (0 = cap disabled).
+meRouter.get("/ai-usage", requireAuth, async (req, res, next) => {
+  try {
+    const today = await aiUsageToday(req.user!.id);
+    res.json({ today, caps: { turn: aiLimits.turnTokenCap, session: aiLimits.sessionTokenCap, daily: aiLimits.dailyTokenCap }, fallbackModel: aiLimits.fallbackModel ?? null, timeoutMs: aiLimits.timeoutMs, maxRetries: aiLimits.maxRetries });
+  } catch (e) { next(e); }
 });

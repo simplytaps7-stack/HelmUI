@@ -1,5 +1,6 @@
 import { Router } from "express";
-import OpenAI from "openai";
+import { aiComplete } from "../lib/ai.js";
+import { requireAuth } from "../middleware/auth.js";
 import { z } from "zod";
 import { aiConfig } from "../config/env.js";
 import { validateBody } from "../middleware/errors.js";
@@ -15,7 +16,8 @@ const ChatSchema = z.object({
   tools: z.array(z.any()).optional(),
 });
 
-chatRouter.post("/", validateBody(ChatSchema), async (req, res) => {
+// Auth required: this proxies to the paid model, so it must be attributable and capped.
+chatRouter.post("/", requireAuth, validateBody(ChatSchema), async (req, res) => {
   if (!aiConfig.apiKey) {
     return res.status(503).json({
       error: {
@@ -28,14 +30,10 @@ chatRouter.post("/", validateBody(ChatSchema), async (req, res) => {
 
   const { messages, tools } = req.body as z.infer<typeof ChatSchema>;
   try {
-    const openai = new OpenAI({ apiKey: aiConfig.apiKey, ...(aiConfig.baseURL ? { baseURL: aiConfig.baseURL } : {}) });
-    const completion = await openai.chat.completions.create({
-      model: aiConfig.model,
-      messages,
-      ...(Array.isArray(tools) && tools.length ? { tools, tool_choice: "auto" } : {}),
-    });
+    const completion = await aiComplete({ messages, ...(Array.isArray(tools) && tools.length ? { tools, tool_choice: "auto" } : {}) }, { userId: req.user!.id, purpose: "legacy_chat" });
     res.json({ message: completion.choices[0]?.message ?? { role: "assistant", content: "" } });
-  } catch (err) {
+  } catch (err: any) {
+    if (err?.code === "budget_exceeded") return res.status(429).json({ error: { code: err.code, message: err.message, retryable: !!err.retryable } });
     const message = err instanceof Error ? err.message : "Model request failed";
     res.status(502).json({ error: { code: "upstream_model_error", message, retryable: true } });
   }
