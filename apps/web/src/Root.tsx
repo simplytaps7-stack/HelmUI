@@ -9,8 +9,10 @@ import AuditApp from "./audit/AuditApp";
 function useClassicUi() {
   if (typeof window === "undefined") return false;
   const q = new URLSearchParams(window.location.search).get("ui");
-  if (q === "classic" || q === "audit") localStorage.setItem("helm:ui", q);
-  const pick = localStorage.getItem("helm:ui") || (import.meta.env.VITE_UI as string | undefined) || "audit";
+  // localStorage can throw in sandboxed frames (e.g. hosted previews).
+  let stored: string | null = null;
+  try { if (q === "classic" || q === "audit") localStorage.setItem("helm:ui", q); stored = localStorage.getItem("helm:ui"); } catch {}
+  const pick = stored || (import.meta.env.VITE_UI as string | undefined) || "audit";
   return pick === "classic";
 }
 

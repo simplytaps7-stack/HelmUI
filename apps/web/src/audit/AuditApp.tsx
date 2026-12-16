@@ -80,10 +80,44 @@ const ENG_STATUS: Record<string, [string, string]> = { on_track: ['On track', 'g
 const FINDING_STATUS: Record<string, string> = { awaiting: 'Awaiting review', investigate: 'Investigate', accepted: 'Accepted' };
 
 // Loads/saves audit records (Tax & Auditing WS-1 API).
+// Static preview build (VITE_PREVIEW=1, no API reachable): design sample rows, edits kept in memory only.
+const PREVIEW = import.meta.env.VITE_PREVIEW === '1';
+const DEMO = (() => {
+  const t = new Date().toISOString();
+  const c = (id, name, industry, taxId, status = 'active') => ({ id, name, industry, taxId, status, engagements: 1, createdAt: t, updatedAt: t });
+  const e = (id, clientId, clientName, name, type, period, assignedTo, progress, status) => ({ id, clientId, clientName, name, type, period, assignedTo, progress, status, createdAt: t, updatedAt: t });
+  const f = (id, clientName, severity, title, description, meta) => ({ id, clientName, severity, title, description, meta, status: 'awaiting', source: 'ai', createdAt: t, updatedAt: t });
+  return {
+    clients: [c('c1', 'Riverview Steel Pvt. Ltd.', 'Manufacturing', 'AABCR4821K'), c('c2', 'Greenfield Pharma Ltd.', 'Pharmaceuticals', 'AAACG1902P'), c('c3', 'Atlas Trading Co.', 'Trading', 'ABKFA8831D'), c('c4', 'Meadow Projects LLP', 'Construction', 'AAYFM2910L'), c('c5', 'Bluepeak Logistics Pvt. Ltd.', 'Logistics', 'AAFCB7318Q', 'on_hold')],
+    engagements: [e('e1', 'c1', 'Riverview Steel Pvt. Ltd.', 'Statutory Audit', 'Statutory', 'FY 2025–26', 'Arjun Mehta', 78, 'on_track'), e('e2', 'c2', 'Greenfield Pharma Ltd.', 'Statutory Audit', 'Statutory', 'FY 2025–26', 'Priya Shah', 54, 'in_review'), e('e3', 'c3', 'Atlas Trading Co.', 'Tax Audit', 'Tax audit', 'FY 2025–26', 'Arjun Mehta', 32, 'in_progress'), e('e4', 'c4', 'Meadow Projects LLP', 'Internal Audit', 'Internal', 'Q3 FY 2025–26', 'Neha Rao', 91, 'on_track')],
+    findings: [f('f1', 'Riverview Steel', 'high', 'Possible duplicate invoice — INV-2025-184', 'Two purchase register entries appear to reference the same vendor invoice number and date. Confirm whether this is a duplicate posting or a valid split entry.', { vendor: 'Apex Industrial Supplies', amount: '84,500', evidence: 'Invoice PDF · Page 4' }), f('f2', 'Riverview Steel', 'med', 'Invoice amount mismatch — INV-2025-209', 'Register amount differs from the extracted invoice total. Tax treatment or a credit note may explain the variance; supporting evidence needs review.', { vendor: 'Metro Components', amount: '2,360', evidence: 'Register row 208 · Invoice PDF' }), f('f3', 'Riverview Steel', 'med', 'Supporting invoice not located', 'A purchase register entry has no matching invoice in the uploaded evidence set.', { amount: '31,200', evidence: 'Purchase register row 418' }), f('f4', 'Greenfield Pharma', 'low', 'Vendor GSTIN format requires verification', 'Extracted GSTIN does not match the expected format. Check the original invoice and vendor master before concluding.', { vendor: 'Sunrise Distributors', evidence: 'Invoice PDF · Page 11' })],
+  };
+})();
+
+const ago_ = (m: number) => new Date(Date.now() - m * 60000).toISOString();
+const DEMO_ACTIVITY = [
+  { id: 'da1', title: 'Purchase verification completed', detail: 'AI Associate · Riverview Steel', date: ago_(12) },
+  { id: 'da2', title: '2 findings need your review', detail: 'Greenfield Pharma · Purchase audit', date: ago_(60) },
+  { id: 'da3', title: 'Bank statement uploaded', detail: 'Atlas Trading · Evidence Room', date: ago_(1500) },
+  { id: 'da4', title: 'Working paper prepared', detail: 'Meadow Projects · AI Associate', date: ago_(1600) },
+];
+const df = (id, name, label, mb, status = 'succeeded') => ({ id, name, size: mb * 1048576, businessClassification: { label }, processing: { status }, url: '#', mimeType: '', pageCount: 1, createdAt: ago_(30), source: 'upload', fields: [] });
+const DEMO_FILES = [df('df1', 'Purchase_Register_FY26.xlsx', 'Purchase register', 2.4), df('df2', 'Vendor_Invoices_Q1.pdf', 'Invoices', 8.1), df('df3', 'Bank_Statement_April.pdf', 'Bank statement', 1.2), df('df4', 'Sales_Register_FY26.csv', 'Sales register', 0.8), df('df5', 'GST_2B_May.pdf', 'GST records', 1.8, 'processing'), df('df6', 'General_Ledger.xlsx', 'Ledger', 3.2)];
+
 function useAudit(toast: (m: string) => void) {
-  const [clients, setClients] = useState<any[]>([]);
-  const [engagements, setEngagements] = useState<any[]>([]);
-  const [findings, setFindings] = useState<any[]>([]);
+  const [clients, setClients] = useState<any[]>(PREVIEW ? DEMO.clients : []);
+  const [engagements, setEngagements] = useState<any[]>(PREVIEW ? DEMO.engagements : []);
+  const [findings, setFindings] = useState<any[]>(PREVIEW ? DEMO.findings : []);
+  if (PREVIEW) {
+    const t = () => new Date().toISOString(); const id = () => 'p' + Math.random().toString(36).slice(2, 9);
+    const done = (m: string) => { toast(m + ' (preview — not saved)'); return Promise.resolve(true); };
+    return {
+      clients, engagements, findings, reload: async () => {},
+      addClient: (b: any) => { setClients(x => [{ id: id(), industry: '', taxId: '', status: 'active', engagements: 0, createdAt: t(), updatedAt: t(), ...b, taxId: (b.taxId || '').toUpperCase() }, ...x]); return done('Client added'); },
+      addEngagement: (b: any) => { setEngagements(x => [{ id: id(), type: 'Statutory', period: '', assignedTo: '', progress: 0, status: 'in_progress', createdAt: t(), updatedAt: t(), ...b, clientName: clients.find(c => c.id === b.clientId)?.name || '' }, ...x]); return done('Engagement created'); },
+      setFindingStatus: (fid: string, status: string) => { setFindings(x => x.map(f => f.id === fid ? { ...f, status } : f)); return done(`Finding marked: ${FINDING_STATUS[status]}`); },
+    };
+  }
   const reload = async () => {
     try {
       const [c, e, f] = await Promise.all([api.get<any>('/v1/audit/clients'), api.get<any>('/v1/audit/engagements'), api.get<any>('/v1/audit/findings')]);
@@ -204,9 +238,10 @@ export default function AuditApp() {
   const me = initials(userName);
 
   // ---- backend-derived data ----
-  const files = workspace.files || [];
-  const tasks = agent.tasks || [];
-  const pendingActions = (workspace.actions || []).filter(a => a.status === 'awaiting_review');
+  // Preview build shows the design's audit samples instead of the generic Helm demo workspace.
+  const files = PREVIEW ? DEMO_FILES : (workspace.files || []);
+  const tasks = PREVIEW ? [] : (agent.tasks || []);
+  const pendingActions = (PREVIEW ? [] : (workspace.actions || [])).filter(a => a.status === 'awaiting_review');
   const succeeded = tasks.filter(t => t.status === 'succeeded').length;
   const runningOrReview = tasks.filter(t => taskStatus(t)[2] !== 'done').length;
   const unread = (agent.notifications || []).filter(n => !n.read).length;
@@ -231,7 +266,7 @@ export default function AuditApp() {
   };
   const crumb = NAV.find(n => n.id === page)?.label;
   // Sign-in screen lives in the classic shell; reuse it rather than duplicating auth UI.
-  if (store.authRequired && store.shellReady) return <AppShell />;
+  if (store.authRequired && store.shellReady && !PREVIEW) return <AppShell />;
 
   return <div className="aa">
     <div className="aa-app">
@@ -258,12 +293,13 @@ export default function AuditApp() {
           <button className="aa-iconbtn aa-mobile-menu" aria-label="Open menu" onClick={() => setMenuOpen(v => !v)}>☰</button>
           <div className="aa-crumb">Workspace <span style={{ padding: '0 7px', color: '#b1bbb6' }}>/</span><b>{crumb}</b></div>
           <div className="aa-top-spacer" />
+          {PREVIEW && <span className="aa-status aa-amber" title="Static preview: not connected to the Helm backend">Preview · sample data</span>}
           <div className="aa-fy-pill">Financial year&nbsp; <b>2025–26</b>　⌄</div>
           <button className="aa-iconbtn" title="Help" aria-label="Help" onClick={() => toast('Help centre is not connected yet')}>{I.help}</button>
           <button className="aa-iconbtn" title="Notifications" aria-label={`Notifications, ${unread + pendingActions.length} pending`} onClick={() => open({ type: 'notifications' })}>{I.bell}{(unread + pendingActions.length) > 0 && <i className="aa-dot" />}</button>
         </header>
         <div className="aa-content">
-          {page === 'dashboard' && <Dashboard audit={audit} go={go} firstName={firstName} files={files} tasks={tasks} succeeded={succeeded} pending={pendingActions.length} activity={workspace.activity || []} />}
+          {page === 'dashboard' && <Dashboard audit={audit} go={go} firstName={firstName} files={files} tasks={tasks} succeeded={succeeded} pending={pendingActions.length} activity={PREVIEW ? DEMO_ACTIVITY : (workspace.activity || [])} />}
           {page === 'assistant' && <Assistant {...{ threads, threadId, setThreadId, newThread, sendMessage, clearThreadMessages, uploadChatFile, toast, go, me, aiBusy, stopReply, userName }} />}
           {page === 'clients' && <Clients audit={audit} />}
           {page === 'engagements' && <Engagements audit={audit} />}
@@ -302,7 +338,7 @@ function Dashboard({ audit, go, firstName, files, tasks, succeeded, pending, act
     <PageHead eyebrow={now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} title={`${greet}, ${firstName}`} sub="Here’s what’s happening across your audit workspace.">
       <button className="aa-btn aa-primary" onClick={() => go('assistant')}>✦ &nbsp;Start an AI audit check</button>
     </PageHead>
-    <div className="aa-hero"><div className="aa-hero-copy"><div className="aa-eyebrow">Your AI audit associate</div><h2>Spend less time checking. More time reviewing.</h2><p>Delegate repetitive verification to your AI associate. Review every exception with its source evidence and keep professional judgement in your hands.</p><button className="aa-btn" onClick={() => go('assistant')}>Open AI assistant <span>→</span></button></div><div className="aa-hero-art"><img src="/audit-hero.jpg" alt="Auditor reviewing documents with clients" /></div></div>
+    <div className="aa-hero"><div className="aa-hero-copy"><div className="aa-eyebrow">Your AI audit associate</div><h2>Spend less time checking. More time reviewing.</h2><p>Delegate repetitive verification to your AI associate. Review every exception with its source evidence and keep professional judgement in your hands.</p><button className="aa-btn" onClick={() => go('assistant')}>Open AI assistant <span>→</span></button></div><div className="aa-hero-art"><img src={`${import.meta.env.BASE_URL}audit-hero.jpg`} alt="Auditor reviewing documents with clients" /></div></div>
     <div className="aa-grid aa-stats">
       <div className="aa-stat"><div className="aa-stat-top">Active engagements <span className="aa-stat-icon">{I.cal}</span></div><div className="aa-stat-value">{String(audit.engagements.filter(e => e.status !== 'completed').length).padStart(2, '0')}</div><div className="aa-stat-foot">{audit.engagements.filter(e => e.status === 'in_review').length} in review</div></div>
       <div className="aa-stat"><div className="aa-stat-top">Documents processed <span className="aa-stat-icon">{I.doc}</span></div><div className="aa-stat-value">{files.length.toLocaleString('en-IN')}</div><div className="aa-stat-foot">In your Evidence Room</div></div>

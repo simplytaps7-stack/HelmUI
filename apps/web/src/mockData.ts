@@ -8,12 +8,12 @@ const dateOnly = (offset: number) => { const d = new Date(today); d.setDate(d.ge
 
 export const initialWorkspace: Workspace = {
   mode: 'sample',
-  profile: { name: 'Tapas', email: 'tapas@example.com' },
+  profile: { name: 'Arjun Mehta', email: 'arjun@example.com' },
   drafts: [],
   mail: [
-    { id:'m1', threadId:'t1', from:'maya@lincolnms.edu', sender:'Maya Chen', to:['tapas@example.com'], subject:'Aquarium trip permission slip', body:'Hi Tapas,\n\nPlease review and sign the attached permission slip for next Fridays aquarium trip. Let me know if you have any questions.\n\nBest,\nMaya', date: isoDay(0,8,42), unread:true, label:'inbox', attachments:['f1'] },
-    { id:'m2', threadId:'t2', from:'alex@acme.co', sender:'Alex Rivera', to:['tapas@example.com'], subject:'Q2 planning notes', body:'Sharing the draft agenda for Q2 planning. Can you review before Thursday?', date: isoDay(-1,15,12), unread:false, label:'inbox', attachments:[] },
-    { id:'m3', threadId:'t3', from:'support@service.io', sender:'Service Desk', to:['tapas@example.com'], subject:'Your receipt is ready', body:'Your monthly receipt is available in your account.', date: isoDay(-2,10,5), unread:false, label:'inbox', attachments:[] },
+    { id:'m1', threadId:'t1', from:'maya@lincolnms.edu', sender:'Maya Chen', to:['arjun@example.com'], subject:'Aquarium trip permission slip', body:'Hi Arjun,\n\nPlease review and sign the attached permission slip for next Fridays aquarium trip. Let me know if you have any questions.\n\nBest,\nMaya', date: isoDay(0,8,42), unread:true, label:'inbox', attachments:['f1'] },
+    { id:'m2', threadId:'t2', from:'alex@acme.co', sender:'Alex Rivera', to:['arjun@example.com'], subject:'Q2 planning notes', body:'Sharing the draft agenda for Q2 planning. Can you review before Thursday?', date: isoDay(-1,15,12), unread:false, label:'inbox', attachments:[] },
+    { id:'m3', threadId:'t3', from:'support@service.io', sender:'Service Desk', to:['arjun@example.com'], subject:'Your receipt is ready', body:'Your monthly receipt is available in your account.', date: isoDay(-2,10,5), unread:false, label:'inbox', attachments:[] },
   ],
   events: [
     { id:'e1', calendarId:'primary', title:'Design review', start: isoDay(0,11,0), end: isoDay(0,12,0), allDay:false, timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone, location:'Room 3B', description:'Review homepage and onboarding flow.', attendees:['alex@acme.co'] },
@@ -28,14 +28,14 @@ export const initialWorkspace: Workspace = {
     { id:'b1', title:'Monterey Bay Aquarium', url:'https://www.montereybayaquarium.org/visit', status:'active', updatedAt: isoDay(0,9,30), previewUrl:'' },
   ],
   actions: [
-    { id:'a1', title:'Send reply to Maya Chen', kind:'email.send', data:{ to:['maya@lincolnms.edu'], cc:[], bcc:[], subject:'Re: Aquarium trip permission slip', body:'Hi Maya,\n\nSigned permission slip attached. Thanks!\n\nTapas', attachmentIds:['f1'] }, status:'awaiting_review', hash:'hash-a1', createdAt: isoDay(0,9,0), expiresAt: isoDay(1,9,0), account:'tapas@example.com' },
+    { id:'a1', title:'Send reply to Maya Chen', kind:'email.send', data:{ to:['maya@lincolnms.edu'], cc:[], bcc:[], subject:'Re: Aquarium trip permission slip', body:'Hi Maya,\n\nSigned permission slip attached. Thanks!\n\nArjun', attachmentIds:['f1'] }, status:'awaiting_review', hash:'hash-a1', createdAt: isoDay(0,9,0), expiresAt: isoDay(1,9,0), account:'arjun@example.com' },
   ],
   activity: [
     { id:'act1', title:'Imported Permission-Slip.pdf', detail:'Saved from mail attachment.', date: isoDay(-1,9,1), status:'completed' },
     { id:'act2', title:'Checked aquarium website', detail:'Read visit details and exhibit pages.', date: isoDay(0,9,31), status:'completed' },
   ],
   connections: [
-    { id:'google', name:'Google', status:'sample', account:'tapas@example.com', capabilities:['Read Gmail','Read calendar events','Read calendar list'] },
+    { id:'google', name:'Google', status:'sample', account:'arjun@example.com', capabilities:['Read Gmail','Read calendar events','Read calendar list'] },
     { id:'computer', name:'Computer', status:'connected', capabilities:['Live desktop','Browser sessions'] },
   ],
   runtime: { provider:'sample', configured:true, openbotConfigured:false, richThreads:true, threads:'local' },
