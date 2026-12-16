@@ -5,6 +5,7 @@
 // Revert to the previous UI: add ?ui=classic to the URL (see Root.tsx).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../store';
+import { api } from '../api';
 import { CardView } from '../Chat';
 import { AssistantMarkdown } from '../markdown';
 import { Details } from '../Details';
@@ -73,25 +74,51 @@ const TOOLS: Partial<Record<Page, { eyebrow: string; sub: string; Screen: any }>
 };
 
 // ---- Sample rows from the design (no Helm backend for these entities yet) ----
-const CLIENTS = [
-  ['Riverview Steel Pvt. Ltd.', 'Manufacturing', 'AABCR4821K', 2, 'Today', 'Active'],
-  ['Greenfield Pharma Ltd.', 'Pharmaceuticals', 'AAACG1902P', 1, 'Today', 'Active'],
-  ['Atlas Trading Co.', 'Trading', 'ABKFA8831D', 2, 'Yesterday', 'Active'],
-  ['Meadow Projects LLP', 'Construction', 'AAYFM2910L', 1, 'Yesterday', 'Active'],
-  ['Bluepeak Logistics Pvt. Ltd.', 'Logistics', 'AAFCB7318Q', 1, '10 Dec 2026', 'On hold'],
-];
-const ENGAGEMENTS = [
-  { client: 'Riverview Steel Pvt. Ltd.', name: 'Statutory Audit', type: 'Statutory', period: 'FY 2025–26', who: 'Arjun Mehta', pct: 78, status: 'On track', tone: 'green', icon: 'RS', iconStyle: undefined },
-  { client: 'Greenfield Pharma Ltd.', name: 'Statutory Audit', type: 'Statutory', period: 'FY 2025–26', who: 'Priya Shah', pct: 54, status: 'In review', tone: 'amber', icon: 'GP', iconStyle: { background: '#f2eef9', color: '#7960a3' } },
-  { client: 'Atlas Trading Co.', name: 'Tax Audit', type: 'Tax audit', period: 'FY 2025–26', who: 'Arjun Mehta', pct: 32, status: 'In progress', tone: 'blue', icon: 'AT', iconStyle: { background: '#edf2f8', color: '#53769b' } },
-  { client: 'Meadow Projects LLP', name: 'Internal Audit', type: 'Internal', period: 'Q3 FY 2025–26', who: 'Neha Rao', pct: 91, status: 'On track', tone: 'green', icon: 'MP', iconStyle: { background: '#fff1e8', color: '#b66e44' } },
-];
-const FINDINGS = [
-  { sev: 'high', title: 'Possible duplicate invoice — INV-2025-184', body: 'Two purchase register entries appear to reference the same vendor invoice number and date. Confirm whether this is a duplicate posting or a valid split entry.', meta: ['Riverview Steel', 'Vendor: Apex Industrial Supplies', '₹ 84,500', 'Evidence: Invoice PDF · Page 4'] },
-  { sev: 'med', title: 'Invoice amount mismatch — INV-2025-209', body: 'Register amount differs from the extracted invoice total. Tax treatment or a credit note may explain the variance; supporting evidence needs review.', meta: ['Riverview Steel', 'Vendor: Metro Components', 'Variance: ₹ 2,360', 'Evidence: Register row 208 · Invoice PDF'] },
-  { sev: 'med', title: 'Supporting invoice not located', body: 'A purchase register entry has no matching invoice in the uploaded evidence set. Confirm whether the document is missing or stored under another reference.', meta: ['Riverview Steel', 'Voucher: PUR/25/0418', '₹ 31,200', 'Evidence: Purchase register row 418'] },
-  { sev: 'low', title: 'Vendor GSTIN format requires verification', body: 'Extracted GSTIN does not match the expected format. Check the original invoice and vendor master before concluding.', meta: ['Greenfield Pharma', 'Vendor: Sunrise Distributors', 'Evidence: Invoice PDF · Page 11'] },
-];
+// Display labels/tones for audit record statuses (API values from /v1/audit).
+const CLIENT_STATUS: Record<string, [string, string]> = { active: ['Active', 'green'], on_hold: ['On hold', 'amber'] };
+const ENG_STATUS: Record<string, [string, string]> = { on_track: ['On track', 'green'], in_review: ['In review', 'amber'], in_progress: ['In progress', 'blue'], completed: ['Completed', 'green'] };
+const FINDING_STATUS: Record<string, string> = { awaiting: 'Awaiting review', investigate: 'Investigate', accepted: 'Accepted' };
+
+// Loads/saves audit records (Tax & Auditing WS-1 API).
+function useAudit(toast: (m: string) => void) {
+  const [clients, setClients] = useState<any[]>([]);
+  const [engagements, setEngagements] = useState<any[]>([]);
+  const [findings, setFindings] = useState<any[]>([]);
+  const reload = async () => {
+    try {
+      const [c, e, f] = await Promise.all([api.get<any>('/v1/audit/clients'), api.get<any>('/v1/audit/engagements'), api.get<any>('/v1/audit/findings')]);
+      setClients(c.clients || []); setEngagements(e.engagements || []); setFindings(f.findings || []);
+    } catch { /* signed out or API down: pages show empty states */ }
+  };
+  useEffect(() => { void reload(); const t = setInterval(reload, 15000); return () => clearInterval(t); }, []);
+  const call = async (fn: () => Promise<any>, ok: string) => { try { await fn(); await reload(); toast(ok); return true; } catch (e: any) { toast(e?.message || 'Could not save'); return false; } };
+  return {
+    clients, engagements, findings, reload,
+    addClient: (b: any) => call(() => api.post('/v1/audit/clients', b), 'Client added'),
+    addEngagement: (b: any) => call(() => api.post('/v1/audit/engagements', b), 'Engagement created'),
+    setFindingStatus: (id: string, status: string) => call(() => api.patch(`/v1/audit/findings/${id}`, { status }), `Finding marked: ${FINDING_STATUS[status]}`),
+  };
+}
+
+// Small inline form in the design's card style (Add client / New engagement).
+const inputStyle = { width: '100%', border: '1px solid var(--line)', borderRadius: 9, padding: '9px 11px', background: '#fff', fontSize: 12 };
+function InlineForm({ title, fields, submit, onCancel }: { title: string; fields: { name: string; label: string; required?: boolean; options?: [string, string][]; type?: string }[]; submit: (v: Record<string, string>) => Promise<boolean>; onCancel: () => void }) {
+  const [v, setV] = useState<Record<string, string>>(() => Object.fromEntries(fields.map(f => [f.name, f.options?.[0]?.[0] ?? ''])));
+  const [busy, setBusy] = useState(false);
+  const ok = fields.every(f => !f.required || v[f.name]?.trim());
+  return <form className="aa-card" style={{ padding: 18, marginBottom: 16 }} onSubmit={async e => { e.preventDefault(); if (!ok) return; setBusy(true); if (await submit(v)) onCancel(); setBusy(false); }}>
+    <h3 style={{ margin: '0 0 12px', fontSize: 14 }}>{title}</h3>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 10 }}>
+      {fields.map(f => <label key={f.name} style={{ fontSize: 11, color: 'var(--muted)', display: 'grid', gap: 5 }}>{f.label}{f.required ? ' *' : ''}
+        {f.options ? <select style={inputStyle} value={v[f.name]} onChange={e => setV({ ...v, [f.name]: e.target.value })}>{f.options.map(([val, l]) => <option key={val} value={val}>{l}</option>)}</select>
+          : <input style={inputStyle} type={f.type || 'text'} value={v[f.name]} onChange={e => setV({ ...v, [f.name]: e.target.value })} />}
+      </label>)}
+    </div>
+    <div style={{ display: 'flex', gap: 8, marginTop: 14 }}><button className="aa-btn aa-primary aa-small" disabled={!ok || busy} type="submit">{busy ? 'Saving…' : 'Save'}</button><button className="aa-btn aa-small" type="button" onClick={onCancel}>Cancel</button></div>
+  </form>;
+}
+const clean = (v: Record<string, string>) => Object.fromEntries(Object.entries(v).filter(([, x]) => x !== ''));
+
 const WORKING_PAPERS = [
   ['Purchase verification summary', 'WP-PUR-001', 'Riverview Steel', 'AI Associate', 'Today, 10:42 AM', 'Draft · Review', 'amber'],
   ['Bank reconciliation', 'WP-BNK-003', 'Atlas Trading', 'Arjun Mehta', 'Yesterday', 'Reviewed', 'green'],
@@ -192,11 +219,14 @@ export default function AuditApp() {
     return () => clearInterval(t);
   }, [hasPending]);
 
+  const audit = useAudit(toast);
+  const openEngagements = audit.engagements.filter(e => e.status !== 'completed');
+  const openFindings = audit.findings.filter(f => f.status !== 'accepted');
   const counts: Partial<Record<Page, string | number>> = {
-    engagements: ENGAGEMENTS.length,
+    engagements: openEngagements.length || undefined,
     assistant: 'AI',
     investigations: runningOrReview || undefined,
-    findings: FINDINGS.length,
+    findings: openFindings.length || undefined,
     reviews: pendingActions.length || undefined,
   };
   const crumb = NAV.find(n => n.id === page)?.label;
@@ -233,13 +263,13 @@ export default function AuditApp() {
           <button className="aa-iconbtn" title="Notifications" aria-label={`Notifications, ${unread + pendingActions.length} pending`} onClick={() => open({ type: 'notifications' })}>{I.bell}{(unread + pendingActions.length) > 0 && <i className="aa-dot" />}</button>
         </header>
         <div className="aa-content">
-          {page === 'dashboard' && <Dashboard go={go} firstName={firstName} files={files} tasks={tasks} succeeded={succeeded} pending={pendingActions.length} activity={workspace.activity || []} />}
+          {page === 'dashboard' && <Dashboard audit={audit} go={go} firstName={firstName} files={files} tasks={tasks} succeeded={succeeded} pending={pendingActions.length} activity={workspace.activity || []} />}
           {page === 'assistant' && <Assistant {...{ threads, threadId, setThreadId, newThread, sendMessage, clearThreadMessages, uploadChatFile, toast, go, me, aiBusy, stopReply, userName }} />}
-          {page === 'clients' && <Clients toast={toast} />}
-          {page === 'engagements' && <Engagements toast={toast} />}
+          {page === 'clients' && <Clients audit={audit} />}
+          {page === 'engagements' && <Engagements audit={audit} />}
           {page === 'evidence' && <Evidence files={files} uploadChatFile={uploadChatFile} open={open} toast={toast} />}
           {page === 'investigations' && <Investigations tasks={tasks} open={open} go={go} />}
-          {page === 'findings' && <Findings toast={toast} />}
+          {page === 'findings' && <Findings audit={audit} toast={toast} />}
           {page === 'working' && <WorkingPapers toast={toast} />}
           {page === 'reviews' && <Reviews actions={pendingActions} decideAction={decideAction} open={open} toast={toast} />}
           {page === 'reports' && <Reports />}
@@ -262,7 +292,7 @@ function PageHead({ eyebrow, title, sub, children }: any) {
 }
 
 // ---------------- Dashboard ----------------
-function Dashboard({ go, firstName, files, tasks, succeeded, pending, activity }: any) {
+function Dashboard({ audit, go, firstName, files, tasks, succeeded, pending, activity }: any) {
   const now = new Date();
   const hour = now.getHours();
   const greet = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
@@ -274,14 +304,15 @@ function Dashboard({ go, firstName, files, tasks, succeeded, pending, activity }
     </PageHead>
     <div className="aa-hero"><div className="aa-hero-copy"><div className="aa-eyebrow">Your AI audit associate</div><h2>Spend less time checking. More time reviewing.</h2><p>Delegate repetitive verification to your AI associate. Review every exception with its source evidence and keep professional judgement in your hands.</p><button className="aa-btn" onClick={() => go('assistant')}>Open AI assistant <span>→</span></button></div><div className="aa-hero-art"><img src="/audit-hero.jpg" alt="Auditor reviewing documents with clients" /></div></div>
     <div className="aa-grid aa-stats">
-      <div className="aa-stat"><div className="aa-stat-top">Active engagements <span className="aa-stat-icon">{I.cal}</span></div><div className="aa-stat-value">{String(ENGAGEMENTS.length).padStart(2, '0')}</div><div className="aa-stat-foot">Sample engagements</div></div>
+      <div className="aa-stat"><div className="aa-stat-top">Active engagements <span className="aa-stat-icon">{I.cal}</span></div><div className="aa-stat-value">{String(audit.engagements.filter(e => e.status !== 'completed').length).padStart(2, '0')}</div><div className="aa-stat-foot">{audit.engagements.filter(e => e.status === 'in_review').length} in review</div></div>
       <div className="aa-stat"><div className="aa-stat-top">Documents processed <span className="aa-stat-icon">{I.doc}</span></div><div className="aa-stat-value">{files.length.toLocaleString('en-IN')}</div><div className="aa-stat-foot">In your Evidence Room</div></div>
-      <div className="aa-stat"><div className="aa-stat-top">Open findings <span className="aa-stat-icon" style={{ background: '#fff4e6', color: '#b37a2d' }}>{I.warn}</span></div><div className="aa-stat-value">{String(FINDINGS.length).padStart(2, '0')}</div><div className="aa-stat-foot">{pending} require your review</div></div>
+      <div className="aa-stat"><div className="aa-stat-top">Open findings <span className="aa-stat-icon" style={{ background: '#fff4e6', color: '#b37a2d' }}>{I.warn}</span></div><div className="aa-stat-value">{String(audit.findings.filter(f => f.status !== 'accepted').length).padStart(2, '0')}</div><div className="aa-stat-foot">{audit.findings.filter(f => f.status === 'awaiting').length} require your review</div></div>
       <div className="aa-stat"><div className="aa-stat-top">Checks completed <span className="aa-stat-icon">{I.check}</span></div><div className="aa-stat-value">{String(succeeded).padStart(2, '0')}</div><div className="aa-stat-foot">{failed ? <>{failed} failed</> : <span className="aa-positive">{succeeded} completed</span>}</div></div>
     </div>
     <div className="aa-grid aa-dash-grid">
       <div className="aa-card"><div className="aa-card-head"><div><h3>Recent engagements</h3><p>Track progress across active audit assignments</p></div><button className="aa-link" onClick={() => go('engagements')}>View all →</button></div><div className="aa-card-body">
-        {ENGAGEMENTS.map(e => <div className="aa-engagement" key={e.client}><div className="aa-eng-icon" style={e.iconStyle}>{e.icon}</div><div className="aa-eng-main"><b>{e.client}</b><small>{e.name} · {e.period}</small></div><div className="aa-progress-wrap"><div className="aa-progress-meta"><span>Progress</span><b>{e.pct}%</b></div><div className="aa-progress"><span style={{ width: `${e.pct}%` }} /></div></div><span className={`aa-status aa-${e.tone}`}>{e.status}</span></div>)}
+        {audit.engagements.slice(0, 4).map((e, i) => { const [label, tone] = ENG_STATUS[e.status] || [e.status, 'blue']; return <div className="aa-engagement" key={e.id}><div className="aa-eng-icon" style={TINTS[i % 4]}>{initials(e.clientName)}</div><div className="aa-eng-main"><b>{e.clientName}</b><small>{e.name}{e.period ? ` · ${e.period}` : ''}</small></div><div className="aa-progress-wrap"><div className="aa-progress-meta"><span>Progress</span><b>{e.progress}%</b></div><div className="aa-progress"><span style={{ width: `${e.progress}%` }} /></div></div><span className={`aa-status aa-${tone}`}>{label}</span></div>; })}
+        {!audit.engagements.length && <div className="aa-engagement"><div className="aa-eng-icon">＋</div><div className="aa-eng-main"><b>No engagements yet</b><small>Add a client, then create an engagement.</small></div><button className="aa-link" onClick={() => go('clients')}>Add client →</button></div>}
       </div></div>
       <div className="aa-card"><div className="aa-card-head"><div><h3>Recent activity</h3><p>Latest work from your team and AI</p></div><button className="aa-link" onClick={() => go('investigations')}>Activity log →</button></div><div className="aa-card-body">
         {activity.slice(0, 4).map((a, i) => <div className="aa-activity" key={a.id}><i className="aa-activity-dot" style={dotStyles[i % 3]} /><div><b>{a.title}</b><small>{a.detail}{a.detail ? <br /> : null}{ago(a.date)}</small></div></div>)}
@@ -364,28 +395,34 @@ function Assistant({ threads, threadId, setThreadId, newThread, sendMessage, cle
   </section>;
 }
 
-// ---------------- Clients / Engagements (sample data) ----------------
-const NO_BACKEND = 'Client and engagement records are not connected to a backend yet.';
-function Clients({ toast }: any) {
-  const [q, setQ] = useState(''); const [f, setF] = useState('all');
-  const rows = CLIENTS.filter(r => (f === 'all' || r[5] === 'Active') && has(q, ...r));
+// ---------------- Clients / Engagements (live: /v1/audit) ----------------
+function Clients({ audit }: any) {
+  const [q, setQ] = useState(''); const [f, setF] = useState('all'); const [adding, setAdding] = useState(false);
+  const active = audit.clients.filter(c => c.status === 'active');
+  const rows = (f === 'all' ? audit.clients : active).filter(c => has(q, c.name, c.industry, c.taxId));
   return <section className="aa-page aa-active">
-    <PageHead eyebrow="Your firm’s portfolio" title="Clients" sub="Manage client records and access their audit engagements."><button className="aa-btn aa-primary" onClick={() => toast(NO_BACKEND)}>＋ Add client</button></PageHead>
-    <div className="aa-toolbar"><SearchBox icon value={q} onChange={setQ} placeholder="Search clients…" /><div className="aa-spacer" /><Chips value={f} onChange={setF} items={[['all', `All clients · ${CLIENTS.length}`], ['active', `Active · ${CLIENTS.filter(r => r[5] === 'Active').length}`]]} /></div>
+    <PageHead eyebrow="Your firm’s portfolio" title="Clients" sub="Manage client records and access their audit engagements."><button className="aa-btn aa-primary" onClick={() => setAdding(true)}>＋ Add client</button></PageHead>
+    {adding && <InlineForm title="Add client" onCancel={() => setAdding(false)} submit={v => audit.addClient(clean(v))} fields={[{ name: 'name', label: 'Client name', required: true }, { name: 'industry', label: 'Industry' }, { name: 'taxId', label: 'PAN / ID' }, { name: 'status', label: 'Status', options: [['active', 'Active'], ['on_hold', 'On hold']] }]} />}
+    <div className="aa-toolbar"><SearchBox icon value={q} onChange={setQ} placeholder="Search clients…" /><div className="aa-spacer" /><Chips value={f} onChange={setF} items={[['all', `All clients · ${audit.clients.length}`], ['active', `Active · ${active.length}`]]} /></div>
     <div className="aa-card aa-table-wrap"><table><thead><tr><th>Client name</th><th>Industry</th><th>PAN / ID</th><th>Active engagements</th><th>Last activity</th><th>Status</th></tr></thead><tbody>
-      {rows.map(r => <tr key={r[2]}><td><b>{r[0]}</b></td><td>{r[1]}</td><td className="aa-mono">{r[2]}</td><td>{r[3]}</td><td>{r[4]}</td><td><span className={`aa-status ${r[5] === 'Active' ? 'aa-green' : 'aa-amber'}`}>{r[5]}</span></td></tr>)}
+      {rows.map(c => { const [label, tone] = CLIENT_STATUS[c.status] || [c.status, 'amber']; return <tr key={c.id}><td><b>{c.name}</b></td><td>{c.industry || '—'}</td><td className="aa-mono">{c.taxId || '—'}</td><td>{c.engagements}</td><td>{ago(c.updatedAt)}</td><td><span className={`aa-status aa-${tone}`}>{label}</span></td></tr>; })}
+      {!rows.length && <tr><td colSpan={6} style={{ color: 'var(--muted)' }}>{audit.clients.length ? 'No clients match this filter.' : 'No clients yet. Use “Add client” to create your first client.'}</td></tr>}
     </tbody></table></div>
   </section>;
 }
-function Engagements({ toast }: any) {
-  const [q, setQ] = useState(''); const [f, setF] = useState('all');
-  const by = (s: string) => ENGAGEMENTS.filter(e => e.status === s).length;
-  const rows = ENGAGEMENTS.filter(e => (f === 'all' || (f === 'progress' ? e.status !== 'In review' : e.status === 'In review')) && has(q, e.client, e.name, e.who, e.type));
+function Engagements({ audit }: any) {
+  const [q, setQ] = useState(''); const [f, setF] = useState('all'); const [adding, setAdding] = useState(false);
+  const by = (s: string) => audit.engagements.filter(e => e.status === s).length;
+  const rows = audit.engagements.filter(e => (f === 'all' || e.status === f) && has(q, e.clientName, e.name, e.assignedTo, e.type));
   return <section className="aa-page aa-active">
-    <PageHead eyebrow="Audit assignments" title="Engagements" sub="Keep each audit assignment, period and its work in one place."><button className="aa-btn aa-primary" onClick={() => toast(NO_BACKEND)}>＋ New engagement</button></PageHead>
-    <div className="aa-toolbar"><Chips value={f} onChange={setF} items={[['all', `All · ${ENGAGEMENTS.length}`], ['progress', `In progress · ${ENGAGEMENTS.length - by('In review')}`], ['review', `In review · ${by('In review')}`]]} /><div className="aa-spacer" /><SearchBox value={q} onChange={setQ} placeholder="Search engagements…" /></div>
+    <PageHead eyebrow="Audit assignments" title="Engagements" sub="Keep each audit assignment, period and its work in one place."><button className="aa-btn aa-primary" onClick={() => setAdding(true)}>＋ New engagement</button></PageHead>
+    {adding && (audit.clients.length
+      ? <InlineForm title="New engagement" onCancel={() => setAdding(false)} submit={v => audit.addEngagement({ ...clean(v), progress: 0 })} fields={[{ name: 'clientId', label: 'Client', required: true, options: audit.clients.map(c => [c.id, c.name]) }, { name: 'name', label: 'Engagement', required: true }, { name: 'type', label: 'Type', options: [['Statutory', 'Statutory'], ['Tax audit', 'Tax audit'], ['Internal', 'Internal'], ['GST audit', 'GST audit']] }, { name: 'period', label: 'Period' }, { name: 'assignedTo', label: 'Assigned to' }]} />
+      : <div className="aa-card" style={{ padding: 18, marginBottom: 16, fontSize: 12 }}>Add a client first, then create an engagement for it. <button className="aa-link" onClick={() => setAdding(false)}>Close</button></div>)}
+    <div className="aa-toolbar"><Chips value={f} onChange={setF} items={[['all', `All · ${audit.engagements.length}`], ['in_progress', `In progress · ${by('in_progress')}`], ['in_review', `In review · ${by('in_review')}`], ['completed', `Completed · ${by('completed')}`]]} /><div className="aa-spacer" /><SearchBox value={q} onChange={setQ} placeholder="Search engagements…" /></div>
     <div className="aa-card aa-table-wrap"><table><thead><tr><th>Client / engagement</th><th>Type</th><th>Period</th><th>Assigned to</th><th>Progress</th><th>Status</th></tr></thead><tbody>
-      {rows.map(e => <tr key={e.client}><td><b>{e.client}</b><br /><small style={{ color: '#87938f' }}>{e.name}</small></td><td>{e.type}</td><td>{e.period}</td><td>{e.who}</td><td>{e.pct}%</td><td><span className={`aa-status aa-${e.tone}`}>{e.status}</span></td></tr>)}
+      {rows.map(e => { const [label, tone] = ENG_STATUS[e.status] || [e.status, 'blue']; return <tr key={e.id}><td><b>{e.clientName}</b><br /><small style={{ color: '#87938f' }}>{e.name}</small></td><td>{e.type}</td><td>{e.period || '—'}</td><td>{e.assignedTo || '—'}</td><td>{e.progress}%</td><td><span className={`aa-status aa-${tone}`}>{label}</span></td></tr>; })}
+      {!rows.length && <tr><td colSpan={6} style={{ color: 'var(--muted)' }}>{audit.engagements.length ? 'No engagements match this filter.' : 'No engagements yet.'}</td></tr>}
     </tbody></table></div>
   </section>;
 }
@@ -444,32 +481,33 @@ function Investigations({ tasks, open, go }: any) {
   </section>;
 }
 
-// ---------------- Findings (sample data) ----------------
-function Findings({ toast }: any) {
-  const [state, setState] = useState<Record<number, string>>({});
+// ---------------- Findings (live: /v1/audit/findings; AI adds via record_audit_finding) ----------------
+function Findings({ audit, toast }: any) {
   const [q, setQ] = useState(''); const [f, setF] = useState('all');
-  const review = (i: number, s: string) => { setState(x => ({ ...x, [i]: s })); toast('Finding marked: ' + s); };
-  const rows = FINDINGS.map((x, i) => [x, i] as const).filter(([x, i]) => (f === 'all' || (f === 'high' ? x.sev === 'high' : f === 'med' ? x.sev === 'med' : !state[i])) && has(q, x.title, x.body, ...x.meta));
+  const all = audit.findings;
+  const metaParts = (x: any) => [x.clientName, x.meta?.vendor && `Vendor: ${x.meta.vendor}`, x.meta?.amount && `₹ ${x.meta.amount}`, x.meta?.evidence && `Evidence: ${x.meta.evidence}`, x.source === 'ai' && 'Flagged by AI'].filter(Boolean);
+  const rows = all.filter(x => (f === 'all' || (f === 'awaiting' ? x.status === 'awaiting' : x.severity === f)) && has(q, x.title, x.description, ...metaParts(x)));
   const exportCsv = () => {
-    const esc = (v: string) => `"${String(v).replace(/"/g, '""')}"`;
-    const csv = [['Finding', 'Client', 'Status'], ...FINDINGS.map((x, i) => [x.title, x.meta[0], state[i] || 'Awaiting review'])].map(r => r.map(esc).join(',')).join('\n');
+    const esc = (v: string) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const csv = [['Finding', 'Client', 'Severity', 'Vendor', 'Amount', 'Evidence', 'Status'], ...all.map(x => [x.title, x.clientName, x.severity, x.meta?.vendor, x.meta?.amount, x.meta?.evidence, FINDING_STATUS[x.status] || x.status])].map(r => r.map(esc).join(',')).join('\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'audit-findings.csv'; a.click(); URL.revokeObjectURL(a.href);
     toast('Findings CSV downloaded');
   };
-  const reviewed = Object.keys(state).length;
+  const awaiting = all.filter(x => x.status === 'awaiting').length;
   return <section className="aa-page aa-active">
-    <PageHead eyebrow="Exceptions for professional review" title="Findings" sub="Every finding should be traceable to a transaction and its source evidence."><button className="aa-btn" onClick={exportCsv}>↓ Export findings</button></PageHead>
+    <PageHead eyebrow="Exceptions for professional review" title="Findings" sub="Every finding should be traceable to a transaction and its source evidence."><button className="aa-btn" onClick={exportCsv} disabled={!all.length}>↓ Export findings</button></PageHead>
     <div className="aa-grid aa-stats" style={{ gridTemplateColumns: 'repeat(3,minmax(0,1fr))' }}>
-      <div className="aa-stat"><div className="aa-stat-top">Total exceptions</div><div className="aa-stat-value">{FINDINGS.length}</div><div className="aa-stat-foot">Sample findings</div></div>
-      <div className="aa-stat"><div className="aa-stat-top">Awaiting review</div><div className="aa-stat-value" style={{ color: '#b37a2d' }}>{String(FINDINGS.length - reviewed).padStart(2, '0')}</div><div className="aa-stat-foot">Require CA attention</div></div>
-      <div className="aa-stat"><div className="aa-stat-top">Reviewed</div><div className="aa-stat-value" style={{ color: 'var(--teal)' }}>{String(reviewed).padStart(2, '0')}</div><div className="aa-stat-foot">Accepted or corrected</div></div>
+      <div className="aa-stat"><div className="aa-stat-top">Total exceptions</div><div className="aa-stat-value">{all.length}</div><div className="aa-stat-foot">{all.filter(x => x.source === 'ai').length} flagged by AI</div></div>
+      <div className="aa-stat"><div className="aa-stat-top">Awaiting review</div><div className="aa-stat-value" style={{ color: '#b37a2d' }}>{String(awaiting).padStart(2, '0')}</div><div className="aa-stat-foot">Require CA attention</div></div>
+      <div className="aa-stat"><div className="aa-stat-top">Reviewed</div><div className="aa-stat-value" style={{ color: 'var(--teal)' }}>{String(all.length - awaiting).padStart(2, '0')}</div><div className="aa-stat-foot">Accepted or under investigation</div></div>
     </div>
     <div className="aa-toolbar"><Chips value={f} onChange={setF} items={[['all', 'All findings'], ['high', 'High priority'], ['med', 'Medium priority'], ['awaiting', 'Awaiting review']]} /><div className="aa-spacer" /><SearchBox value={q} onChange={setQ} placeholder="Search findings…" /></div>
     <div className="aa-card">
-      {rows.map(([x, i]) => <div className="aa-finding" key={i}><i className={`aa-severity aa-${x.sev}`} /><div className="aa-finding-main"><h4>{x.title}</h4><p>{x.body}</p><div className="aa-finding-meta">{x.meta.map(m => <span key={m}>{m}</span>)}</div></div>
-        <div className="aa-finding-actions">{state[i] ? <span className="aa-status aa-green">{state[i]}</span> : <><button className="aa-review-btn" onClick={() => review(i, 'Investigate')}>Investigate</button><button className="aa-review-btn aa-accept" onClick={() => review(i, 'Accepted')}>Accept</button></>}</div></div>)}
+      {rows.map(x => <div className="aa-finding" key={x.id}><i className={`aa-severity aa-${x.severity}`} /><div className="aa-finding-main"><h4>{x.title}</h4>{x.description && <p>{x.description}</p>}<div className="aa-finding-meta">{metaParts(x).map(m => <span key={m}>{m}</span>)}</div></div>
+        <div className="aa-finding-actions">{x.status !== 'awaiting' ? <span className={`aa-status ${x.status === 'accepted' ? 'aa-green' : 'aa-amber'}`}>{FINDING_STATUS[x.status]}</span> : <><button className="aa-review-btn" onClick={() => audit.setFindingStatus(x.id, 'investigate')}>Investigate</button><button className="aa-review-btn aa-accept" onClick={() => audit.setFindingStatus(x.id, 'accepted')}>Accept</button></>}</div></div>)}
+      {!rows.length && <div className="aa-finding"><i className="aa-severity aa-low" /><div className="aa-finding-main"><h4>{all.length ? 'No findings match this filter' : 'No findings yet'}</h4><p>Ask the AI Audit Assistant to run a check — exceptions it flags appear here for your review.</p></div></div>}
     </div>
-    <p style={{ fontSize: 10, color: 'var(--muted)', margin: '12px 2px' }}>Sample interface content for demonstration. AI flags are preliminary exceptions, not confirmed misstatements.</p>
+    <p style={{ fontSize: 10, color: 'var(--muted)', margin: '12px 2px' }}>AI flags are preliminary exceptions, not confirmed misstatements.</p>
   </section>;
 }
 

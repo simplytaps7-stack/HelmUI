@@ -11,6 +11,7 @@ import { getApprovedSkill, listApprovedSkills } from "../lib/skills.js";
 import { getProcedureSkillDetail, listProcedureSkills } from "../lib/procedure-skills.js";
 import { assertActionKindAllowed, computeActionHash } from "../lib/approval-policy.js";
 import { searchDocumentEvidence } from "../lib/document-search.js";
+import { createFinding, findingCreateSchema } from "./audit.js";
 
 export const agentToolsRouter = Router();
 
@@ -18,7 +19,8 @@ type ToolName =
   | "read_email" | "search_email" | "search_document_evidence" | "list_mail" | "draft_email" | "list_drafts" | "get_draft" | "update_draft" | "triage_email" | "create_task"
   | "propose_event" | "send_email" | "create_goal" | "list_goals"
   | "list_tasks" | "open_screen" | "remember" | "track_website"
-  | "skills_list" | "skill_view" | "procedure_skills_list" | "procedure_skill_view";
+  | "skills_list" | "skill_view" | "procedure_skills_list" | "procedure_skill_view"
+  | "record_audit_finding";
 
 type ToolDef = {
   name: ToolName;
@@ -97,6 +99,10 @@ const defs: ToolDef[] = [
       const { q, limit } = schemas.search_email.parse(input);
       const rows = await getDb().select().from(mailMessages).where(and(eq(mailMessages.userId, userId), or(ilike(mailMessages.subject, `%${q}%`), ilike(mailMessages.fromName, `%${q}%`), ilike(mailMessages.fromEmail, `%${q}%`), ilike(mailMessages.snippet, `%${q}%`))!)).orderBy(desc(mailMessages.receivedAt)).limit(limit);
       return { mail: rows.map((row) => ({ id: row.id, from: row.fromEmail, sender: row.fromName || row.fromEmail, subject: row.subject, snippet: row.snippet, date: (row.receivedAt || row.createdAt).toISOString(), unread: row.unread, label: row.label })) };
+    } },
+  { name: "record_audit_finding", description: "Record a preliminary audit exception (finding) for human review, e.g. a duplicate invoice, amount mismatch or missing supporting document. Status starts as awaiting review; never a final conclusion. Include evidence reference (file/page/row) in meta.evidence.", risk: "low", requiresApproval: false, inputSchema: { type:"object", properties:{ title:{type:"string"}, description:{type:"string"}, severity:{type:"string", enum:["high","med","low"]}, clientId:{type:"string"}, engagementId:{type:"string"}, fileId:{type:"string"}, meta:{ type:"object", properties:{ vendor:{type:"string"}, amount:{type:"string"}, evidence:{type:"string"} } } }, required:["title"] },
+    async execute({ userId, input }) {
+      return { finding: await createFinding(userId, findingCreateSchema.parse(input), "ai") };
     } },
   { name: "search_document_evidence", description: "Search processed document markdown derivatives for evidence snippets with source/page references. Read-only and owner-scoped.", risk: "low", requiresApproval: false, inputSchema: { type:"object", properties:{ query:{type:"string"}, fileId:{type:"string"}, limit:{type:"number"}, maxCharsPerSnippet:{type:"number"} }, required:["query"] },
     async execute({ userId, input }) {

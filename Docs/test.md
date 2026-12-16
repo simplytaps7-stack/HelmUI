@@ -826,3 +826,13 @@ ode payload_api/docproc/test_workflow2_classification.mjs PASS. python payload_a
 | UI-AA-05 | Revert switch | PASS | Account menu "Switch to classic UI" -> classic `.app-shell`; `?ui=audit` -> new UI. |
 | UI-AA-06 | Physical UI sign-off | PENDING | Needs user sign-off. |
 | UI-AA-07 | Tools group pages render (Computer, Browser, Mail, Calendar, Workflows, Apps & Connectors) | PASS (automated) | Playwright vs local API: all 6 pages screenshotted, 0 page errors; Apps → "Mail" link routes to Mail page; last menu item reachable at 1440x900 after menu scroll fix. |
+
+## Tax & Auditing WS-1 - Audit records (2026-12-16)
+
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| WS1-01 | Clients/Engagements/Findings CRUD + validation + owner scope | PASS | `python payload_api/audit_ws1/test_audit_ws1.py --base-url http://localhost:8787` => 18/18 (401 unauth, 201 creates, 400 validation/unknown field/progress>100/bad status, 404 foreign client/finding/missing id, client inferred from engagement, active engagement count). |
+| WS1-02 | Agent tool `record_audit_finding` | PASS | Same script + UI flow: tool execute 200, finding source=ai status=awaiting, activity "AI flagged a finding". |
+| WS1-03 | Audit Associate UI live wiring | PASS (automated) | Playwright: Add client form -> row; New engagement form -> row; AI findings listed with vendor/amount/evidence; Accept persists; Dashboard stats 01/2/01/00 and recent engagements/activity from API. |
+| WS1-04 | Regressions | PASS | API+web typecheck/build PASS; Step 5 goals 11/11. |
+| WS1-05 | Physical sign-off | PENDING | Needs user sign-off. |

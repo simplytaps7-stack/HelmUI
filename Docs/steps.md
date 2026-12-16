@@ -1193,3 +1193,13 @@ eplication checkpoint has wrong magic 2001363197 instead of 307747550; no 5432 l
 - [ ] Owner-scope/unauth/no-derivative negatives handled.
 - [ ] UI shows comparison result (basic).
 - [ ] Regressions + evidence recorded; no sign-off without explicit user sign-off.
+
+
+## Tax & Auditing WS-1 - Audit records: Clients, Engagements, Findings (2026-12-16, user-authorized "do both")
+Goal: replace the Audit Associate UI sample rows for Clients, Engagements and Findings with owner-scoped persisted records; let the AI associate record findings for human review.
+- Schema (additive migration `0024_audit_ws1_records.sql`): `audit_clients` (name, industry, tax_id, status active|on_hold), `audit_engagements` (client_id FK cascade, name, type, period, assigned_to, progress 0-100, status in_progress|in_review|on_track|completed), `audit_findings` (client_id/engagement_id FK set null, severity high|med|low, title, description, meta jsonb {vendor, amount, evidence}, file_id nullable, status awaiting|investigate|accepted, source user|ai). All `user_id` scoped.
+- API `/v1/audit` (requireAuth, zod-validated, owner-scoped, 404 on foreign ids): `GET|POST /clients`, `PATCH /clients/:id`; `GET|POST /engagements`, `PATCH /engagements/:id`; `GET|POST /findings`, `PATCH /findings/:id` (status/fields). Activity entry on create.
+- Agent tool `record_audit_finding` (low risk, no approval: creates a preliminary finding with status `awaiting`; a human must Accept/Investigate).
+- Web: Audit Associate Clients/Engagements/Findings/Dashboard read live data; Add client / New engagement open a small inline form; Findings Accept/Investigate persist; CSV export uses live rows. Empty states when no records (no seeded sample data).
+- Tests: `payload_api/audit_ws1/test_audit_ws1.py` (auth 401, create/list/patch each entity, validation 400, unknown/foreign id 404, engagement requires owned client, agent tool creates finding).
+- Out of scope: deletes, Working Papers/Reports persistence, engagement-scoped chat context, PDF export.
