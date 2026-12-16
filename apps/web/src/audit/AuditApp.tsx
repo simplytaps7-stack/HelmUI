@@ -9,9 +9,13 @@ import { CardView } from '../Chat';
 import { AssistantMarkdown } from '../markdown';
 import { Details } from '../Details';
 import AppShell from '../App';
+// Tools group: existing Helm screens embedded in the design shell (added on user request).
+import { CalendarScreen, ComputerScreen, MailScreen } from '../Screens';
+import { AppsScreen } from '../AgentScreens';
+import PlaybooksScreen from '../PlaybooksScreen';
 import './audit.css';
 
-type Page = 'dashboard' | 'clients' | 'engagements' | 'assistant' | 'evidence' | 'investigations' | 'findings' | 'working' | 'reviews' | 'reports';
+type Page = 'dashboard' | 'clients' | 'engagements' | 'assistant' | 'evidence' | 'investigations' | 'findings' | 'working' | 'reviews' | 'reports' | 'computer' | 'browser' | 'mail' | 'calendar' | 'workflows' | 'apps';
 
 const I = {
   dashboard: <svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="10" width="8" height="11" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/></svg>,
@@ -24,6 +28,12 @@ const I = {
   working: <svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM8 8h8M8 12h8M8 16h5"/></svg>,
   reviews: <svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/><circle cx="12" cy="12" r="10"/></svg>,
   reports: <svg viewBox="0 0 24 24"><path d="M4 19V5m0 14h17M8 15l3-4 3 2 5-7"/></svg>,
+  computer: <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>,
+  browser: <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>,
+  mail: <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>,
+  calendar: <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h3"/></svg>,
+  workflows: <svg viewBox="0 0 24 24"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="15" y="15" width="6" height="6" rx="1.5"/><path d="M9 6h5a3 3 0 0 1 3 3v6"/></svg>,
+  apps: <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><path d="M17.5 14v7M14 17.5h7"/></svg>,
   help: <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9a2.5 2.5 0 1 1 4.5 1.5c-1.1 1-2.1 1.2-2.1 3M12 17h.01"/></svg>,
   bell: <svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>,
   send: <svg viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13"/></svg>,
@@ -46,7 +56,21 @@ const NAV: { id: Page; label: string; group?: string }[] = [
   { id: 'working', label: 'Working Papers' },
   { id: 'reviews', label: 'Reviews & Approvals' },
   { id: 'reports', label: 'Reports' },
+  { id: 'computer', label: 'Computer', group: 'Tools' },
+  { id: 'browser', label: 'Browser' },
+  { id: 'mail', label: 'Mail' },
+  { id: 'calendar', label: 'Calendar' },
+  { id: 'workflows', label: 'Workflows' },
+  { id: 'apps', label: 'Apps & Connectors' },
 ];
+const TOOLS: Partial<Record<Page, { eyebrow: string; sub: string; Screen: any }>> = {
+  computer: { eyebrow: 'Agent workspace', sub: 'Live desktop your AI associate works on. Take control at any time.', Screen: ComputerScreen },
+  browser: { eyebrow: 'Agent workspace', sub: 'Browser sessions opened by you or your AI associate.', Screen: ComputerScreen },
+  mail: { eyebrow: 'Connected tools', sub: 'Client correspondence from your connected mailbox.', Screen: MailScreen },
+  calendar: { eyebrow: 'Connected tools', sub: 'Engagement meetings and compliance deadlines.', Screen: CalendarScreen },
+  workflows: { eyebrow: 'Automation', sub: 'Repeatable audit workflows with human approval.', Screen: PlaybooksScreen },
+  apps: { eyebrow: 'Connected tools', sub: 'Connect Gmail, Google Calendar and your computer.', Screen: AppsScreen },
+};
 
 // ---- Sample rows from the design (no Helm backend for these entities yet) ----
 const CLIENTS = [
@@ -143,7 +167,11 @@ export default function AuditApp() {
   // Surface store notifications (uploads, approvals, errors) through the design's toast.
   useEffect(() => { if (storeToast) { toast(storeToast); notify(''); } }, [storeToast]);
 
-  const go = (p: Page) => { setPage(p); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  // Embedded classic screens call store.navigate(section); follow those links in this shell (skip the initial value).
+  const SECTION_TO_PAGE: Record<string, Page> = { chat: 'assistant', mail: 'mail', calendar: 'calendar', computer: 'computer', files: 'evidence', library: 'evidence', apps: 'apps', connections: 'apps', workflow: 'workflows', activity: 'investigations' };
+  const lastSection = useRef(store.section);
+  useEffect(() => { if (store.section === lastSection.current) return; lastSection.current = store.section; const p = SECTION_TO_PAGE[store.section]; if (p) go(p); }, [store.section]);
+  const go = (p: Page) => { if (p === 'computer') { store.setComputerTab?.('Desktop'); store.warmDesktop?.(); } if (p === 'browser') store.setComputerTab?.('Browser'); setPage(p); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const userName = 'Arjun Mehta'; // design's display name (user asked not to show their account name)
   const firstName = userName.split(/\s+/)[0];
   const me = initials(userName);
@@ -215,12 +243,18 @@ export default function AuditApp() {
           {page === 'working' && <WorkingPapers toast={toast} />}
           {page === 'reviews' && <Reviews actions={pendingActions} decideAction={decideAction} open={open} toast={toast} />}
           {page === 'reports' && <Reports />}
+          {TOOLS[page] && <ToolPage key={page} title={crumb} {...TOOLS[page]} />}
         </div>
       </main>
     </div>
     <div className={`aa-toast ${toastShow ? 'aa-show' : ''}`} role="status">{toastMsg}</div>
     {detail && <Details />}
   </div>;
+}
+
+// Existing Helm screen inside the design's page frame; `aa-legacy` keeps its classic styles.
+function ToolPage({ title, eyebrow, sub, Screen }: any) {
+  return <section className="aa-page aa-active"><PageHead eyebrow={eyebrow} title={title} sub={sub} /><div className="aa-legacy"><Screen /></div></section>;
 }
 
 function PageHead({ eyebrow, title, sub, children }: any) {

@@ -10,3 +10,7 @@
 /* Map classic-UI tokens to the design palette so reused backend widgets (chat cards, sheets) blend in. */
 .aa{--surface:#fff;--surface-2:#f7f9f8;--surface-3:#eef3f1;--text:var(--ink);--faint:#9aa6a2;--line-strong:#d9e1dd;--accent:var(--teal);--accent-strong:var(--teal2);--accent-soft:var(--mint);--accent-tint:#d3ebe3;--on-accent:#fff;--success:var(--teal);--success-soft:var(--mint);--danger:var(--red);--danger-soft:var(--redbg)}
 .aa-bubble .md p{margin:0 0 8px}.aa-bubble .md p:last-child{margin-bottom:0}
+/* Tools pages reuse classic screens; restore their body text metrics. */
+.aa-legacy{line-height:1.5;color:var(--ink);font-size:14px}
+/* Tools group makes the menu taller than short screens; scroll the menu, keep brand + user card fixed. */
+.aa-sidebar .aa-nav{overflow-y:auto;min-height:0;flex:0 1 auto;scrollbar-width:thin;scrollbar-color:#35514b transparent}

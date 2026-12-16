@@ -825,3 +825,4 @@ ode payload_api/docproc/test_workflow2_classification.mjs PASS. python payload_a
 | UI-AA-04 | Live chat round trip | PASS | Message sent from AI Audit Assistant persisted; backend reply rendered in design bubble (no LLM key -> scripted backend reply). |
 | UI-AA-05 | Revert switch | PASS | Account menu "Switch to classic UI" -> classic `.app-shell`; `?ui=audit` -> new UI. |
 | UI-AA-06 | Physical UI sign-off | PENDING | Needs user sign-off. |
+| UI-AA-07 | Tools group pages render (Computer, Browser, Mail, Calendar, Workflows, Apps & Connectors) | PASS (automated) | Playwright vs local API: all 6 pages screenshotted, 0 page errors; Apps → "Mail" link routes to Mail page; last menu item reachable at 1440x900 after menu scroll fix. |

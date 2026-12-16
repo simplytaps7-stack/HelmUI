@@ -592,3 +592,4 @@ ode payload_api/docproc/test_workflow4_search.mjs PASS (8/8: auth 401, upload+pr
 - Not in new nav (reachable via classic UI or chat cards): Computer/Browser panels, Mail, Calendar, Workflows/Playbooks, Apps/Connectors, Identity, Ideas/Goals/Tasks. Adding them to the design = UI change, pending user OK.
 - Revert: `?ui=classic` (sticky; `?ui=audit` back), account menu "Switch to classic UI", or build with `VITE_UI=classic`; code revert = `git revert` of the redesign commit.
 - Also fixed: missing `api` import in `App.tsx` SignInScreen (crashed sign-in).
+- 2026-12-16 (user OK "do both, start with 2"): added sidebar **Tools** group (Computer, Browser, Mail, Calendar, Workflows, Apps & Connectors) embedding existing classic screens in the design page frame; sidebar menu scrolls on short screens; in-screen classic links (store.navigate) route to design pages. Display name fixed to design's "Arjun Mehta" per user request.
