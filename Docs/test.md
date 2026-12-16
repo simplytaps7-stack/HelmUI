@@ -814,3 +814,14 @@ ode payload_api/docproc/test_workflow2_classification.mjs PASS. python payload_a
 | WF5-02 | Owner-scope/unauth/missing-derivative negatives handled | PASS (automated) | Same script: unauth POST `/v1/files/compare` => 401; same-file compare => 400 `validation_error`; missing fileId => 404 `file_not_found`. Route uses `requireAuth` + owner-scoped file/derivative queries. |
 | WF5-03 | Basic Files UI compare flow shows result | PASS (code/static) | `apps/web/src/Screens.tsx` adds compare card (left/right selectors, Compare button, summary counts, sourceHash prefixes, changed lines, error states). `pnpm --filter @helm/web typecheck` PASS. No manual browser click-through recorded. |
 | WF5-04 | Regressions: WF4/WF3/WF2/Step 10 | PASS | `pnpm --filter @helm/api typecheck` PASS. `node payload_api/docproc/test_workflow4_search.mjs` PASS. `python payload_api/step10/test_step10.py --base-url http://localhost:8787` => 17/17 PASS. (WF5 test rerun after UI/typecheck also PASS.) |
+
+## UI Redesign - Audit Associate design (2026-12-16)
+
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| UI-AA-01 | Static checks | PASS | `pnpm --filter @helm/web typecheck` PASS; `pnpm --filter @helm/web build` PASS; `pnpm --filter @helm/api typecheck` PASS. |
+| UI-AA-02 | All 10 design pages render, no page errors | PASS (automated) | Playwright vs local API (8787, dev session, fresh Postgres) + Vite 5173: every nav page screenshotted, 0 page errors. Mobile Reports layout matches original design file rendering. |
+| UI-AA-03 | Live upload from Evidence Room | PASS | `Vendor_Invoice_184.txt` uploaded via file input -> toast "1 file(s) uploaded", card shows Ready; file sheet opens with processing Succeeded + classification. |
+| UI-AA-04 | Live chat round trip | PASS | Message sent from AI Audit Assistant persisted; backend reply rendered in design bubble (no LLM key -> scripted backend reply). |
+| UI-AA-05 | Revert switch | PASS | Account menu "Switch to classic UI" -> classic `.app-shell`; `?ui=audit` -> new UI. |
+| UI-AA-06 | Physical UI sign-off | PENDING | Needs user sign-off. |

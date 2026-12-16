@@ -584,3 +584,11 @@ ode payload_api/docproc/test_workflow4_search.mjs PASS (8/8: auth 401, upload+pr
 - Scope: owner-scoped deterministic comparison of two processed markdown derivatives. Added `apps/api/src/lib/document-compare.ts`; `POST /v1/files/compare` (`leftFileId`,`rightFileId`,`maxChanges`) returns diff summary + sourceHash provenance + changed lines. Files UI adds basic compare card (left/right selectors + result).
 - Evidence: `pnpm --filter @helm/api typecheck` PASS; `pnpm --filter @helm/web typecheck` PASS; `node payload_api/docproc/test_workflow5_compare.mjs` PASS (8/8: auth 401, compare result with changed summary+sourceHash+changes, same-file 400, missing file 404). Regressions PASS: WF4 search 8/8, Step 10 17/17.
 - Status: implemented/verified (automated). Not signed off. WF6 next per priority list (after sign-off).
+
+## UI Redesign - Audit Associate design (2026-12-16, user-directed; pending physical sign-off)
+- Scope: user-supplied design `AI_Audit_Associate_Design.html` ported 1:1 to React as the default web UI (`apps/web/src/audit/AuditApp.tsx`, `audit.css` = design CSS with `aa-` class prefix, `public/audit-hero.jpg`). No backend/API change.
+- Wired to existing backend: AI Audit Assistant = live threads/chat (send, attach via `/v1/files/upload`, clear, new conversation, stop, tool/approval/browser cards reused from `Chat.tsx`); Evidence Room = live files (upload/drag-drop, category chips, processing status + polling, file sheet); Investigations = agent tasks; Reviews & Approvals = pending actions (approve/review); bell = notifications; dashboard docs/checks/activity counts.
+- Sample data (no backend entity yet): Clients, Engagements, Findings, Working Papers, Reports content, workspace/client context labels.
+- Not in new nav (reachable via classic UI or chat cards): Computer/Browser panels, Mail, Calendar, Workflows/Playbooks, Apps/Connectors, Identity, Ideas/Goals/Tasks. Adding them to the design = UI change, pending user OK.
+- Revert: `?ui=classic` (sticky; `?ui=audit` back), account menu "Switch to classic UI", or build with `VITE_UI=classic`; code revert = `git revert` of the redesign commit.
+- Also fixed: missing `api` import in `App.tsx` SignInScreen (crashed sign-in).

@@ -2,6 +2,7 @@
 import { BadgeCheck, Bell, Book, BookHeart, Brain, Calculator, ChartColumnIncreasing, Check, CheckSquare, ClipboardList, FileSearch, FileStack, Grid2x2Plus, Landmark, Laptop, LayoutDashboard, Lightbulb, Menu, MessagesSquare, Monitor, Orbit, Palette, Plus, ReceiptText, Scale, Trophy, Workflow, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { useStore } from './store';
+import { api } from './api';
 import { useDevice } from './device';
 import { Btn, Card, IconBtn, Mascot, Sheet } from './ui';
 import ChatScreen from './Chat';

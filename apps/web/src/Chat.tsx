@@ -197,7 +197,7 @@ function ReviewCardInline({ actionId }: { actionId: string }) {
     </div>
   );
 }
-function CardView({ card, messageId }: { card: ChatCard; messageId: string }) {
+export function CardView({ card, messageId }: { card: ChatCard; messageId: string }) {
   if (card.type === 'review') return <ReviewCardInline actionId={card.actionId} />;
   if (card.type === 'task') return <TaskCardInline taskId={card.taskId} />;
   if (card.type === 'browser') return <BrowserCardInline browserId={card.browserId} />;
