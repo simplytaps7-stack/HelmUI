@@ -73,6 +73,17 @@ for _ in range(20):
   if final.get('status') in ('succeeded','failed','cancelled','waiting_approval'): break
   time.sleep(0.5)
 ok('workflow run finished', (final or {}).get('status') in ('succeeded','failed','waiting_approval'), f"status={(final or {}).get('status')} error={(final or {}).get('error')}")
+# governance: script step must pause for approval, then run after approve
+gate=[st for st in ((final or {}).get('stepStates') or []) if st.get('id')=='s_script']
+gate_action=((gate[0].get('output') or {}).get('approvalActionId')) if gate else None
+ok('script step waits for approval', (final or {}).get('status')=='waiting_approval' and bool(gate_action), f"status={(final or {}).get('status')} action={gate_action}")
+if gate_action:
+  s,b=req('POST',f'/v1/actions/{gate_action}/approve',{})
+  for _ in range(40):
+    s,b=req('GET',f'/v1/workflow-runs/{run_id}')
+    final=((b or {}).get('run') or {})
+    if final.get('status') in ('succeeded','failed','cancelled'): break
+    time.sleep(0.5)
 states=(final or {}).get('stepStates') or (final or {}).get('stepRuns') or []
 by_id={ (st.get('stepId') or st.get('id')): st for st in states }
 fs=by_id.get('s_file') or {}; ss=by_id.get('s_script') or {}

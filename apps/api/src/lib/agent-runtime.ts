@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { getDb } from "../db/client.js";
-import { agentRunCycles, agentRunEvents, agentRuns, workflowRuns } from "../db/schema.js";
+import { agentRunCycles, agentRunEvents, agentRuns, workflowRuns, playbooks, playbookVersions } from "../db/schema.js";
 import { newId } from "./ids.js";
 import { enqueueJob } from "./jobs.js";
 import { executeAgentTool, listAgentToolManifests } from "../routes/agent-tools.js";
@@ -274,6 +274,12 @@ export async function processAgentRun(runId: string, workerId: string) {
         if (String(run.mode) !== 'hybrid') throw new Error('invoke_playbook is only allowed for hybrid runs');
         const playbookId = String((input as any).playbookId || '').trim();
         if (!playbookId) throw new Error('invoke_playbook requires playbookId');
+        { // Governance: the agent may only start a human-published playbook version.
+          const [pb] = await db.select().from(playbooks).where(and(eq(playbooks.id, playbookId), eq(playbooks.userId, run.userId))).limit(1);
+          const ver = typeof (input as any).version === 'number' ? (input as any).version : pb?.latestVersion;
+          const [pv] = pb && ver ? await db.select().from(playbookVersions).where(and(eq(playbookVersions.playbookId, pb.id), eq(playbookVersions.userId, run.userId), eq(playbookVersions.version, ver))).limit(1) : [];
+          if (!pv || pv.status !== 'published') throw new Error('invoke_playbook requires a published playbook version (drafts need human publish first)');
+        }
         const out = await startWorkflowRun({ userId: run.userId, playbookId, version: typeof (input as any).version === 'number' ? (input as any).version : undefined, input: { ...(asObj((input as any).input)), executionMode: 'hybrid', parentAgentRunId: runId, objective: run.objective }, idempotencyKey: `agent_run:${runId}:wf:${playbookId}:${cycleNo}` });
         result = { ok: true, tool, status: 'workflow_started', workflowRunId: out.run.id, workflowStatus: out.run.status, playbookId, version: out.run.playbookVersion, created: out.created, waiting: !['succeeded','failed','cancelled'].includes(String(out.run.status)) };
       } else if (tool === 'get_workflow_run') {

@@ -591,3 +591,10 @@ ode --check). Execution NOT RUN (blocked: no Helm API + DB).
 - Step 7 regression: NOT RUN. Blocker: postgresql-x64-17 service Stopped (Automatic). Latest PG log C:\Program Files\PostgreSQL\17\data\log\postgresql-2026-12-10_204449.log shows database system was interrupted; last known up at 2025-12-19 20:04:45 IST, utomatic recovery in progress, then PANIC: replication checkpoint has wrong magic 2001363197 instead of 307747550; pg_ctl status -D "C:\Program Files\PostgreSQL\17\data" => 
 o server running. Did not start/modify DB/service/config (unsafe). Helm API temp start on 8790 failed with DB ECONNREFUSED (no listener on 5432).
 - Approval path trace (static): web EmailSheet passes draftId in createAction('email.send', {draftId,...}); store posts to POST /v1/actions (data record passes through). gent-tools.send_email accepts/passes draftId. ctions create schema allows data record. executeEmailSendAction (sole send owner; approval path only, worker disabled for email.send) uses to/subject/body/cc/bcc and provider receipt/claim guards; it does NOT read/apply draftId (no draft status transition/lookup). Direct /v1/mail/send remains 409 approval_required. No real provider send attempted.
+
+## GOV-G1 — Governance before destructive execution (2026-12-16)
+- API typecheck PASS; API build PASS.
+- `payload_api/governance/test_governance.py` 10/10 PASS (script waits, approval bound to command, deny blocks, approve runs, no approve/deny flip either way, file read free, file write gated, sibling-prefix path blocked).
+- `payload_api/workflow_step7/agent_workflow_harness.mjs` 15/15 PASS (adds: agent cannot start draft playbook). Harnesses step1 12/12, step2 8/8, step3 8/8, step4 6/6, step6 12/12 PASS.
+- Smokes: step4 11/11, step5 11/11, step6 7/7, step7 6/6, step8 4/4, step10 17/17, step11 12/12, step12 12/12, step13 10, step14 32/32, step16 14/14, step19 8/8; ewf1 9/10 (track_website: sandbox blocks example.com).
+- Pre-existing, unchanged: step2 1 fail (test still expects 501 stub on /v1/tasks/:id); step3 18/19 (needs Docker); step9/15/17/18/20 need KDE desktop, browser worker or Windows `cmd`.

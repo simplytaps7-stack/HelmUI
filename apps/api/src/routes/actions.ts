@@ -179,7 +179,7 @@ async function decide(req: any, res: any, next: any, decision: "approve" | "deny
       decisionEval = evaluateActionDecision({ userId, kind: action.kind, data: (action.data ?? {}) as Record<string, unknown>, hash: action.hash, status: action.status, expiresAt: action.expiresAt }, decision);
     } catch (e: any) {
       if (e?.code === "action_expired") {
-        await getDb().update(actions).set({ status: "expired", updatedAt: new Date() }).where(eq(actions.id, id));
+        await getDb().update(actions).set({ status: "expired", updatedAt: new Date() }).where(and(eq(actions.id, id), eq(actions.status, "awaiting_review")));
         await recordAudit({ actionId: id, userId, event: "expired", idempotencyKey, detail: { reason: "approve_after_expiry", decision } });
         await recordActivity(userId, { title: `Expired: ${action.title}`, detail: "Action expired before review.", status: "expired", actionId: id });
       }
@@ -230,7 +230,8 @@ async function decide(req: any, res: any, next: any, decision: "approve" | "deny
 
     const now = new Date();
     if (decision === "deny") {
-      await getDb().update(actions).set({ status: "denied", decidedAt: now, updatedAt: now, result: "Denied by user." }).where(eq(actions.id, id));
+      const deniedRows = await getDb().update(actions).set({ status: "denied", decidedAt: now, updatedAt: now, result: "Denied by user." }).where(and(eq(actions.id, id), eq(actions.userId, userId), eq(actions.status, "awaiting_review"))).returning();
+      if (!deniedRows.length) return res.json({ action: actionDto(await getOwnedAction(userId, id)), idempotent: true });
       await recordAudit({ actionId: id, userId, event: "denied", idempotencyKey, requestHash: action.hash, detail: {} });
       await recordActivity(userId, { title: `Declined: ${action.title}`, detail: "You declined this action.", status: "denied", actionId: id });
       {
@@ -255,7 +256,8 @@ async function decide(req: any, res: any, next: any, decision: "approve" | "deny
       status = "succeeded";
       result = "Approved. Workflow will continue.";
       execMeta = { workflowRunId: (action.data as any)?.workflowRunId, workflowStepId: (action.data as any)?.workflowStepId };
-      await getDb().update(actions).set({ status: "succeeded", result, updatedAt: now, decidedAt: now, error: null } as any).where(and(eq(actions.id, action.id), eq(actions.userId, userId), eq(actions.status, "awaiting_review")));
+      const approvedRows = await getDb().update(actions).set({ status: "succeeded", result, updatedAt: now, decidedAt: now, error: null } as any).where(and(eq(actions.id, action.id), eq(actions.userId, userId), eq(actions.status, "awaiting_review"))).returning();
+      if (!approvedRows.length) return res.json({ action: actionDto(await getOwnedAction(userId, id)), idempotent: true });
       await recordAudit({ actionId: id, userId, event: "approved", idempotencyKey, requestHash: action.hash, detail: { ...execMeta } });
       await recordAudit({ actionId: id, userId, event: "succeeded", idempotencyKey: idempotencyKey ? `${idempotencyKey}:succeeded` : null, requestHash: action.hash, detail: { result, ...execMeta } });
       await recordActivity(userId, { title: `Approved: ${action.title}`, detail: result, status: "succeeded", actionId: id, metadata: execMeta });

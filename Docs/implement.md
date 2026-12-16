@@ -587,3 +587,12 @@ ode payload_api/email/test_email_management_e2e.mjs.
 ## Workflow 3 (Information Extraction) — scanned-PDF OCR merge fix (2026-12-15, not signed off)
 - Fixed: `extractDigitalPdfToMarkdown()` now rejects binary/control-garbage “digital” text (`isUsableDigitalPageText`); PDF OCR merge selects OCR text for invalid digital pages and preserves page order/provenance/hash/warnings (`page_*_ocr_preferred_over_invalid_digital`). Mixed/scanned routing uses usability (not char-count-only). Deterministic regression added: `payload_api/docproc/test_extraction_merge_regression.ts` (6/6 PASS). API typecheck PASS.
 - Next: restart/reload fixed API runtime, run real scanned-PDF E2E with valid scanned fixture (`scanned_invoice_small.pdf` / `SCANNED_PDF_FIXTURE_B64`, expected `TAX INVOICE`/`INV-2026-0091`/`1050.00 AED`) and confirm persisted markdown+OCR hash/provenance+semantic classification; rerun digital E2E, scanned PDF regression, WF2 technical, WF2 semantic business classification, Step 10; record evidence in `Docs/test.md`/`Docs/steps.md`. Then proceed with remaining Workflow 3 extraction work. WF4–10 not started/verified; no approve.md sign-off.
+
+## Governance G1 — approval before destructive execution (2026-12-16, verified, autonomy rule)
+- [x] Workflow `script` steps and mutating `file` steps (write/append/mkdir/delete/move/rename) pause for a `workflow.approval` action whose hash binds `stepInputs`; after approval the step runs (not auto-succeeded); deny fails the run without executing. `apps/api/src/lib/workflow-runs.ts`
+- [x] Agent `invoke_playbook` only starts a human-published playbook version. `apps/api/src/lib/agent-runtime.ts`
+- [x] Approve/deny race closed: deny and workflow approval transition only from `awaiting_review`; losing request returns current state. `apps/api/src/routes/actions.ts`
+- [x] Workflow `api` steps that create an approval-gated action wait for it. Workspace path check fixed for sibling-prefix escape.
+- [x] Policy errors (approval-policy 4xx) return their status instead of 500. `apps/api/src/middleware/errors.ts`
+- [x] Developement build fix: restored missing `apps/api/src/lib/business-document-classifier.ts` (imported but never committed at 2932e64).
+- Evidence: see `Docs/test.md` GOV-G1. Not covered: desktop/browser steps are not classified as destructive yet; Reviews UI unchanged.
