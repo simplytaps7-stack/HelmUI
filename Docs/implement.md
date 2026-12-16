@@ -596,3 +596,12 @@ ode payload_api/email/test_email_management_e2e.mjs.
 - [x] Policy errors (approval-policy 4xx) return their status instead of 500. `apps/api/src/middleware/errors.ts`
 - [x] Developement build fix: restored missing `apps/api/src/lib/business-document-classifier.ts` (imported but never committed at 2932e64).
 - Evidence: see `Docs/test.md` GOV-G1. Not covered: desktop/browser steps are not classified as destructive yet; Reviews UI unchanged.
+
+## Harness 2 — self-improvement loop for procedure skills (2026-12-16, verified, autonomy rule)
+- [x] Method from Harness² (google-research/harness2): Propose -> Probe -> Compose per task, plus lessons carried across tasks. Own TypeScript implementation: `apps/api/src/lib/harness2.ts`.
+- [x] Practice mode: read-only tools run; data-changing tools are simulated, never executed. Behavior score: working step +1, failing -1, unguarded change -0.5, repeated read -0.25.
+- [x] Editors: fix_unknown_tool, guard_side_effects, dedupe_steps, drop_failing_step, plus llm_rewrite when an LLM key is set (its output is only a proposal and is probed like the rest).
+- [x] Adopt only if strictly better than the original: new draft version, validated + controlled-tested; goes live only after human approve + publish. Improvement evidence stored as `procedure_skill_runs` status `harness2` (no new tables/migration).
+- [x] Loop: a failed skill run queues `harness2.improve`; skipped while an earlier Harness 2 draft awaits review. Lessons (`GET /v1/procedure-skills/harness2/lessons`) order the next run's edits.
+- [x] API: `POST /v1/procedure-skills/:id/improve` {version?, k?}.
+- Evidence: `Docs/test.md` H2-01. Not done: no UI panel yet; workflows (playbooks) are not yet improved by Harness 2, only procedure skills.

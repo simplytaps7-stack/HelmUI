@@ -67,6 +67,15 @@ async function handleDocumentProcess(job: any): Promise<Record<string, unknown>>
   return (out || { ok: true }) as any;
 }
 
+async function handleHarness2Improve(job: any): Promise<Record<string, unknown>> {
+  const { improveProcedureSkill, shouldAutoImprove } = await import("./harness2.js");
+  const userId = String(job.userId || ""); const skillId = String(job.payload?.skillId || "");
+  if (!userId || !skillId) throw new Error("job missing userId/skillId");
+  if (!(await shouldAutoImprove(userId, skillId))) return { skipped: true, reason: "previous_improvement_awaiting_review" };
+  const version = job.payload?.version ? Number(job.payload.version) : undefined;
+  return await improveProcedureSkill(userId, skillId, { version, trigger: "failed_run" }) as any;
+}
+
 const handlers: Record<string, Handler> = {
   "action.execute.email.send": handleActionExecute,
   "action.execute.calendar.create": handleActionExecute,
@@ -78,6 +87,7 @@ const handlers: Record<string, Handler> = {
   "workflow.run": handleWorkflowRun,
   "agent.run": handleAgentRun,
   "document.process": handleDocumentProcess,
+  "harness2.improve": handleHarness2Improve,
 };
 
 export async function runWorkerOnce(workerId = `worker_${process.pid}`) {

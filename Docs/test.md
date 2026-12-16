@@ -598,3 +598,9 @@ o server running. Did not start/modify DB/service/config (unsafe). Helm API temp
 - `payload_api/workflow_step7/agent_workflow_harness.mjs` 15/15 PASS (adds: agent cannot start draft playbook). Harnesses step1 12/12, step2 8/8, step3 8/8, step4 6/6, step6 12/12 PASS.
 - Smokes: step4 11/11, step5 11/11, step6 7/7, step7 6/6, step8 4/4, step10 17/17, step11 12/12, step12 12/12, step13 10, step14 32/32, step16 14/14, step19 8/8; ewf1 9/10 (track_website: sandbox blocks example.com).
 - Pre-existing, unchanged: step2 1 fail (test still expects 501 stub on /v1/tasks/:id); step3 18/19 (needs Docker); step9/15/17/18/20 need KDE desktop, browser worker or Windows `cmd`.
+
+## H2-01 — Harness 2 self-improvement loop (2026-12-16)
+- API typecheck PASS; API build PASS.
+- `payload_api/harness2/test_harness2.py` 17/17 PASS with LLM editor (model rewrite probed alongside deterministic edits) and 17/17 PASS with no LLM key (composed edits score 3 > best single 2.25 > baseline 0.25).
+- Shows: faults found in practice, data-changing step simulated (task count unchanged), every edit probed, composition, v2 adopted as `tested` draft (not live), human approve+publish, no change for a good skill, lessons recorded and reused, failed run auto-triggers improvement, no pile-up while a draft awaits review.
+- Regressions: procedure skills harness 12/12, step7 harness 15/15, step1 harness 12/12, governance 10/10, step11 12/12, step12 12/12, step14 32/32, step16 14/14; ewf1 9/10 (sandbox blocks example.com, unrelated).

@@ -3,6 +3,7 @@ import { getDb } from "../db/client.js";
 import { agentRunCycles, agentRuns, playbookVersions, playbooks, procedureSkillRuns, procedureSkillVersions, procedureSkills, workflowRuns } from "../db/schema.js";
 import { newId } from "./ids.js";
 import { AppError } from "../middleware/errors.js";
+import { enqueueJob } from "./jobs.js";
 import { executeAgentTool, listAgentToolManifests } from "../routes/agent-tools.js";
 
 type Json = Record<string, unknown>;
@@ -135,6 +136,8 @@ export async function recordProcedureSkillRun(userId:string, skillId:string, bod
   await getDb().insert(procedureSkillRuns).values(row as any);
   const skill = await getOwnedSkill(userId,skillId);
   await getDb().update(procedureSkills).set({ successCount: (skill.successCount||0) + (body.status==='succeeded'?1:0), failureCount: (skill.failureCount||0) + (body.status==='failed'?1:0), lastUsedAt: now(), updatedAt: now() } as any).where(eq(procedureSkills.id, skillId));
+  // Harness 2 loop: a failed run queues a practice-mode improvement (result is a draft awaiting human review).
+  if (body.status === 'failed') await enqueueJob({ userId, kind: 'harness2.improve', payload: { skillId, version: body.skillVersion ?? null }, idempotencyKey: `harness2:${skillId}:${row.id}`, maxAttempts: 2 });
   return row;
 }
 
