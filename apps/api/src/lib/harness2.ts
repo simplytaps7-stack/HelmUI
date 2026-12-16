@@ -8,6 +8,7 @@ import { getDb } from "../db/client.js";
 import { procedureSkillRuns, procedureSkills, procedureSkillVersions, workflowRunEvents } from "../db/schema.js";
 import { newId } from "./ids.js";
 import { aiConfig } from "../config/env.js";
+import { aiComplete } from "./ai.js";
 import { AppError } from "../middleware/errors.js";
 import { executeAgentTool, listAgentToolManifests } from "../routes/agent-tools.js";
 import { controlledTestProcedureSkillVersion, createProcedureSkillVersion, validateProcedureSkillVersion } from "./procedure-skills.js";
@@ -82,18 +83,16 @@ function proposeEdits(steps: Step[], probe: Probe): Edit[] {
 }
 
 // Optional model-backed editor; its output is only a proposal and is probed like any other edit.
-async function proposeLlmEdit(steps: Step[], probe: Probe, lessons: Record<string, unknown>): Promise<Edit | null> {
+async function proposeLlmEdit(userId: string, steps: Step[], probe: Probe, lessons: Record<string, unknown>): Promise<Edit | null> {
   if (!aiConfig.apiKey) return null;
   try {
-    const OpenAI = (await import("openai")).default;
-    const client = new OpenAI({ apiKey: aiConfig.apiKey, ...(aiConfig.baseURL ? { baseURL: aiConfig.baseURL } : {}), timeout: 20000 });
-    const resp = await client.chat.completions.create({
-      model: aiConfig.model, temperature: 0, response_format: { type: "json_object" } as any,
+    const resp: any = await aiComplete({
+      temperature: 0, response_format: { type: "json_object" } as any,
       messages: [
         { role: "system", content: "You improve a procedure skill (ordered tool steps). Use only the listed tools. Return strict JSON {\"steps\":[{id,kind:'tool',title,tool,inputs,requiresApproval}],\"reason\":string}. Keep steps that work; fix or remove failing ones; require approval on steps that change data." },
         { role: "user", content: JSON.stringify({ steps, practiceTrace: probe.trace, lessons, tools: listAgentToolManifests().map((t) => t.name) }) },
       ] as any,
-    } as any);
+    }, { userId, purpose: "harness2", timeoutMs: 20000 });
     const parsed = JSON.parse(resp.choices?.[0]?.message?.content || "{}");
     const next = normSteps(parsed.steps).slice(0, 100);
     if (!next.length) return null;
@@ -128,7 +127,7 @@ export async function improveProcedureSkill(userId: string, skillId: string, opt
 
   const baseSteps = normSteps(base.steps);
   const baseline = await practiceRun(userId, baseSteps);
-  const llm = await proposeLlmEdit(baseSteps, baseline, lessons.stats);
+  const llm = await proposeLlmEdit(userId, baseSteps, baseline, lessons.stats);
   const proposals = [...proposeEdits(baseSteps, baseline), ...(llm ? [llm] : [])]
     .sort((a, b) => lessons.order.indexOf(a.type) - lessons.order.indexOf(b.type)).slice(0, k);
 
@@ -136,8 +135,13 @@ export async function improveProcedureSkill(userId: string, skillId: string, opt
   for (const edit of proposals) { const steps = edit.apply(baseSteps); candidates.push({ edit, steps, probe: await practiceRun(userId, steps) }); }
 
   const helpful = candidates.filter((c) => c.probe.score > baseline.score);
-  let composed: { steps: Step[]; probe: Probe } | null = null;
-  if (helpful.length > 1) { const steps = helpful.reduce((ss, c) => c.edit.apply(ss), baseSteps); composed = { steps, probe: await practiceRun(userId, steps) }; }
+  // Greedy compose: start from the best single edit, keep each further edit only if it raises the score (a later edit, e.g. llm_rewrite, can undo earlier fixes).
+  let composed: { steps: Step[]; probe: Probe; from: string[] } | null = null;
+  if (helpful.length > 1) {
+    const [first, ...rest] = [...helpful].sort((a, b) => b.probe.score - a.probe.score);
+    composed = { steps: first.steps, probe: first.probe, from: [first.edit.type] };
+    for (const c of rest) { const steps = c.edit.apply(composed.steps); const probe = await practiceRun(userId, steps); if (probe.score > composed.probe.score) composed = { steps, probe, from: [...composed.from, c.edit.type] }; }
+  }
   const pool = [...helpful.map((c) => ({ steps: c.steps, probe: c.probe, from: c.edit.type })), ...(composed ? [{ ...composed, from: "composed" }] : [])];
   const best = pool.sort((a, b) => b.probe.score - a.probe.score)[0];
 
@@ -154,7 +158,7 @@ export async function improveProcedureSkill(userId: string, skillId: string, opt
     outcome: adoptedVersion ? "adopted_pending_review" : "no_improvement", adoptedVersion,
     baseline: { score: baseline.score, trace: baseline.trace },
     candidates: candidates.map((c) => ({ edit: c.edit.type, reason: c.edit.reason, score: c.probe.score, helped: c.probe.score > baseline.score, trace: c.probe.trace })),
-    composed: composed ? { score: composed.probe.score, from: helpful.map((c) => c.edit.type), trace: composed.probe.trace } : null,
+    composed: composed ? { score: composed.probe.score, from: composed.from, trace: composed.probe.trace } : null,
     best: best ? { from: best.from, score: best.probe.score } : null,
     lessons: candidates.map((c) => ({ edit: c.edit.type, helped: c.probe.score > baseline.score, delta: c.probe.score - baseline.score })),
     editOrderUsed: lessons.order,

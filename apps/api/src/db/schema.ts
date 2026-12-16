@@ -1004,3 +1004,20 @@ export const reLeads = pgTable("re_leads", {
 }, (table) => ({
   userActivityIdx: index("re_leads_user_activity_idx").on(table.userId, table.lastActivityAt),
 }));
+
+// AI spend ledger: one row per model call (tokens + outcome) for per-turn/session/day caps.
+export const aiUsage = pgTable("ai_usage", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  threadId: varchar("thread_id", { length: 64 }),
+  purpose: varchar("purpose", { length: 64 }).notNull().default("chat"),
+  model: varchar("model", { length: 200 }).notNull().default(""),
+  promptTokens: integer("prompt_tokens").notNull().default(0),
+  completionTokens: integer("completion_tokens").notNull().default(0),
+  totalTokens: integer("total_tokens").notNull().default(0),
+  outcome: varchar("outcome", { length: 32 }).notNull().default("ok"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  userCreatedIdx: index("ai_usage_user_created_idx").on(table.userId, table.createdAt),
+  threadIdx: index("ai_usage_thread_idx").on(table.threadId),
+}));
