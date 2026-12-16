@@ -49,7 +49,7 @@ async function main() {
   const pbId = newId('pb');
   const ver = 1;
   await db.insert(playbooks).values({ id: pbId, userId: uid, name: 'WF7 Test', description: 'step7 harness', trigger: {}, latestVersion: ver, status: 'active', source: 'manual', createdAt: new Date(), updatedAt: new Date() });
-  await db.insert(playbookVersions).values({ id: newId('pbv'), playbookId: pbId, userId: uid, version: ver, name: 'v1', description: '', trigger: {}, steps: [
+  await db.insert(playbookVersions).values({ id: newId('pbv'), playbookId: pbId, userId: uid, version: ver, name: 'v1', status: 'published', description: '', trigger: {}, steps: [
     { id:'s1', kind:'condition', title:'Check 1', inputs:{ expression:'true' }, errorPolicy:'fail' },
     { id:'s2', kind:'condition', title:'Check 2', inputs:{ expression:'ok' }, errorPolicy:'fail' },
   ], createdAt: new Date() });
@@ -111,8 +111,19 @@ async function main() {
   ok('no duplicate step-run rows from replay', stepRuns3.length === 2, `stepRuns=${stepRuns3.length}`);
   ok('agent completes after duplicate-safe workflow', d3?.run?.status === 'completed', `status=${d3?.run?.status}`);
 
+  // 4) Governance: agent must not start an unpublished (draft) playbook version
+  const draftPb = newId('pb');
+  await db.insert(playbooks).values({ id: draftPb, userId: uid, name: 'WF7 Draft', description: 'draft', trigger: {}, latestVersion: 1, status: 'active', source: 'manual', createdAt: new Date(), updatedAt: new Date() });
+  await db.insert(playbookVersions).values({ id: newId('pbv'), playbookId: draftPb, userId: uid, version: 1, name: 'v1', status: 'draft', description: '', trigger: {}, steps: [{ id:'s1', kind:'condition', title:'c', inputs:{ expression:'true' }, errorPolicy:'fail' }], createdAt: new Date() });
+  const run4 = await startAgentRun({ userId: uid, objective: `run playbook ${draftPb} and then summarize outcome`, mode: 'hybrid', maxCycles: 2, maxToolCalls: 2, source: 'test' });
+  await drainJobs('w4', 3);
+  const draftRuns = await db.select().from(workflowRuns).where(eq(workflowRuns.playbookId, draftPb));
+  ok('agent cannot start draft playbook', draftRuns.length === 0, `workflowRuns=${draftRuns.length}`);
+  await db.delete(playbookVersions).where(eq(playbookVersions.playbookId, draftPb));
+  await db.delete(playbooks).where(eq(playbooks.id, draftPb));
+
   // cleanup
-  for (const rid of [run.id, run2.id, run3.id]) {
+  for (const rid of [run.id, run2.id, run3.id, run4.id]) {
     await db.delete(agentRunEvents).where(eq(agentRunEvents.runId, rid));
     await db.delete(agentRunCycles).where(eq(agentRunCycles.runId, rid));
     await db.delete(agentRuns).where(eq(agentRuns.id, rid));

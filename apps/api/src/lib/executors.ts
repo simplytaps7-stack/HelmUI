@@ -4,6 +4,7 @@ import { getDb } from "../db/client.js";
 import { actionAudits } from "../db/schema.js";
 import { AppError } from "../middleware/errors.js";
 import { composioConfigured, providerAuthConfigId } from "./connectors.js";
+import { kdeControl } from "./kde-control.js";
 
 type ActionRow = { id: string; kind: string; data: Record<string, unknown>; title: string };
 
@@ -188,6 +189,16 @@ export async function executeApprovedAction(action: ActionRow, userId: string, o
     if (!eventId) return { status: "failed", result: "Calendar delete missing eventId.", metadata: { outcome: "failed", delivery: "not_applicable", provider: "google-calendar" } };
     await composioExecute(userId, "GOOGLECALENDAR_DELETE_EVENT", { event_id: eventId, calendar_id: asString(d.calendarId) || "primary" });
     return { status: "succeeded", result: `Calendar event deleted (approved): ${asString(d.title) || eventId}`, metadata: { outcome: "accepted_by_provider", delivery: "not_applicable", provider: "google-calendar", tool: "GOOGLECALENDAR_DELETE_EVENT" } };
+  }
+
+  if (action.kind === "desktop.command") {
+    const d = action.data || {};
+    const op = asString(d.op) === "launch" ? "launch" : "bash";
+    const command = asString(d.command);
+    if (!command) return { status: "failed", result: "Desktop command missing.", metadata: { outcome: "failed", delivery: "not_applicable", provider: "kde" } };
+    const r = await kdeControl(`/${op}`, { method: "POST", body: JSON.stringify(op === "bash" ? { command, timeout: Number(d.timeout) || 30, idempotencyKey: opts?.idempotencyKey || `action:${action.id}:execute` } : { command }) });
+    if (!r.ok) return { status: "failed", result: `Desktop ${op} failed (${r.status}).`, metadata: { outcome: "failed", delivery: "not_applicable", provider: "kde", error: (r.body as any)?.error ?? null } };
+    return { status: "succeeded", result: `Desktop ${op} ran (approved): ${command.slice(0, 120)}`, metadata: { outcome: "accepted_by_provider", delivery: "not_applicable", provider: "kde", output: r.body } };
   }
 
   return { status: "succeeded", result: "Approved.", metadata: { outcome: "accepted_by_provider", delivery: "not_applicable" } };

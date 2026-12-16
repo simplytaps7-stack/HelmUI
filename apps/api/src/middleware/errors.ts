@@ -45,6 +45,9 @@ export function errorHandler(err: unknown, req: Request, res: Response<ApiErrorB
   const appErr =
     err instanceof AppError
       ? err
+      : // policy helpers (e.g. approval-policy) throw plain errors tagged with a 4xx status + code
+        err instanceof Error && typeof (err as any).status === "number" && (err as any).status >= 400 && (err as any).status < 500 && typeof (err as any).code === "string"
+      ? new AppError({ code: (err as any).code, message: err.message, status: (err as any).status, retryable: false, details: (err as any).details })
       : new AppError({
           code: "internal_error",
           message: err instanceof Error ? err.message : "Internal server error",

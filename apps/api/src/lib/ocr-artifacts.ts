@@ -51,5 +51,8 @@ export function verifyOcrArtifactToken(token: string): OcrArtifactTokenPayload |
 }
 
 export function buildInternalOcrArtifactUrl(token: string): string {
-  return `${ocrConfig.internalBaseUrl}/internal/ocr/artifacts/${encodeURIComponent(token)}`;
+  // Containerized OCR needs a host-reachable URL (e.g. host.docker.internal),
+  // while Windows-host Helm should keep localhost for local E2E.
+  const base = (process.env.OCR_ARTIFACT_BASE_URL?.trim() || ocrConfig.internalBaseUrl).replace(/\/$/, "");
+  return `${base}/internal/ocr/artifacts/${encodeURIComponent(token)}`;
 }

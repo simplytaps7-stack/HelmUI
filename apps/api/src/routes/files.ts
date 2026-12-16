@@ -1,4 +1,5 @@
-﻿import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
+import { guardedFetch } from "../lib/net-guard.js";
 import { Router } from "express";
 import { z } from "zod";
 import { getDb } from "../db/client.js";
@@ -8,7 +9,11 @@ import { deleteStoredFile, ensureFilesDir, fileStorageKey, readStoredFile, toPub
 import { signFileAccess, verifyFileAccess } from "../lib/file-access.js";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError, validateBody } from "../middleware/errors.js";
-import { detectAndEnqueueDocumentProcessing } from "../lib/document-processing.js";
+import { detectAndEnqueueDocumentProcessing, classifyForDetection } from "../lib/document-processing.js";
+import { detectDocument, detectionSummary } from "../lib/document-detection.js";
+import { classifyBusinessDocumentText, businessClassificationUnavailable } from "../lib/business-document-classifier.js";
+import { searchDocumentEvidence } from "../lib/document-search.js";
+import { compareDocumentEvidence } from "../lib/document-compare.js";
 
 export const filesRouter = Router();
 
@@ -106,6 +111,33 @@ filesRouter.get("/", requireAuth, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+filesRouter.get("/search", requireAuth, async (req, res, next) => {
+  try {
+    const userId = req.user!.id;
+    const q = typeof req.query.q === "string" ? req.query.q : (typeof req.query.query === "string" ? req.query.query : "");
+    const fileId = typeof req.query.fileId === "string" && req.query.fileId.trim() ? req.query.fileId.trim() : undefined;
+    const limit = Math.max(1, Math.min(10, Number(req.query.limit || 5) || 5));
+    const result = await searchDocumentEvidence({ userId, query: q, fileId, limit, maxCharsPerSnippet: 400 });
+    res.json(result);
+  } catch (err) { next(err); }
+});
+
+const compareBodySchema = z.object({
+  leftFileId: z.string().trim().min(1),
+  rightFileId: z.string().trim().min(1),
+  maxChanges: z.number().int().min(1).max(50).optional(),
+}).strict().refine((v) => v.leftFileId !== v.rightFileId, { message: "leftFileId and rightFileId must be different" });
+
+filesRouter.post("/compare", requireAuth, validateBody(compareBodySchema), async (req, res, next) => {
+  try {
+    const userId = req.user!.id;
+    const body = req.body as z.infer<typeof compareBodySchema>;
+    const out = await compareDocumentEvidence({ userId, leftFileId: body.leftFileId, rightFileId: body.rightFileId, maxChanges: body.maxChanges });
+    if (!out.ok) throw new AppError({ code: out.code, message: out.message, status: out.status, retryable: false });
+    res.json(out.result);
+  } catch (err) { next(err); }
+});
+
 filesRouter.get("/:id", requireAuth, async (req, res, next) => {
   try {
     const row = await getOwnedFile(req.user!.id, String(req.params.id));
@@ -131,9 +163,6 @@ filesRouter.get("/:id/content", async (req, res, next) => {
     const uid = typeof req.query.uid === "string" ? req.query.uid : undefined;
     let userId: string | null = null;
     // auth path
-    const authHeader = req.headers.authorization;
-    const cookieHeader = req.headers.cookie;
-    // try session
     try {
       const { getSessionToken } = await import("../middleware/auth.js");
       const { getSessionUserByToken } = await import("../db/bootstrap.js");
@@ -216,19 +245,13 @@ filesRouter.post("/import", requireAuth, validateBody(importSchema), async (req,
     let source = body.source?.trim() || "import";
     const metadata: Record<string, unknown> = { ...safeMetadata(body.metadata), folder: (body.folder || (safeMetadata(body.metadata).folder as string) || "Imported").trim() || "Imported" };
     if (!buf && body.url) {
-      const url = new URL(body.url);
-      if (!["http:", "https:"].includes(url.protocol)) throw new AppError({ code: "invalid_url", message: "Only http/https URLs are supported", status: 400, retryable: false });
-      const host = url.hostname.toLowerCase();
-      if (host === "localhost" || host === "127.0.0.1" || host === "::1" || host.startsWith("10.") || host.startsWith("192.168.") || host.startsWith("169.254.") || /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)) {
-        throw new AppError({ code: "invalid_url", message: "URL host is not allowed", status: 400, retryable: false });
-      }
-      const r = await fetch(url.toString(), { redirect: "follow", signal: AbortSignal.timeout(10000) });
+      const r = await guardedFetch(body.url, { signal: AbortSignal.timeout(10000) }); // http(s) + public hosts only, every redirect re-checked
       if (!r.ok) throw new AppError({ code: "import_failed", message: `Failed to fetch URL (${r.status})`, status: 502, retryable: r.status >= 500 });
       const arr = Buffer.from(await r.arrayBuffer());
       if (arr.length > MAX_FILE_BYTES) throw new AppError({ code: "file_too_large", message: `File exceeds max size (${MAX_FILE_BYTES} bytes)`, status: 413, retryable: false });
       buf = arr;
       source = "url_import";
-      metadata.importedFromUrl = url.toString();
+      metadata.importedFromUrl = body.url;
     }
     if (!buf) throw new AppError({ code: "invalid_file", message: "No import content provided", status: 400, retryable: false });
     const id = newId("file");
@@ -272,7 +295,27 @@ filesRouter.post("/:id/fill", requireAuth, validateBody(fillSchema), async (req,
           return v === undefined ? f : { ...f, value: String(v) };
         })
       : Object.entries(body.values).map(([k, v]) => ({ name: k, value: String(v), type: typeof v === "boolean" ? "checkbox" : "text" }));
-    const metadata = { ...srcMeta, parentId: src.id, filledFrom: src.id, filledValues: body.values, fields: filledFields, folder: (body.folder || (srcMeta.folder as string) || "Filled copies").trim() || "Filled copies" };
+    const detection = detectDocument({ name, mimeType: src.mimeType, buffer: out });
+    // Additive semantic classification: recompute from copied bytes/text (no stale copy); fail closed.
+    let businessClassification: any;
+    try {
+      businessClassification = await classifyForDetection({ detection, buffer: out, markdown: null });
+    } catch {
+      businessClassification = businessClassificationUnavailable("model_unavailable");
+    }
+    const metadata = {
+      ...srcMeta,
+      parentId: src.id,
+      filledFrom: src.id,
+      filledValues: body.values,
+      fields: filledFields,
+      folder: (body.folder || (srcMeta.folder as string) || "Filled copies").trim() || "Filled copies",
+      documentType: detection.documentType,
+      classification: detection.classification,
+      detection: detectionSummary(detection),
+      businessClassification,
+      processing: { status: "not_processed", reason: "filled_copy_not_processed" },
+    };
     const [row] = await getDb().insert(files).values({
       id, userId, name, mimeType: src.mimeType, sizeBytes: out.length, storageKey, source: "filled_copy", status: "ready", metadata, createdAt: now, updatedAt: now,
     }).returning();

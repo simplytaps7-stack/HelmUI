@@ -42,6 +42,14 @@ const EnvSchema = z.object({
   PADDLEOCR_VL_ALLOW_SYNC: z.enum(["true","false"]).optional(),
   PADDLEOCR_VL_ARTIFACT_TTL_MS: z.coerce.number().int().positive().optional(),
   API_INTERNAL_URL: z.string().optional(),
+  // Resilience + spend caps (0 disables a cap)
+  AI_TIMEOUT_MS: z.coerce.number().int().positive().optional(),
+  AI_MAX_RETRIES: z.coerce.number().int().min(0).max(5).optional(),
+  LLM_FALLBACK_MODEL: z.string().optional(),
+  AI_TURN_TOKEN_CAP: z.coerce.number().int().min(0).optional(),
+  AI_SESSION_TOKEN_CAP: z.coerce.number().int().min(0).optional(),
+  AI_DAILY_TOKEN_CAP: z.coerce.number().int().min(0).optional(),
+  NET_GUARD_ALLOW_PRIVATE: z.enum(["true","false"]).optional(),
 });
 
 const parsed = EnvSchema.safeParse(process.env);
@@ -77,3 +85,11 @@ export const ocrConfig = {
   internalBaseUrl: (env.API_INTERNAL_URL?.trim() || env.API_PUBLIC_URL?.trim() || `http://127.0.0.1:${env.PORT}`).replace(/\/$/, ""),
 };
 
+export const aiLimits = {
+  timeoutMs: env.AI_TIMEOUT_MS ?? 45_000,
+  maxRetries: env.AI_MAX_RETRIES ?? 2,
+  fallbackModel: env.LLM_FALLBACK_MODEL?.trim() || undefined,
+  turnTokenCap: env.AI_TURN_TOKEN_CAP ?? 60_000,
+  sessionTokenCap: env.AI_SESSION_TOKEN_CAP ?? 400_000,
+  dailyTokenCap: env.AI_DAILY_TOKEN_CAP ?? 1_000_000,
+};

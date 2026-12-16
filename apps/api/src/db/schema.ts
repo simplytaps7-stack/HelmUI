@@ -985,3 +985,61 @@ export const procedureSkillRuns = pgTable("procedure_skill_runs", {
   userCreatedIdx: index("procedure_skill_runs_user_created_idx").on(table.userId, table.createdAt),
 }));
 
+
+// Tax & Auditing WS-1: audit records (migration 0024)
+export const auditClients = pgTable("audit_clients", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: varchar("name", { length: 300 }).notNull(),
+  industry: varchar("industry", { length: 120 }).notNull().default(""),
+  taxId: varchar("tax_id", { length: 40 }).notNull().default(""),
+  status: varchar("status", { length: 32 }).notNull().default("active"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({ userIdx: index("audit_clients_user_idx").on(t.userId, t.updatedAt) }));
+
+export const auditEngagements = pgTable("audit_engagements", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  clientId: varchar("client_id", { length: 64 }).notNull().references(() => auditClients.id, { onDelete: "cascade" }),
+  name: varchar("name", { length: 300 }).notNull(),
+  type: varchar("type", { length: 60 }).notNull().default("Statutory"),
+  period: varchar("period", { length: 60 }).notNull().default(""),
+  assignedTo: varchar("assigned_to", { length: 200 }).notNull().default(""),
+  progress: integer("progress").notNull().default(0),
+  status: varchar("status", { length: 32 }).notNull().default("in_progress"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({ userIdx: index("audit_engagements_user_idx").on(t.userId, t.updatedAt) }));
+
+export const auditFindings = pgTable("audit_findings", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  clientId: varchar("client_id", { length: 64 }).references(() => auditClients.id, { onDelete: "set null" }),
+  engagementId: varchar("engagement_id", { length: 64 }).references(() => auditEngagements.id, { onDelete: "set null" }),
+  severity: varchar("severity", { length: 16 }).notNull().default("med"),
+  title: varchar("title", { length: 500 }).notNull(),
+  description: text("description").notNull().default(""),
+  meta: jsonb("meta").$type<Record<string, unknown>>().notNull().default({}),
+  fileId: varchar("file_id", { length: 64 }),
+  status: varchar("status", { length: 32 }).notNull().default("awaiting"),
+  source: varchar("source", { length: 16 }).notNull().default("user"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({ userIdx: index("audit_findings_user_idx").on(t.userId, t.status, t.updatedAt) }));
+// AI spend ledger: one row per model call (tokens + outcome) for per-turn/session/day caps.
+export const aiUsage = pgTable("ai_usage", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  threadId: varchar("thread_id", { length: 64 }),
+  purpose: varchar("purpose", { length: 64 }).notNull().default("chat"),
+  model: varchar("model", { length: 200 }).notNull().default(""),
+  promptTokens: integer("prompt_tokens").notNull().default(0),
+  completionTokens: integer("completion_tokens").notNull().default(0),
+  totalTokens: integer("total_tokens").notNull().default(0),
+  outcome: varchar("outcome", { length: 32 }).notNull().default("ok"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  userCreatedIdx: index("ai_usage_user_created_idx").on(table.userId, table.createdAt),
+  threadIdx: index("ai_usage_thread_idx").on(table.threadId),
+}));

@@ -2,6 +2,17 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import AppShell from "./App";
 import { DesktopWindowView } from "./DesktopConsole";
+import AuditApp from "./audit/AuditApp";
+
+// Audit Associate design is the default UI. Revert: open with ?ui=classic (sticky), back with ?ui=audit,
+// or build with VITE_UI=classic to make the classic shell the default.
+function useClassicUi() {
+  if (typeof window === "undefined") return false;
+  const q = new URLSearchParams(window.location.search).get("ui");
+  if (q === "classic" || q === "audit") localStorage.setItem("helm:ui", q);
+  const pick = localStorage.getItem("helm:ui") || (import.meta.env.VITE_UI as string | undefined) || "audit";
+  return pick === "classic";
+}
 
 // CopilotKit is large, so it is loaded only once we know the runtime is usable.
 // Builds for static hosting (e.g. the Claude artifact preview) set VITE_DISABLE_COPILOT=1,
@@ -37,11 +48,12 @@ export default function Root() {
     return () => { active = false; };
   }, [desktopView]);
 
+  const classic = useClassicUi();
   if (desktopView) return <DesktopWindowView />;
 
   return (
     <>
-      <AppShell />
+      {classic ? <AppShell /> : <AuditApp />}
       {copilotEnabled && CopilotLayer && (
         <Suspense fallback={null}>
           <CopilotLayer runtimeUrl={runtimeUrl} />

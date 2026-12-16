@@ -1,11 +1,12 @@
 // @ts-nocheck
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, CalendarDays, Check, CheckCheck, ChevronLeft, ChevronRight, Clock3, FileText, Folder, FolderOpen, Globe2, Inbox, Mail, Monitor, Pencil, Plus, Search, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
 import { useStore } from './store';
 import { Btn, Card, CheckRow, Chip, Empty, ErrorNotice, Field, LinkRow, SectionHeading } from './ui';
 import { cleanText, fmtDate, fmtTime, relativeDate, resultSummary, statusLabel } from './utils';
 import type { CalendarEvent, Mail as MailType } from './types';
 import { DESKTOP_URL, openDesktopWindow } from './DesktopConsole';
+import { api } from './api';
 
 function Avatar({ name, i=0 }: { name?: string; i?: number }) {
   const bg = ['var(--warm-soft)','var(--violet-soft)','var(--success-soft)','var(--accent-soft)'][i%4];
@@ -110,26 +111,63 @@ export function ComputerScreen() {
 }
 
 export function FilesScreen() {
-  const { workspace: w, open, importFile, deleteFile, moveFile, notify } = useStore() as any;
+  const { workspace: w, open, importFile, deleteFile, moveFile, notify, refreshFiles } = useStore() as any;
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [err, setErr] = useState('');
   const [folder, setFolder] = useState('All files');
   const [newFolder, setNewFolder] = useState('');
+  const [q, setQ] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [searchRes, setSearchRes] = useState<any | null>(null);
+  const [searchErr, setSearchErr] = useState('');
+  const [leftId, setLeftId] = useState('');
+  const [rightId, setRightId] = useState('');
+  const [comparing, setComparing] = useState(false);
+  const [compareRes, setCompareRes] = useState<any | null>(null);
+  const [compareErr, setCompareErr] = useState('');
+  const pollRef = useRef<any>(null);
+  const refreshFilesRef = useRef(refreshFiles);
+  refreshFilesRef.current = refreshFiles;
   const folders = useMemo(() => {
     const names = new Set<string>(['Unsorted']);
-    (w.files || []).forEach((f:any) => names.add((f.folder || 'Unsorted').trim() || 'Unsorted'));
-    return ['All files', ...Array.from(names).sort((a,b)=>a.localeCompare(b))];
+    (w.files || []).forEach((f: any) => names.add((f.folder || 'Unsorted').trim() || 'Unsorted'));
+    return ['All files', ...Array.from(names).sort((a, b) => a.localeCompare(b))];
   }, [w.files]);
-  const visible = useMemo(() => (w.files || []).filter((f:any) => folder === 'All files' ? true : (f.folder || 'Unsorted') === folder), [w.files, folder]);
+  const visible = useMemo(() => (w.files || []).filter((f: any) => folder === 'All files' ? true : (f.folder || 'Unsorted') === folder), [w.files, folder]);
+  const hasPending = useMemo(() => (w.files || []).some((f: any) => {
+    const s = f?.processing?.status;
+    return s === 'queued' || s === 'processing';
+  }), [w.files]);
+  useEffect(() => {
+    if (!hasPending) return;
+    let cancelled = false;
+    let attempts = 0;
+    const id = setInterval(() => {
+      if (cancelled || attempts >= 20) { clearInterval(id); return; }
+      attempts += 1;
+      void refreshFilesRef.current().catch(() => {});
+    }, 2000);
+    void refreshFilesRef.current().catch(() => {});
+    return () => { cancelled = true; clearInterval(id); };
+  }, [hasPending]);
   const pick = async (targetFolder?: string) => {
     const dest = (targetFolder || (folder === 'All files' ? 'Unsorted' : folder) || 'Unsorted').trim() || 'Unsorted';
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = '.pdf,.txt,.md,.json,.png,.jpg,.jpeg,.webp,application/pdf,text/plain,text/markdown,application/json,image/*';
+    input.accept = '.pdf,.txt,.md,.json,application/pdf,text/plain,text/markdown,application/json';
     input.onchange = async () => {
       const file = input.files?.[0];
       if (!file) return;
-      setBusy(true); setErr('');
+      const ext = (file.name.split('.').pop() || '').toLowerCase();
+      const allowedExt = new Set(['pdf', 'txt', 'md', 'json']);
+      const allowedMime = new Set(['application/pdf', 'text/plain', 'text/markdown', 'application/json', 'application/x-json']);
+      if (!allowedExt.has(ext) && !(file.type && allowedMime.has(file.type))) {
+        setErr(`Unsupported file type${file.type ? `: ${file.type}` : ''}. Only digital PDF, TXT, MD, and JSON are supported.`);
+        return;
+      }
+      const mimeType = file.type && allowedMime.has(file.type) ? file.type : (ext === 'pdf' ? 'application/pdf' : ext === 'md' ? 'text/markdown' : ext === 'json' ? 'application/json' : 'text/plain');
+      setBusy(true); setUploading(true); setErr('');
       try {
         const dataUrl = await new Promise<string>((resolve, reject) => {
           const r = new FileReader();
@@ -138,12 +176,14 @@ export function FilesScreen() {
           r.readAsDataURL(file);
         });
         const contentBase64 = dataUrl.includes(',') ? dataUrl.split(',').pop() || '' : dataUrl;
-        const res = await importFile({ name: file.name, mimeType: file.type || 'application/octet-stream', contentBase64, source: 'upload', folder: dest, metadata: { localName: file.name, folder: dest } });
+        const res = await importFile({ name: file.name, mimeType, contentBase64, source: 'upload', folder: dest, metadata: { localName: file.name, folder: dest } });
+        try { await refreshFilesRef.current(); } catch {}
         open({ type: 'file', file: res });
       } catch (e: any) {
-        setErr(e?.message || String(e));
-        notify('File import failed.');
-      } finally { setBusy(false); }
+        const msg = e?.message || String(e);
+        setErr(msg);
+        notify(`Upload failed: ${msg}`);
+      } finally { setBusy(false); setUploading(false); }
     };
     input.click();
   };
@@ -165,35 +205,146 @@ export function FilesScreen() {
     try { await moveFile(f.id, name); setFolder(name); }
     catch (e:any) { setErr(e?.message || String(e)); notify('Failed to move file.'); }
   };
+  const runCompare = async () => {
+    if (!leftId || !rightId || leftId === rightId) { setCompareErr('Select two different processed documents.'); return; }
+    setComparing(true); setCompareErr('');
+    try {
+      const res = await api.post<any>('/v1/files/compare', { leftFileId: leftId, rightFileId: rightId, maxChanges: 20 });
+      setCompareRes(res);
+    } catch (e: any) { setCompareErr(e?.message || String(e)); setCompareRes(null); }
+    finally { setComparing(false); }
+  };
+  const runSearch = async () => {
+    const query = q.trim();
+    if (!query) { setSearchRes(null); setSearchErr(''); return; }
+    setSearching(true); setSearchErr('');
+    try {
+      const res = await api.get<any>(`/v1/files/search?q=${encodeURIComponent(query)}&limit=8`);
+      setSearchRes(res);
+    } catch (e:any) {
+      setSearchErr(e?.message || String(e));
+      setSearchRes(null);
+    } finally { setSearching(false); }
+  };
+  const proc = (f: any) => f.processing || {};
+  const det = (f: any) => f.detection || {};
+  const biz = (f: any) => f.businessClassification || f?.metadata?.businessClassification || {};
+  const businessLabel = (f: any) => {
+    const b = biz(f);
+    const raw = String(b?.label || '');
+    const map: Record<string, string> = { invoice:'Invoice', bank_statement:'Bank statement', gst_return:'GST return', itr:'ITR', balance_sheet:'Balance sheet', ledger:'Ledger', audit_report:'Audit report', unknown:'Unknown' };
+    return map[raw] || (raw ? raw : '');
+  };
+  const classifyLabel = (f: any) => {
+    const c = f?.classification || det(f)?.classification || f?.documentType || det(f)?.documentType;
+    const map: Record<string, string> = {
+      digital_pdf: 'Digital PDF',
+      scanned_pdf: 'Scanned PDF',
+      mixed_pdf: 'Mixed PDF',
+      docx: 'DOCX (detected only)',
+      spreadsheet: 'Spreadsheet (detected only)',
+      image: 'Image',
+      text: 'Text',
+      markdown: 'Markdown',
+      json: 'JSON',
+      unsupported: 'Unsupported',
+    };
+    return map[String(c || '')] || (c ? String(c) : 'Unknown');
+  };
+  const classifyNote = (f: any) => {
+    const c = String(f?.classification || det(f)?.classification || '');
+    if (c === 'docx' || c === 'spreadsheet') return 'Detected only; extraction not supported in this slice.';
+    if (c === 'scanned_pdf') return 'Scanned PDF detected; OCR/extraction not supported in this slice.';
+    if (c === 'image') return 'Image detected; OCR/extraction not supported.';
+    if (c === 'mixed_pdf') return 'Mixed PDF detected; classification/extraction may be uncertain.';
+    if (c === 'unsupported') return 'Unsupported file type.';
+    const conf = String(det(f)?.confidence || '');
+    if (conf === 'low') return 'Classification uncertain (low confidence).';
+    return '';
+  };
+  const statusLabel = (p: any) => {
+    const s = p?.status;
+    if (s === 'queued') return 'Queued';
+    if (s === 'processing') return 'Processing';
+    if (s === 'succeeded') return 'Succeeded';
+    if (s === 'failed') return 'Failed';
+    if (s === 'unsupported') return 'Unsupported';
+    return '';
+  };
+  const statusTint = (p: any) => {
+    const s = p?.status;
+    if (s === 'succeeded') return 'var(--success-soft)';
+    if (s === 'failed') return 'var(--danger-soft)';
+    if (s === 'unsupported') return '#f6f1df';
+    if (s === 'processing' || s === 'queued') return 'var(--accent-soft)';
+    return undefined;
+  };
+  const unsupportedReason = (p: any) => {
+    const code = String(p?.reason || p?.error || '');
+    if (code === 'scanned_pdf_not_supported_slice_2') return 'Scanned PDF — text extraction is unavailable because OCR is not enabled.';
+    if (code === 'image_ocr_not_supported') return 'Image — text extraction is unavailable because OCR is not enabled.';
+    if (code === 'unsupported_file_type') return 'This file type is not supported for text extraction in this slice.';
+    return code || 'Processing is not supported for this file.';
+  };
   return <div className="stack">
-    <div className="between" style={{gap:12,flexWrap:'wrap'}}>
-      <div className="muted" style={{flex:1,minWidth:220}}>Documents, with a little room to work.</div>
-      <div className="row" style={{gap:8,flexWrap:'wrap'}}>
-        <input value={newFolder} onChange={(e)=>setNewFolder(e.target.value)} placeholder="New folder name" style={{padding:'10px 12px',borderRadius:10,border:'1px solid var(--line)',background:'var(--bg)',minWidth:180}} />
+    <div className="between" style={{ gap: 12, flexWrap: 'wrap' }}>
+      <div className="muted" style={{ flex: 1, minWidth: 220 }}>Documents, with a little room to work.</div>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <input value={newFolder} onChange={(e) => setNewFolder(e.target.value)} placeholder="New folder name" style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid var(--line)', background: 'var(--bg)', minWidth: 180 }} />
         <Btn icon={Folder} onClick={createFolder}>Add folder</Btn>
-        <Btn primary icon={Plus} disabled={busy} onClick={()=>void pick()}>{busy ? 'Importing…' : 'Import file'}</Btn>
+        <Btn primary icon={Plus} disabled={busy || uploading} onClick={() => void pick()}>{busy || uploading ? 'Uploadingâ€¦' : 'Upload file'}</Btn>
       </div>
     </div>
+    <div className="small muted">Supported for digital text extraction: digital PDF, TXT, MD, JSON. Scanned/mixed PDFs and images can be uploaded but processing is marked Unsupported until OCR/mixed extraction is enabled.</div>
     <ErrorNotice error={err} />
-    <div className="row" style={{gap:8,flexWrap:'wrap'}}>
-      {folders.map((name) => <button key={name} className="chip" onClick={()=>setFolder(name)} style={{cursor:'pointer',border: folder===name ? '1px solid var(--accent)' : '1px solid var(--line)', background: folder===name ? 'var(--accent-soft)' : 'var(--bg)', color:'inherit'}}>{name === 'All files' ? <FolderOpen size={13}/> : <Folder size={13}/>}<span style={{marginLeft:6}}>{name}</span></button>)}
+    <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+      {folders.map((name) => <button key={name} className="chip" onClick={() => setFolder(name)} style={{ cursor: 'pointer', border: folder === name ? '1px solid var(--accent)' : '1px solid var(--line)', background: folder === name ? 'var(--accent-soft)' : 'var(--bg)', color: 'inherit' }}>{name === 'All files' ? <FolderOpen size={13} /> : <Folder size={13} />}<span style={{ marginLeft: 6 }}>{name}</span></button>)}
     </div>
-    <div className="file-grid">{visible.map((f:any) => <div key={f.id} className="card file-card" style={{padding:0,textAlign:'left',cursor:'pointer'}} onClick={()=>open({type:'file',file:f})} role="button" tabIndex={0} onKeyDown={(e)=>{ if(e.key==='Enter'||e.key===' ') open({type:'file',file:f}); }}>
-      <div className="file-preview"><div className="file-paper"><div className="row" style={{gap:5,marginBottom:15}}><FileText size={13} color="var(--accent)"/><span style={{fontSize:7,color:'var(--accent)'}}>DOCUMENT</span></div><div className="file-lines"><span style={{width:'100%',background:'#a4bed0'}}/><span style={{width:'75%'}}/><span style={{width:'90%'}}/><span style={{width:'95%'}}/><span style={{width:'60%'}}/></div></div><div style={{position:'absolute',bottom:12,right:14}}><Chip>{(f.mimeType||'file').includes('pdf') ? 'PDF' : 'FILE'}</Chip></div></div>
-      <div style={{padding:21}}>
-        <div style={{fontWeight:600,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{f.name}</div>
-        <div className="small">{f.pageCount || 1} pages - {Math.max(1,Math.round((f.size||0)/1024))} KB</div>
-        <div className="between" style={{marginTop:9,gap:8}}><Chip>{f.source || 'file'}</Chip><span className="small">{fmtDate(f.createdAt)}</span></div>
-        <div className="between" style={{marginTop:10,gap:8}}>
-          <span className="small" style={{display:'inline-flex',alignItems:'center',gap:6}}><Folder size={12}/>{f.folder || 'Unsorted'}</span>
-          <div className="row" style={{gap:6}}>
-            <button className="chip" title="Move to folder" onClick={(e)=>{ e.stopPropagation(); void onMove(f); }} style={{cursor:'pointer',border:'1px solid var(--line)',background:'var(--bg)'}}><Pencil size={12}/></button>
-            <button className="chip" title="Delete file" onClick={(e)=>{ e.stopPropagation(); void onDelete(f); }} style={{cursor:'pointer',border:'1px solid #f1d2d2',background:'#fff7f7',color:'#a33'}}><Trash2 size={12}/></button>
+    <div className="file-grid">{visible.map((f: any) => {
+      const p = proc(f);
+      const label = statusLabel(p);
+      const cls = classifyLabel(f);
+      const note = classifyNote(f);
+      const conf = det(f)?.confidence;
+      const bizLabel = businessLabel(f);
+      const b = biz(f);
+      const bizReason = b?.fallbackReason ? String(b.fallbackReason) : '';
+      return <div key={f.id} className="card file-card" style={{ padding: 0, textAlign: 'left', cursor: 'pointer' }} onClick={() => open({ type: 'file', file: f })} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') open({ type: 'file', file: f }); }}>
+        <div className="file-preview"><div className="file-paper"><div className="row" style={{ gap: 5, marginBottom: 15 }}><FileText size={13} color="var(--accent)" /><span style={{ fontSize: 7, color: 'var(--accent)' }}>DOCUMENT</span></div><div className="file-lines"><span style={{ width: '100%', background: '#a4bed0' }} /><span style={{ width: '75%' }} /><span style={{ width: '90%' }} /><span style={{ width: '95%' }} /><span style={{ width: '60%' }} /></div></div><div style={{ position: 'absolute', bottom: 12, right: 14, display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}><Chip>{cls}</Chip>{label ? <Chip tint={statusTint(p)}>{label}</Chip> : null}</div></div>
+        <div style={{ padding: 21 }}>
+          <div style={{ fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{f.name}</div>
+          <div className="small">{p.pageCount || f.pageCount || 1} pages - {Math.max(1, Math.round((f.size || 0) / 1024))} KB</div>
+          <div className="between" style={{ marginTop: 9, gap: 8, flexWrap: 'wrap' }}><Chip>{cls}</Chip>{conf ? <span className="small muted">confidence: {conf}</span> : <span />}<span className="small">{fmtDate(f.createdAt)}</span></div>
+                              {bizLabel && <div className="small muted" style={{ marginTop: 8 }}><strong style={{color:'var(--fg)'}}>Business type (semantic):</strong> {bizLabel}{typeof b?.confidenceScore === 'number' ? ' (' + Number(b.confidenceScore).toFixed(3) + ')' : ''}{bizReason ? ' - ' + bizReason : ''}</div>}
+          {note && <div className="small muted" style={{ marginTop: 8 }}>{note}</div>}
+          {p.status === 'unsupported' && <div className="small" style={{ color: '#7a5b00', marginTop: 8 }}>Processing unsupported: {unsupportedReason(p)}</div>}
+          {p.status === 'failed' && <div className="small" style={{ color: 'var(--danger)', marginTop: 8 }}>Processing failed: {p.error || 'unknown error'}</div>}
+          {(p.status === 'queued' || p.status === 'processing') && <div className="small" style={{ color: 'var(--accent)', marginTop: 8 }}>{p.status === 'queued' ? 'Queued for digital processing...' : 'Processing document...'}</div>}
+          <div className="between" style={{ marginTop: 10, gap: 8 }}>
+            <span className="small" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Folder size={12} />{f.folder || 'Unsorted'}</span>
+            <div className="row" style={{ gap: 6 }}>
+              <button className="chip" title="Move to folder" onClick={(e) => { e.stopPropagation(); void onMove(f); }} style={{ cursor: 'pointer', border: '1px solid var(--line)', background: 'var(--bg)' }}><Pencil size={12} /></button>
+              <button className="chip" title="Delete file" onClick={(e) => { e.stopPropagation(); void onDelete(f); }} style={{ cursor: 'pointer', border: '1px solid #f1d2d2', background: '#fff7f7', color: '#a33' }}><Trash2 size={12} /></button>
+            </div>
           </div>
         </div>
+      </div>;
+    })}</div>
+    {!visible.length && <Card><Empty icon={FileText} title={folder === 'All files' ? 'Your documents live here' : `No files in ${folder}`} detail="Upload a supported digital file (PDF/TXT/MD/JSON), move files into folders, or open a file to fill and save a copy." /></Card>}
+    <Card><div className="section-title">Compare documents (basic)</div><div className="muted" style={{marginBottom:8}}>Deterministic line diff of two processed markdown derivatives (owner-scoped).</div>
+      <div className="row" style={{gap:8,flexWrap:'wrap',alignItems:'center'}}>
+        <select className="input" value={leftId} onChange={e=>setLeftId(e.target.value)} style={{minWidth:220}}><option value="">Left document</option>{(w.files||[]).map((f:any)=><option key={f.id} value={f.id}>{f.name}</option>)}</select>
+        <select className="input" value={rightId} onChange={e=>setRightId(e.target.value)} style={{minWidth:220}}><option value="">Right document</option>{(w.files||[]).map((f:any)=><option key={f.id} value={f.id}>{f.name}</option>)}</select>
+        <Btn small disabled={comparing || !leftId || !rightId} onClick={()=>void runCompare()}>{comparing ? 'Comparing...' : 'Compare'}</Btn>
       </div>
-    </div>)}</div>
-    {!visible.length && <Card><Empty icon={FileText} title={folder==='All files' ? 'Your documents live here' : `No files in ${folder}`} detail="Import a file, move files into folders, or open a file to fill and save a copy." /></Card>}
+      {compareErr ? <div className="small" style={{color:'var(--danger,#b42318)',marginTop:8}}>Compare error: {compareErr}</div> : null}
+      {compareRes ? <div style={{marginTop:10}}><div className="small muted" style={{marginBottom:6}}>{compareRes.left?.filename} ↔ {compareRes.right?.filename} {compareRes.identical ? '(identical)' : '(different)'}</div>
+        <div className="row" style={{gap:8,flexWrap:'wrap',marginBottom:8}}><Chip>same {compareRes.summary?.sameLines ?? 0}</Chip><Chip>added {compareRes.summary?.addedLines ?? 0}</Chip><Chip>removed {compareRes.summary?.removedLines ?? 0}</Chip></div>
+        <div className="small muted" style={{marginBottom:6}}>Left hash: {String(compareRes.left?.sourceHash||'').slice(0,12)}… · Right hash: {String(compareRes.right?.sourceHash||'').slice(0,12)}…</div>
+        <div className="stack" style={{gap:6}}>{(compareRes.changes||[]).length ? (compareRes.changes||[]).map((c:any,i:number)=>(<div key={i} className="small" style={{fontFamily:'monospace',whiteSpace:'pre-wrap',color:c.type==='add'?'#1a7f37':'#b42318'}}>{c.type==='add'?'+ ':'- '}{c.line}</div>)) : <div className="small muted">No line changes.</div>}</div>
+        <div className="small muted" style={{marginTop:8}}>{compareRes.note}</div>
+      </div> : null}
+    </Card>
   </div>;
 }
 
@@ -227,6 +378,7 @@ export function ActivityScreen() {
     {filter==='review' && !actions.length && <Card><Empty icon={ShieldCheck} title="Youre all caught up" detail="When an email or calendar change needs your approval, it will appear here." /></Card>}
   </div>;
 }
+
 
 
 

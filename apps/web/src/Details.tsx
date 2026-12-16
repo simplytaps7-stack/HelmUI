@@ -155,10 +155,59 @@ function FileSheet() {
   const { detail, close, open, fillFile, deleteFile } = useStore() as any;
   if (detail?.type !== 'file') return null;
   const f = detail.file;
+  const p = (f as any).processing || {};
+  const det = (f as any).detection || {};
+  const biz = ((f as any).businessClassification || ((f as any).metadata?.businessClassification) || {}) as any;
+  const cls = (() => {
+    const c = (f as any).classification || det.classification || (f as any).documentType || det.documentType;
+    const map: Record<string, string> = { digital_pdf:'Digital PDF', scanned_pdf:'Scanned PDF', mixed_pdf:'Mixed PDF', docx:'DOCX (detected only)', spreadsheet:'Spreadsheet (detected only)', image:'Image', text:'Text', markdown:'Markdown', json:'JSON', unsupported:'Unsupported' };
+    return map[String(c||'')] || (c ? String(c) : 'Unknown');
+  })();
+  const clsNote = (() => {
+    const c = String((f as any).classification || det.classification || '');
+    if (c === 'docx' || c === 'spreadsheet') return 'Detected only; extraction not supported in this slice.';
+    if (c === 'scanned_pdf') return 'Scanned PDF detected; OCR/extraction not supported in this slice.';
+    if (c === 'image') return 'Image detected; OCR/extraction not supported.';
+    if (c === 'mixed_pdf') return 'Mixed PDF detected; classification/extraction may be uncertain.';
+    if (c === 'unsupported') return 'Unsupported file type.';
+    if (String(det.confidence || '') === 'low') return 'Classification uncertain (low confidence).';
+    return '';
+  })();
   const [values, setValues] = useState(Object.fromEntries((f.fields||[]).filter(field=>field.type!=='unsupported').map(field => [field.name, field.type==='checkbox' ? field.value==='true' : field.value])));
-  return <Sheet title={f.name} subtitle={`${f.pageCount || 1} pages - ${Math.max(1,Math.round((f.size||0)/1024))} KB - ${f.source || 'file'}${f.folder ? ` - ${f.folder}` : ''}`} onClose={close} wide>
+  const reasonCode = String(p?.reason || p?.error || '');
+  const unsupportedCode = ['scanned_pdf_not_supported_slice_2','image_ocr_not_supported','unsupported_file_type'].includes(reasonCode);
+  const isUnsupported = p.status === 'unsupported' || (p.status === 'failed' && unsupportedCode);
+  const isFailed = p.status === 'failed' && !unsupportedCode;
+  const unsupportedMsg = reasonCode === 'scanned_pdf_not_supported_slice_2'
+    ? 'Scanned PDF — text extraction is unavailable because OCR is not enabled.'
+    : reasonCode === 'image_ocr_not_supported'
+      ? 'Image — text extraction is unavailable because OCR is not enabled.'
+      : reasonCode === 'unsupported_file_type'
+        ? 'This file type is not supported for text extraction in this slice.'
+        : (p.reason || p.error || 'Processing is not supported for this file.');
+  const pLabel = p.status === 'queued' ? 'Queued' : p.status === 'processing' ? 'Processing' : p.status === 'succeeded' ? 'Succeeded' : isUnsupported ? 'Unsupported' : isFailed ? 'Failed' : '';
+  const pErr = isUnsupported ? unsupportedMsg : (isFailed ? (p.error || 'Processing failed') : '');
+  return <Sheet title={f.name} subtitle={`${f.pageCount || p.pageCount || 1} pages - ${Math.max(1,Math.round((f.size||0)/1024))} KB - ${f.source || 'file'}${f.folder ? ` - ${f.folder}` : ''}`} onClose={close} wide>
     <div className="stack">
+      {pLabel && <div className="muted" style={{padding:'10px 12px',borderRadius:10,border:'1px solid var(--line)',background:isFailed?'#fff7f7':isUnsupported?'#fffaf0':'var(--bg2)',color:isFailed?'var(--danger)':isUnsupported?'#7a5b00':'inherit'}}>{`Document processing: ${pLabel}${pErr ? ` — ${pErr}` : ''}`}</div>}
       <Card style={{padding:0,overflow:'hidden'}}>{(f.mimeType || '').startsWith('image/') ? <img src={f.url} alt={f.name} style={{width:'100%',maxHeight:420,objectFit:'contain',background:'#e7e9e3'}} /> : (f.mimeType === 'application/pdf' || (f.name||'').toLowerCase().endsWith('.pdf')) ? <iframe src={f.url} title={f.name} style={{width:'100%',height:420,border:0,background:'#e7e9e3'}} /> : <div style={{height:220,background:'#e7e9e3',display:'flex',alignItems:'center',justifyContent:'center',flexDirection:'column',gap:12,padding:20}}><FileText size={42} color="var(--muted)"/><div className="muted">Preview not available for this file type.</div><div className="small" style={{wordBreak:'break-all'}}>{f.url}</div></div>}</Card>
+            <Card>
+        <SectionHeading title="Document classification (technical/file detection)" />
+        <div className="small muted">Type: {cls}</div>
+        {det.confidence && <div className="small muted">Confidence: {String(det.confidence)}</div>}
+        {Array.isArray(det.reasons) && det.reasons.length > 0 && <div className="small muted">Reasons: {det.reasons.join(', ')}</div>}
+        {(det.extension || det.normalizedMimeType || det.signature) && <div className="small muted">Signal: {[det.extension ? `ext ${det.extension}` : '', det.normalizedMimeType ? `mime ${det.normalizedMimeType}` : '', det.signature ? `sig ${det.signature}` : ''].filter(Boolean).join(' · ')}</div>}
+        {clsNote && <div className="small" style={{color:'var(--danger)',marginTop:8}}>{clsNote}</div>}
+      </Card>
+      <Card>
+        <SectionHeading title="Business document type (semantic)" />
+        <div className="small muted">Type: {(() => { const raw=String((biz as any)?.label||''); const map:Record<string,string>={invoice:'Invoice',bank_statement:'Bank statement',gst_return:'GST return',itr:'ITR',balance_sheet:'Balance sheet',ledger:'Ledger',audit_report:'Audit report',unknown:'Unknown'}; return map[raw] || raw || 'Not classified yet'; })()}</div>
+        {typeof (biz as any)?.confidenceScore === 'number' && <div className="small muted">Score: {Number((biz as any).confidenceScore).toFixed(3)}{(biz as any)?.confidenceBand ? ` (${String((biz as any).confidenceBand)})` : ''}</div>}
+        {(biz as any)?.fallbackReason && <div className="small muted">Fallback reason: {String((biz as any).fallbackReason)}</div>}
+        {(biz as any)?.model && <div className="small muted">Model: {String((biz as any).model)} ({String((biz as any).method || 'embedding_cosine')})</div>}
+        {(biz as any)?.evidence && <div className="small muted">Evidence: {String((biz as any).evidence.chunksUsed ?? 0)}/{String((biz as any).evidence.chunkCount ?? 0)} chunks used ({String((biz as any).evidence.aggregation || 'aggregated')})</div>}
+        {Array.isArray((biz as any)?.topMatches) && (biz as any).topMatches.length > 0 && <div className="small muted">Top matches: {(biz as any).topMatches.slice(0,3).map((m:any)=>`${m.label}:${Number(m.score).toFixed(3)}`).join(', ')}</div>}
+      </Card>
       <div className="row" style={{flexWrap:'wrap'}}><Btn icon={Download} onClick={()=>window.open(f.url,'_blank')}>Open / download</Btn><Btn icon={Send} onClick={()=>open({type:'email',draft:{ attachmentIds:[f.id] }})}>Attach to email</Btn><Btn icon={Trash2} onClick={async ()=>{ if(!window.confirm(`Delete "${f.name}"? This cannot be undone.`)) return; try { await deleteFile(f.id); close(); } catch(e:any) { alert(e?.message || 'Failed to delete file'); } }}>Delete</Btn></div>
       {!!f.fields?.length && <Card><SectionHeading title="Fill this form" /><div className="muted" style={{marginBottom:18}}>Add your details below. Saving creates a new copy and keeps the original intact.</div>{f.fields.map(field => field.type==='checkbox' ? <CheckRow key={field.name} label={field.name.replace(/_/g,' ')} checked={!!values[field.name]} onChange={()=>setValues(v=>({...v,[field.name]:!v[field.name]}))} /> : field.type==='unsupported' ? <div key={field.name} className="muted">{field.name} - unsupported field</div> : <Field key={field.name} label={field.name.replace(/_/g,' ')} value={String(values[field.name]||'')} onChange={(e:any)=>setValues(v=>({...v,[field.name]:e.target.value}))} />)}<Btn primary icon={Save} onClick={async ()=>{ const copy=await fillFile(f.id, values); open({type:'file',file:copy}); }}>Save filled copy</Btn></Card>}
     </div>

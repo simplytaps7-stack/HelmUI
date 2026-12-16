@@ -9,6 +9,7 @@ import { syncCalendarForUser, syncMailForUser } from "./sync-jobs.js";
 import { processWorkflowRun } from "./workflow-runs.js";
 import { processAgentRun } from "./agent-runtime.js";
 import { processDocumentJob } from "./document-processing.js";
+import { logger } from "./logger.js";
 
 type Handler = (job: any) => Promise<Record<string, unknown> | void>;
 
@@ -67,20 +68,48 @@ async function handleDocumentProcess(job: any): Promise<Record<string, unknown>>
   return (out || { ok: true }) as any;
 }
 
+async function handleHarness2Improve(job: any): Promise<Record<string, unknown>> {
+  const { improveProcedureSkill, shouldAutoImprove } = await import("./harness2.js");
+  const userId = String(job.userId || ""); const skillId = String(job.payload?.skillId || "");
+  if (!userId || !skillId) throw new Error("job missing userId/skillId");
+  if (!(await shouldAutoImprove(userId, skillId))) return { skipped: true, reason: "previous_improvement_awaiting_review" };
+  const version = job.payload?.version ? Number(job.payload.version) : undefined;
+  return await improveProcedureSkill(userId, skillId, { version, trigger: "failed_run" }) as any;
+}
+
+async function handleHarness2Playbook(job: any): Promise<Record<string, unknown>> {
+  const { improvePlaybookFromRun, shouldAutoImprovePlaybook } = await import("./harness2-playbooks.js");
+  const { getOwnedRun } = await import("./workflow-runs.js");
+  const userId = String(job.userId || ""); const runId = String(job.payload?.runId || "");
+  if (!userId || !runId) throw new Error("job missing userId/runId");
+  const run = await getOwnedRun(userId, runId);
+  if (!(await shouldAutoImprovePlaybook(userId, run.playbookId))) return { skipped: true, reason: "previous_improvement_awaiting_review" };
+  return await improvePlaybookFromRun(userId, runId, { trigger: "failed_run" }) as any;
+}
+
 const handlers: Record<string, Handler> = {
   "action.execute.email.send": handleActionExecute,
   "action.execute.calendar.create": handleActionExecute,
   "action.execute.calendar.update": handleActionExecute,
   "action.execute.calendar.delete": handleActionExecute,
+  "action.execute.desktop.command": handleActionExecute,
   "mail.sync": handleMailSync,
   "calendar.sync": handleCalendarSync,
   "ideas.refresh": handleIdeasRefresh,
   "workflow.run": handleWorkflowRun,
   "agent.run": handleAgentRun,
   "document.process": handleDocumentProcess,
+  "harness2.improve": handleHarness2Improve,
+  "harness2.playbook": handleHarness2Playbook,
 };
 
+let lastScheduleCheck = 0;
 export async function runWorkerOnce(workerId = `worker_${process.pid}`) {
+  if (Date.now() - lastScheduleCheck > 15_000) { // scheduled playbooks: cheap check, at most every 15s
+    lastScheduleCheck = Date.now();
+    const { runDueSchedules } = await import("./playbook-schedule.js");
+    await runDueSchedules().catch((err) => logger.error({ err }, "playbook schedule check failed"));
+  }
   await reclaimStaleRunningJobs().catch(() => null);
   const job = await claimNextJob(workerId);
   if (!job) return null;

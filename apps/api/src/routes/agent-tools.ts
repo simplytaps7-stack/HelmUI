@@ -1,17 +1,18 @@
 import { and, desc, eq, ilike, or } from "drizzle-orm";
+import { guardedFetch } from "../lib/net-guard.js";
 import { Router } from "express";
 import { createHash } from "node:crypto";
-import fs from "node:fs/promises";
-import { resolveStoragePath } from "../lib/file-storage.js";
 import { z } from "zod";
 import { getDb } from "../db/client.js";
-import { actions, activityEntries, agentToolRuns, calendarEventsCache, fileDerivatives, files, goalMilestones, goals, mailDrafts, mailMessages, taskEvents, tasks } from "../db/schema.js";
+import { actions, activityEntries, agentToolRuns, calendarEventsCache, goalMilestones, goals, mailDrafts, mailMessages, taskEvents, tasks } from "../db/schema.js";
 import { newId } from "../lib/ids.js";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError, validateBody } from "../middleware/errors.js";
 import { getApprovedSkill, listApprovedSkills } from "../lib/skills.js";
 import { getProcedureSkillDetail, listProcedureSkills } from "../lib/procedure-skills.js";
 import { assertActionKindAllowed, computeActionHash } from "../lib/approval-policy.js";
+import { searchDocumentEvidence } from "../lib/document-search.js";
+import { createFinding, findingCreateSchema } from "./audit.js";
 
 export const agentToolsRouter = Router();
 
@@ -19,7 +20,8 @@ type ToolName =
   | "read_email" | "search_email" | "search_document_evidence" | "list_mail" | "draft_email" | "list_drafts" | "get_draft" | "update_draft" | "triage_email" | "create_task"
   | "propose_event" | "send_email" | "create_goal" | "list_goals"
   | "list_tasks" | "open_screen" | "remember" | "track_website"
-  | "skills_list" | "skill_view" | "procedure_skills_list" | "procedure_skill_view";
+  | "skills_list" | "skill_view" | "procedure_skills_list" | "procedure_skill_view"
+  | "record_audit_finding";
 
 type ToolDef = {
   name: ToolName;
@@ -99,41 +101,14 @@ const defs: ToolDef[] = [
       const rows = await getDb().select().from(mailMessages).where(and(eq(mailMessages.userId, userId), or(ilike(mailMessages.subject, `%${q}%`), ilike(mailMessages.fromName, `%${q}%`), ilike(mailMessages.fromEmail, `%${q}%`), ilike(mailMessages.snippet, `%${q}%`))!)).orderBy(desc(mailMessages.receivedAt)).limit(limit);
       return { mail: rows.map((row) => ({ id: row.id, from: row.fromEmail, sender: row.fromName || row.fromEmail, subject: row.subject, snippet: row.snippet, date: (row.receivedAt || row.createdAt).toISOString(), unread: row.unread, label: row.label })) };
     } },
+  { name: "record_audit_finding", description: "Record a preliminary audit exception (finding) for human review, e.g. a duplicate invoice, amount mismatch or missing supporting document. Status starts as awaiting review; never a final conclusion. Include evidence reference (file/page/row) in meta.evidence.", risk: "low", requiresApproval: false, inputSchema: { type:"object", properties:{ title:{type:"string"}, description:{type:"string"}, severity:{type:"string", enum:["high","med","low"]}, clientId:{type:"string"}, engagementId:{type:"string"}, fileId:{type:"string"}, meta:{ type:"object", properties:{ vendor:{type:"string"}, amount:{type:"string"}, evidence:{type:"string"} } } }, required:["title"] },
+    async execute({ userId, input }) {
+      return { finding: await createFinding(userId, findingCreateSchema.parse(input), "ai") };
+    } },
   { name: "search_document_evidence", description: "Search processed document markdown derivatives for evidence snippets with source/page references. Read-only and owner-scoped.", risk: "low", requiresApproval: false, inputSchema: { type:"object", properties:{ query:{type:"string"}, fileId:{type:"string"}, limit:{type:"number"}, maxCharsPerSnippet:{type:"number"} }, required:["query"] },
     async execute({ userId, input }) {
       const body = schemas.search_document_evidence.parse(input);
-      const terms = body.query.toLowerCase().split(/\s+/).map((t: string) => t.trim()).filter((t: string) => t.length >= 2).slice(0, 12);
-      if (terms.length === 0) return { evidence: [], found: false, query: body.query, note: "Query too short after normalization." };
-      const db = getDb();
-      const where = body.fileId
-        ? and(eq(fileDerivatives.userId, userId), eq(fileDerivatives.kind, "markdown"), eq(fileDerivatives.status, "succeeded"), eq(fileDerivatives.fileId, body.fileId))
-        : and(eq(fileDerivatives.userId, userId), eq(fileDerivatives.kind, "markdown"), eq(fileDerivatives.status, "succeeded"));
-      const ders = await db.select().from(fileDerivatives).where(where as any).orderBy(desc(fileDerivatives.updatedAt)).limit(20);
-      const out: any[] = [];
-      for (const d of ders) {
-        if (out.length >= body.limit) break;
-        if (!d.storageKey) continue;
-        const [fileRow] = await db.select().from(files).where(and(eq(files.id, d.fileId), eq(files.userId, userId))).limit(1);
-        if (!fileRow) continue;
-        let md = "";
-        try { md = (await fs.readFile(resolveStoragePath(d.storageKey))).toString("utf8"); } catch { continue; }
-        const lower = md.toLowerCase();
-        let score = 0; for (const t of terms) { if (lower.includes(t)) score++; }
-        if (score === 0) continue;
-        let bestIdx = -1;
-        for (const t of terms) { const idx = lower.indexOf(t); if (idx >= 0 && (bestIdx < 0 || idx < bestIdx)) bestIdx = idx; }
-        if (bestIdx < 0) bestIdx = 0;
-        const before = md.slice(0, bestIdx);
-        const refs = Array.from(before.matchAll(/<!--\s*source:\s*([^>]+?)\s*-->/g));
-        const sourceRef = refs.length ? String((refs[refs.length - 1] as any)[1]).trim() : (((d.metadata as any)?.pages?.[0]?.sourceRef) || `file:${d.fileId}`);
-        const start = Math.max(0, bestIdx - Math.floor(body.maxCharsPerSnippet / 3));
-        const end = Math.min(md.length, start + body.maxCharsPerSnippet);
-        const snippet = md.slice(start, end).replace(/\s+/g, " ").trim();
-        out.push({ fileId: d.fileId, filename: fileRow.name, sourceRef, sourceHash: String((d.metadata as any)?.sourceHash || ""), snippet, score, derivativeId: d.id, pageCount: d.pageCount ?? 0 });
-      }
-      out.sort((a, b) => b.score - a.score || a.filename.localeCompare(b.filename));
-      const evidence = out.slice(0, body.limit);
-      return { evidence, found: evidence.length > 0, query: body.query, note: evidence.length ? "Evidence returned from stored document derivatives." : "No matching evidence found in processed documents." };
+      return await searchDocumentEvidence({ userId, query: body.query, fileId: body.fileId, limit: body.limit, maxCharsPerSnippet: body.maxCharsPerSnippet });
     } },
   { name: "list_mail", description: "List recent mail messages (owner-scoped). Supports q/label/unread filters.", risk: "low", requiresApproval: false, inputSchema: { type:"object", properties:{ q:{type:"string"}, label:{type:"string"}, unread:{type:"boolean"}, limit:{type:"number"} } },
     async execute({ userId, input }) {
@@ -256,7 +231,7 @@ const defs: ToolDef[] = [
   { name: "track_website", description: "Track a website by snapshotting current content hash (local monitor record; no background scheduler).", risk: "medium", requiresApproval: false, inputSchema: { type:"object", properties:{ url:{type:"string"}, instruction:{type:"string"}, notify:{type:"boolean"} }, required:["url"] },
     async execute({ userId, input }) {
       const body = schemas.track_website.parse(input);
-      const res = await fetch(body.url, { method: "GET", redirect: "follow", headers: { "user-agent": "HelmTrack/1.0" } });
+      const res = await guardedFetch(body.url, { method: "GET", headers: { "user-agent": "HelmTrack/1.0" }, signal: AbortSignal.timeout(15000) });
       if (!res.ok) throw new AppError({ code: "track_fetch_failed", message: `Failed to fetch URL (${res.status})`, status: 502, retryable: res.status >= 500 });
       const text = (await res.text()).slice(0, 200000);
       const hash = createHash("sha256").update(text).digest("hex");

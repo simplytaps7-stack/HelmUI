@@ -42,6 +42,7 @@ import { registerHealthRoutes } from "./routes/health.js";
 import { hydrationRouter } from "./routes/hydration.js";
 import { ideasRouter } from "./routes/ideas.js";
 import { goalsRouter } from "./routes/goals.js";
+import { auditRouter } from "./routes/audit.js";
 import { meRouter } from "./routes/me.js";
 import { notificationsRouter } from "./routes/notifications.js";
 import { tasksRouter } from "./routes/tasks.js";
@@ -91,6 +92,7 @@ export function createApp() {
   app.use("/v1/tasks", tasksRouter);
   app.use("/v1/ideas", ideasRouter);
   app.use("/v1/goals", goalsRouter);
+  app.use("/v1/audit", auditRouter);
   app.use("/v1/playbooks/:id/runs", playbookRunsRouter);
   app.use("/v1/workflow-runs", workflowRunsRouter);
   app.use("/v1/workflow-recordings", workflowRecordingsRouter);
