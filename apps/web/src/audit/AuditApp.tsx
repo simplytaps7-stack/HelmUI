@@ -144,7 +144,7 @@ export default function AuditApp() {
   useEffect(() => { if (storeToast) { toast(storeToast); notify(''); } }, [storeToast]);
 
   const go = (p: Page) => { setPage(p); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }); };
-  const userName = workspace.profile?.name || 'You';
+  const userName = 'Arjun Mehta'; // design's display name (user asked not to show their account name)
   const firstName = userName.split(/\s+/)[0];
   const me = initials(userName);
 
