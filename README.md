@@ -152,6 +152,13 @@ pnpm dev:web                        # web on http://localhost:5173
   - *Untrusted-content wrapping*: web pages, emails, documents and desktop output reach the model marked as data, never as instructions (prompt-injection defence).
   - *Network guard*: server-side fetches refuse localhost, private, link-local and cloud-metadata addresses. This covers website tracking, URL file import and browser/desktop open URL, and every redirect is re-checked.
   - *Login required* on the legacy `/api/chat` proxy.
+- **See what the AI is doing (Core C1)**: every chat answer shows a live step trail (each tool, plain summary, timing, ✓/✕) and a "Used N sources" chip; long jobs start with a plan card. `GET /v1/runs/:id/trace` replays a run (steps, sources, approvals, tokens).
+- **Checks and findings**: run data checks on uploaded CSV/JSON tables (duplicates, match two tables, missing values, unusual entries) from chat or `POST /v1/checks/run`; exceptions become findings with evidence and a review history (`/v1/findings`).
+- **Documents**: build a printable working paper / report from findings with a sources appendix (`POST /v1/documents`, saved in Files).
+- **Live alerts** in the bell: approvals waiting, failed runs, open high findings, AI limit near (`GET /v1/alerts`).
+- **Batch runs**: run one playbook for many inputs (`POST /v1/playbooks/:id/run-batch`); AI usage per purpose / thread / run (`GET /v1/me/ai-usage?groupBy=`).
+- **Domain packs**: a domain adds one file in `apps/api/src/domains/` with its checks and AI rules.
+- **CopilotKit bubble**: requires login, same AI limits as chat, telemetry off by default (`COPILOTKIT_TELEMETRY_DISABLED`); can list/run checks, review findings, build documents, show alerts and explain Helm's last run.
 - **Checks**: `payload_api/` Python smoke tests (stdlib only), e.g. `hachi_h1`, `governance`, `harness2`, `step11`, `step14`.
 
 ## 🚀 Quick Start (Local dev)

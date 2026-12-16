@@ -9,6 +9,35 @@ import { UiCardView } from './GenerativeCards';
 import type { ChatCard, ChoicePanel, UiCard } from './types';
 import { DesktopConsole } from './DesktopConsole';
 
+/** Live step trail + sources under an assistant answer: what the AI is doing and what it used. */
+function RunTrailView({ trail }: { trail: { steps: any[]; sources: any[] } }) {
+  const { workspace, open } = useStore();
+  const [showSources, setShowSources] = useState(false);
+  if (!trail.steps.length && !trail.sources.length) return null;
+  const icon = (st: string) => st === 'done' ? '✓' : st === 'failed' ? '✕' : '…';
+  return (
+    <div className="run-trail" aria-label="What the assistant did">
+      {trail.steps.map((s) => (
+        <div key={s.step} className={`run-step ${s.status}`}>
+          <span className="run-step-icon" aria-hidden="true">{icon(s.status)}</span>
+          <span>{s.summary || s.tool}</span>
+          {s.ms != null && <span className="muted small">{s.ms < 1000 ? `${s.ms} ms` : `${(s.ms / 1000).toFixed(1)} s`}</span>}
+          {s.error && <span className="small" style={{ color: 'var(--danger, #c0392b)' }}>{s.error}</span>}
+        </div>
+      ))}
+      {trail.sources.length > 0 && (
+        <div>
+          <button type="button" className="run-sources-chip" aria-expanded={showSources} onClick={() => setShowSources(v => !v)}>Used {trail.sources.length} source{trail.sources.length === 1 ? '' : 's'}</button>
+          {showSources && <ul className="run-sources">{trail.sources.map((src) => {
+            const f = src.type === 'file' ? workspace.files.find((x) => x.id === src.id) : null;
+            return <li key={`${src.type}:${src.id}`}><span className="muted small">{src.type}</span> {f ? <button type="button" className="link-btn" onClick={() => open({ type: 'file', file: f })}>{f.name}</button> : src.type === 'url' ? <a href={src.id} target="_blank" rel="noreferrer">{src.id}</a> : (src.label || src.id)}</li>;
+          })}</ul>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function TaskCardInline({ taskId }: { taskId: string }) {
   const { agent, open } = useStore();
   const task = agent.tasks.find((t) => t.id === taskId);
@@ -210,7 +239,7 @@ function CardView({ card, messageId }: { card: ChatCard; messageId: string }) {
   return null;
 }
 export default function ChatScreen() {
-  const { threads, threadId, sendMessage, addLocalChat, clearThreadMessages, newThread, workspace, agent, shellReady, shellError, authRequired, navigate, aiMode, aiLabel, aiBusy, stopReply, computeMode, setComputeMode, saveIdentity, uploadChatFile } = useStore() as any;
+  const { runTrail, threads, threadId, sendMessage, addLocalChat, clearThreadMessages, newThread, workspace, agent, shellReady, shellError, authRequired, navigate, aiMode, aiLabel, aiBusy, stopReply, computeMode, setComputeMode, saveIdentity, uploadChatFile } = useStore() as any;
   const thread = threads.find((t) => t.id === threadId) || threads[0];
   const [draft, setDraft] = useState('');
   const [focused, setFocused] = useState(false);
@@ -222,7 +251,7 @@ export default function ChatScreen() {
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const visible = thread.messages.filter((m) => (m.role === 'user' || m.role === 'assistant') && (m.text || m.cards?.length || m.role === 'user'));
+  const visible = thread.messages.filter((m) => (m.role === 'user' || m.role === 'assistant') && (m.text || m.cards?.length || m.role === 'user' || runTrail[m.id]?.steps.length));
   const lastMsg = thread.messages[thread.messages.length - 1];
   const realAi = aiMode === 'claude' || aiMode === 'openai';
   const thinking = (busy && !realAi) || (aiBusy && !!lastMsg && lastMsg.role === 'assistant' && !lastMsg.text && !lastMsg.cards?.length);
@@ -386,6 +415,7 @@ export default function ChatScreen() {
       <div className="chat-log" aria-live="polite">
         {visible.map((m) => (
           <div key={m.id} className={`msg-group ${m.role}`}>
+            {m.role === 'assistant' && runTrail[m.id] && <RunTrailView trail={runTrail[m.id]} />}
             {(m.text || m.role === 'user') && <div className={`msg ${m.role}`}>{m.role === 'assistant' ? <AssistantMarkdown text={m.text} /> : m.text}</div>}
             {m.cards?.map((c, i) => <div key={i} className="msg-card"><CardView card={c} messageId={m.id} /></div>)}
           </div>

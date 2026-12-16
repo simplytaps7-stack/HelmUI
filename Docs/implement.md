@@ -625,3 +625,25 @@ ode payload_api/email/test_email_management_e2e.mjs.
 - [x] Docs: README install steps, `.env` key table, features list; `apps/api/.env.example` lists every key; docker-compose passes the AI safety keys; root `.env.example` no longer carries an LLM key.
 - Migration rule: a new migration's journal `when` must be the current time (later than every branch's last migration), or Drizzle skips it on databases that already ran a newer entry.
 - Evidence: `Docs/test.md` HACHI-H1. Not verified here: a live LLM fallback switch (no second provider in sandbox) and approved desktop commands on a real KDE desktop.
+
+## Core C1 — shared platform for every domain (2026-12-16, user: "Cover all"; autonomy rule)
+Built once on `Developement` only. User 2026-12-16: "only we will focus on development branch no pushing to other branch" then "Keep sync for future not for now": the Auto-sync rule stays; it is not run for this step. Domains can later plug in via `apps/api/src/domains/*.ts`.
+- [x] C1.1 Live step events: chat emits `tool.started` / `tool.completed` (name, plain summary, ok, ms); saved in `chat_run_events`.
+- [x] C1.2 Sources: each run records the files/records/URLs its tools used (`run.sources` event).
+- [x] C1.3 Plan -> run -> progress: system rule + `show_plan` (progress card with steps) for multi-step jobs.
+- [x] C1.4 Approvals for every side effect: unchanged rule; new core tools write only internal records.
+- [x] C1.5 Check engine (`lib/checks.ts`): CSV/table checks `duplicates`, `match`, `missing`, `outliers`; domain packs add checks; `POST /v1/checks/run`, tool `run_check`.
+- [x] C1.6 Findings store (table `findings`): severity, evidence, status, history; `/v1/findings`; tool `record_finding`; checks can record findings.
+- [x] C1.7 Document builder: sections + findings + sources -> HTML file in Files (print to PDF); `POST /v1/documents`, tool `build_document`.
+- [x] C1.8 Job trail: `GET /v1/runs/:id/trace` (steps, sources, approvals, cards, tokens).
+- [x] C1.9 Alerts: `GET /v1/alerts`, live and derived from records (approvals waiting, failed/finished runs, open high findings, budget near cap); stored notifications stay at `/v1/notifications`.
+- [x] C1.10 Batch playbook runs: `POST /v1/playbooks/:id/run-batch {inputs[]}`.
+- [x] C1.11 Usage per job: `ai_usage.run_id`; `GET /v1/me/ai-usage?groupBy=purpose|thread|run`.
+- [x] C1.12 Domain packs (`lib/domain-packs.ts`): id, label, AI instructions, checks; `GET /v1/domains`.
+- [x] CopilotKit (user: "continue with copilotkit"): `/api/copilotkit` requires login + AI spend caps; CopilotKit actions/readables for checks, findings, notifications and run trace.
+- [x] Developement UI: step trail + sources under chat answers; notifications bell count. Domain UIs unchanged.
+- Tests: `payload_api/core_c1/test_core_c1.py`; evidence in `Docs/test.md` CORE-C1.
+- Also fixed: CopilotKit never answered (Express strips the mount path, runtime 404'd every request) and the web asked for a non-existent agent "helm"; the web now turns Copilot on only when the signed-in info call succeeds. CopilotKit telemetry defaults off.
+- Not verified here: the step trail, bell alerts and Copilot bubble in a real browser (the browser run was stopped by the user); Copilot tokens are budget-checked but not written to `ai_usage`.
+- Next (proposed, not approved): Copilot only on Findings/Files/Workflow runs/Activity with per-screen actions; remove the hand-off actions.
+

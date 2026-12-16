@@ -11,6 +11,8 @@ import { env, aiConfig } from "../config/env.js";
 import { aiComplete, assertAiBudget } from "../lib/ai.js";
 import { toolResultForModel, UNTRUSTED_SYSTEM_RULE } from "../lib/untrusted.js";
 import { assertPublicUrl } from "../lib/net-guard.js";
+import { collectSources, toolSummary, type Source } from "../lib/run-trace.js";
+import { domainInstructions } from "../lib/domain-packs.js";
 
 // Single-quote for bash: nothing inside is expanded ($(), backticks, $VAR).
 const shq = (v: string) => `'${v.replace(/'/g, "'\\''")}'`;
@@ -127,6 +129,7 @@ const uiToolDefs: any[] = [
   { type:"function", function:{ name:"desktop_action", description:"Run a deterministic desktop action in an existing desktop session. Primary for agent-desktop semantic control; falls back to KDE primitives. Use snapshot via agent_desktop args ['snapshot','-i','--compact'] then act on refs, then verify.", parameters:{ type:"object", properties:{ sessionId:{type:"string"}, type:{type:"string",enum:["open_url","click","type","key","scroll","wait","screenshot","move","drag","wait_for","observe","launch","bash","clipboard_get","clipboard_set","window_focus","windows","agent_desktop"]}, url:{type:"string"}, x:{type:"number"}, y:{type:"number"}, from_x:{type:"number"}, from_y:{type:"number"}, to_x:{type:"number"}, to_y:{type:"number"}, text:{type:"string"}, key:{type:"string"}, deltaY:{type:"number"}, seconds:{type:"number"}, ms:{type:"number"}, command:{type:"string"}, timeout:{type:"number"}, name:{type:"string"}, contains:{type:"string"}, args:{type:"array",items:{type:["string","number"]}}, mode:{type:"string",enum:["auto","session","fresh"]} }, required:["sessionId","type"] } } },
   { type:"function", function:{ name:"desktop_workflow", description:"Create/manage a deterministic desktop workflow recording (screenshots + optional video) for the active desktop session.", parameters:{ type:"object", properties:{ sessionId:{type:"string"}, op:{type:"string",enum:["start","step","stop","status","list"]}, name:{type:"string"}, label:{type:"string"}, note:{type:"string"}, video:{type:"boolean"}, fps:{type:"number"} }, required:["sessionId","op"] } } },
   { type:"function", function:{ name:"create_approval_action", description:"Create a backend approval action and render approval card. Sensitive/external actions must use this.", parameters:{ type:"object", properties:{ title:{type:"string"}, kind:{type:"string",enum:["email.send","calendar.create","calendar.update","calendar.delete"]}, data:{type:"object"} }, required:["title","kind","data"] } } },
+  { type:"function", function:{ name:"show_plan", description:"Before a multi-step job (checks, reports, several tools), show the plan as numbered steps so the user sees what will happen. Then do the steps.", parameters:{ type:"object", properties:{ title:{type:"string"}, steps:{type:"array", items:{type:"string"}} }, required:["title","steps"] } } },
   ...agentToolDefs,
 ];
 
@@ -137,7 +140,15 @@ async function executeUiTool(name: string, args: any, ctx: { userId: string; thr
     const out = await executeAgentTool({ userId: ctx.userId, name, input: (args && typeof args === 'object') ? args : {} });
     const actionId = (out as any)?.output?.action?.id || (out as any)?.actionId;
     if (actionId) cards.push({ type: "review", actionId });
+    // Core tools may return ready-made cards (e.g. run_check results); show them and keep them out of the model's context.
+    const outCards = (out as any)?.output?.cards;
+    if (Array.isArray(outCards)) { cards.push(...outCards.slice(0, 5)); delete (out as any).output.cards; }
     return { cards, result: out };
+  }
+  if (name === "show_plan") {
+    const steps = (Array.isArray(args.steps) ? args.steps : []).slice(0, 12).map((x: any) => String(x).slice(0, 200));
+    cards.push({ type:"ui", card:{ kind:"progress", title:String(args.title||"Plan"), value:0, max:steps.length||1, status:"planned", detail:`${steps.length} steps`, steps } });
+    return { cards, result: { ok:true, planned: steps.length } };
   }
   if (name === "show_choice_card") cards.push({ type:"ui", card:{ kind:"choice", title:String(args.title||"Choose"), options:Array.isArray(args.options)?args.options.slice(0,8).map((o:any,i:number)=>({id:String(o.id||`opt${i+1}`),label:String(o.label||`Option ${i+1}`),description:o.description?String(o.description):undefined})):[] } });
   else if (name === "show_form_card") cards.push({ type:"ui", card:{ kind:"form", title:String(args.title||"Form"), submitLabel: args.submitLabel?String(args.submitLabel):"Submit", fields:Array.isArray(args.fields)?args.fields.slice(0,12).map((f:any)=>({name:String(f.name||"field"),label:String(f.label||f.name||"Field"),type:["text","email","number","textarea"].includes(f.type)?f.type:"text",placeholder:f.placeholder?String(f.placeholder):undefined,required:!!f.required})):[] } });
@@ -708,6 +719,8 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       agentPov ? `Point of view / personality instructions: ${agentPov}` : "",
       "Use tools when they match the request. Step 11 real task tools (execute directly when asked): create_goal, list_goals, list_tasks, read_email, search_email, draft_email, remember, open_screen. propose_event creates an approval-gated calendar action (no direct calendar mutation) and you must say approval is required. track_website is not implemented. For UI cards use show_* tools. For browser/desktop requests call open_browser_session. For Playwright browser sessions (brs_*) use browser_action to navigate/click/type/key/scroll/wait/select/read/screenshot in sequence. For desktop control use desktop_action/desktop_workflow. For sensitive/external actions also use create_approval_action when appropriate; never claim external side effects are done without approval flow. Keep text concise and report actual tool results.",
       UNTRUSTED_SYSTEM_RULE,
+      "For jobs with 3 or more steps, call show_plan first, then carry out the steps.",
+      await domainInstructions(),
     ].filter(Boolean).join(" ");
 
     await assertAiBudget({ userId, threadId: body.threadId }); // refuse before streaming starts, so the client gets a clean 429
@@ -729,10 +742,12 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
     const computeMode = (body.computeMode === "desktop" ? "desktop" : "browser") as "browser" | "desktop";
     // full declared above
     let hadToolCalls = false;
+    let step = 0;
+    const runSources: Source[] = [];
     for (let round = 0; round < 5; round++) {
       let completion: any;
       try {
-        completion = await aiComplete({ messages, tools: uiToolDefs, tool_choice: "auto" }, { userId, threadId: body.threadId, purpose: "chat", signal: controller.signal, turn });
+        completion = await aiComplete({ messages, tools: uiToolDefs, tool_choice: "auto" }, { userId, threadId: body.threadId, runId, purpose: "chat", signal: controller.signal, turn });
       } catch (e: any) {
         if (e instanceof AppError && (e.code === "budget_exceeded" || e.code === "ai_unavailable")) { full = `I had to stop: ${e.message}`; await persistMessageState(full); if (wantsStream) emit("message.delta", { runId, assistantMessageId, delta: full }); break; }
         throw e;
@@ -743,11 +758,20 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
         for (const tc of msg.tool_calls) {
           let args: any = {};
           try { args = JSON.parse(tc.function?.arguments || "{}"); } catch {}
+          const tool = tc.function?.name || "";
+          const stepNo = ++step, t0 = Date.now();
+          hadToolCalls = true;
+          emit("tool.started", { runId, assistantMessageId, step: stepNo, tool, summary: toolSummary(tool, args) });
           try {
-            const out = await executeUiTool(tc.function?.name || "", args, { userId, threadId: body.threadId, computeMode: (body.computeMode === "desktop" ? "desktop" : "browser") as "browser" | "desktop" });
+            const out = await executeUiTool(tool, args, { userId, threadId: body.threadId, computeMode: (body.computeMode === "desktop" ? "desktop" : "browser") as "browser" | "desktop" });
             for (const card of out.cards || []) await pushCard(card);
-            messages.push({ role: "tool", tool_call_id: tc.id, content: toolResultForModel(tc.function?.name || "", out.result || { ok:true }) });
+            const ok = (out.result as any)?.ok !== false;
+            const sources = collectSources(tool, args, out.result);
+            for (const s of sources) if (!runSources.some((x) => x.type === s.type && x.id === s.id)) runSources.push(s);
+            emit("tool.completed", { runId, assistantMessageId, step: stepNo, tool, ok, ms: Date.now() - t0, sources, ...(ok ? {} : { error: (out.result as any)?.error ?? null }) });
+            messages.push({ role: "tool", tool_call_id: tc.id, content: toolResultForModel(tool, out.result || { ok:true }) });
           } catch (e:any) {
+            emit("tool.completed", { runId, assistantMessageId, step: stepNo, tool, ok: false, ms: Date.now() - t0, error: { message: e?.message || String(e) } });
             messages.push({ role: "tool", tool_call_id: tc.id, content: JSON.stringify({ ok:false, error: e?.message || String(e) }) });
           }
         }
@@ -758,6 +782,7 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       break;
     }
     const finalText = full || (cards.length ? "Rendered interactive UI." : "Done.");
+    if (runSources.length) emit("run.sources", { runId, assistantMessageId, sources: runSources });
     await finalize("succeeded", finalText);
     if (!hadToolCalls && cards.length === 0) chatResponseCacheSet(cacheKey, { text: finalText, cards: [] }, 120_000);
     if (wantsStream) {

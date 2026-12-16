@@ -113,7 +113,10 @@ export function TaskDetail({ taskId }: { taskId: string }) {
 
 export function NotificationsSheet() {
   const { agent, close, markNotificationRead, open } = useStore();
+  const [alerts, setAlerts] = useState<any[]>([]);
+  useEffect(() => { api.get<{ items: any[] }>('/v1/alerts').then(r => setAlerts(r.items || [])).catch(() => setAlerts([])); }, []);
   return <Sheet title="Notifications" subtitle="Results and decisions that need your attention." onClose={close}>
+    {alerts.length > 0 && <div className="stack" style={{ marginBottom: 12 }}><div className="small muted">Live alerts</div>{alerts.map(a => <Card key={a.id} style={{ display:'flex', flexDirection:'column', gap:4, borderLeft: `3px solid ${a.kind === 'failed' ? 'var(--danger, #c0392b)' : a.kind === 'approval' ? 'var(--accent)' : a.kind === 'limit' ? '#c98a1a' : 'var(--line, #ddd)'}` }}><div style={{ fontWeight:600 }}>{a.title}</div>{a.detail && <div className="small muted">{a.detail}</div>}<div className="small muted">{relativeDate(a.at)}</div></Card>)}</div>}
     <div className="stack">{agent.notifications.map(n => <Card key={n.id} style={{background:n.read?'var(--surface)':'var(--accent-soft)', display:'flex', flexDirection:'column', gap:8}}><div className="between"><div style={{fontWeight:600}}>{n.title}</div>{!n.read && <Chip>New</Chip>}</div><div className="muted">{n.body}</div><div className="small">{fmtDate(n.createdAt)} - {fmtTime(n.createdAt)}</div><Btn small onClick={()=>{ markNotificationRead(n.id); if(n.taskId) open({type:'task',taskId:n.taskId}); }}>{n.taskId ? 'View task' : n.read ? 'Read' : 'Mark read'}</Btn></Card>)}
     {!agent.notifications.length && <Empty icon={Bell} title="You're all caught up" detail="Results, meaningful changes and requests for your input will appear here." />}</div>
   </Sheet>;

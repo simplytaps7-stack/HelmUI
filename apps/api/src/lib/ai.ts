@@ -11,6 +11,7 @@ import { logger } from "./logger.js";
 export type AiCallContext = {
   userId: string;
   threadId?: string | null;
+  runId?: string | null;
   purpose: string;
   signal?: AbortSignal;
   timeoutMs?: number;
@@ -51,7 +52,7 @@ async function record(ctx: AiCallContext, model: string, usage: any, outcome: st
   const p = Number(usage?.prompt_tokens || 0), c = Number(usage?.completion_tokens || 0), t = Number(usage?.total_tokens || p + c);
   if (ctx.turn) ctx.turn.tokens += t;
   try {
-    await getDb().insert(aiUsage).values({ id: newId("aiu"), userId: ctx.userId, threadId: ctx.threadId ?? null, purpose: ctx.purpose, model, promptTokens: p, completionTokens: c, totalTokens: t, outcome });
+    await getDb().insert(aiUsage).values({ id: newId("aiu"), userId: ctx.userId, threadId: ctx.threadId ?? null, runId: ctx.runId ?? null, purpose: ctx.purpose, model, promptTokens: p, completionTokens: c, totalTokens: t, outcome });
   } catch (e: any) { logger.warn({ err: e?.message }, "ai usage ledger write failed"); } // ledger must never break a reply
 }
 

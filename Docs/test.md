@@ -621,3 +621,9 @@ o server running. Did not start/modify DB/service/config (unsafe). Helm API temp
 - `payload_api/hachi_h1/test_hachi_h1.py` 12/12 PASS: `/api/chat` 401 without login; `/v1/me/ai-usage` shape and zero for new user; track_website blocks 127.0.0.1, 169.254.169.254, localhost, 10.0.0.5 (400 `url_not_allowed`); file URL import blocks loopback and ftp; `desktop.command` action awaits review; approved without a desktop ends `failed` (never fake success).
 - Budget cap (manual): seeded 1,100,000 tokens in `ai_usage` for a user, `POST /v1/chat/runs` -> HTTP 429 `budget_exceeded` (`scope: daily, used 1100000, cap 1000000`).
 - Regressions: governance 10/10, harness2 17/17, workflows_h2 18/18, step11 12/12, step14 32/32 PASS.
+
+## CORE-C1 — shared platform: steps, sources, checks, findings, documents, alerts, CopilotKit (2026-12-16)
+- API typecheck exit 0; web typecheck exit 0 (fresh DB helm_sync0, API 8787, migration 0026 applied).
+- `payload_api/core_c1/test_core_c1.py` 26/26 PASS: domain pack loads; 4 built-in checks; duplicates (rows 3,4), match (amount diff INV-3, INV-5 / INV-9 unmatched, "2,000.00" = 2000), missing (row 6), outliers (threshold, round, weekend); bad column 400; other user 404 on files and findings; findings saved with history, invalid status 400; document built in Files with findings + sources, HTML escaped; alerts show open high findings; usage groupBy; trace 404 for unknown run; batch starts 2 runs; `/api/copilotkit` 401 without login, 200 with agent `default` and telemetry off.
+- Live LLM chat run (kilo model): stream events `tool.started`/`tool.completed` x4, `run.sources`; `/v1/runs/:id/trace` gave 4 steps with ms timings, sources (file + finding), cards table+chart, usage 29,834 tokens / 5 calls.
+- Regressions: hachi_h1 12/12, governance 10/10, harness2 17/17, workflows_h2 18/18, step11 12/12, step14 32/32 PASS.

@@ -23,3 +23,6 @@ logs/*.txt
 apps/api/tmp_start*.log
 apps/api/step*.log
 
+
+# local file storage (uploads, built documents)
+apps/api/data/

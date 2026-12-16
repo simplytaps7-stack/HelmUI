@@ -128,6 +128,9 @@ export async function streamChatRun(
     onCompleted?: (data: any) => void;
     onRunCompleted?: (data: any) => void;
     onError?: (data: any) => void;
+    onToolStarted?: (data: any) => void;
+    onToolCompleted?: (data: any) => void;
+    onSources?: (data: any) => void;
   },
   signal?: AbortSignal,
 ): Promise<ChatRunResponse | void> {
@@ -176,6 +179,9 @@ export async function streamChatRun(
       else if (event === "message.completed") handlers.onCompleted?.(data);
       else if (event === "run.completed") handlers.onRunCompleted?.(data);
       else if (event === "error") handlers.onError?.(data);
+      else if (event === "tool.started") handlers.onToolStarted?.(data);
+      else if (event === "tool.completed") handlers.onToolCompleted?.(data);
+      else if (event === "run.sources") handlers.onSources?.(data);
     }
   }
 }

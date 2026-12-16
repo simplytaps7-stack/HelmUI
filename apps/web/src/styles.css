@@ -607,3 +607,15 @@ html:not(.desktop) .copilotKitWindow { bottom: calc(160px + var(--safe-bottom)) 
 
 
 
+
+/* Core C1: live step trail and sources under chat answers */
+.run-trail{display:flex;flex-direction:column;gap:4px;margin:4px 0 6px;padding:8px 12px;border-left:2px solid var(--line, #ddd);font-size:13px}
+.run-step{display:flex;gap:8px;align-items:baseline}
+.run-step-icon{width:14px;text-align:center;font-weight:700}
+.run-step.running .run-step-icon{color:var(--accent)}
+.run-step.done .run-step-icon{color:var(--success, #2e7d32)}
+.run-step.failed .run-step-icon{color:var(--danger, #c0392b)}
+.run-sources-chip{margin-top:4px;border:1px solid var(--line, #ddd);background:transparent;border-radius:999px;padding:2px 10px;font-size:12px;cursor:pointer;color:inherit}
+.run-sources{margin:6px 0 0;padding-left:18px;font-size:12px}
+.link-btn{background:none;border:0;padding:0;color:var(--accent);cursor:pointer;font:inherit;text-decoration:underline}
+.plan-steps{margin:4px 0 0;padding-left:20px;font-size:13px}

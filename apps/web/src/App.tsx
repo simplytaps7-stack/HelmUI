@@ -2,6 +2,7 @@
 import { Bell, Book, BookHeart, Brain, BriefcaseBusiness, Building2, CalendarCheck2, ChartColumnIncreasing, Check, CheckSquare, ClipboardList, FileStack, Grid2x2Plus, Handshake, Laptop, LayoutDashboard, Lightbulb, Megaphone, Menu, MessagesSquare, Monitor, Orbit, Palette, Plus, Trophy, Users, Workflow, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { useStore } from './store';
+import { api } from './api';
 import { useDevice } from './device';
 import { Btn, Card, IconBtn, Mascot, Sheet } from './ui';
 import ChatScreen from './Chat';
@@ -301,7 +302,15 @@ export default function AppShell() {
     { id: 'graphite', name: 'Graphite', accent: '#3d3d46', bg: '#f4f4f5' },
   ];
 
-  const pending = agent.notifications.filter(n => !n.read).length + workspace.actions.filter(a => a.status === 'awaiting_review').length;
+  // Live alerts other than approvals (those are already counted from actions): failures, open high findings, AI limit.
+  const [alertCount, setAlertCount] = useState(0);
+  useEffect(() => {
+    let on = true;
+    const load = () => api.get<{ items: any[] }>('/v1/alerts').then(r => { if (on) setAlertCount((r.items || []).filter(x => x.kind !== 'approval').length); }).catch(() => {});
+    void load(); const t = setInterval(load, 60_000);
+    return () => { on = false; clearInterval(t); };
+  }, []);
+  const pending = agent.notifications.filter(n => !n.read).length + workspace.actions.filter(a => a.status === 'awaiting_review').length + alertCount;
   const activityCount = workspace.actions.filter(a => a.status === 'awaiting_review').length;
   const ideasCount = agent.ideas.filter(i => i.status === 'new').length;
   const counts: Partial<Record<Section, number>> = {

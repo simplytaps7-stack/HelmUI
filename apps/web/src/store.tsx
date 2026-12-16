@@ -7,9 +7,12 @@ import type { ActionProposal, AgentArtifact, AgentTask, AgentWorkspace, Artifact
 import { initialAgent, initialThreads, initialWorkspace } from './mockData';
 import { browserAddress, browserSite, nowIso, uid } from './utils';
 
+export type RunTrail = { runId?: string; steps: { step: number; tool: string; summary?: string; status: 'running' | 'done' | 'failed'; ms?: number; error?: string }[]; sources: { type: string; id: string; label?: string }[] };
+
 type Ctx = {
   workspace: Workspace; agent: AgentWorkspace; threads: Thread[]; section: Section; detail?: Detail; threadId: string; toast: string;
   aiMode: AiMode; aiLabel: string; aiBusy: boolean; stopReply: () => void;
+  runTrail: Record<string, RunTrail>;
   theme: string; setTheme: (t: string) => void;
   autoWorkflowRecording: boolean; setAutoWorkflowRecording: (v: boolean) => Promise<void>;
   navigate: (s: Section) => void; open: (d?: Detail) => void; close: () => void; notify: (msg: string) => void; ask: (text: string) => void;
@@ -122,6 +125,9 @@ export function Provider({ children }: { children: ReactNode }) {
   const [aiMode, setAiMode] = useState<AiMode>('detecting');
   const [aiLabel, setAiLabel] = useState('');
   const [aiBusy, setAiBusy] = useState(false);
+  // shortcut: live step trail is kept for this browser session only; older runs are available at GET /v1/runs/:id/trace.
+  const [runTrail, setRunTrail] = useState<Record<string, RunTrail>>({});
+  const trail = (msgId: string, f: (t: RunTrail) => RunTrail) => setRunTrail(r => ({ ...r, [msgId]: f(r[msgId] || { steps: [], sources: [] }) }));
   const [shellReady, setShellReady] = useState(false);
   const [shellError, setShellError] = useState<string | undefined>();
   const [authRequired, setAuthRequired] = useState(false);
@@ -345,6 +351,9 @@ export function Provider({ children }: { children: ReactNode }) {
           const targetId = activeRunRef.current?.assistantMessageId || assistantId;
           patchMessage(tid, targetId, m => ({ ...m, text: data.text || m.text || 'Done.', cards: Array.isArray(data.cards) ? data.cards : m.cards }));
         },
+        onToolStarted: (d) => trail(d.assistantMessageId, t => ({ ...t, runId: d.runId, steps: [...t.steps.filter(x => x.step !== d.step), { step: d.step, tool: d.tool, summary: d.summary, status: 'running' }] })),
+        onToolCompleted: (d) => trail(d.assistantMessageId, t => ({ ...t, steps: t.steps.map(x => x.step === d.step ? { ...x, status: d.ok ? 'done' : 'failed', ms: d.ms, error: d.error?.message } : x) })),
+        onSources: (d) => trail(d.assistantMessageId, t => ({ ...t, sources: d.sources || [] })),
         onRunCompleted: () => { activeRunRef.current = null; },
         onError: (data) => { const targetId = activeRunRef.current?.assistantMessageId || assistantId; patchMessage(tid, targetId, m => ({ ...m, text: m.text || data?.message || 'Chat run failed.' })); },
       }, controller.signal);
@@ -490,7 +499,7 @@ export function Provider({ children }: { children: ReactNode }) {
 
   const value = useMemo<Ctx>(() => ({
     workspace, agent, threads, section, detail, threadId, toast,
-      aiMode, aiLabel, aiBusy, stopReply: () => {
+      aiMode, aiLabel, aiBusy, runTrail, stopReply: () => {
         abortRef.current?.abort();
         const runId = activeRunRef.current?.runId;
         if (runId) void api.post(`/v1/chat/${runId}/cancel`, {}).catch(console.error);
@@ -802,7 +811,7 @@ export function Provider({ children }: { children: ReactNode }) {
       }
     },
     shellReady, shellError, authRequired,
-  }), [workspace, agent, threads, section, detail, threadId, toast, aiMode, aiLabel, aiBusy, theme, autoWorkflowRecording, shellReady, shellError, authRequired, computerTab, desktopMinimized, desktopWarmed]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [workspace, agent, threads, section, detail, threadId, toast, aiMode, aiLabel, aiBusy, runTrail, theme, autoWorkflowRecording, shellReady, shellError, authRequired, computerTab, desktopMinimized, desktopWarmed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return createElement(Store.Provider, { value }, children);
 }

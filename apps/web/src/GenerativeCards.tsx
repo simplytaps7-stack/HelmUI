@@ -71,6 +71,7 @@ export function UiCardView({ card, messageId }: { card: UiCard; messageId: strin
       <div className="between"><div style={{fontWeight:600}}>{card.title}</div><div className="small muted">{Math.round(pct)}%</div></div>
       <div style={{height:10,background:'var(--surface-2)',borderRadius:999,overflow:'hidden'}}><div style={{width:`${pct}%`,height:'100%',background:'var(--accent)'}} /></div>
       {(card.status||card.detail) && <div className="small muted">{[card.status, card.detail].filter(Boolean).join(' - ')}</div>}
+      {Array.isArray(card.steps) && card.steps.length > 0 && <ol className="plan-steps">{card.steps.map((s: string, i: number) => <li key={i}>{s}</li>)}</ol>}
     </Card>;
   }
 
