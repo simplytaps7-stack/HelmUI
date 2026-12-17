@@ -1,0 +1,46 @@
+services:
+  paddleocr-vl:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: helm-paddleocr-vl:cpu-local
+    container_name: helm-paddleocr-vl
+    init: true
+    user: "10001:10001"
+    environment:
+      PADDLEOCR_VL_SERVICE_TOKEN: ${PADDLEOCR_VL_SERVICE_TOKEN:?set PADDLEOCR_VL_SERVICE_TOKEN in infra/paddleocr-vl/.env}
+      PADDLEOCR_VL_MAX_CONCURRENCY: ${PADDLEOCR_VL_MAX_CONCURRENCY:-1}
+      PADDLEOCR_VL_PAGE_TIMEOUT_SECONDS: ${PADDLEOCR_VL_PAGE_TIMEOUT_SECONDS:-900}
+      PADDLEOCR_VL_DEFAULT_MODEL_VERSION: ${PADDLEOCR_VL_DEFAULT_MODEL_VERSION:-1.5}
+      PADDLEOCR_VL_DEFAULT_PIPELINE_VERSION: ${PADDLEOCR_VL_DEFAULT_PIPELINE_VERSION:-PaddleOCR-VL-1.5}
+      PADDLEOCR_VL_LOG_LEVEL: ${PADDLEOCR_VL_LOG_LEVEL:-INFO}
+      PADDLEOCR_VL_PREWARM: ${PADDLEOCR_VL_PREWARM:-false}
+      PADDLE_PDX_CACHE_HOME: /models/paddlex
+      PADDLEX_HOME: /models/paddlex
+      HOME: /models
+    ports:
+      - "127.0.0.1:${PADDLEOCR_VL_HOST_PORT:-8866}:8080"
+    volumes:
+      - paddleocr_models:/models
+      - paddleocr_tmp:/tmp/helm-ocr
+      - ./app:/app/app:ro
+    # CPU-only. No --gpus. Bounds for 32GB host / ~12GB Docker VM.
+    cpus: "4.0"
+    mem_limit: 10g
+    mem_reservation: 2g
+    shm_size: "1g"
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 300s
+
+volumes:
+  paddleocr_models:
+  paddleocr_tmp:
