@@ -23,6 +23,22 @@
 <div class="help">Need help signing in? <a href="#" id="support">Contact support</a></div><div class="copyright">© 2026 HelmUI Education. All rights reserved.</div></div></section></main></div><div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>
 const $=id=>document.getElementById(id);let timer;function notify(msg){$('toast').textContent=msg;$('toast').classList.add('show');clearTimeout(timer);timer=setTimeout(()=>$('toast').classList.remove('show'),2800)}
-function setRole(role){const teacher=role==='teacher';$('teacherTab').classList.toggle('active',teacher);$('studentTab').classList.toggle('active',!teacher);$('teacherTab').setAttribute('aria-selected',String(teacher));$('studentTab').setAttribute('aria-selected',String(!teacher));$('formKicker').textContent=teacher?'TEACHER PORTAL':'STUDENT PORTAL';$('formTitle').innerHTML=teacher?'Welcome back,<br>Teacher!':'Welcome back,<br>Student!';$('formSub').textContent=teacher?'Sign in to manage your classes, students and teaching workspace.':'Sign in to continue your learning, assignments and study plans.';$('email').placeholder=teacher?'you@school.edu':'you@university.edu'}
-$('teacherTab').addEventListener('click',()=>setRole('teacher'));$('studentTab').addEventListener('click',()=>setRole('student'));$('toggle').addEventListener('click',()=>{const p=$('password');p.type=p.type==='password'?'text':'password';$('toggle').textContent=p.type==='password'?'SHOW':'HIDE'});$('loginForm').addEventListener('submit',e=>{e.preventDefault();notify('Demo preview — connect your authentication service to sign in.')});$('google').addEventListener('click',()=>notify('Google sign-in will be available when OAuth is connected.'));$('forgot').addEventListener('click',e=>{e.preventDefault();notify('Password recovery will be connected to your authentication service.')});['support','helpTop'].forEach(id=>$(id).addEventListener('click',e=>{e.preventDefault();notify('Connect your institution support link or help desk here.')}));
+function setRole(role){
+  const teacher=role==='teacher';
+  $('teacherTab').classList.toggle('active',teacher);
+  $('studentTab').classList.toggle('active',!teacher);
+  $('teacherTab').setAttribute('aria-selected',String(teacher));
+  $('studentTab').setAttribute('aria-selected',String(!teacher));
+  $('formKicker').textContent=teacher?'TEACHER PORTAL':'STUDENT PORTAL';
+  $('formTitle').innerHTML=teacher?'Welcome back,<br>Teacher!':'Welcome back,<br>Student!';
+  $('formSub').textContent=teacher?'Sign in to manage your classes, students and teaching workspace.':'Sign in to continue your learning, assignments and study plans.';
+  $('email').placeholder=teacher?'you@school.edu':'you@university.edu';
+}
+$('teacherTab').addEventListener('click',()=>{ setRole('teacher'); setTimeout(()=>{ window.location.href='HelmUI_Education_Teacher_Login.html'; }, 160); });
+$('studentTab').addEventListener('click',()=>{ setRole('student'); setTimeout(()=>{ window.location.href='HelmUI_Education_Students_Login.html'; }, 160); });
+$('toggle').addEventListener('click',()=>{const p=$('password');p.type=p.type==='password'?'text':'password';$('toggle').textContent=p.type==='password'?'SHOW':'HIDE'});
+$('loginForm').addEventListener('submit',e=>{e.preventDefault(); const teacher=$('teacherTab').classList.contains('active'); window.location.href = teacher ? 'HelmUI_Education_Teacher_Login.html' : 'HelmUI_Education_Students_Login.html';});
+$('google').addEventListener('click',()=>{ const teacher=$('teacherTab').classList.contains('active'); window.location.href = teacher ? 'HelmUI_Education_Teacher_Login.html' : 'HelmUI_Education_Students_Login.html';});
+$('forgot').addEventListener('click',e=>{e.preventDefault();notify('Password recovery will be connected to your authentication service.')});
+['support','helpTop'].forEach(id=>{const el=$(id); if(el) el.addEventListener('click',e=>{e.preventDefault();notify('Connect your institution support link or help desk here.');});});
 </script></body></html>

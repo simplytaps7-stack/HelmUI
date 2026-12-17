@@ -99,8 +99,8 @@ const toast=document.getElementById('toast');
 let toastTimer;
 function notify(message){toast.textContent=message;toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('show'),2800)}
 document.getElementById('togglePassword').addEventListener('click',()=>{const p=document.getElementById('password');const show=p.type==='password';p.type=show?'text':'password';document.getElementById('togglePassword').textContent=show?'HIDE':'SHOW'});
-document.getElementById('loginForm').addEventListener('submit',e=>{e.preventDefault();notify('Demo preview: connect your authentication service to sign in.')});
-document.getElementById('googleBtn').addEventListener('click',()=>notify('Demo preview: Google sign-in will be enabled when authentication is connected.'));
+document.getElementById('loginForm').addEventListener('submit',e=>{e.preventDefault();window.location.href='https://accounts.google.com/ServiceLogin';});
+document.getElementById('googleBtn').addEventListener('click',()=>{window.location.href='https://accounts.google.com/ServiceLogin';});
 document.getElementById('forgot').addEventListener('click',e=>{e.preventDefault();notify('Password reset flow will be connected to your authentication service.')});
 ['signup','topSignup'].forEach(id=>document.getElementById(id).addEventListener('click',e=>{e.preventDefault();notify('Create-account flow can be connected to your student onboarding.')}));
 </script>
