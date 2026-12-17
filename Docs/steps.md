@@ -1014,11 +1014,182 @@ Each slice requires: explicit user alignment for that slice, docs gate present (
 - Digital Document MVP (backend, reduced scope): COMPLETE for current scope. Evidence: API typecheck/build PASS; Slice 2 smoke PASS; Step 10 regression 17/17 PASS; migrations applied; E2E script `payload_api/docproc/test_e2e_digital.mjs` PASS on clean built API (digital PDF/TXT/MD/JSON processed, scanned PDF clear unsupported status `scanned_pdf_not_supported_slice_2`, agent evidence search found/not-found with source refs/hash, answer composed with source ref, follow-up `email.send` action created `awaiting_review` with no execution/send/delivery audit events, original PDF SHA256 unchanged). OCR/advanced doc intelligence deferred (NOT VERIFIED).
 - Email Management MVP: GAP ANALYSIS RECORDED (not started). Reuse existing Gmail connect/sync/read/draft/approval-gated send/task infra. Planned minimal gaps: drafts list/reopen/update UI+API parity, triage UI/agent tool, create-task-from-email (mailId/threadId/subject), bounded agent tools for chat-only workflow (list_mail/triage_email/create_task as needed), chat-driven E2E smoke (no real send). No implementation started before file-target confirmation.
 - Unrelated local Docs files cleanup requested by user (local-only). Preserve all unrelated code/worktree changes.
+## Email MVP final verification (executed, no real send) - 2026-12-15 21:19:56 +05:30
+- Ran Email E2E against healthy local Helm API/PG: BASE_URL=http://127.0.0.1:8787 node payload_api/email/test_email_management_e2e.mjs => 15/15 PASS (sync/list/search/read/triage/create-task/draft create-reopen-update same draft/direct send blocked 409 approval_required/email.send awaiting_review/no execution/no send-delivery audit events). No real email sent.
+- Regressions: python payload_api/step7/test_step7.py --base-url http://localhost:8787 => 6/6 PASS. python payload_api/step10/test_step10.py --base-url http://localhost:8787 => 17/17 PASS.
+- Marked Email Management MVP finished in Docs/implement.md per explicit user request; browser click-through not re-recorded this pass and Docs/approve.md unchanged (no sign-off).
+
 ## Email MVP final verification attempt - 2026-12-14 22:10:59 +05:30
 - Phase 2 fix-forward completed: pps/web/src/Details.tsx EmailSheet supports draft reopen/edit (title/kicker Edit draft, Update draft uses existing saveDraft PATCH path, draftId included in email.send review payload). Vite parse error in pps/web/src/Screens.tsx corrected.
 - Commands/results: pnpm --filter @helm/web typecheck PASS; pnpm --filter @helm/web build PASS; 
 ode --check payload_api/email/test_email_management_e2e.mjs PASS.
 - Browser automation/click-through: NOT RUN/NOT VERIFIED (no project Playwright config found; only HTTP 200 from existing Vite dev on 5173). UI blocked for live Helm flow because 8787 is unrelated openmuse-standalone and local Helm DB/API unavailable.
 - Created payload_api/email/test_email_management_e2e.mjs (no real send). NOT EXECUTED.
-- Step 7 (python payload_api/step7/test_step7.py) NOT EXECUTED. Blocker: postgresql-x64-17 stopped; PG log reports interrupted recovery + PANIC eplication checkpoint has wrong magic 2001363197 instead of 307747550; no 5432 listener; Helm API temp start failed DB ECONNREFUSED. No DB/service/config changes made.
+- Step 7 (python payload_api/step7/test_step7.py) NOT EXECUTED. Blocker: postgresql-x64-17 stopped; PG log reports interrupted recovery + PANIC 
+eplication checkpoint has wrong magic 2001363197 instead of 307747550; no 5432 listener; Helm API temp start failed DB ECONNREFUSED. No DB/service/config changes made.
 - Approval path trace: draftId carried UI->action data/agent tool schema; executor approval path remains sole send owner but does not consume draftId/mutate draft status. Direct send endpoint still 409 approval_required. No real send.
+
+## Digital Document Workflow 1 — Intake & Upload (authorized repair, 2026-12-15)
+- Scope: reuse existing `POST /v1/files/upload` and existing document-processing pipeline; no OCR/migration 0023/DOCX/XLSX.
+- Web (repaired existing Phase 1 edits): `apps/web/src/Screens.tsx` fixed JSX parse/typecheck failure; Files screen upload now accepts digital PDF/TXT/MD/JSON only (client allowlist + mime/ext guard), shows uploading/queued/processing/succeeded/failed states, surfaces processing/API errors (including scanned-PDF unsupported reason). `apps/web/src/Details.tsx` FileSheet shows processing status/error. `apps/web/src/store.tsx` import/upload uses `/v1/files/upload` and maps `metadata.processing`; `apps/web/src/types.ts` adds `Artifact.processing`.
+- Tests (actual): `pnpm --filter @helm/web typecheck` PASS; `pnpm --filter @helm/web build` PASS; `pnpm --filter @helm/api typecheck` PASS; `pnpm --filter @helm/api build` PASS. `node payload_api/docproc/test_e2e_digital.mjs` PASS on isolated Helm API+Docker PG (`BASE_URL=http://127.0.0.1:8791`) — digital PDF/TXT/MD/JSON processed, scanned PDF failed with `scanned_pdf_not_supported_slice_2` (classification scanned_pdf), original hash unchanged, evidence search found/not-found with source refs/hash, approval-gated follow-up action remained `awaiting_review` with no send/delivery audit events. `node payload_api/docproc/test_scanned_pdf_regression.mjs` PASS (`BASE_URL=http://127.0.0.1:8791`) — scanned PDF stored/downloadable, bytes unchanged, processing failed with `scanned_pdf_not_supported_slice_2`. `python payload_api/step10/test_step10.py --base-url http://localhost:8791` PASS (17/17).
+- Runtime blocker for normal 8787 path: E2E against `http://127.0.0.1:8787` failed because running process is stale dev API (tsx, PID 18836) without rebuilt worker/processing behavior; uploaded files remained queued (no processing). Not restarted/changed (no destructive/runtime ownership action). Isolated temp API used for actual verification.
+- Manual browser UI click-through/sign-off: NOT VERIFIED (no physical UI sign-off). `Docs/approve.md` unchanged/not signed off.
+## Remaining verification (authorized) - 2026-12-15
+
+- Scope: verification only for Workflow 1; no Workflow 2 started; no `Docs/approve.md` sign-off; no process restarts/kills.
+
+### Exact cause of 8787 "uploads remain queued"
+- Port 8787 process (inspected, not restarted): PID 18836, `node.exe ... tsx watch src/index.ts` (`apps/api`), started 2026-12-15 00:15:06, parent 2432.
+- Current code has `document.process` handler (`apps/api/src/lib/worker.ts` maps `"document.process"` -> `handleDocumentProcess`; commit `7a26f44` 2026-12-14 23:01:58 +0530 contains it), but the running 8787 tsx process predates that commit.
+- Evidence from running 8787 API: `/v1/jobs` shows recent `document.process` jobs `failed` with error `No handler for job kind document.process` (e.g. `job_0480d74e085f41898e2e` ... `job_60e3125b3083405b9bdf`, attempts 1/3, finished 2026-12-14T20:15:52Z-20:17:14Z). Uploaded files on 8787 remained `processing.status=queued` (e.g. `file_92692048f7de4264b84b` invoice.pdf queued) while scanned PDF did record failed unsupported status.
+- Conclusion: stale long-running dev API worker on 8787 (old code in memory) cannot handle `document.process`; jobs fail before document-processing handler runs, leaving uploads queued/unprocessed from UI perspective.
+
+### Normal dev startup / worker config (verified from repo)
+- Root: `pnpm dev` runs web+api in parallel (`pnpm -r --parallel --filter @helm/web --filter @helm/api dev`).
+- API: `pnpm --filter @helm/api dev` = `pnpm run db:migrate && tsx watch src/index.ts`.
+- Worker: inline worker is enabled by default in non-production (`INLINE_WORKER` defaults true when `NODE_ENV!=production`, interval 1500ms) in `apps/api/src/index.ts`; no separate worker process required for normal dev. Separate scripts exist (`worker`, `worker:once`) but not required by default.
+- Normal ports/env: API 8787 (`apps/api/.env`), web 5173; Vite proxies `/api/copilotkit,/api/chat,/v1` to `http://127.0.0.1:8787`.
+- 8787 also serves unrelated non-Helm 401 for copilotkit in some states earlier; during this verification `/health` returned Helm API but worker was stale.
+
+### Browser verification (Playwright, headless Chromium; screenshots in `C:\Users\Tapas\AppData\Local\Temp\kilo\`)
+- Normal stack (5173 UI -> 8787 stale, no restart): Files/Library screen opened; uploading `wf1_normal_note3.txt` showed card `Queued` / "Queued for digital processing…" and remained queued after 10s. Confirms user-visible symptom on normal stack.
+- Working rebuilt stack for UI behavior (same 5173 UI, API requests routed in-browser to isolated rebuilt Helm API 8791 + Docker PG 55434; no process restart): Files screen visible; TXT upload showed `Queued` immediately then `Succeeded` after refresh (processing completed); scanned PDF upload showed `Failed` with `Processing failed: scanned_pdf_not_supported_slice_2`; file detail showed `Document processing: Failed — scanned_pdf_not_supported_slice_2`; existing Files ops worked (move to folder `WF1Test`, delete file). Screenshots: `wf1_ui_txt_ok6.png`, `wf1_ui_scan6.png`, `wf1_ui_detail6.png`, `wf1_ui_move6b.png`, `wf1_ui_delete6b.png`.
+- Limitation: full automatic live transition without manual refresh was not observed in this Playwright run (UI does not poll file list after upload); status became correct on refresh and backend processing completed.
+
+### Remaining blocker
+- Normal 8787 dev API process is stale and must be restarted/rebuilt through normal dev flow by owner choice to pick up current `document.process` worker code; I did not restart/kill processes. After restart, rerun upload in normal 5173->8787 stack to confirm queued->processing/succeeded in real UI.
+## Workflow 1 final normal-stack verification (2026-12-15)
+- Restarted stale 8787 API via normal dev flow only after inspection showed no running/queued jobs. Normal startup ran `db:migrate` (reported "migrations applied"); main DB now has `document_ocr_jobs` table (count 0). No OCR code/wiring/credentials were activated by this session; migration application occurred as side effect of normal dev startup command.
+- Normal 5173 -> 8787 (restarted): `node payload_api/docproc/test_e2e_digital.mjs` PASS (12/12); `node payload_api/docproc/test_scanned_pdf_regression.mjs` PASS (4/4); `python payload_api/step10/test_step10.py --base-url http://localhost:8787` PASS (17/17).
+- Browser (Playwright, 5173 -> 8787, no manual refresh): upload `wf1_poll_debug.txt` showed Queued then polled `/v1/files` and became Succeeded (observed GET /v1/files after upload). Live run: `wf1_live_txt5.txt` transitioned Queued->Succeeded without manual refresh (screenshot `C:\Users\Tapas\AppData\Local\Temp\kilo\wf1_live_txt5.png`). Existing Files operations verified earlier on working stack (move/delete) and not regressed by refresh code (typecheck/build pass).
+- Remaining: scanned-PDF UI auto-transition on normal stack not fully captured in one clean Playwright run due test overlay sequencing (API/E2E scanned-PDF unsupported path PASS). Manual human browser sign-off still required. `Docs/approve.md` not signed off.
+## Workflow 2 - Slice A (frontend visibility, no API/schema/redetect changes) - 2026-12-15
+
+- Scope: reused existing `detectDocument()`/stored `metadata.detection` + existing `/v1/files` payload (no new redetect API/UI, no DB/migration/history/version fields, no OCR/0023).
+- Changed: `apps/web/src/types.ts` (Artifact detection fields), `apps/web/src/store.tsx` (map `documentType/classification/detection` from dto/metadata), `apps/web/src/Screens.tsx` (show classification label/confidence/unsupported notes; DOCX/XLSX labeled "detected only; extraction not supported"), `apps/web/src/Details.tsx` (classification block: type/confidence/reasons/signal + unsupported/uncertain note).
+- Tests: `pnpm --filter @helm/web typecheck` PASS; `pnpm --filter @helm/api typecheck` PASS. Regression/E2E/browser not rerun in this slice.
+- Unresolved: no focused classification visibility/owner-isolation E2E yet; Workflow 1 regressions and browser confirmation still pending for later slices.
+## Workflow 2 - Slice B (completion: independent fill-copy metadata fix + focused tests + browser verification) - 2026-12-15
+- Scope respected: reused existing `detectDocument()`/`detectionSummary()` and existing metadata; no redetect API/UI, no classification history, no DB table/migration, no detector version/timestamp fields, no OCR/migration 0023 activation.
+- Changed: `apps/api/src/routes/files.ts` fill-copy now computes detection from copied bytes and sets neutral processing metadata (`status:"not_processed"`, reason `filled_copy_not_processed`) instead of copying stale processing state; keeps existing fill behavior/response shape. (Independent, minimal.)
+- Added test: `payload_api/docproc/test_workflow2_classification.mjs` (classification visibility/unsupported/unauth/unknown/list owner scope; notes cross-user isolation not provable via same dev-session identity).
+- Browser (Playwright, normal 5173->8787): TXT card showed `Text` + `confidence: high` + `Succeeded`; scanned PDF card showed `Scanned PDF` + `Failed` + `scanned_pdf_not_supported_slice_2` + unsupported note; detail showed `Document classification`, `Scanned PDF`, `Confidence`, `Reasons`, and unsupported reason. Screenshots: `C:\Users\Tapas\AppData\Local\Temp\kilo\wf2_ui_txt3.png`, `wf2_ui_scan3.png`, `wf2_ui_detail3.png`.
+- Workflow 1 regressions rerun after changes: docproc E2E PASS 12/12, scanned regression PASS 4/4, Step 10 PASS 17/17.
+- Residual: Workflow 2 not signed off (`Docs/approve.md` unchanged); cross-user isolation only code-level/unauth-404-list scoped in dev-session mode (same local user identity).
+
+## Workflow 2 sign-off / Workflow 3 gate (2026-12-15)
+- User explicitly requested: "sign off move to workflow 3".
+- Workflow 2 signed off in Docs/approve.md (DDM-WF2-SIGNOFF) with automated evidence caveats (Playwright; dev-session identity). No Workflow 3 code/schema/UI/API changes started in this step.
+- Next (authorized by sign-off request): Workflow 3 only after alignment to Workflow 3 scope/DoD in Docs/steps.md/Docs/implement.md; keep OCR/0023 runtime inactive, preserve existing supported extraction path, no destructive ops.
+
+## Workflow 2 Reopen (ADDENDUM, docs-aligned; NOT STARTED) — Business document type classification (2026-12-15, revised)
+
+> User request (explicit): "Reopen Workflow 2 only..." Target: business document type classification across supported document formats (what a document represents: invoice, bank statement, GST return, ITR, balance sheet, ledger, audit report). Not file format. Runtime: Node.js. Labels/rules: `all-MiniLM-L6-v2` embeddings; cosine similarity vs reference descriptions of document types; no extension-based or manually written classification rules. Fallback: `Unknown` if confidence insufficient, text extraction fails, or model unavailable. Never guess. No OCR. Keep WF2 signed-off functionality untouched. **No code started before explicit approval.**
+
+### Gate / constraints
+- **Strict separation (non-negotiable):** WF2 technical file detection remains authoritative and untouched: `detectDocument()`, `documentType`/`classification`/`detection`/`confidence`/`reasons`, extraction eligibility, processing status/reason semantics, and existing UI labels. Semantic business-document classification is a separate additive concern only (`metadata.businessClassification` / optional mirrored processing field), separate module, separate UI label, never overwrites WF2 detection fields, never gates extraction/processing.
+- No OCR/PaddleOCR/migration 0023 activation. No DB schema/migration. No new queue/agent/orchestration.
+- No destructive ops; preserve `apps/api/data/`; do not touch `Docs/Plan_Backend.md` or `Docs/approve.md` sign-off lines except required status tracking if explicitly requested later.
+- Model/dependency risk: first-time model load may download model weights unless cached; implementation must handle unavailable model/network gracefully and return `Unknown` (no crash).
+
+### Proposed implementation plan (smallest complete, pending approval)
+1. **API (Node, additive, isolated module)**
+   - Add `apps/api/src/lib/business-document-classifier.ts` (new). Runtime: Node.js using a Node embedding runtime (proposed `@huggingface/transformers`) with `all-MiniLM-L6-v2`.
+   - Fixed reference descriptions only (text) for labels: `invoice`, `bank_statement`, `gst_return`, `itr`, `balance_sheet`, `ledger`, `audit_report` (+ `unknown` outcome). No extension/manual label rules.
+   - Lazy singleton model load; cache model pipeline and reference-description embeddings in memory. Fail closed to `Unknown` on model-load/inference failure.
+   - Result shape (additive, separate from WF2 detection): `{ label, confidenceScore, confidenceBand?, model:"all-MiniLM-L6-v2", method:"embedding_cosine", topMatches:[{label,score}], evidence:{chunksUsed,chunkCount,aggregation}, fallbackReason? }`.
+2. **Text extraction boundary (no OCR)**
+   - Use existing extracted/available text only. TXT/MD/JSON: UTF-8 text from stored bytes. Digital PDF: existing extracted markdown/text path only when available (no OCR/scanned/image path, no new parser). Scanned/image/unsupported/no-text => `Unknown` (`text_unavailable` or `text_extraction_failed`).
+   - Never change WF2 detection or extraction eligibility.
+3. **Chunking + aggregation (required; no silent truncation)**
+   - `all-MiniLM-L6-v2` has a limited input sequence length; long documents must not be silently truncated to one prefix.
+   - Split normalized extracted text into bounded chunks with documented chunk size and overlap (deterministic character/token-budget policy). Keep chunk count bounded for performance (documented max-chunks policy).
+   - Embed each chunk and compute cosine similarity per chunk against each reference-description embedding.
+   - Aggregate chunk-level semantic evidence into document-level scores (documented method; e.g. per-label aggregation across chunks using mean/top-k mean while retaining per-chunk top evidence). Select label from aggregated evidence, not from one truncated snippet.
+   - Persist/return aggregation evidence (chunk count used, per-label aggregated score, top matches) for audit/debug.
+4. **Validation/calibration (no invented thresholds)**
+   - Do **not** invent confidence thresholds in code/docs ahead of measurement.
+   - Before finalizing decision rule, build a labelled validation set (realistic examples per target type + similar/confusable types + ambiguous multi-document + unrelated/unknown + same type across PDF/TXT/MD/JSON formats).
+   - Measure and record: per-class accuracy/recall, confusion matrix, false classifications (false positives/negatives), ambiguous/unknown handling, and score distributions.
+   - Select confidence/margin/reject rule from measured results (documented in `Docs/test.md` with evidence table): choose the rule that avoids guessing and minimizes false classifications; prefer `Unknown` when evidence is not clearly separable.
+   - If validation evidence is insufficient, classifier must return `Unknown` (fail closed) until thresholds/rules are validated and documented.
+5. **Pipeline integration (minimal, non-breaking)**
+   - Run semantic classification only for supported document-processing candidates (PDF/TXT/MD/JSON) where safe text is available/produced; never block upload; never alter existing WF2 detection/classification/processing status semantics.
+   - Persist additive metadata: `metadata.businessClassification` (and optional `processing.businessClassification` mirror). Keep existing `metadata.processing`/`metadata.detection` intact.
+   - Fill-copy: compute/carry neutral safe value or recompute from available copied text/bytes without changing existing WF2 detection/neutral processing semantics.
+6. **Web (minimal visibility, additive)**
+   - Show "Business document type (semantic)" separately from existing "Document classification (technical/file detection)".
+   - Display label + evidence summary (e.g. top score/matches) and `Unknown` fallback reason plainly. No change to existing WF2 detection labels/status chips/processing behavior.
+7. **Tests/evidence (before sign-off)**
+   - New focused script `payload_api/docproc/test_workflow2_business_classification.mjs` covering: realistic docs for all 7 types; similar/confusable types; multi-document/ambiguous content; unrelated/unknown docs; same business type across PDF/TXT/MD/JSON; text-missing/model-unavailable fallback paths as feasible.
+   - Assert: no extension/manual rule path; no silent truncation path (chunked evidence recorded for long input); WF2 technical detection fields unchanged; `Unknown` when evidence insufficient/unavailable.
+   - Validation report in `Docs/test.md`: labelled-set results, confusion/false-classification counts, chosen threshold/decision rule with rationale.
+   - Re-run unchanged WF1/WF2 regressions: `test_e2e_digital.mjs`, `test_scanned_pdf_regression.mjs`, `test_workflow2_classification.mjs`, Step 10. Static: API/web typecheck+build.
+
+### Risks / decisions needing confirmation before coding
+- Node model runtime package: proposed `@huggingface/transformers` (Transformers.js) with local cache; confirm dependency + first-download/network behavior acceptable (must fail closed to `Unknown` when unavailable).
+- Validation fixtures: need labelled realistic sample documents (or safe synthetic-but-realistic fixtures) for the 7 types plus confusable/ambiguous/unrelated cases; no production data copied unsafely.
+- Thresholds/decision rule will be selected only after validation measurements are recorded (no invented numbers now).
+- Existing WF2 tests may need additive-field tolerance only if they assert exact full metadata objects; prefer not changing tests.
+
+### Acceptance (DoD for this addendum)
+- [ ] Strict separation preserved: WF2 technical file detection/processing behavior and UI remain unchanged; semantic business type is additive and separate.
+- [ ] Chunking used for long documents; chunk-level semantic evidence aggregated; no silent truncation.
+- [ ] No extension/manual rule classification path used.
+- [ ] Validation performed on labelled examples; accuracy/confusion/false classifications measured; threshold/decision rule selected from evidence and documented (or `Unknown` fail-closed when not validated).
+- [ ] Tests cover realistic, similar/confusable, ambiguous/multi-document, unrelated, and same-type-across-formats cases; unchanged WF1/WF2 regressions pass.
+- [ ] `Docs/test.md`/`Docs/implement.md` updated with evidence; no sign-off claim without explicit user sign-off.
+
+## Workflow 2 Reopen — Semantic classification persistence fix (2026-12-15, evidence pass)
+
+- Fixed enqueue-path persistence gap: unsupported/scanned/image files now persist additive metadata.businessClassification (fail-closed unknown + fallback reason) at detection/enqueue time; failed/succeeded processing updates merge classification/detection atomically (ileMetadata in mark-failed/succeeded). 	oPublicFile() exposes detection and usinessClassification consistently for API/web store.
+- Fill-copy now recomputes semantic classification from copied bytes/text via shared classifier path (no stale copied semantic result); neutral processing state preserved.
+- Verified on clean local API (127.0.0.1:8787, restarted after stale-worker inspection): scanned PDF DB row has usinessClassification.label=unknown, allbackReason=text_unavailable_scanned_pdf, processing failed scanned_pdf_not_supported_slice_2; digital PDF has invoice classification and succeeded processing. Required regressions/typechecks/builds pass (see Docs/test.md WF2 Reopen section).
+- Remaining: no OCR, no WF3 implementation, no Playwright/manual browser sign-off capture, no Docs/approve.md sign-off.
+
+## Workflow 4 — Document Search & Retrieval (BASIC, docs gate) — NOT STARTED (2026-12-15)
+
+> Scope (basic, smallest complete): owner-scoped search over processed document markdown derivatives (WF3 output). No new DB table/migration, no embeddings/vector/FTS infra, no new queue/job/worker. Reuse existing derivative+markdown evidence source (search_document_evidence logic).
+
+### Gate / constraints
+- Owner-scoped only; unauth 401; no cross-user leakage.
+- Search only ile_derivatives where kind=markdown, status=succeeded, owning user matches; return snippets + sourceRef + sourceHash + file metadata.
+- No raw content leakage beyond owned processed markdown snippets; bounded limits.
+- Preserve existing /v1/files list/detail/content behavior and existing agent tool behavior.
+- No destructive ops.
+
+### Implementation plan (minimal)
+1. API: add shared search helper (or reuse logic) and GET /v1/files/search?q=&limit= (or query on list) returning matches {fileId,name,sourceRef,sourceHash,snippet,score,pageCount}.
+2. Web: add Files search input (basic) calling search endpoint / filtering; show snippet/source ref.
+3. Agent parity: keep search_document_evidence working; optionally route through shared helper.
+4. Tests: focused script payload_api/docproc/test_workflow4_search.mjs (upload+process doc, search finds token with sourceRef/sourceHash, no-match empty, owner-scope/unauth negative, fileId filter). Rerun WF3/WF2/Step 10 regressions as needed.
+5. Evidence in Docs/test.md, status in Docs/implement.md, sign-off in Docs/approve.md only after explicit user sign-off.
+
+### DoD
+- [ ] Owner-scoped search endpoint returns evidence snippets/source refs for processed docs.
+- [ ] Basic Files UI search works.
+- [ ] No regression to WF1-3/Step 10.
+- [ ] Evidence recorded; no sign-off claim without explicit user sign-off.
+
+## Workflow 5 — Document Comparison (BASIC, docs gate) — NOT STARTED (2026-12-15)
+
+> Scope candidate (basic, smallest complete): owner-scoped comparison of two processed document markdown derivatives (WF3). No new DB table/migration, no AI diff engine, no external service. Deterministic text/line diff + evidence refs (sourceRef/sourceHash) for compared documents.
+
+### Gate / constraints
+- Owner-scoped only; both files must belong to user and have succeeded markdown derivatives.
+- No cross-user leakage; 404/401 as appropriate.
+- Preserve WF1-4/Step 10 behavior.
+- No destructive ops.
+
+### Implementation plan (minimal, pending explicit implementation go-ahead)
+1. API: POST /v1/files/compare (or tool) with {leftFileId,rightFileId} returning structured diff summary + snippets/source refs.
+2. Web: minimal compare action/UI from Files (select 2) showing diff summary.
+3. Test: focused script + regressions.
+4. Evidence/sign-off docs.
+
+### DoD
+- [ ] Deterministic comparison result for two processed docs with provenance refs.
+- [ ] Owner-scope/unauth/no-derivative negatives handled.
+- [ ] UI shows comparison result (basic).
+- [ ] Regressions + evidence recorded; no sign-off without explicit user sign-off.

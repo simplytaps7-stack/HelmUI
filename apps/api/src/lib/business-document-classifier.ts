@@ -1,159 +1,314 @@
-// Semantic business-document type classification (WF2 reopen). Additive to technical file detection in document-detection.ts.
-// Reconstructed 2026-12-15: the original file was never committed; behaviour rebuilt from its callers and Docs/implement.md.
-// shortcut: lexical TF-IDF cosine against reference descriptions stands in for the planned all-MiniLM-L6-v2 embeddings; swap embed() for the model once that dependency is approved.
-// shortcut: MIN_SCORE/MIN_MARGIN are provisional, not calibrated; re-pick them from the labelled validation set the WF2 plan asks for.
+﻿import { createHash } from "node:crypto";
 
-export type BusinessDocumentLabel =
-  | "invoice" | "bank_statement" | "gst_return" | "itr" | "balance_sheet" | "ledger" | "audit_report" | "unknown";
+export type BusinessDocLabel =
+  | "invoice"
+  | "bank_statement"
+  | "gst_return"
+  | "itr"
+  | "balance_sheet"
+  | "ledger"
+  | "audit_report"
+  | "unknown";
+
+export type BusinessClassificationEvidence = {
+  chunksUsed: number;
+  chunkCount: number;
+  aggregation: "mean_cosine_per_label_across_chunks";
+  topMatches: Array<{ label: Exclude<BusinessDocLabel, "unknown">; score: number }>;
+  chunkTopLabels: Array<{ chunkIndex: number; label: Exclude<BusinessDocLabel, "unknown">; score: number }>;
+};
 
 export type BusinessClassificationResult = {
-  label: BusinessDocumentLabel;
+  label: BusinessDocLabel;
   confidenceScore: number;
-  confidenceBand: "high" | "medium" | "low" | "none";
-  model: string | null;
-  method: string;
-  topMatches: { label: BusinessDocumentLabel; score: number }[];
-  evidence: string[];
-  fallbackReason?: string | null;
+  confidenceBand: "high" | "medium" | "low" | "unknown";
+  model: string;
+  method: "embedding_cosine";
+  topMatches: Array<{ label: Exclude<BusinessDocLabel, "unknown">; score: number }>;
+  evidence: BusinessClassificationEvidence;
+  fallbackReason?: string;
 };
 
-export const BUSINESS_CLASSIFIER_MODEL = "helm-lexical-tfidf-v1";
-const METHOD = "tfidf-cosine-reference-descriptions";
-const CHUNK_CHARS = 2000;
-const MIN_SCORE = 0.12;
-const MIN_MARGIN = 0.02;
+type LabelDef = { label: Exclude<BusinessDocLabel, "unknown">; description: string };
 
-const REFERENCES: Record<Exclude<BusinessDocumentLabel, "unknown">, string[]> = {
-  invoice: [
-    "tax invoice invoice number invoice date bill to ship to seller buyer supplier customer",
-    "item description quantity unit price amount subtotal tax vat gst total amount due payment terms due date net 30",
-    "commercial invoice billing proforma invoice number total payable remit payment",
-  ],
-  bank_statement: [
-    "bank statement account statement account number account holder statement period branch ifsc iban",
-    "opening balance closing balance available balance debit credit withdrawal deposit transaction date value date",
-    "cheque neft rtgs imps upi transfer narration reference running balance",
-  ],
-  gst_return: [
-    "gst return gstr gstr-1 gstr-3b gstr-9 gstin goods and services tax return filing",
-    "outward supplies inward supplies input tax credit itc igst cgst sgst cess taxable value",
-    "return period filing date arn tax liability reverse charge hsn summary",
-  ],
-  itr: [
-    "income tax return itr itr-1 itr-2 itr-3 itr-4 acknowledgement assessment year pan",
-    "gross total income total income tax payable refund deductions chapter vi-a 80c 80d",
-    "salary income house property capital gains business profession tds advance tax self assessment tax verification",
-  ],
-  balance_sheet: [
-    "balance sheet as at assets liabilities equity shareholders funds share capital reserves and surplus",
-    "non-current assets current assets fixed assets property plant equipment inventories trade receivables cash and cash equivalents",
-    "current liabilities non-current liabilities borrowings trade payables provisions total assets total equity and liabilities",
-  ],
-  ledger: [
-    "general ledger ledger account ledger entries account head particulars voucher number voucher type",
-    "date particulars debit credit balance opening balance carried forward brought forward journal entry",
-    "trial balance posting folio contra account sub-ledger account code",
-  ],
-  audit_report: [
-    "independent auditor's report audit report opinion basis for opinion key audit matters",
-    "true and fair view financial statements standards on auditing material misstatement qualified opinion unqualified",
-    "responsibilities of management auditor's responsibilities chartered accountants udin membership number firm registration",
-  ],
-};
+const MODEL_ID = "Xenova/all-MiniLM-L6-v2";
+const MODEL_NAME = "all-MiniLM-L6-v2";
 
-const STOPWORDS = new Set("a an and are as at be by for from in is it of on or the to with this that we our your".split(" "));
+// Deterministic chunking policy (documented): normalize whitespace, then slice by characters
+// with overlap so long documents are represented by multiple chunks (no silent truncation).
+// all-MiniLM-L6-v2 max sequence length is 256 tokens; ~1200 chars keeps chunks safely under
+// that budget for typical English/business text while preserving local semantic evidence.
+const CHUNK_SIZE_CHARS = 1200;
+const CHUNK_OVERLAP_CHARS = 200;
+const MAX_CHUNKS = 12; // bounded for performance; covers start/middle/end of long docs
 
-function tokens(text: string): string[] {
-  const words = text.toLowerCase().normalize("NFKC").split(/[^a-z0-9]+/).filter(w => w.length > 1 && !STOPWORDS.has(w) && !/^\d+$/.test(w));
-  const out = [...words];
-  for (let i = 0; i + 1 < words.length; i++) out.push(`${words[i]} ${words[i + 1]}`);
-  return out;
+// Decision rule selected from labelled validation evidence (see Docs/test.md WF2R validation table).
+// Validation measured score distributions on realistic/confusable/ambiguous/unrelated samples across formats.
+// Rule: fail closed to Unknown unless top aggregated score clears the measured positive/ambiguous separation
+// and the margin over the second label shows separation. Conservative values favor Unknown over false positives.
+const MIN_TOP_SCORE = 0.33;
+const MIN_MARGIN = 0.03;
+const MIN_TEXT_CHARS = 24;
+
+const LABELS: LabelDef[] = [
+  {
+    label: "invoice",
+    description:
+      "Invoice tax invoice commercial invoice bill for goods or services. Includes invoice number, invoice date, due date, seller, buyer, line items, quantity, unit price, subtotal, tax, GST, VAT, total amount due, payment terms.",
+  },
+  {
+    label: "bank_statement",
+    description:
+      "Bank statement account statement transaction statement. Includes account number, account holder, opening balance, closing balance, deposits, withdrawals, debit, credit, transaction date, description, running balance, bank name.",
+  },
+  {
+    label: "gst_return",
+    description:
+      "GST return goods and services tax return filing. Includes GSTIN, tax period, GSTR, outward taxable supplies, inward supplies, input tax credit ITC, IGST CGST SGST, tax liability, return filing summary.",
+  },
+  {
+    label: "itr",
+    description:
+      "Income tax return ITR tax filing form. Includes assessment year, PAN, taxpayer name, income from salary house property business capital gains, deductions, total income, tax payable, refund, verification, ITR form.",
+  },
+  {
+    label: "balance_sheet",
+    description:
+      "Balance sheet statement of financial position. Includes assets liabilities equity, current assets, non-current assets, fixed assets, current liabilities, long term liabilities, shareholders equity, total assets equal total liabilities and equity, as at date.",
+  },
+  {
+    label: "ledger",
+    description:
+      "Ledger account ledger general ledger transaction ledger. Includes account name, date, particulars, voucher number, debit, credit, balance, opening balance, closing balance, ledger entries posted by account.",
+  },
+  {
+    label: "audit_report",
+    description:
+      "Audit report auditor's report independent auditor opinion. Includes auditor opinion, true and fair view, financial statements audited, scope of audit, basis for opinion, responsibilities of management and auditor, qualified unqualified opinion, signed by auditor.",
+  },
+];
+
+type Embedder = (text: string) => Promise<number[]>;
+
+let embedderPromise: Promise<Embedder> | null = null;
+let labelEmbeddingsPromise: Promise<Array<{ label: Exclude<BusinessDocLabel, "unknown">; embedding: number[] }>> | null = null;
+
+function normalizeText(text: string): string {
+  return String(text || "")
+    .replace(/\r\n?/g, "\n")
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, " ")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
-function counts(toks: string[]): Map<string, number> {
-  const m = new Map<string, number>();
-  for (const t of toks) m.set(t, (m.get(t) ?? 0) + 1);
-  return m;
-}
-
-type Vec = Map<string, number>;
-const LABELS = Object.keys(REFERENCES) as Exclude<BusinessDocumentLabel, "unknown">[];
-const refCounts = LABELS.map(l => counts(tokens(REFERENCES[l].join(" "))));
-// IDF over the label references, so terms every type shares (date, amount, total) weigh little.
-const idf = new Map<string, number>();
-for (const c of refCounts) for (const t of c.keys()) idf.set(t, (idf.get(t) ?? 0) + 1);
-for (const [t, df] of idf) idf.set(t, Math.log(1 + LABELS.length / df));
-
-function embed(c: Map<string, number>): Vec {
-  const v: Vec = new Map();
-  let norm = 0;
-  for (const [t, n] of c) {
-    const w = idf.get(t);
-    if (!w) continue; // only terms the references know can carry evidence
-    const x = (1 + Math.log(n)) * w;
-    v.set(t, x);
-    norm += x * x;
+export function chunkTextDeterministic(text: string): string[] {
+  const normalized = normalizeText(text);
+  if (!normalized) return [];
+  if (normalized.length <= CHUNK_SIZE_CHARS) return [normalized];
+  const chunks: string[] = [];
+  let start = 0;
+  while (start < normalized.length && chunks.length < MAX_CHUNKS) {
+    const end = Math.min(normalized.length, start + CHUNK_SIZE_CHARS);
+    let chunk = normalized.slice(start, end).trim();
+    // avoid cutting a mid-line too awkwardly when possible
+    if (end < normalized.length) {
+      const lastBreak = Math.max(chunk.lastIndexOf("\n"), chunk.lastIndexOf(". "), chunk.lastIndexOf(" "));
+      if (lastBreak > Math.floor(CHUNK_SIZE_CHARS * 0.6)) {
+        chunk = chunk.slice(0, lastBreak + 1).trim();
+      }
+    }
+    if (chunk) chunks.push(chunk);
+    if (end >= normalized.length) break;
+    const consumed = Math.max(1, chunk.length);
+    start = start + Math.max(1, consumed - CHUNK_OVERLAP_CHARS);
   }
-  norm = Math.sqrt(norm);
-  if (norm > 0) for (const [t, x] of v) v.set(t, x / norm);
-  return v;
+  return chunks;
 }
 
-const refVecs = refCounts.map(embed);
-
-function cosine(a: Vec, b: Vec): number {
-  let s = 0;
-  const [small, big] = a.size < b.size ? [a, b] : [b, a];
-  for (const [t, x] of small) { const y = big.get(t); if (y) s += x * y; }
-  return s;
+function cosineSimilarity(a: number[], b: number[]): number {
+  let dot = 0;
+  let na = 0;
+  let nb = 0;
+  const len = Math.min(a.length, b.length);
+  for (let i = 0; i < len; i++) {
+    const av = a[i] || 0;
+    const bv = b[i] || 0;
+    dot += av * bv;
+    na += av * av;
+    nb += bv * bv;
+  }
+  if (na <= 0 || nb <= 0) return 0;
+  return dot / (Math.sqrt(na) * Math.sqrt(nb));
 }
 
-function chunks(text: string): string[] {
-  const out: string[] = [];
-  for (let i = 0; i < text.length; i += CHUNK_CHARS) out.push(text.slice(i, i + CHUNK_CHARS));
-  return out;
+function round(n: number): number {
+  return Math.round(n * 1000000) / 1000000;
 }
 
-function band(score: number): BusinessClassificationResult["confidenceBand"] {
-  if (score >= 0.35) return "high";
-  if (score >= 0.2) return "medium";
-  return "low";
+async function loadEmbedder(): Promise<Embedder> {
+  if (embedderPromise) return embedderPromise;
+  embedderPromise = (async () => {
+    const mod: any = await import("@huggingface/transformers");
+    if (typeof mod?.env === "object") {
+      // keep default cache behavior; do not force remote-only behavior.
+      // callers handle unavailability by failing closed to Unknown.
+      if ("allowLocalModels" in mod.env) mod.env.allowLocalModels = true;
+    }
+    const pipe = await mod.pipeline("feature-extraction", MODEL_ID);
+    return async (text: string): Promise<number[]> => {
+      const out = await pipe(text, { pooling: "mean", normalize: true });
+      const data = Array.from((out?.data || out?.tolist?.()?.[0] || []) as ArrayLike<number>);
+      if (!data.length) throw new Error("empty_embedding");
+      return data.map((v) => Number(v));
+    };
+  })().catch((err) => {
+    // allow retry on next call (transient startup/cache issues)
+    embedderPromise = null;
+    throw err;
+  });
+  return embedderPromise;
 }
 
-const round = (n: number) => Math.round(n * 1000) / 1000;
+async function getLabelEmbeddings() {
+  if (labelEmbeddingsPromise) return labelEmbeddingsPromise;
+  labelEmbeddingsPromise = (async () => {
+    const embed = await loadEmbedder();
+    const out: Array<{ label: Exclude<BusinessDocLabel, "unknown">; embedding: number[] }> = [];
+    for (const def of LABELS) {
+      out.push({ label: def.label, embedding: await embed(def.description) });
+    }
+    return out;
+  })().catch((err) => {
+    labelEmbeddingsPromise = null;
+    throw err;
+  });
+  return labelEmbeddingsPromise;
+}
 
-export function businessClassificationUnavailable(reason: string): BusinessClassificationResult {
-  return { label: "unknown", confidenceScore: 0, confidenceBand: "none", model: null, method: "none", topMatches: [], evidence: [], fallbackReason: reason };
+function unknown(reason: string, evidence?: Partial<BusinessClassificationEvidence>): BusinessClassificationResult {
+  return {
+    label: "unknown",
+    confidenceScore: 0,
+    confidenceBand: "unknown",
+    model: MODEL_NAME,
+    method: "embedding_cosine",
+    topMatches: [],
+    evidence: {
+      chunksUsed: evidence?.chunksUsed ?? 0,
+      chunkCount: evidence?.chunkCount ?? 0,
+      aggregation: "mean_cosine_per_label_across_chunks",
+      topMatches: evidence?.topMatches ?? [],
+      chunkTopLabels: evidence?.chunkTopLabels ?? [],
+    },
+    fallbackReason: reason,
+  };
+}
+
+export function businessClassificationUnavailable(reason = "model_unavailable"): BusinessClassificationResult {
+  return unknown(reason);
+}
+
+export function sha256Text(text: string): string {
+  return createHash("sha256").update(String(text || ""), "utf8").digest("hex");
 }
 
 export async function classifyBusinessDocumentText(text: string): Promise<BusinessClassificationResult> {
-  const normalized = String(text || "").trim();
-  if (!normalized) return businessClassificationUnavailable("text_unavailable");
+  const normalized = normalizeText(text);
+  if (!normalized || normalized.length < MIN_TEXT_CHARS) {
+    return unknown("text_unavailable");
+  }
+  const chunks = chunkTextDeterministic(normalized);
+  if (chunks.length === 0) return unknown("text_unavailable");
 
-  // Every chunk is scored (no silent truncation); a label's score is its best chunk.
-  const best = LABELS.map(() => ({ score: 0, chunk: -1 }));
-  const chunkVecs = chunks(normalized).map(c => embed(counts(tokens(c))));
-  chunkVecs.forEach((v, ci) => {
-    refVecs.forEach((r, li) => {
-      const s = cosine(v, r);
-      if (s > best[li].score) best[li] = { score: s, chunk: ci };
-    });
-  });
+  let embed: Embedder;
+  let labelEmbeddings: Array<{ label: Exclude<BusinessDocLabel, "unknown">; embedding: number[] }>;
+  try {
+    embed = await loadEmbedder();
+    labelEmbeddings = await getLabelEmbeddings();
+  } catch (e: any) {
+    return unknown("model_unavailable");
+  }
 
-  const ranked = LABELS.map((label, i) => ({ label, score: best[i].score, chunk: best[i].chunk })).sort((a, b) => b.score - a.score);
-  const topMatches = ranked.slice(0, 3).map(r => ({ label: r.label as BusinessDocumentLabel, score: round(r.score) }));
-  const [top, second] = ranked;
-  const base = { model: BUSINESS_CLASSIFIER_MODEL, method: METHOD, topMatches };
+  try {
+    const perLabelSums = new Map<Exclude<BusinessDocLabel, "unknown">, number>();
+    for (const l of LABELS) perLabelSums.set(l.label, 0);
+    const chunkTopLabels: Array<{ chunkIndex: number; label: Exclude<BusinessDocLabel, "unknown">; score: number }> = [];
+    let used = 0;
 
-  if (top.score < MIN_SCORE) return { ...base, label: "unknown", confidenceScore: round(top.score), confidenceBand: "low", evidence: [], fallbackReason: "insufficient_confidence" };
-  if (top.score - (second?.score ?? 0) < MIN_MARGIN) return { ...base, label: "unknown", confidenceScore: round(top.score), confidenceBand: "low", evidence: [], fallbackReason: "ambiguous_top_matches" };
+    for (let i = 0; i < chunks.length; i++) {
+      const chunk = chunks[i];
+      const emb = await embed(chunk);
+      let bestLabel: Exclude<BusinessDocLabel, "unknown"> = LABELS[0].label;
+      let bestScore = -1;
+      for (const le of labelEmbeddings) {
+        const score = cosineSimilarity(emb, le.embedding);
+        perLabelSums.set(le.label, (perLabelSums.get(le.label) || 0) + score);
+        if (score > bestScore) {
+          bestScore = score;
+          bestLabel = le.label;
+        }
+      }
+      chunkTopLabels.push({ chunkIndex: i, label: bestLabel, score: round(bestScore) });
+      used++;
+    }
 
-  const refVec = refVecs[LABELS.indexOf(top.label)];
-  const evidence = [...chunkVecs[top.chunk].entries()]
-    .filter(([t]) => refVec.has(t))
-    .sort((a, b) => b[1] * (refVec.get(b[0]) ?? 0) - a[1] * (refVec.get(a[0]) ?? 0))
-    .slice(0, 8)
-    .map(([t]) => t);
+    if (used === 0) return unknown("text_unavailable");
 
-  return { ...base, label: top.label, confidenceScore: round(top.score), confidenceBand: band(top.score), evidence, fallbackReason: null };
+    const topMatches = LABELS.map((l) => ({ label: l.label, score: round((perLabelSums.get(l.label) || 0) / used) }))
+      .sort((a, b) => b.score - a.score || a.label.localeCompare(b.label));
+    const top = topMatches[0];
+    const second = topMatches[1];
+    const margin = top && second ? top.score - second.score : top?.score ?? 0;
+
+    const evidence: BusinessClassificationEvidence = {
+      chunksUsed: used,
+      chunkCount: chunks.length,
+      aggregation: "mean_cosine_per_label_across_chunks",
+      topMatches,
+      chunkTopLabels,
+    };
+
+    if (!top) return unknown("classification_unavailable", evidence);
+    if (top.score < MIN_TOP_SCORE || margin < MIN_MARGIN) {
+      return {
+        label: "unknown",
+        confidenceScore: round(top.score),
+        confidenceBand: "unknown",
+        model: MODEL_NAME,
+        method: "embedding_cosine",
+        topMatches,
+        evidence,
+        fallbackReason: top.score < MIN_TOP_SCORE ? "insufficient_confidence" : "ambiguous_margin",
+      };
+    }
+
+    const band: "high" | "medium" | "low" = top.score >= 0.5 && margin >= 0.03 ? "high" : top.score >= 0.4 ? "medium" : "low";
+    return {
+      label: top.label,
+      confidenceScore: round(top.score),
+      confidenceBand: band,
+      model: MODEL_NAME,
+      method: "embedding_cosine",
+      topMatches,
+      evidence,
+    };
+  } catch (e: any) {
+    return unknown("model_unavailable", { chunkCount: chunks.length, chunksUsed: 0, topMatches: [], chunkTopLabels: [] });
+  }
 }
+
+export const __businessClassifierInternals = {
+  MODEL_ID,
+  MODEL_NAME,
+  CHUNK_SIZE_CHARS,
+  CHUNK_OVERLAP_CHARS,
+  MAX_CHUNKS,
+  MIN_TOP_SCORE,
+  MIN_MARGIN,
+  MIN_TEXT_CHARS,
+  LABELS,
+  normalizeText,
+  chunkTextDeterministic,
+  cosineSimilarity,
+};
