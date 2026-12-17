@@ -160,6 +160,7 @@ pnpm dev:web                        # web on http://localhost:5173
 - **Domain packs**: a domain adds one file in `apps/api/src/domains/` with its checks and AI rules.
 - **CopilotKit bubble**: requires login, same AI limits as chat, telemetry off by default (`COPILOTKIT_TELEMETRY_DISABLED`); can list/run checks, review findings, build documents, show alerts and explain Helm's last run.
 - **AI pointer**: ask in chat ("open my files", "click Upload") and an animated pointer (Motion) operates the Helm app for you on every screen and on mobile. It never presses Approve/Deny/Send/Delete/Pay/Sign out. Toggle and speed in Apps -> Settings; Esc stops it.
+- **Computer safety**: on the agent's browser and desktop, final buttons (Submit, Pay, Confirm, Send, Delete, Sign out...) wait for your Approve; the AI can't type into a desktop terminal (shell goes through approval); each chat run stops after 40 computer actions, 10 minutes, or 3 identical actions in a row. The KDE desktop user has no sudo (`KDE_ALLOW_SUDO=true` to keep it) and can't reach private networks or cloud metadata (`KDE_EGRESS_GUARD=false` to turn off, `KDE_EGRESS_ALLOW` for extra ranges; needs `NET_ADMIN`, set in compose). Browser worker can use a system Chromium via `CHROMIUM_PATH`.
 - **Checks**: `payload_api/` Python smoke tests (stdlib only), e.g. `hachi_h1`, `governance`, `harness2`, `step11`, `step14`.
 
 ## 🚀 Quick Start (Local dev)

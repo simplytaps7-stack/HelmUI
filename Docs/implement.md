@@ -658,3 +658,14 @@ User: "create a motion-dev mouse pointer and do setting that controls my apps li
 - Tests: pointer smoke in browser (Playwright, desktop + iPhone 13) and live chat runs; evidence in `Docs/test.md` P1. No separate API test: `control_app` is only reachable through an LLM run, so the refusal is evidenced from the stored run events.
 - Not done: physical sign-off by the user (pending).
 
+
+## S1 — Computer safety (browser + KDE desktop) (2026-12-16, user: "Ok do it"; Developement only)
+Gap items 1, 2, 3, 4, 6 from the computer review.
+- [x] Risky clicks need approval: browser clicks whose element label says Submit/Pay/Confirm/Approve/Transfer/File/Send/Delete/Sign out… pause as a `computer.click` approval (browser worker reads the label at the click point and refuses without `confirmed`); desktop clicks must name their target and risky targets pause the same way. Approved clicks run once via the executor.
+- [x] No typing into terminals: agent type/key (and agent-desktop type/fill/press) are refused when the active desktop window is a terminal; shell work goes through the approval-gated `bash`. Applies to chat and playbook desktop steps. Human actions are not affected.
+- [x] Desktop user has no sudo by default (init script removes it; `KDE_ALLOW_SUDO=true` keeps it).
+- [x] Desktop egress guard: the desktop user's processes cannot reach private/link-local/metadata networks (iptables owner rule, needs `NET_ADMIN`; `KDE_EGRESS_GUARD=false` turns it off, `KDE_EGRESS_ALLOW` adds CIDRs).
+- [x] Per-run limits for computer tools: at most 40 browser/desktop actions and 10 minutes per chat run, and the same action repeated 3 times in a row is stopped.
+- Tests: `payload_api/computer_s1/check_computer_s1.mts` (real browser worker + Playwright page, fake KDE control API, executor, playbook gate, limits) 34/34; sudo and egress scripts run in this sandbox with a throwaway `abc` user. Evidence in `Docs/test.md` S1.
+- Not run: the KDE image itself (its download host is blocked in this sandbox) and a live LLM chat on the browser/desktop. Physical sign-off pending (user).
+- Shortcut: desktop x/y clicks are judged by the label the AI names (`target`); upgrade: read the accessibility element at x,y.

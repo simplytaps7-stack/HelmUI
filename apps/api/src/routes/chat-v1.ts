@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { and, asc, desc, eq } from "drizzle-orm";
 import { resolveOwnedThread } from "../lib/thread-access.js";
+import { RISKY_LABEL, terminalWindow, TERMINAL_BLOCKED, agentDesktopClicks, agentDesktopTypes, computerRunLimiter } from "../lib/computer-guard.js";
 import { z } from "zod";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError, validateBody } from "../middleware/errors.js";
@@ -62,6 +63,11 @@ function sse(res: import("express").Response, event: string, data: unknown, id?:
 
 type UiCard = Record<string, unknown> & { kind?: string; type?: string };
 
+async function desktopApproval(userId: string, sessionId: string, type: string, label: string, input: Record<string, unknown>, cards: any[]) {
+  const action = await recordAction(userId, `Desktop: press "${label.slice(0, 60)}"`, "computer.click", { mode: "desktop", sessionId, label, input });
+  cards.push({ type:"review", actionId: action.id });
+  return { cards, result: { ok:true, sessionId, type, status: "awaiting_review", actionId: action.id, note: `"${label}" is a final action; it runs once the user approves it.` } };
+}
 async function recordAction(userId: string, title: string, kind: string, data: Record<string, unknown>) {
   const now = new Date();
   const hash = computeActionHash(userId, kind, data);
@@ -129,7 +135,7 @@ const uiToolDefs: any[] = [
   { type:"function", function:{ name:"show_progress_card", description:"Render progress indicator.", parameters:{ type:"object", properties:{ title:{type:"string"}, value:{type:"number"}, max:{type:"number"}, status:{type:"string"}, detail:{type:"string"} }, required:["title","value"] } } },
   { type:"function", function:{ name:"open_browser_session", description:"Open a real browser/desktop session and render live interactive browser preview card. Uses selected mode.", parameters:{ type:"object", properties:{ url:{type:"string"}, mode:{type:"string",enum:["browser","desktop"]}, title:{type:"string"} }, required:["url"] } } },
   { type:"function", function:{ name:"browser_action", description:"Run a deterministic Playwright browser action in an existing browser session (brs_*). Use after open_browser_session. Supports navigate/click/text/key/scroll/wait/select/navigate_back/navigate_forward/screenshot/read. Actions are recorded for workflow draft.", parameters:{ type:"object", properties:{ sessionId:{type:"string"}, type:{type:"string",enum:["navigate","click","text","key","scroll","wait","select","navigate_back","navigate_forward","screenshot","read"]}, url:{type:"string"}, x:{type:"number"}, y:{type:"number"}, text:{type:"string"}, key:{type:"string"}, deltaY:{type:"number"}, ms:{type:"number"}, selector:{type:"string"}, value:{type:"string"} }, required:["sessionId","type"] } } },
-  { type:"function", function:{ name:"desktop_action", description:"Run a deterministic desktop action in an existing desktop session. Primary for agent-desktop semantic control; falls back to KDE primitives. Use snapshot via agent_desktop args ['snapshot','-i','--compact'] then act on refs, then verify.", parameters:{ type:"object", properties:{ sessionId:{type:"string"}, type:{type:"string",enum:["open_url","click","type","key","scroll","wait","screenshot","move","drag","wait_for","observe","launch","bash","clipboard_get","clipboard_set","window_focus","windows","agent_desktop"]}, url:{type:"string"}, x:{type:"number"}, y:{type:"number"}, from_x:{type:"number"}, from_y:{type:"number"}, to_x:{type:"number"}, to_y:{type:"number"}, text:{type:"string"}, key:{type:"string"}, deltaY:{type:"number"}, seconds:{type:"number"}, ms:{type:"number"}, command:{type:"string"}, timeout:{type:"number"}, name:{type:"string"}, contains:{type:"string"}, args:{type:"array",items:{type:["string","number"]}}, mode:{type:"string",enum:["auto","session","fresh"]} }, required:["sessionId","type"] } } },
+  { type:"function", function:{ name:"desktop_action", description:"Run a deterministic desktop action in an existing desktop session. Primary for agent-desktop semantic control; falls back to KDE primitives. Use snapshot via agent_desktop args ['snapshot','-i','--compact'] then act on refs, then verify. Never type into a terminal window: use type bash (approval-gated).", parameters:{ type:"object", properties:{ sessionId:{type:"string"}, type:{type:"string",enum:["open_url","click","type","key","scroll","wait","screenshot","move","drag","wait_for","observe","launch","bash","clipboard_get","clipboard_set","window_focus","windows","agent_desktop"]}, url:{type:"string"}, x:{type:"number"}, y:{type:"number"}, from_x:{type:"number"}, from_y:{type:"number"}, to_x:{type:"number"}, to_y:{type:"number"}, text:{type:"string"}, key:{type:"string"}, deltaY:{type:"number"}, seconds:{type:"number"}, ms:{type:"number"}, command:{type:"string"}, timeout:{type:"number"}, name:{type:"string"}, contains:{type:"string"}, args:{type:"array",items:{type:["string","number"]}}, mode:{type:"string",enum:["auto","session","fresh"]}, target:{type:"string",description:"Required for click and agent_desktop clicks: the visible label of what you click. Final actions (Submit, Pay, Send, Delete, Confirm...) wait for the user's approval."} }, required:["sessionId","type"] } } },
   { type:"function", function:{ name:"desktop_workflow", description:"Create/manage a deterministic desktop workflow recording (screenshots + optional video) for the active desktop session.", parameters:{ type:"object", properties:{ sessionId:{type:"string"}, op:{type:"string",enum:["start","step","stop","status","list"]}, name:{type:"string"}, label:{type:"string"}, note:{type:"string"}, video:{type:"boolean"}, fps:{type:"number"} }, required:["sessionId","op"] } } },
   { type:"function", function:{ name:"create_approval_action", description:"Create a backend approval action and render approval card. Sensitive/external actions must use this.", parameters:{ type:"object", properties:{ title:{type:"string"}, kind:{type:"string",enum:["email.send","calendar.create","calendar.update","calendar.delete"]}, data:{type:"object"} }, required:["title","kind","data"] } } },
   { type:"function", function:{ name:"control_app", description:"Operate the Helm app for the user like a mouse, with a visible pointer in their browser: open a screen, click a button/tab/link by its visible label, type into a field (by its label or placeholder), scroll, or point at something to show where it is. Screens: chat, activity, workflow, apps, settings, mail, calendar, files, computer, goals, ideas, tasks, memory, connections, today. It never presses Approve/Deny/Send/Delete/Pay/Sign out: tell the user to press those. Up to 10 steps.", parameters:{ type:"object", properties:{ steps:{ type:"array", items:{ type:"object", properties:{ action:{type:"string",enum:["open","click","type","scroll","point"]}, target:{type:"string"}, text:{type:"string"} }, required:["action"] } } }, required:["steps"] } } },
@@ -228,6 +234,14 @@ async function executeUiTool(name: string, args: any, ctx: { userId: string; thr
     } else {
       throw new Error("Unsupported browser action");
     }
+    if (!wf.ok && (wf.body as any)?.error?.code === "needs_approval") {
+      const label = String((wf.body as any).error.label || "final action");
+      const input: any = { type, actor: "agent" };
+      for (const k of ["x","y","key"]) if ((args as any)[k] !== undefined) input[k] = (args as any)[k];
+      const action = await recordAction(ctx.userId, `Browser: press "${label.slice(0, 60)}"`, "computer.click", { mode: "browser", sessionId, label, input });
+      cards.push({ type:"review", actionId: action.id });
+      return { cards, result: { ok:true, sessionId, type, status: "awaiting_review", actionId: action.id, note: `"${label}" is a final action; it runs once the user approves it.` } };
+    }
     if (!wf.ok) {
       const err = (wf.body as any)?.error || { code: "browser_action_failed", message: "Browser action failed", retryable: true };
       await getDb().update(browserSessions).set({ status: "error", lastError: err, updatedAt: new Date() }).where(eq(browserSessions.id, sessionId));
@@ -261,11 +275,17 @@ async function executeUiTool(name: string, args: any, ctx: { userId: string; thr
       r = await kdeControl("/bash", { method: "POST", body: JSON.stringify({ command: cmd, timeout: 15 }) });
       if (r.ok) await getDb().update(browserSessions).set({ url, status: "active", updatedAt: new Date(), lastError: null }).where(eq(browserSessions.id, sessionId));
     } else if (type === "click") {
+      // shortcut: desktop clicks are checked by the label the AI names (x/y alone has no label); upgrade: read the accessibility element at x,y.
+      const target = String(args.target || "").trim();
+      if (!target) return { cards, result: { ok:false, sessionId, type, error: { code:"target_required", message:"Say what you are clicking: pass target = the visible label of the button/field." } } };
+      if (RISKY_LABEL.test(target)) return await desktopApproval(ctx.userId, sessionId, type, target, { x: args.x, y: args.y, button: args.button || "left" }, cards);
       r = await kdeControl("/click", { method: "POST", body: JSON.stringify({ x: args.x, y: args.y, button: args.button || "left" }) });
-    } else if (type === "type") {
-      r = await kdeControl("/type", { method: "POST", body: JSON.stringify({ text: args.text || "" }) });
-    } else if (type === "key") {
-      r = await kdeControl("/key", { method: "POST", body: JSON.stringify({ key: args.key || "" }) });
+    } else if (type === "type" || type === "key") {
+      const win = await terminalWindow();
+      if (win) return { cards, result: { ok:false, sessionId, type, error: TERMINAL_BLOCKED(win) } };
+      r = type === "type"
+        ? await kdeControl("/type", { method: "POST", body: JSON.stringify({ text: args.text || "" }) })
+        : await kdeControl("/key", { method: "POST", body: JSON.stringify({ key: args.key || "" }) });
     } else if (type === "scroll") {
       r = await kdeControl("/scroll", { method: "POST", body: JSON.stringify({ deltaY: args.deltaY || 0, x: args.x, y: args.y }) });
     } else if (type === "wait") {
@@ -296,6 +316,15 @@ async function executeUiTool(name: string, args: any, ctx: { userId: string; thr
       r = await kdeControl("/windows");
     } else if (type === "agent_desktop") {
       const cmdArgs = Array.isArray(args.args) ? args.args : [];
+      if (agentDesktopClicks(cmdArgs)) {
+        const target = String(args.target || "").trim();
+        if (!target) return { cards, result: { ok:false, sessionId, type, error: { code:"target_required", message:"Say what you are clicking: pass target = the visible label from the snapshot." } } };
+        if (RISKY_LABEL.test(target) || RISKY_LABEL.test(cmdArgs.join(" "))) return await desktopApproval(ctx.userId, sessionId, type, target, { agentDesktopArgs: cmdArgs, mode: args.mode || "auto" }, cards);
+      }
+      if (agentDesktopTypes(cmdArgs)) {
+        const win = await terminalWindow();
+        if (win) return { cards, result: { ok:false, sessionId, type, error: TERMINAL_BLOCKED(win) } };
+      }
       r = await kdeControl("/agent-desktop/cmd", { method: "POST", body: JSON.stringify({ args: cmdArgs, timeout: args.timeout, mode: args.mode || "auto" }) });
     } else if (type === "screenshot") {
       r = await kdeControl("/screenshot?pointer=1");
@@ -757,6 +786,7 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
     let hadToolCalls = false;
     let step = 0;
     const runSources: Source[] = [];
+    const computerLimit = computerRunLimiter();
     for (let round = 0; round < 5; round++) {
       let completion: any;
       try {
@@ -775,6 +805,12 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
           const stepNo = ++step, t0 = Date.now();
           hadToolCalls = true;
           emit("tool.started", { runId, assistantMessageId, step: stepNo, tool, summary: toolSummary(tool, args) });
+          const stop = computerLimit(tool, args);
+          if (stop) {
+            emit("tool.completed", { runId, assistantMessageId, step: stepNo, tool, ok: false, ms: 0, error: { code: "computer_limit", message: stop } });
+            messages.push({ role: "tool", tool_call_id: tc.id, content: JSON.stringify({ ok:false, error: { code: "computer_limit", message: stop } }) });
+            continue;
+          }
           try {
             const out = await executeUiTool(tool, args, { userId, threadId: body.threadId, computeMode: (body.computeMode === "desktop" ? "desktop" : "browser") as "browser" | "desktop" });
             for (const card of out.cards || []) await pushCard(card);

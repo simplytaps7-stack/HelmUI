@@ -639,3 +639,16 @@ o server running. Did not start/modify DB/service/config (unsafe). Helm API temp
 - Main-thread alias fix: migration 0027 moved 6 messages, 3 chat runs, 5 usage rows from `main` to the users' main threads; new runs store under `main_usr_...`; messages stay visible after Chat nav and after reload.
 - Smokes after change: core_c1 26/26, hachi_h1 12/12, step11 12/12, step12 12/12. step2 1 failure is old and unrelated (expects 501 stub for `GET /v1/tasks/:id`, now implemented -> 404).
 - Physical sign-off: pending (user).
+
+## S1 — Computer safety (2026-12-17, Developement)
+- Static: api/web/browser-worker typecheck 0; api/web build exit 0; `docker compose --profile desktop config` OK; init scripts `bash -n` OK.
+- `cd apps/api && npx tsx ../../payload_api/computer_s1/check_computer_s1.mts` -> 34/34 PASS:
+  - Real browser worker + Chromium: click "Next" 200; click "Submit return" 409 `needs_approval`; same click with `confirmed` 200; Enter in a form whose button is "Pay now" 409; hostile page that breaks `elementFromPoint` 409 (fails closed).
+  - Terminal guard (fake KDE): typing allowed in Firefox, refused in Konsole, refused when the window can't be read.
+  - Run limits: 41st computer action stopped; same action 3x stopped; repeated scroll allowed; other tools not counted; time limit stops.
+  - Playbook gate: click on Submit/Pay needs approval, Next does not, bash still does.
+  - Executor `computer.click`: approved desktop click calls /click once; approved browser click succeeds.
+- Found while testing: the label script failed under tsx (`__name` helper) and the click went through; fixed by a plain-text page script and failing closed.
+- Container scripts in this sandbox (throwaway user `abc`, removed after): `96-drop-sudo` -> before "may run", after "not allowed to run sudo", sudo group removed. `97-egress-guard` -> abc refused to 169.254.169.254, 10.0.0.1, 172.17.0.1, 192.168.1.1; root unaffected. Rules and user removed afterwards.
+- Smokes after change: governance 10/10, harness2 17/17 + 18/18, core_c1 26/26, hachi_h1 12/12, step11 12/12, step12 12/12, step14 32/32, workflow_step1 2/2, workflow_step2 2/2, approval_policy_harness 8/8, execution_router_harness 6/6. step3 18/19: old environment failure (needs docker container `helmui-postgres-1`).
+- Not run: KDE image build (image host blocked here); live LLM browser/desktop chat. Physical sign-off: pending (user).

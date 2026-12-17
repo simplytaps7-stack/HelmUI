@@ -5,6 +5,7 @@ import { actionAudits } from "../db/schema.js";
 import { AppError } from "../middleware/errors.js";
 import { composioConfigured, providerAuthConfigId } from "./connectors.js";
 import { kdeControl } from "./kde-control.js";
+import { workerFetch } from "./browser-worker.js";
 
 type ActionRow = { id: string; kind: string; data: Record<string, unknown>; title: string };
 
@@ -199,6 +200,20 @@ export async function executeApprovedAction(action: ActionRow, userId: string, o
     const r = await kdeControl(`/${op}`, { method: "POST", body: JSON.stringify(op === "bash" ? { command, timeout: Number(d.timeout) || 30, idempotencyKey: opts?.idempotencyKey || `action:${action.id}:execute` } : { command }) });
     if (!r.ok) return { status: "failed", result: `Desktop ${op} failed (${r.status}).`, metadata: { outcome: "failed", delivery: "not_applicable", provider: "kde", error: (r.body as any)?.error ?? null } };
     return { status: "succeeded", result: `Desktop ${op} ran (approved): ${command.slice(0, 120)}`, metadata: { outcome: "accepted_by_provider", delivery: "not_applicable", provider: "kde", output: r.body } };
+  }
+
+  if (action.kind === "computer.click") {
+    // Runs the one approved click/Enter on the browser or desktop exactly as it was asked.
+    const d: any = action.data || {};
+    const input = (d.input && typeof d.input === "object") ? d.input : {};
+    const sessionId = asString(d.sessionId);
+    const label = asString(d.label) || "action";
+    let r: any;
+    if (d.mode === "browser") r = await workerFetch(`/sessions/${encodeURIComponent(sessionId)}/input`, { method: "POST", body: JSON.stringify({ ...input, actor: "agent", confirmed: true }), headers: { "Idempotency-Key": opts?.idempotencyKey || `action:${action.id}:execute` } });
+    else if (Array.isArray(input.agentDesktopArgs)) r = await kdeControl("/agent-desktop/cmd", { method: "POST", body: JSON.stringify({ args: input.agentDesktopArgs, mode: input.mode || "auto", idempotencyKey: opts?.idempotencyKey || `action:${action.id}:execute` }) });
+    else r = await kdeControl("/click", { method: "POST", body: JSON.stringify({ x: input.x, y: input.y, button: input.button || "left", idempotencyKey: opts?.idempotencyKey || `action:${action.id}:execute` }) });
+    if (!r.ok) return { status: "failed", result: `Pressing "${label}" failed (${r.status}).`, metadata: { outcome: "failed", delivery: "not_applicable", provider: d.mode === "browser" ? "browser" : "kde", error: (r.body as any)?.error ?? null } };
+    return { status: "succeeded", result: `Pressed "${label}" (approved).`, metadata: { outcome: "accepted_by_provider", delivery: "not_applicable", provider: d.mode === "browser" ? "browser" : "kde" } };
   }
 
   return { status: "succeeded", result: "Approved.", metadata: { outcome: "accepted_by_provider", delivery: "not_applicable" } };

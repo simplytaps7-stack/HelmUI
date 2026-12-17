@@ -217,10 +217,12 @@ function ReviewCardInline({ actionId }: { actionId: string }) {
   const pending = a.status === 'awaiting_review';
   const isMail = a.kind === 'email.send';
   const isCmd = (a.kind as string) === 'desktop.command';
+  const isClick = (a.kind as string) === 'computer.click';
   return (
     <div className="card review-card">
-      <div className="between"><div className="row" style={{ gap: 8 }}><ShieldCheck size={16} color="var(--accent)" /><span className="strong">{isMail ? 'Email draft' : isCmd ? 'Desktop command' : 'Calendar event'}</span></div><Chip tone={pending ? 'accent' : a.status === 'succeeded' ? 'success' : undefined}>{pending ? 'Needs approval' : a.status === 'succeeded' ? (isMail ? 'Sent' : 'Added') : statusLabel(a.status)}</Chip></div>
-      {isCmd ? <div className="review-body"><div className="small">{d.op === 'launch' ? 'Launch app' : 'Shell command'}: runs only after you approve</div><div className="review-text"><code>{d.command}</code></div></div>
+      <div className="between"><div className="row" style={{ gap: 8 }}><ShieldCheck size={16} color="var(--accent)" /><span className="strong">{isMail ? 'Email draft' : isCmd ? 'Desktop command' : isClick ? (d.mode === 'browser' ? 'Browser action' : 'Desktop action') : 'Calendar event'}</span></div><Chip tone={pending ? 'accent' : a.status === 'succeeded' ? 'success' : undefined}>{pending ? 'Needs approval' : a.status === 'succeeded' ? (isMail ? 'Sent' : isClick ? 'Done' : 'Added') : statusLabel(a.status)}</Chip></div>
+      {isClick ? <div className="review-body"><div className="small">Final step: Helm presses this only after you approve</div><div className="review-text"><strong>{d.label}</strong></div></div>
+        : isCmd ? <div className="review-body"><div className="small">{d.op === 'launch' ? 'Launch app' : 'Shell command'}: runs only after you approve</div><div className="review-text"><code>{d.command}</code></div></div>
         : isMail ? <div className="review-body"><div className="small">To {(d.to || []).join(', ')}</div><div className="strong">{d.subject}</div><div className="review-text">{d.body}</div></div>
         : <div className="review-body"><div className="strong">{d.title}</div><div className="small">{new Date(d.start).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} " {new Date(d.end).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}{d.location ? ` - ${d.location}` : ''}</div></div>}
       {a.result && <div className="small" style={{ color: 'var(--success)' }}>{a.result}</div>}

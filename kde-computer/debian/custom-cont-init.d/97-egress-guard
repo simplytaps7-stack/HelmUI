@@ -1,0 +1,30 @@
+#!/usr/bin/with-contenv bash
+# Helm: programs run by the desktop user (abc) cannot open TCP connections to private networks
+# (Helm API, Postgres, your LAN) or reach cloud-metadata addresses. UDP stays open so the WebRTC stream works.
+# KDE_EGRESS_GUARD=false turns it off; KDE_EGRESS_ALLOW="a.b.c.d/nn,..." adds allowed ranges. Needs cap NET_ADMIN.
+if [ "${KDE_EGRESS_GUARD:-true}" = "false" ]; then echo "[helm] egress guard off"; exit 0; fi
+if ! command -v iptables >/dev/null 2>&1; then echo "[helm] WARNING: iptables missing, egress guard not applied"; exit 0; fi
+uid="$(id -u abc)"
+if ! iptables -N HELM_EGRESS 2>/dev/null && ! iptables -F HELM_EGRESS 2>/dev/null; then
+  echo "[helm] WARNING: no NET_ADMIN capability, egress guard not applied"; exit 0
+fi
+iptables -D OUTPUT -m owner --uid-owner "$uid" -j HELM_EGRESS 2>/dev/null || true
+iptables -A OUTPUT -m owner --uid-owner "$uid" -j HELM_EGRESS
+iptables -A HELM_EGRESS -o lo -j RETURN
+iptables -A HELM_EGRESS -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+for ns in $(awk '/^nameserver/ {print $2}' /etc/resolv.conf | grep -v ':'); do
+  iptables -A HELM_EGRESS -d "$ns" -p udp --dport 53 -j RETURN
+  iptables -A HELM_EGRESS -d "$ns" -p tcp --dport 53 -j RETURN
+done
+for c in ${KDE_EGRESS_ALLOW//,/ }; do iptables -A HELM_EGRESS -d "$c" -j RETURN; done
+for c in 169.254.0.0/16 100.100.100.200/32; do iptables -A HELM_EGRESS -d "$c" -j REJECT; done
+for c in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 0.0.0.0/8; do
+  iptables -A HELM_EGRESS -d "$c" -p tcp -j REJECT --reject-with tcp-reset
+done
+if command -v ip6tables >/dev/null 2>&1 && ip6tables -N HELM_EGRESS 2>/dev/null; then
+  ip6tables -A OUTPUT -m owner --uid-owner "$uid" -j HELM_EGRESS
+  ip6tables -A HELM_EGRESS -o lo -j RETURN
+  ip6tables -A HELM_EGRESS -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+  for c in fc00::/7 fe80::/10 fd00:ec2::254/128; do ip6tables -A HELM_EGRESS -d "$c" -p tcp -j REJECT --reject-with tcp-reset; done
+fi
+echo "[helm] egress guard on for uid $uid"

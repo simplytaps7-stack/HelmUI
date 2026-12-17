@@ -15,6 +15,7 @@ import { workerFetch } from "./browser-worker.js";
 import { kdeControl } from "./kde-control.js";
 import { createHash } from "node:crypto";
 import { computeActionHash, isActionExpired } from "./approval-policy.js";
+import { RISKY_LABEL, terminalWindow, TERMINAL_BLOCKED } from "./computer-guard.js";
 import { withProvenance, provenanceDto } from "./provenance.js";
 
 export type WorkflowRunStatus = "queued"|"running"|"succeeded"|"failed"|"blocked"|"waiting_approval"|"cancelled";
@@ -391,7 +392,9 @@ const MUTATING_FILE_OPS = new Set(["write", "append", "mkdir", "delete", "remove
 export function isDestructiveStep(kind: string, input: Record<string, unknown>) {
   if (kind === "script") return true;
   if (kind === "file") return MUTATING_FILE_OPS.has(String(input.operation || input.op || input.action || "read").trim().toLowerCase());
-  if (kind === "desktop") return String(input.action || "").trim().toLowerCase() === "bash"; // shell on the KDE machine
+  if (kind === "desktop" && String(input.action || "").trim().toLowerCase() === "bash") return true; // shell on the KDE machine
+  // A click/Enter on a final button (Submit, Pay, Send...) on the browser or desktop.
+  if ((kind === "browser" || kind === "desktop") && /^(click|key)$/i.test(String(input.action || "")) && RISKY_LABEL.test(String(input.label || input.target || ""))) return true;
   return false;
 }
 function insideRoot(target: string, root: string) { return target === root || target.startsWith(root + path.sep); }
@@ -525,7 +528,9 @@ async function executeStep(run: RunRow, step: any, states: StepState[]): Promise
     if (["click","type","key","scroll","wait","select","navigate_back","navigate_forward"].includes(action)) {
       const body: any = { type: action };
       for (const k of ["x","y","text","key","deltaY","ms","selector","value","url"]) if ((input as any)[k] !== undefined) body[k] = (input as any)[k];
+      if (approved) body.confirmed = true; // this step already passed its approval
       const wf = await workerFetch(`/sessions/${encodeURIComponent(sessionId)}/input`, { method: "POST", body: JSON.stringify(body), headers: { "Idempotency-Key": sideEffectIdempotencyKey } });
+      if ((wf.body as any)?.error?.code === "needs_approval") return { ok: false, error: `"${(wf.body as any).error.label}" is a final action: set this step's label to it (or require approval on the step) so the run asks you first.` };
       if (!wf.ok) return { ok: false, error: (wf.body as any)?.error?.message || `Browser ${action} failed (${wf.status})` };
       return { ok: true, output: { action, sessionId, result: wf.body, idempotencyKey: sideEffectIdempotencyKey } };
     }
@@ -560,6 +565,10 @@ async function executeStep(run: RunRow, step: any, states: StepState[]): Promise
       const r = await kdeControl("/click", { method: "POST", body: JSON.stringify({ x: input.x, y: input.y, button: input.button || "left", idempotencyKey: sideEffectIdempotencyKey }) });
       if (!r.ok) return { ok: false, error: (r.body as any)?.error?.message || `Desktop click failed (${r.status})` };
       return { ok: true, output: { action, result: r.body, idempotencyKey: sideEffectIdempotencyKey } };
+    }
+    if (action === "type" || action === "key") {
+      const win = await terminalWindow();
+      if (win) return { ok: false, error: TERMINAL_BLOCKED(win).message };
     }
     if (action === "type") {
       const r = await kdeControl("/type", { method: "POST", body: JSON.stringify({ text: input.text || "", idempotencyKey: sideEffectIdempotencyKey }) });
