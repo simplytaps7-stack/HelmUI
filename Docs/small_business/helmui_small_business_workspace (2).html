@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>HelmUI — Small Businesses & Professionals</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/lucide@latest"></script>
+<style>
+:root{
+  --bg:#f6f5f0;--surface:#fff;--surface2:#f0efe9;--ink:#20241f;--muted:#777b72;
+  --line:#e8e7df;--green:#0f796b;--green2:#0a665b;--green-soft:#e7f1ed;
+  --olive:#59632e;--olive-soft:#eff0e5;--sand:#eee8dc;--taupe:#8b795e;
+  --shadow:0 8px 26px rgba(38,42,31,.055);--radius:20px;--sidebar:250px;
+}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--ink);font-family:"Plus Jakarta Sans",sans-serif;font-size:14px;line-height:1.5}
+button,input{font:inherit}button{cursor:pointer}a{color:inherit;text-decoration:none}
+.app{min-height:100vh;display:grid;grid-template-columns:var(--sidebar) minmax(0,1fr)}
+.sidebar{height:100vh;position:sticky;top:0;padding:24px 16px 18px;background:#fbfaf7;border-right:1px solid var(--line);display:flex;flex-direction:column;z-index:5}
+.brand{display:flex;align-items:center;gap:11px;padding:2px 12px 27px;font-weight:800;font-size:19px;letter-spacing:-.7px}
+.brand-mark{width:32px;height:32px;border-radius:11px;background:#1c3d32;color:#f5f4ed;display:grid;place-items:center;font-size:17px;font-weight:800}
+.workspace-switch{display:flex;align-items:center;gap:10px;padding:11px 12px;background:#f1f0e9;border:1px solid #e8e6dc;border-radius:14px;margin-bottom:25px}
+.ws-icon{width:32px;height:32px;border-radius:10px;background:#dce5d8;color:#43552e;display:grid;place-items:center}
+.ws-meta{min-width:0;flex:1}.ws-meta strong{display:block;font-size:12px}.ws-meta small{font-size:10px;color:var(--muted)}
+.nav-label{padding:0 12px 8px;color:#999b91;font-size:10px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase}
+.nav{display:grid;gap:4px}.nav button{border:0;background:transparent;color:#64695f;display:flex;align-items:center;gap:12px;text-align:left;padding:10px 12px;border-radius:12px;font-size:12px;font-weight:600;transition:.18s}
+.nav button:hover{background:#f0efe9;color:var(--ink)}.nav button.active{background:#e7efea;color:#155d50;font-weight:700}
+.nav button i{width:17px;height:17px}.nav .count{margin-left:auto;font-size:10px;color:#8a8d83}
+.side-bottom{margin-top:auto}.side-help{padding:14px;border-radius:16px;background:#eeeee5;margin-bottom:15px}
+.side-help strong{font-size:12px}.side-help p{margin:5px 0 10px;font-size:11px;color:var(--muted)}
+.side-help button{border:0;background:#fff;border-radius:9px;padding:8px 10px;font-size:11px;font-weight:700}
+.profile{display:flex;align-items:center;gap:10px;padding:12px 8px 0;border-top:1px solid var(--line)}
+.avatar{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:#d8dfcf;color:#425337;font-weight:800;font-size:11px}
+.profile strong{font-size:11px;display:block}.profile small{font-size:10px;color:var(--muted)}
+.main{min-width:0;padding:26px clamp(20px,3.3vw,52px) 60px;max-width:1720px;width:100%;margin:auto}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:28px}
+.crumb{font-size:11px;color:var(--muted);display:flex;align-items:center;gap:8px}.crumb b{color:#33392f;font-weight:700}
+.top-actions{display:flex;align-items:center;gap:9px}.icon-btn{width:38px;height:38px;border:1px solid var(--line);background:#fff;border-radius:12px;display:grid;place-items:center;color:#5c6258}
+.btn{border:0;border-radius:999px;padding:11px 17px;font-size:11px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:.18s}
+.btn-primary{background:var(--green);color:#fff;box-shadow:0 5px 12px rgba(15,121,107,.14)}.btn-primary:hover{background:var(--green2);transform:translateY(-1px)}
+.btn-light{background:#fff;border:1px solid var(--line);color:#343a32}.btn-soft{background:#e8eee8;color:#285b4c}
+.hero{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(260px,.75fr);gap:20px;margin-bottom:28px}
+.hero-copy{padding:27px 30px;border-radius:24px;background:#eeefe7;position:relative;overflow:hidden;min-height:235px;display:flex;flex-direction:column;justify-content:center}
+.eyebrow{display:flex;align-items:center;gap:8px;color:#68704f;font-size:10px;font-weight:800;letter-spacing:1.1px;text-transform:uppercase}
+.eyebrow .dot{width:7px;height:7px;background:#77a16b;border-radius:50%}
+h1{font-size:clamp(27px,3vw,39px);letter-spacing:-1.7px;line-height:1.13;margin:14px 0 10px;max-width:570px;font-weight:700}
+.hero-copy p{font-size:12px;color:#6d7268;max-width:510px;margin:0 0 20px;line-height:1.7}
+.hero-actions{display:flex;gap:9px;flex-wrap:wrap}
+.hero-art{position:absolute;right:0;top:0;bottom:0;width:38%;opacity:.95;pointer-events:none}
+.hero-art:before{content:"";position:absolute;inset:20px 25px 20px 0;border-radius:18px;background:linear-gradient(135deg,#d9dfca,#aab78e 45%,#52672d)}
+.art-window{position:absolute;right:32px;top:39px;width:72%;height:68%;border-radius:13px;background:#f8f8f3;box-shadow:0 12px 25px #39452b30;padding:12px}
+.art-top{display:flex;gap:4px;margin-bottom:12px}.art-top span{width:5px;height:5px;border-radius:50%;background:#c6cbbd}
+.art-line{height:6px;border-radius:5px;background:#e7e9e0;margin:8px 0;width:80%}.art-line.short{width:46%}
+.art-chart{height:55px;display:flex;align-items:end;gap:5px;margin-top:14px}.art-chart span{flex:1;border-radius:4px 4px 0 0;background:#b9c99c}.art-chart span:nth-child(2n){background:#5e8052}
+.hero-note{position:absolute;right:23px;bottom:24px;background:#fff;border:1px solid #e7e8de;border-radius:12px;padding:9px 12px;box-shadow:var(--shadow);font-size:10px;font-weight:700}
+.hero-note small{display:block;color:var(--muted);font-weight:500}
+.hero-side{border-radius:24px;background:#1f3c31;color:#f8f7ef;padding:23px;position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;min-height:235px}
+.hero-side:after{content:"";position:absolute;width:180px;height:180px;border:1px solid #ffffff20;border-radius:50%;right:-45px;top:-60px;box-shadow:0 0 0 24px #ffffff08,0 0 0 48px #ffffff06}
+.hero-side .eyebrow{color:#b8c7a6}.hero-side h2{font-size:21px;line-height:1.25;letter-spacing:-.7px;max-width:260px;margin:14px 0 8px;position:relative;z-index:1}
+.hero-side p{font-size:11px;color:#c2cfc5;max-width:260px;margin:0;position:relative;z-index:1}
+.hero-side-foot{display:flex;align-items:center;justify-content:space-between;margin-top:18px;position:relative;z-index:1}.hero-side-foot span{font-size:10px;color:#c6d0c7}.hero-side-foot button{background:#e9eee3;color:#244638}
+.section{margin-top:30px}.section-head{display:flex;align-items:end;justify-content:space-between;gap:14px;margin-bottom:15px}
+.section-head h2{font-size:18px;letter-spacing:-.6px;margin:0;font-weight:800}.section-head p{margin:4px 0 0;color:var(--muted);font-size:11px}
+.text-link{font-size:11px;font-weight:800;color:var(--green);display:flex;align-items:center;gap:6px;border:0;background:transparent}
+.tools-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.tool-card{display:flex;align-items:center;gap:14px;padding:16px;background:#fff;border:1px solid var(--line);border-radius:17px;box-shadow:0 3px 12px rgba(30,40,28,.025);transition:.2s;cursor:pointer;min-width:0}
+.tool-card:hover,.category:hover,.workflow:hover{transform:translateY(-2px);box-shadow:var(--shadow);border-color:#d8ded2}
+.tool-icon{width:47px;height:47px;flex:0 0 47px;border-radius:14px;display:grid;place-items:center}
+.tool-icon i{width:21px;height:21px}.tool-icon.computer{background:#e9eee4;color:#536633}.tool-icon.browser{background:#e7efed;color:#28776a}
+.tool-copy{min-width:0;flex:1}.tool-copy strong{display:block;font-size:13px}.tool-copy small{display:block;font-size:10px;color:var(--muted);margin-top:3px}
+.tool-arrow{color:#9a9e94;width:17px}.tool-badge{display:inline-flex;align-items:center;gap:5px;font-size:9px;color:#377b58;background:#edf5ed;border-radius:99px;padding:4px 7px;margin-top:7px;font-weight:700}
+.category-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px}
+.category{background:#fff;border:1px solid var(--line);border-radius:18px;overflow:hidden;transition:.2s;cursor:pointer;min-width:0}
+.cat-image{height:132px;position:relative;overflow:hidden;background:#e8e8dd}
+.cat-image img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .45s}
+.category:hover .cat-image img{transform:scale(1.045)}
+.cat-image:after{content:"";position:absolute;inset:35% 0 0;background:linear-gradient(transparent,rgba(22,29,21,.25))}
+.cat-number{position:absolute;z-index:1;top:11px;left:11px;background:#ffffffdf;color:#374032;border-radius:99px;padding:5px 8px;font-size:9px;font-weight:800}
+.cat-body{padding:14px 15px 15px}.cat-title{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.cat-title strong{font-size:12px;letter-spacing:-.2px}.cat-title i{width:14px;color:#8c9486}
+.cat-body p{font-size:10px;color:var(--muted);line-height:1.6;margin:7px 0 11px;min-height:32px}
+.cat-foot{display:flex;align-items:center;justify-content:space-between;font-size:9px;color:#81877c}.cat-foot b{color:var(--green);font-weight:800}
+.workflow-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.workflow{border:1px solid var(--line);border-radius:18px;background:#fff;padding:17px;transition:.2s;min-width:0}
+.wf-top{display:flex;align-items:center;justify-content:space-between}.wf-icon{width:36px;height:36px;border-radius:12px;background:#f0efe6;color:#68723f;display:grid;place-items:center}.wf-icon i{width:18px}
+.status{font-size:9px;font-weight:800;padding:5px 8px;border-radius:99px;background:#edf4ed;color:#4c8058}.status.draft{background:#f2eee6;color:#947a4c}
+.workflow h3{font-size:13px;margin:13px 0 5px;letter-spacing:-.3px}.workflow p{font-size:10px;color:var(--muted);line-height:1.6;margin:0 0 14px;min-height:32px}
+.wf-bottom{border-top:1px solid #efeee8;padding-top:11px;display:flex;align-items:center;justify-content:space-between}
+.wf-bottom small{font-size:9px;color:#858a80}.wf-bottom button{border:0;background:transparent;color:var(--green);font-size:10px;font-weight:800;display:flex;align-items:center;gap:5px}
+.featured{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:18px;padding:21px;border-radius:22px;background:#efeee6;border:1px solid #e7e5da}
+.featured-copy{padding:6px 4px}.featured-copy .eyebrow{color:#6e7749}.featured-copy h3{font-size:22px;line-height:1.2;letter-spacing:-.9px;margin:12px 0 8px}.featured-copy p{font-size:11px;color:#72776d;max-width:330px;line-height:1.7;margin:0 0 17px}
+.featured-meta{display:flex;gap:14px;flex-wrap:wrap;margin-top:17px}.featured-meta span{font-size:9px;color:#747a70;display:flex;align-items:center;gap:5px}
+.flow-steps{background:#fff;border:1px solid #e8e7df;border-radius:17px;padding:16px;display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.step{display:flex;gap:9px;align-items:flex-start;padding:10px;border-radius:11px;background:#fafaf7;min-width:0}
+.step-num{width:22px;height:22px;border-radius:7px;background:#e9eee4;color:#51663c;display:grid;place-items:center;font-size:9px;font-weight:800;flex:0 0 22px}
+.step strong{font-size:10px;display:block}.step small{font-size:9px;color:var(--muted);display:block;margin-top:2px}
+.approval{grid-column:1/-1;background:#f4f2e9;border:1px dashed #c9c6b3}
+.activity-strip{display:grid;grid-template-columns:repeat(3,1fr);gap:13px}
+.activity{display:flex;align-items:center;gap:11px;background:#fff;border:1px solid var(--line);border-radius:15px;padding:14px}
+.activity-icon{width:34px;height:34px;border-radius:11px;background:#f0efe7;display:grid;place-items:center;color:#6a7447;flex:0 0 34px}.activity-icon i{width:16px}
+.activity strong{font-size:10px;display:block}.activity small{font-size:9px;color:var(--muted)}
+.footer{padding:28px 0 5px;text-align:center;color:#a0a399;font-size:9px}
+.toast{position:fixed;bottom:24px;left:50%;transform:translate(-50%,20px);background:#203d32;color:#fff;padding:11px 16px;border-radius:99px;font-size:11px;box-shadow:0 10px 30px #182b2440;opacity:0;pointer-events:none;transition:.25s;z-index:20}.toast.show{opacity:1;transform:translate(-50%,0)}
+.modal-backdrop{position:fixed;inset:0;background:#18231c65;display:none;align-items:center;justify-content:center;padding:20px;z-index:30}.modal-backdrop.open{display:flex}
+.modal{width:min(560px,100%);background:#fbfaf7;border-radius:22px;padding:23px;box-shadow:0 25px 80px #1115}
+.modal-head{display:flex;align-items:center;justify-content:space-between}.modal-head h3{margin:0;font-size:18px;letter-spacing:-.5px}.close{border:0;background:#eeeee7;width:32px;height:32px;border-radius:50%;display:grid;place-items:center}
+.modal p{color:var(--muted);font-size:11px;line-height:1.7}.modal-preview{background:#f0efe8;border-radius:14px;padding:14px;margin:14px 0;font-size:11px}
+.modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+.mobile-menu{display:none}
+
+
+/* Desktop / tablet / mobile preview controls */
+.device-preview{display:flex;align-items:center;gap:4px;padding:4px;border:1px solid var(--line);background:#fff;border-radius:12px;margin-left:auto;margin-right:8px}
+.preview-label{font-size:9px;color:var(--muted);font-weight:700;padding:0 7px 0 5px;letter-spacing:.02em}
+.device-btn{display:flex;align-items:center;gap:6px;border:0;background:transparent;color:#72796e;border-radius:8px;padding:7px 9px;font:600 10px "Plus Jakarta Sans",sans-serif;cursor:pointer;white-space:nowrap}
+.device-btn svg{width:14px;height:14px}.device-btn:hover{background:#f3f4ef}
+.device-btn.active{background:#eaf0e8;color:#315d49;box-shadow:inset 0 0 0 1px #dfe8dc}
+body.device-tablet{background:#e9e9e3}
+body.device-tablet .app{width:min(100%,820px);min-height:100vh;margin:18px auto;border:1px solid #d9dbd2;border-radius:22px;overflow:hidden;box-shadow:0 18px 60px #20291c18}
+body.device-tablet .main{padding-left:22px;padding-right:22px}
+body.device-tablet .sidebar{width:205px}
+body.device-tablet .app{grid-template-columns:205px minmax(0,1fr)}
+body.device-tablet .category-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+body.device-tablet .workflow-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+body.device-mobile{background:#e9e9e3}
+body.device-mobile .app{width:min(100%,410px);min-height: min(880px, calc(100vh - 36px));margin:18px auto;border:7px solid #242820;border-radius:30px;overflow:hidden;box-shadow:0 18px 60px #20291c22;position:relative}
+body.device-mobile .sidebar{position:fixed;z-index:30;left:-270px;width:250px;height:100vh;border-radius:0 18px 18px 0}
+body.device-mobile .sidebar.open{left:0}
+body.device-mobile .main{padding:15px 14px 30px;min-width:0}
+body.device-mobile .topbar{align-items:flex-start;gap:10px;flex-wrap:wrap}
+body.device-mobile .crumb{font-size:9px;max-width:185px}
+body.device-mobile .top-actions{width:100%;justify-content:flex-end;gap:6px}
+body.device-mobile .top-actions .btn-light{display:none}
+body.device-mobile .top-actions .btn-primary{font-size:10px;padding:8px 10px}
+body.device-mobile .device-preview{order:3;width:100%;justify-content:center;margin:0}
+body.device-mobile .preview-label{margin-right:auto}
+body.device-mobile .hero{grid-template-columns:1fr;gap:10px}
+body.device-mobile .hero-copy{min-height:230px;padding:22px 18px}
+body.device-mobile .hero-copy h1{font-size:27px}
+body.device-mobile .hero-side{min-height:190px;padding:18px}
+body.device-mobile .hero-art{width:40%;opacity:.2}
+body.device-mobile .tools-grid,body.device-mobile .category-grid,body.device-mobile .workflow-grid,body.device-mobile .activity-strip{grid-template-columns:1fr}
+body.device-mobile .featured{grid-template-columns:1fr}
+body.device-mobile .flow-steps{grid-template-columns:1fr}
+body.device-mobile .section-head{align-items:flex-start;gap:8px}
+body.device-mobile .cat-image{height:160px}
+body.device-mobile .chat-panel{width:100%;border-radius:22px}
+body.device-mobile .chat-head{padding:13px}
+body.device-mobile .chat-context{margin:9px 12px 0}
+body.device-mobile .chat-messages{padding:13px 12px}
+body.device-mobile .chat-composer-wrap{padding:9px 11px 12px}
+@media(max-width:850px){
+ .device-preview{order:3;width:100%;justify-content:center;margin:2px 0 0}
+ .topbar{flex-wrap:wrap}
+ .top-actions{margin-left:auto}
+}
+@media(max-width:520px){
+ .device-preview{gap:2px}
+ .preview-label{font-size:8px;padding:0 4px}
+ .device-btn{padding:7px 8px;font-size:9px}
+ .device-btn svg{width:12px;height:12px}
+}
+
+
+/* Mobile app bottom navigation */
+.mobile-bottom-nav{display:none}
+@media(max-width:850px){body.device-mobile .mobile-bottom-nav{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;z-index:25;left:50%;transform:translateX(-50%);bottom:18px;width:min(396px,calc(100vw - 28px));padding:8px 7px calc(8px + env(safe-area-inset-bottom));background:rgba(255,255,252,.96);backdrop-filter:blur(18px);border:1px solid #e5e7df;border-radius:19px;box-shadow:0 10px 35px rgba(29,39,27,.16);gap:2px}
+body.device-mobile .mobile-bottom-nav button{border:0;background:transparent;color:#81877c;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:6px 2px;border-radius:12px;font:600 9px 'Plus Jakarta Sans',sans-serif}
+body.device-mobile .mobile-bottom-nav button i{width:17px;height:17px}
+body.device-mobile .mobile-bottom-nav button.active{color:#315d49;background:#edf2e9}
+body.device-mobile .mobile-bottom-nav button.ai-tab{color:#fff;background:var(--green);margin:-16px 5px 0;padding:10px 3px;border-radius:15px;box-shadow:0 5px 14px #315d4938}
+body.device-mobile .mobile-bottom-nav button.ai-tab i{width:19px;height:19px}
+body.device-mobile .main{padding-bottom:112px}
+body.device-mobile .sidebar{z-index:32}
+}
+
+/* Premium AI assistant chat */
+.chat-overlay{position:fixed;inset:0;background:rgba(23,31,25,.36);backdrop-filter:blur(3px);z-index:40;opacity:0;visibility:hidden;transition:.22s}
+.chat-overlay.open{opacity:1;visibility:visible}
+.chat-panel{position:absolute;right:0;top:0;height:100%;width:min(490px,100%);background:#fbfaf7;box-shadow:-18px 0 55px rgba(24,36,27,.16);display:flex;flex-direction:column;transform:translateX(28px);transition:.25s}
+.chat-overlay.open .chat-panel{transform:translateX(0)}
+.chat-head{padding:18px 20px 15px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:11px;background:#fff}
+.chat-brand{width:39px;height:39px;border-radius:13px;background:#e8efe7;color:#276454;display:grid;place-items:center;flex:0 0 39px}
+.chat-brand i{width:19px}.chat-head-copy{min-width:0;flex:1}.chat-head-copy strong{display:block;font-size:13px}
+.chat-head-copy small{display:flex;align-items:center;gap:6px;color:#7b8277;font-size:10px;margin-top:3px}
+.online-dot{width:6px;height:6px;border-radius:50%;background:#5e9a69}
+.chat-head-actions{display:flex;gap:6px}.chat-head-actions button{width:32px;height:32px;border:1px solid var(--line);background:#fff;color:#687064;border-radius:10px;display:grid;place-items:center}
+.chat-context{margin:14px 18px 0;padding:10px 12px;border-radius:12px;background:#eef0e8;border:1px solid #e4e6dc;display:flex;align-items:center;gap:9px}
+.chat-context i{width:15px;color:#68764b}.chat-context span{font-size:10px;color:#60685a;flex:1}.chat-context b{font-size:9px;color:#4c7259}
+.chat-messages{flex:1;overflow:auto;padding:18px 18px 22px;display:flex;flex-direction:column;gap:16px}
+.chat-date{text-align:center;font-size:9px;color:#a0a398;display:flex;align-items:center;gap:10px}.chat-date:before,.chat-date:after{content:"";height:1px;background:#e9e8e0;flex:1}
+.chat-row{display:flex;gap:9px;align-items:flex-end;max-width:94%}.chat-row.user{align-self:flex-end;flex-direction:row-reverse}
+.chat-avatar{width:27px;height:27px;border-radius:9px;background:#e8eee5;color:#41624c;display:grid;place-items:center;flex:0 0 27px}.chat-avatar i{width:14px}
+.chat-row.user .chat-avatar{background:#e9e4d9;color:#776345;font-size:9px;font-weight:800}
+.chat-bubble{padding:12px 13px;border-radius:15px 15px 15px 5px;background:#fff;border:1px solid #e9e8e1;box-shadow:0 2px 7px rgba(30,40,28,.025);font-size:11px;line-height:1.7;color:#444b41;min-width:0}
+.chat-row.user .chat-bubble{background:#e9f0e9;border-color:#e1e9df;border-radius:15px 15px 5px 15px;color:#2d4438}
+.chat-bubble p{margin:0 0 8px}.chat-bubble p:last-child{margin-bottom:0}.chat-bubble strong{color:#28362d}
+.chat-bubble ul{padding-left:17px;margin:7px 0}.chat-bubble li{margin:3px 0}
+.chat-time{font-size:8px;color:#a0a398;margin:5px 2px 0}
+.chat-suggestion{border:1px solid #e4e7dc;background:#fbfcf8;border-radius:10px;padding:9px 10px;margin-top:9px;display:flex;align-items:center;gap:8px;font-size:10px;color:#52624c}
+.chat-suggestion i{width:14px}.chat-suggestion span{flex:1}
+.chat-typing{display:none;align-items:center;gap:5px;padding:8px 12px;color:#879083;font-size:10px}.chat-typing.show{display:flex}
+.typing-dots{display:flex;gap:3px}.typing-dots span{width:4px;height:4px;background:#78917d;border-radius:50%;animation:pulse 1s infinite alternate}
+.typing-dots span:nth-child(2){animation-delay:.2s}.typing-dots span:nth-child(3){animation-delay:.4s}
+@keyframes pulse{to{opacity:.25;transform:translateY(-3px)}}
+.chat-composer-wrap{padding:12px 16px 15px;background:#fff;border-top:1px solid var(--line)}
+.chat-quick{display:flex;gap:7px;overflow:auto;padding:0 0 11px;scrollbar-width:none}.chat-quick::-webkit-scrollbar{display:none}
+.chat-quick button{white-space:nowrap;border:1px solid #e7e7df;background:#fbfaf7;border-radius:99px;padding:7px 10px;font-size:9px;color:#687064;font-weight:700}
+.chat-composer{border:1px solid #dfe3d9;border-radius:16px;background:#fbfcf9;padding:10px;box-shadow:0 3px 12px rgba(35,48,34,.04)}
+.chat-composer textarea{width:100%;resize:none;border:0;outline:0;background:transparent;min-height:47px;max-height:120px;font:11px/1.6 "Plus Jakarta Sans",sans-serif;color:var(--ink)}
+.chat-composer textarea::placeholder{color:#a0a49a}
+.composer-bottom{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.composer-tools{display:flex;gap:5px}.composer-tools button{width:29px;height:29px;border:0;background:transparent;color:#7f887c;border-radius:8px;display:grid;place-items:center}
+.composer-tools button:hover{background:#eff1eb}
+.composer-send{width:34px;height:34px;border:0;border-radius:11px;background:var(--green);color:#fff;display:grid;place-items:center}.composer-send i{width:15px}
+.chat-disclaimer{text-align:center;color:#a0a398;font-size:8px;margin-top:8px}
+@media(max-width:580px){.chat-panel{width:100%}.chat-head{padding:14px 15px}.chat-context{margin:10px 13px 0}.chat-messages{padding:14px 13px}.chat-composer-wrap{padding:10px 12px 13px}}
+
+@media(max-width:1180px){:root{--sidebar:220px}.category-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.workflow-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:850px){.app{display:block}.sidebar{position:fixed;left:-270px;width:250px;transition:.25s;box-shadow:10px 0 40px #0001}.sidebar.open{left:0}.mobile-menu{display:grid}.main{padding:20px 18px 42px}.hero{grid-template-columns:1fr}.hero-copy{min-height:225px}.hero-side{min-height:185px}.hero-art{width:34%;opacity:.55}.tools-grid{grid-template-columns:1fr 1fr}}
+@media(max-width:580px){.topbar{margin-bottom:19px}.top-actions .btn-light{display:none}.hero-copy{padding:23px 20px}.hero-art{opacity:.25;width:50%}.hero-copy h1{font-size:29px}.tools-grid,.category-grid,.workflow-grid,.activity-strip{grid-template-columns:1fr}.cat-image{height:155px}.featured{grid-template-columns:1fr;padding:16px}.flow-steps{grid-template-columns:1fr}.section{margin-top:25px}.section-head{align-items:flex-start}.section-head h2{font-size:16px}.tool-card{padding:13px}.top-actions{gap:6px}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand"><span class="brand-mark">h.</span> helm<span style="font-weight:500;color:#758071">ui</span></div>
+    <div class="workspace-switch">
+      <div class="ws-icon"><i data-lucide="store"></i></div>
+      <div class="ws-meta"><strong>Small Business</strong><small>Professional workspace</small></div>
+      <i data-lucide="chevrons-up-down" style="width:14px;color:#858b7d"></i>
+    </div>
+    <div class="nav-label">Workspace</div>
+    <nav class="nav">
+      <button class="active" data-nav="overview"><i data-lucide="layout-dashboard"></i> Overview</button>
+      <button data-nav="business"><i data-lucide="briefcase-business"></i> Business areas</button>
+      <button data-nav="workflows"><i data-lucide="workflow"></i> AI workflows <span class="count">12</span></button>
+      <button data-nav="activity"><i data-lucide="activity"></i> Activity <span class="count">3</span></button>
+      <button data-nav="clients"><i data-lucide="users"></i> Clients</button>
+      <button data-nav="documents"><i data-lucide="files"></i> Documents</button>
+    </nav>
+    <div class="nav-label" style="margin-top:24px">Work tools</div>
+    <nav class="nav">
+      <button data-nav="computer" id="computerNav"><i data-lucide="monitor"></i> Computer <span class="count">Ready</span></button>
+      <button data-nav="browser" id="browserNav"><i data-lucide="globe"></i> Browser <span class="count">Ready</span></button>
+      <button data-nav="apps"><i data-lucide="blocks"></i> Apps & connectors</button>
+    </nav>
+    <div class="side-bottom">
+      <div class="side-help"><strong>Your AI workspace</strong><p>Connect your tools and let your assistant handle repeatable work.</p><button onclick="notify('Opening connected apps')">Manage connections ↗</button></div>
+      <div class="profile"><div class="avatar">TM</div><div><strong>Workspace owner</strong><small>Personal workspace</small></div><i data-lucide="more-horizontal" style="margin-left:auto;color:#858b7d;width:18px"></i></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div style="display:flex;align-items:center;gap:12px">
+        <button class="icon-btn mobile-menu" onclick="toggleSidebar()" aria-label="Open menu"><i data-lucide="menu"></i></button>
+        <div class="crumb">OneSphere <span>›</span> <b>Small Businesses & Professionals</b></div>
+      </div>
+
+      <div class="device-preview" role="group" aria-label="Responsive preview">
+        <span class="preview-label">Preview</span>
+        <button type="button" class="device-btn active" data-device="desktop" aria-pressed="true" title="Desktop preview"><i data-lucide="monitor"></i><span>Desktop</span></button>
+        <button type="button" class="device-btn" data-device="tablet" aria-pressed="false" title="Tablet preview"><i data-lucide="tablet"></i><span>Tablet</span></button>
+        <button type="button" class="device-btn" data-device="mobile" aria-pressed="false" title="Mobile preview"><i data-lucide="smartphone"></i><span>Mobile</span></button>
+      </div>
+      <div class="top-actions">
+        <button class="icon-btn" title="Search" onclick="notify('Search is ready for your workspace')"><i data-lucide="search"></i></button>
+        <button class="icon-btn" title="Notifications" onclick="notify('You are all caught up')"><i data-lucide="bell"></i></button>
+        <button class="btn btn-light" onclick="notify('Workspace settings opened')"><i data-lucide="settings-2" style="width:14px"></i> Settings</button>
+        <button class="btn btn-primary" onclick="openChat()"><i data-lucide="sparkles" style="width:14px"></i> Ask your assistant</button>
+      </div>
+    </div>
+
+    <section class="hero" id="overview">
+      <div class="hero-copy">
+        <div class="eyebrow"><span class="dot"></span> Your business, moving smoothly</div>
+        <h1>Less busywork.<br>More room to grow.</h1>
+        <p>Bring your clients, operations and everyday tools together. Your AI assistant helps keep work moving — with you in control.</p>
+        <div class="hero-actions">
+          <button class="btn btn-primary" onclick="openChat()"><i data-lucide="sparkles" style="width:14px"></i> Start with AI</button>
+          <button class="btn btn-light" onclick="document.getElementById('workflows').scrollIntoView({behavior:'smooth'})">Explore workflows <i data-lucide="arrow-up-right" style="width:13px"></i></button>
+        </div>
+        <div class="hero-art"><div class="art-window"><div class="art-top"><span></span><span></span><span></span></div><div class="art-line short"></div><div class="art-line"></div><div class="art-line" style="width:65%"></div><div class="art-chart"><span style="height:36%"></span><span style="height:62%"></span><span style="height:48%"></span><span style="height:85%"></span><span style="height:68%"></span><span style="height:100%"></span></div></div><div class="hero-note">Business overview<small>One clear place to start</small></div></div>
+      </div>
+      <div class="hero-side">
+        <div><div class="eyebrow"><span class="dot" style="background:#b5c58a"></span> Meet your AI assistant</div><h2>A capable partner for the work behind your business.</h2><p>Research, prepare, organize and take action across connected apps — while keeping important decisions with you.</p></div>
+        <div class="hero-side-foot"><span>Human approval stays in control</span><button class="btn" onclick="openChat()">Talk to assistant <i data-lucide="arrow-up-right" style="width:13px"></i></button></div>
+      </div>
+    </section>
+
+    <section class="section" id="tools">
+      <div class="section-head"><div><h2>Your work tools</h2><p>Use your computer and browser as part of the same AI-assisted workspace.</p></div><button class="text-link" onclick="notify('All work tools are shown here')">View all <i data-lucide="arrow-right" style="width:13px"></i></button></div>
+      <div class="tools-grid">
+        <div class="tool-card" onclick="openTool('computer')">
+          <div class="tool-icon computer"><i data-lucide="monitor"></i></div>
+          <div class="tool-copy"><strong>Computer</strong><small>Work with desktop apps, files and live sessions.</small><span class="tool-badge"><i data-lucide="circle-check" style="width:11px"></i> Desktop session ready</span></div>
+          <i class="tool-arrow" data-lucide="arrow-up-right"></i>
+        </div>
+        <div class="tool-card" onclick="openTool('browser')">
+          <div class="tool-icon browser"><i data-lucide="globe"></i></div>
+          <div class="tool-copy"><strong>Browser</strong><small>Navigate websites, research and complete web tasks.</small><span class="tool-badge"><i data-lucide="circle-check" style="width:11px"></i> Browser available</span></div>
+          <i class="tool-arrow" data-lucide="arrow-up-right"></i>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="business">
+      <div class="section-head"><div><h2>Everything your business needs</h2><p>Eight focused areas to keep everyday work organized.</p></div><button class="text-link" onclick="notify('Business areas overview')">All business areas <i data-lucide="arrow-right" style="width:13px"></i></button></div>
+      <div class="category-grid">
+        <article class="category" onclick="openCategory('Business Operations')"><div class="cat-image"><span class="cat-number">01 / OPERATIONS</span><img src="https://images.unsplash.com/photo-1497366754035-f200968a6e72?auto=format&fit=crop&w=900&q=85" alt="Bright modern small business office"></div><div class="cat-body"><div class="cat-title"><strong>Business Operations</strong><i data-lucide="arrow-up-right"></i></div><p>Coordinate the daily work that keeps your business running.</p><div class="cat-foot"><span>Processes & administration</span><b>Explore ↗</b></div></div></article>
+        <article class="category" onclick="openCategory('Client & Customer Management')"><div class="cat-image"><span class="cat-number">02 / CLIENTS</span><img src="https://images.unsplash.com/photo-1556761175-b413da4baf72?auto=format&fit=crop&w=900&q=85" alt="Team meeting with a client"></div><div class="cat-body"><div class="cat-title"><strong>Clients & Customers</strong><i data-lucide="arrow-up-right"></i></div><p>Onboard clients, organize records and nurture relationships.</p><div class="cat-foot"><span>Relationships & service</span><b>Explore ↗</b></div></div></article>
+        <article class="category" onclick="openCategory('Sales & Follow-ups')"><div class="cat-image"><span class="cat-number">03 / SALES</span><img src="https://images.unsplash.com/photo-1551836022-d5d88e9218df?auto=format&fit=crop&w=900&q=85" alt="Business team planning sales"></div><div class="cat-body"><div class="cat-title"><strong>Sales & Follow-ups</strong><i data-lucide="arrow-up-right"></i></div><p>Capture leads, prepare proposals and keep opportunities moving.</p><div class="cat-foot"><span>Leads & proposals</span><b>Explore ↗</b></div></div></article>
+        <article class="category" onclick="openCategory('Finance & Invoicing')"><div class="cat-image"><span class="cat-number">04 / FINANCE</span><img src="https://images.unsplash.com/photo-1554224155-6726b3ff858f?auto=format&fit=crop&w=900&q=85" alt="Financial paperwork and calculator"></div><div class="cat-body"><div class="cat-title"><strong>Finance & Invoicing</strong><i data-lucide="arrow-up-right"></i></div><p>Prepare invoices, verify details and track payment status.</p><div class="cat-foot"><span>Billing & payments</span><b>Explore ↗</b></div></div></article>
+        <article class="category" onclick="openCategory('Documents & Contracts')"><div class="cat-image"><span class="cat-number">05 / DOCUMENTS</span><img src="https://images.unsplash.com/photo-1455390582262-044c15d2a5e6?auto=format&fit=crop&w=900&q=85" alt="Documents and notebook on desk"></div><div class="cat-body"><div class="cat-title"><strong>Documents & Contracts</strong><i data-lucide="arrow-up-right"></i></div><p>Organize agreements, extract details and monitor renewals.</p><div class="cat-foot"><span>Files & agreements</span><b>Explore ↗</b></div></div></article>
+        <article class="category" onclick="openCategory('Team & Task Management')"><div class="cat-image"><span class="cat-number">06 / TEAM</span><img src="https://images.unsplash.com/photo-1521737711867-e3b97375f902?auto=format&fit=crop&w=900&q=85" alt="Small team collaborating"></div><div class="cat-body"><div class="cat-title"><strong>Team & Tasks</strong><i data-lucide="arrow-up-right"></i></div><p>Assign work, follow progress and surface overdue tasks.</p><div class="cat-foot"><span>People & delivery</span><b>Explore ↗</b></div></div></article>
+        <article class="category" onclick="openCategory('Meetings & Communication')"><div class="cat-image"><span class="cat-number">07 / COMMUNICATION</span><img src="https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=900&q=85" alt="Laptop used for online communication"></div><div class="cat-body"><div class="cat-title"><strong>Meetings & Communication</strong><i data-lucide="arrow-up-right"></i></div><p>Bring email, WhatsApp and meeting follow-through together.</p><div class="cat-foot"><span>Messages & meetings</span><b>Explore ↗</b></div></div></article>
+        <article class="category" onclick="openCategory('Reporting & Administration')"><div class="cat-image"><span class="cat-number">08 / INSIGHTS</span><img src="https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=900&q=85" alt="Business analytics dashboard"></div><div class="cat-body"><div class="cat-title"><strong>Reporting & Admin</strong><i data-lucide="arrow-up-right"></i></div><p>Review business activity and prepare clear performance reports.</p><div class="cat-foot"><span>Summaries & insights</span><b>Explore ↗</b></div></div></article>
+      </div>
+    </section>
+
+    <section class="section" id="workflows">
+      <div class="section-head"><div><h2>AI workflows</h2><p>Repeatable processes your assistant can prepare and run across connected apps.</p></div><button class="text-link" onclick="notify('Showing all 12 workflow templates')">Browse all 12 <i data-lucide="arrow-right" style="width:13px"></i></button></div>
+      <div class="workflow-grid">
+        <article class="workflow"><div class="wf-top"><div class="wf-icon"><i data-lucide="user-plus"></i></div><span class="status">Ready to set up</span></div><h3>Client onboarding</h3><p>Turn a new request into a client record, checklist and approved welcome pack.</p><div class="wf-bottom"><small>7 steps · Client management</small><button onclick="openWorkflow('Client onboarding')">View workflow <i data-lucide="arrow-up-right" style="width:12px"></i></button></div></article>
+        <article class="workflow"><div class="wf-top"><div class="wf-icon"><i data-lucide="messages-square"></i></div><span class="status">Ready to set up</span></div><h3>Client follow-up</h3><p>Find pending conversations and prepare timely, context-aware follow-ups.</p><div class="wf-bottom"><small>6 steps · Communication</small><button onclick="openWorkflow('Client follow-up')">View workflow <i data-lucide="arrow-up-right" style="width:12px"></i></button></div></article>
+        <article class="workflow"><div class="wf-top"><div class="wf-icon"><i data-lucide="file-chart-column"></i></div><span class="status draft">Draft template</span></div><h3>Sales proposal</h3><p>Collect requirements, estimate project costs and prepare a proposal for review.</p><div class="wf-bottom"><small>7 steps · Sales</small><button onclick="openWorkflow('Sales proposal generation')">View workflow <i data-lucide="arrow-up-right" style="width:12px"></i></button></div></article>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><div><h2>Featured workflow</h2><p>A practical example of AI assistance with human approval built in.</p></div><span class="status">Example workflow</span></div>
+      <div class="featured">
+        <div class="featured-copy"><div class="eyebrow"><span class="dot"></span> Client management</div><h3>From first enquiry<br>to a welcomed client.</h3><p>Your assistant gathers the details, prepares the onboarding work and keeps track of what's missing. You review before anything is sent externally.</p><button class="btn btn-primary" onclick="openWorkflow('Client onboarding')">Explore this workflow <i data-lucide="arrow-up-right" style="width:13px"></i></button><div class="featured-meta"><span><i data-lucide="list-checks" style="width:13px"></i> 7 clear steps</span><span><i data-lucide="shield-check" style="width:13px"></i> Approval required</span></div></div>
+        <div class="flow-steps">
+          <div class="step"><span class="step-num">01</span><div><strong>Receive request</strong><small>Email, WhatsApp or form</small></div></div>
+          <div class="step"><span class="step-num">02</span><div><strong>Extract details</strong><small>Client and service needs</small></div></div>
+          <div class="step"><span class="step-num">03</span><div><strong>Create client record</strong><small>CRM or spreadsheet</small></div></div>
+          <div class="step"><span class="step-num">04</span><div><strong>Prepare checklist</strong><small>Documents and agreement</small></div></div>
+          <div class="step approval"><span class="step-num">05</span><div><strong>Human review & approval</strong><small>Owner checks the prepared documents before sending</small></div></div>
+          <div class="step"><span class="step-num">06</span><div><strong>Send approved pack</strong><small>Share with the new client</small></div></div>
+          <div class="step"><span class="step-num">07</span><div><strong>Track completion</strong><small>Follow missing information</small></div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="activity">
+      <div class="section-head"><div><h2>Keep work moving</h2><p>Useful places to pick up where you left off.</p></div><button class="text-link" onclick="notify('Opening activity timeline')">Open activity <i data-lucide="arrow-right" style="width:13px"></i></button></div>
+      <div class="activity-strip">
+        <div class="activity"><div class="activity-icon"><i data-lucide="clock-3"></i></div><div><strong>Pending approvals</strong><small>Review before sending</small></div></div>
+        <div class="activity"><div class="activity-icon"><i data-lucide="list-todo"></i></div><div><strong>Tasks & follow-ups</strong><small>See what needs attention</small></div></div>
+        <div class="activity"><div class="activity-icon"><i data-lucide="plug"></i></div><div><strong>Connected apps</strong><small>Manage your work tools</small></div></div>
+      </div>
+    </section>
+    <div class="footer">HelmUI · Small Businesses & Professionals · Designed for focused, human-guided work</div>
+  </main>
+</div>
+
+<div class="chat-overlay" id="chatOverlay" aria-hidden="true">
+ <section class="chat-panel" role="dialog" aria-modal="true" aria-label="AI assistant chat">
+  <header class="chat-head">
+   <div class="chat-brand"><i data-lucide="sparkles"></i></div>
+   <div class="chat-head-copy"><strong>Helm AI Assistant</strong><small><span class="online-dot"></span> Ready to help · Small Business workspace</small></div>
+   <div class="chat-head-actions">
+    <button title="New conversation" onclick="newChat()"><i data-lucide="square-pen" style="width:14px"></i></button>
+    <button title="Close assistant" onclick="closeChat()"><i data-lucide="x" style="width:15px"></i></button>
+   </div>
+  </header>
+  <div class="chat-context"><i data-lucide="shield-check"></i><span>Human approval is required before external actions.</span><b>Protected</b></div>
+  <div class="chat-messages" id="chatMessages" aria-live="polite">
+   <div class="chat-date">TODAY</div>
+   <div class="chat-row"><div class="chat-avatar"><i data-lucide="sparkles"></i></div><div><div class="chat-bubble"><p>Hi! I'm your Helm AI assistant. I can help organize your business, prepare documents, research information and work across your connected apps.</p><p><strong>What would you like to work on today?</strong></p></div><div class="chat-time">Helm AI · Just now</div></div></div>
+   <div class="chat-row"><div class="chat-avatar"><i data-lucide="sparkles"></i></div><div><div class="chat-bubble"><p>Here are a few things I can help with:</p><div class="chat-suggestion"><i data-lucide="user-round-plus"></i><span>Prepare a new client onboarding pack</span><i data-lucide="arrow-up-right"></i></div><div class="chat-suggestion"><i data-lucide="receipt"></i><span>Review invoices and payment follow-ups</span><i data-lucide="arrow-up-right"></i></div><div class="chat-suggestion"><i data-lucide="globe"></i><span>Research a supplier or business topic</span><i data-lucide="arrow-up-right"></i></div></div><div class="chat-time">Helm AI · Just now</div></div></div>
+  </div>
+  <div class="chat-typing" id="chatTyping"><span>Helm AI is thinking</span><span class="typing-dots"><span></span><span></span><span></span></span></div>
+  <footer class="chat-composer-wrap">
+   <div class="chat-quick">
+    <button type="button" onclick="sendQuick('Help me onboard a new client')">＋ Client onboarding</button>
+    <button type="button" onclick="sendQuick('Help me review outstanding invoices')">Invoice review</button>
+    <button type="button" onclick="sendQuick('Research a supplier for my business')">Research supplier</button>
+   </div>
+   <form class="chat-composer" onsubmit="sendChat(event)">
+    <textarea id="chatInput" rows="2" placeholder="Message your assistant… Ask it to plan, research or get work done." aria-label="Message your assistant"></textarea>
+    <div class="composer-bottom"><div class="composer-tools">
+     <button type="button" title="Attach a file" onclick="notify('File attachment is a prototype control')"><i data-lucide="paperclip" style="width:15px"></i></button>
+     <button type="button" title="Choose a tool" onclick="notify('Choose Computer or Browser from Work tools')"><i data-lucide="wrench" style="width:15px"></i></button>
+    </div><button class="composer-send" type="submit" title="Send message"><i data-lucide="arrow-up"></i></button></div>
+   </form>
+   <div class="chat-disclaimer">AI can make mistakes. Review important information before acting.</div>
+  </footer>
+ </section>
+</div>
+
+
+<nav class="mobile-bottom-nav" aria-label="Mobile app navigation">
+ <button class="active" data-mobile-tab="home" onclick="mobileNavigate('overview',this)"><i data-lucide="house"></i><span>Home</span></button>
+ <button data-mobile-tab="work" onclick="mobileNavigate('tools',this)"><i data-lucide="briefcase-business"></i><span>Work</span></button>
+ <button class="ai-tab" data-mobile-tab="assistant" onclick="openChat()"><i data-lucide="sparkles"></i><span>Ask AI</span></button>
+ <button data-mobile-tab="activity" onclick="mobileNavigate('activity',this)"><i data-lucide="activity"></i><span>Activity</span></button>
+ <button data-mobile-tab="menu" onclick="toggleSidebar()"><i data-lucide="menu"></i><span>Menu</span></button>
+</nav>
+
+<div class="toast" id="toast"></div>
+<div class="modal-backdrop" id="modalBackdrop" onclick="if(event.target===this)closeModal()">
+  <div class="modal">
+    <div class="modal-head"><h3 id="modalTitle">Workspace action</h3><button class="close" onclick="closeModal()"><i data-lucide="x"></i></button></div>
+    <p id="modalDescription">Review the details below.</p>
+    <div class="modal-preview" id="modalPreview"></div>
+    <div class="modal-actions"><button class="btn btn-light" onclick="closeModal()">Close</button><button class="btn btn-primary" id="modalPrimary" onclick="modalAction()">Continue <i data-lucide="arrow-right" style="width:13px"></i></button></div>
+  </div>
+</div>
+<script>
+let currentModalAction = null;
+
+function setDevicePreview(device){
+  document.body.classList.remove('device-tablet','device-mobile');
+  if(device==='tablet')document.body.classList.add('device-tablet');
+  if(device==='mobile')document.body.classList.add('device-mobile');
+  document.querySelectorAll('.device-btn').forEach(btn=>{
+    const active=btn.dataset.device===device;
+    btn.classList.toggle('active',active);
+    btn.setAttribute('aria-pressed',active?'true':'false');
+  });
+  if(window.lucide)lucide.createIcons();
+}
+document.querySelectorAll('.device-btn').forEach(btn=>btn.addEventListener('click',()=>setDevicePreview(btn.dataset.device)));
+
+function notify(message){const t=document.getElementById('toast');t.textContent=message;t.classList.add('show');clearTimeout(window.toastTimer);window.toastTimer=setTimeout(()=>t.classList.remove('show'),2600)}
+function toggleSidebar(){document.getElementById('sidebar').classList.toggle('open')}
+function openModal(type,title){
+ const b=document.getElementById('modalBackdrop'),h=document.getElementById('modalTitle'),d=document.getElementById('modalDescription'),p=document.getElementById('modalPreview'),a=document.getElementById('modalPrimary');
+ if(type==='assistant'){h.textContent='Ask your business assistant';d.textContent='Tell your assistant what you want to get done. It can plan the work, use connected apps and ask for your approval before external actions.';p.innerHTML='<strong>Try asking:</strong><br>“Prepare an onboarding pack for a new client.”<br>“Find the invoices that need follow-up.”<br>“Summarize today’s priorities.”';a.innerHTML='Start a conversation <i data-lucide="arrow-right" style="width:13px"></i>';currentModalAction=()=>notify('Assistant conversation is ready to start');}
+ else {h.textContent=title||'Workspace action';d.textContent='This is a design preview of the workspace interaction.';p.textContent='In the connected app, this action opens its dedicated workspace view.';a.textContent='Got it';currentModalAction=()=>closeModal()}
+ b.classList.add('open');if(window.lucide)lucide.createIcons();
+}
+function closeModal(){document.getElementById('modalBackdrop').classList.remove('open')}
+function modalAction(){if(currentModalAction)currentModalAction();closeModal()}
+function openCategory(name){openModal('info',name);document.getElementById('modalDescription').textContent='Business area · '+name;document.getElementById('modalPreview').innerHTML='<strong>Workspace section</strong><br>Manage related records, tasks, documents and AI-assisted actions in one focused place.'}
+function openWorkflow(name){openModal('info',name);document.getElementById('modalDescription').textContent='Workflow template · '+name;document.getElementById('modalPreview').innerHTML='<strong>Typical execution</strong><br>Collect information → prepare work → validate details → request human approval → perform approved actions → record the outcome.<br><br><em>External communication and consequential actions remain behind an approval step.</em>'}
+function openTool(tool){
+ const isComputer=tool==='computer';document.querySelectorAll('[data-nav]').forEach(x=>x.classList.remove('active'));document.getElementById(isComputer?'computerNav':'browserNav').classList.add('active');
+ openModal('info',isComputer?'Computer workspace':'Browser workspace');
+ document.getElementById('modalDescription').textContent=isComputer?'A dedicated place for desktop sessions, local app interaction and file-based work.':'A dedicated place for website navigation, online research and browser-based tasks.';
+ document.getElementById('modalPreview').innerHTML=isComputer?'<strong><i data-lucide="monitor" style="width:14px;vertical-align:middle"></i> Desktop session</strong><br>Session status: Ready<br>Available actions: Open session · View live desktop · Take control · Review session history':'<strong><i data-lucide="globe" style="width:14px;vertical-align:middle"></i> Browser session</strong><br>Session status: Ready<br>Available actions: Open website · Research pages · Navigate forms · Review browser session';
+ if(window.lucide)lucide.createIcons();
+}
+document.querySelectorAll('[data-nav]').forEach(btn=>btn.addEventListener('click',()=>{document.querySelectorAll('[data-nav]').forEach(x=>x.classList.remove('active'));btn.classList.add('active');const id=btn.dataset.nav;if(id==='computer'||id==='browser'){openTool(id);return}const target={overview:'overview',business:'business',workflows:'workflows',activity:'activity',clients:'business',documents:'business',apps:'tools'}[id];if(target)document.getElementById(target).scrollIntoView({behavior:'smooth'});if(window.innerWidth<850)document.getElementById('sidebar').classList.remove('open')}));
+
+
+function mobileNavigate(section,button){const target=document.getElementById(section);if(target)target.scrollIntoView({behavior:'smooth',block:'start'});document.querySelectorAll('.mobile-bottom-nav button').forEach(b=>b.classList.remove('active'));if(button)button.classList.add('active');}
+function openChat(){const o=document.getElementById('chatOverlay');o.classList.add('open');o.setAttribute('aria-hidden','false');document.body.style.overflow='hidden';setTimeout(()=>document.getElementById('chatInput').focus(),180);if(window.lucide)lucide.createIcons()}
+function closeChat(){const o=document.getElementById('chatOverlay');o.classList.remove('open');o.setAttribute('aria-hidden','true');document.body.style.overflow=''}
+function newChat(){document.getElementById('chatMessages').innerHTML='<div class="chat-date">NEW CONVERSATION</div><div class="chat-row"><div class="chat-avatar"><i data-lucide="sparkles"></i></div><div><div class="chat-bubble"><p>New conversation started. What would you like help with?</p></div><div class="chat-time">Helm AI · Just now</div></div></div>';if(window.lucide)lucide.createIcons();document.getElementById('chatInput').focus()}
+function addChatMessage(text,isUser=false){const box=document.getElementById('chatMessages'),row=document.createElement('div');row.className='chat-row'+(isUser?' user':'');const safe=text.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));row.innerHTML=isUser?'<div class="chat-avatar">YOU</div><div><div class="chat-bubble">'+safe.replace(/\n/g,'<br>')+'</div><div class="chat-time">You · Just now</div></div>':'<div class="chat-avatar"><i data-lucide="sparkles"></i></div><div><div class="chat-bubble">'+text+'</div><div class="chat-time">Helm AI · Just now</div></div>';box.appendChild(row);box.scrollTop=box.scrollHeight;if(window.lucide)lucide.createIcons()}
+function assistantReply(message){const m=message.toLowerCase();if(m.includes('onboard')||m.includes('client'))return '<p>I can help prepare a structured client onboarding process.</p><ul><li>Collect client and contact details</li><li>Identify the service and required documents</li><li>Create a client record and onboarding checklist</li><li>Prepare a welcome message and document pack</li></ul><p><strong>Before anything is sent:</strong> I’ll show you the prepared information for review and approval.</p><div class="chat-suggestion"><i data-lucide="list-checks"></i><span>Suggested next step: provide the client name and service required.</span></div>';if(m.includes('invoice')||m.includes('payment'))return '<p>For an invoice review, I would start by gathering the relevant invoice records and checking:</p><ul><li>Invoice number, date and customer</li><li>Due date and outstanding amount</li><li>Duplicate or inconsistent entries</li><li>Follow-up status</li></ul><p>Connect your accounting app or provide the invoice file, and I can help prepare a review. Any payment reminder will wait for your approval.</p>';if(m.includes('research')||m.includes('supplier')||m.includes('browser'))return '<p>I can use the <strong>Browser</strong> workspace to research websites, compare supplier information and summarize findings.</p><p>Tell me the supplier name, product or research question. I’ll organize the sources and findings for you to review before taking any next step.</p>';if(m.includes('computer')||m.includes('desktop')||m.includes('file'))return '<p>The <strong>Computer</strong> workspace is intended for guided work with desktop apps and files. Open Computer under Work tools to start or review a session.</p><p>I can help plan the steps and explain what needs your confirmation before changes are made.</p>';return '<p>I can help break that down into clear steps, gather the relevant information and prepare the work for your review.</p><p>To get started, share a little more context or attach the relevant document. I’ll confirm the plan before any consequential action.</p>'}
+function sendChat(event){if(event)event.preventDefault();const input=document.getElementById('chatInput'),message=input.value.trim();if(!message)return;addChatMessage(message,true);input.value='';const typing=document.getElementById('chatTyping');typing.classList.add('show');setTimeout(()=>{typing.classList.remove('show');addChatMessage(assistantReply(message));},850)}
+function sendQuick(message){document.getElementById('chatInput').value=message;sendChat()}
+document.getElementById('chatOverlay').addEventListener('click',e=>{if(e.target.id==='chatOverlay')closeChat()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeChat();closeModal()}});
+
+if(window.lucide)lucide.createIcons();
+</script>
+</body>
+</html>
