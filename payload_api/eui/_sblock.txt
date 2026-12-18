@@ -1,0 +1,2 @@
+prompt-chips"><button>Plan my study week</button><button>Break down an assignment</button><button>Prepare for an exam</button></div>
+ <div className="

@@ -1,0 +1,80 @@
+[
+  {
+    "id": "EUI-P1-landing",
+    "ok": true,
+    "note": "title='HelmUI Education' visibleRealEstate=False hasLeadsApiRef=False",
+    "shot": "payload_api\\eui\\P1_01_landing_desktop.png"
+  },
+  {
+    "id": "EUI-P1-cta",
+    "ok": true,
+    "note": "url=http://localhost:5173/login",
+    "shot": "payload_api\\eui\\P1_02_cta_to_login.png"
+  },
+  {
+    "id": "EUI-P2-login-generic",
+    "ok": true,
+    "note": "url=http://localhost:5173/login",
+    "shot": "payload_api\\eui\\P2_01_login_generic.png"
+  },
+  {
+    "id": "EUI-P2-teacher",
+    "ok": false,
+    "note": "url=http://localhost:5173/login/teacher",
+    "shot": "payload_api\\eui\\P2_02_login_teacher.png"
+  },
+  {
+    "id": "EUI-P2-student",
+    "ok": false,
+    "note": "url=http://localhost:5173/login/student",
+    "shot": "payload_api\\eui\\P2_03_login_student.png"
+  },
+  {
+    "id": "EUI-P2-oauth-start",
+    "ok": true,
+    "note": "oauth_request='http://localhost:5173/v1/auth/google/start?next=%2Fteacher%2Foverview' final=https://accounts.google.com/v3/signin/identifier?opparams=%253F&dsh=S1996963458%3A1797539798389436&access_type=online&client_id=773936325688-1q7gkkcvc91dj0kf6jie5p33l1pl1le5.apps.g",
+    "shot": "payload_api\\eui\\P2_04_google_oauth_redirect.png"
+  },
+  {
+    "id": "EUI-P2-callback-safe",
+    "ok": false,
+    "note": "url=http://127.0.0.1:8787/v1/auth/google/callback?code=fake&state=bad (expected safe redirect to login with auth_error; no crash)",
+    "shot": "payload_api\\eui\\P2_05_oauth_callback_invalid_state.png"
+  },
+  {
+    "id": "EUI-P3-select-ui",
+    "ok": false,
+    "note": "dev={'status': 200, 'body': {'ok': True, 'expiresAt': '2027-01-16T20:36:44.175Z', 'user': {'id': 'usr_dev_96f97b0a3351ed23', 'email': 'eui-norole@example.com', 'name': 'EUI NoRole', 'role': None}}} url=http://localhost:5173/login?selectRole=1&next=%2Fteacher%2Foverview",
+    "shot": "payload_api\\eui\\P3_01_role_select.png"
+  },
+  {
+    "id": "EUI-P3-role-persisted",
+    "ok": false,
+    "note": "url=http://localhost:5173/teacher me.role=teacher",
+    "shot": "payload_api\\eui\\P3_02_teacher_selected.png"
+  },
+  {
+    "id": "EUI-P3-role-locked-api",
+    "ok": true,
+    "note": "result={'status': 409, 'body': {'error': {'code': 'role_locked', 'message': 'Workspace role is fixed for this account. Contact support if you need help.', 'retryable': False}}}",
+    "shot": null
+  },
+  {
+    "id": "EUI-P3-redirect",
+    "ok": false,
+    "note": "url=http://localhost:5173/teacher",
+    "shot": "payload_api\\eui\\P3_03_wrong_workspace_redirect.png"
+  },
+  {
+    "id": "EUI-P6-restore",
+    "ok": false,
+    "note": "url=http://localhost:5173/teacher",
+    "shot": "payload_api\\eui\\P6_01_session_restore.png"
+  },
+  {
+    "id": "EUI-P6-restore-deep",
+    "ok": true,
+    "note": "url=http://localhost:5173/teacher/files",
+    "shot": "payload_api\\eui\\P6_02_restore_files.png"
+  }
+]

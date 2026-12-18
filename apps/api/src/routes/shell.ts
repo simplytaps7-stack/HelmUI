@@ -80,7 +80,7 @@ export async function getMePayload(userId: string) {
     getShellSummary(userId),
   ]);
   return {
-    user: { id: user.id, email: user.email, name: user.name, avatarUrl: user.avatarUrl },
+    user: { id: user.id, email: user.email, name: user.name, avatarUrl: user.avatarUrl, role: (user as any).role ?? null },
     preferences: { theme: preferences.theme, autoWorkflowRecording: (preferences as any).autoWorkflowRecording === true },
     identity: {
       name: identity.name,

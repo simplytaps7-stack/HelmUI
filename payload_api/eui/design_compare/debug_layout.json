@@ -1,0 +1,57 @@
+{
+  "sidebar": {
+    "position": "sticky",
+    "width": "1400px",
+    "height": "900px",
+    "top": "0px",
+    "left": "auto",
+    "display": "flex",
+    "marginLeft": "0px",
+    "overflow": "auto"
+  },
+  "main": {
+    "marginLeft": "0px",
+    "display": "flex",
+    "width": "1400px",
+    "minHeight": "900px",
+    "padding": "0px"
+  },
+  "td": {
+    "display": "block",
+    "position": "static",
+    "overflow": "visible",
+    "minHeight": "0px",
+    "fontSize": "16px",
+    "backgroundColor": "rgba(0, 0, 0, 0)"
+  },
+  "sidebarRect": {
+    "x": 0,
+    "y": -403.71875,
+    "width": 1400,
+    "height": 900,
+    "top": -403.71875,
+    "right": 1400,
+    "bottom": 496.28125,
+    "left": 0
+  },
+  "mainRect": {
+    "x": 0,
+    "y": -13270,
+    "width": 1400,
+    "height": 13766.28125,
+    "top": -13270,
+    "right": 1400,
+    "bottom": 496.28125,
+    "left": 0
+  },
+  "tdRect": {
+    "x": 0,
+    "y": -14170,
+    "width": 1400,
+    "height": 15713.15625,
+    "top": -14170,
+    "right": 1400,
+    "bottom": 1543.15625,
+    "left": 0
+  }
+}

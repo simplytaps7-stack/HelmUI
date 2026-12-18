@@ -7,6 +7,7 @@ import type { ActionProposal, AgentArtifact, AgentTask, AgentWorkspace, Artifact
 import { initialAgent, initialThreads, initialWorkspace } from './mockData';
 import { browserAddress, browserSite, nowIso, uid } from './utils';
 
+type WorkspaceRole = 'teacher' | 'student';
 type Ctx = {
   workspace: Workspace; agent: AgentWorkspace; threads: Thread[]; section: Section; detail?: Detail; threadId: string; toast: string;
   aiMode: AiMode; aiLabel: string; aiBusy: boolean; stopReply: () => void;
@@ -31,7 +32,9 @@ type Ctx = {
   computerTab: 'Browser' | 'Desktop' | 'Terminal' | 'Files'; setComputerTab: (tab: 'Browser' | 'Desktop' | 'Terminal' | 'Files') => void;
   desktopMinimized: boolean; setDesktopMinimized: (v: boolean) => void;
   desktopWarmed: boolean; warmDesktop: () => void;
-  shellReady: boolean; shellError?: string;
+  role: WorkspaceRole | null; roleLoading: boolean; setRole: (role: WorkspaceRole) => Promise<void>;
+  logout: () => Promise<void>;
+  shellReady: boolean; shellError?: string; authRequired: boolean;
 };
 
 const Store = createContext<Ctx | null>(null);
@@ -134,6 +137,8 @@ export function Provider({ children }: { children: ReactNode }) {
   const [shellReady, setShellReady] = useState(false);
   const [shellError, setShellError] = useState<string | undefined>();
   const [authRequired, setAuthRequired] = useState(false);
+  const [role, setRoleState] = useState<WorkspaceRole | null>(null);
+  const [roleLoading, setRoleLoading] = useState(false);
   const backendUnavailableRef = useRef(false);
   const [computeModeByThread, setComputeModeByThread] = useState<Record<string, 'browser' | 'desktop'>>(() => ls('helm:computeModeByThread', {} as any));
   const [computerTab, setComputerTab] = useState<'Browser' | 'Desktop' | 'Terminal' | 'Files'>('Desktop');
@@ -152,6 +157,7 @@ export function Provider({ children }: { children: ReactNode }) {
   const applyShell = (me: MePayload, threadDtos: ThreadDto[], notifDtos: NotificationDto[], actions: ActionDto[] = [], tasks: TaskDto[] = [], activity: ActivityDto[] = [], mail: MailDto[] = [], events: CalendarEventDto[] = [], files: FileDto[] = [], ideas: IdeaDto[] = [], drafts: any[] = []) => {
         setThemeState(me.preferences?.theme === 'muse' ? 'paper' : (me.preferences?.theme || 'paper'));
         setAutoWorkflowRecordingState((me.preferences as any)?.autoWorkflowRecording === true);
+        setRoleState((me.user as any).role === 'teacher' || (me.user as any).role === 'student' ? (me.user as any).role : null);
     setWorkspace(w => ({ ...w, profile: { name: me.user.name, email: me.user.email }, preferences: (me.preferences || {}) as any, actions: actions.map(actionFromDto), activity: activity.map(activityFromDto), mail: mail.map((m:any)=>({ id:m.id, threadId:m.threadId||m.id, from:m.from, sender:m.sender, to:m.to||[], subject:m.subject, body:m.body||m.snippet||'', snippet:m.snippet||'', date:m.date, unread:!!m.unread, label:m.label||'inbox', attachments:(m.attachments||[]).map((a:any)=>typeof a==='string'?a:(a?.id||a?.name||'attachment')) })), drafts: (drafts||[]).map((d:any)=>({ id:d.id, to:d.to||[], cc:d.cc||[], bcc:d.bcc||[], subject:d.subject||'', body:d.body||'', attachmentIds:d.attachmentIds||[], threadId:d.threadId||null, status:d.status||'draft', updatedAt:d.updatedAt, createdAt:d.createdAt })), events: events.map((e:any)=>({ id:e.id, calendarId:e.calendarId||'primary', title:e.title, start:e.start, end:e.end, allDay:!!e.allDay, timeZone:e.timeZone||'UTC', location:e.location||'', description:e.description||'', attendees:e.attendees||[] })), files: files.map(fileFromDto) }));
     setAgent(a => ({
       ...a,
@@ -218,13 +224,19 @@ export function Provider({ children }: { children: ReactNode }) {
       try {
         me = await api.get<MePayload>('/v1/me');
       } catch (e) {
-        // Dev convenience: auto-create a local dev session when available (no Google login prompt).
-        const dev = await api.post<any>('/v1/auth/dev-session', {}).catch(() => null);
+        // Preserve dev auth (D4) but do not force auto-login on public Education routes.
+        const path = typeof window !== 'undefined' ? window.location.pathname : '/';
+        const publicRoute = path === '/' || path.startsWith('/login');
+        const wantsDev = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('devSession') === '1';
+        const loggedOut = typeof window !== 'undefined' && sessionStorage.getItem('helm_logged_out') === '1';
+        if (loggedOut && typeof window !== 'undefined') sessionStorage.removeItem('helm_logged_out');
+        const dev = ((!publicRoute && !loggedOut) || wantsDev)
+          ? await api.post<any>('/v1/auth/dev-session', {}).catch(() => null)
+          : null;
         if (dev && dev.ok) {
           me = await api.get<MePayload>('/v1/me').catch(() => null);
         }
         if (!me) {
-          // Production/disabled-dev-session fallback: show sign-in screen.
           setAuthRequired(true);
           setShellError(undefined);
           setShellReady(true);
@@ -247,6 +259,7 @@ export function Provider({ children }: { children: ReactNode }) {
       applyShell(me, threadsRes.threads || [], notifsRes.notifications || [], actionsRes.actions || [], tasksRes.tasks || [], activityRes.activity || [], mailRes.mail || [], calRes.events || [], filesRes.files || [], ideasRes.ideas || [], draftsRes.drafts || []);
       backendUnavailableRef.current = false;
       setShellError(undefined);
+      setAuthRequired(false);
       const active = (threadsRes.threads || []).find(t => t.id === threadId) ? threadId : ((threadsRes.threads || []).find(t => t.isMain)?.id || (threadsRes.threads || [])[0]?.id || 'main');
       setThreadId(active);
       await loadThreadMessages(active);
@@ -256,10 +269,11 @@ export function Provider({ children }: { children: ReactNode }) {
       backendUnavailableRef.current = isUnavailable;
       const msg = isUnavailable ? undefined : (err instanceof ApiClientError ? `${err.code}: ${err.message}` : err instanceof Error ? err.message : 'Failed to load shell');
       setShellError(msg);
-      setShellReady(true);
       if (!isUnavailable && err instanceof ApiClientError && err.status === 401) {
-        notify('Sign in required.');
+        setAuthRequired(true);
+        setRoleState(null);
       }
+      setShellReady(true);
     }
   };
 
@@ -815,8 +829,29 @@ export function Provider({ children }: { children: ReactNode }) {
         throw err;
       }
     },
-    shellReady, shellError, authRequired,
-  }), [workspace, agent, threads, section, detail, threadId, toast, aiMode, aiLabel, aiBusy, theme, autoWorkflowRecording, shellReady, shellError, authRequired, computerTab, desktopMinimized, desktopWarmed]); // eslint-disable-line react-hooks/exhaustive-deps
+    shellReady, shellError, authRequired, role, roleLoading,
+    setRole: async (nextRole: WorkspaceRole) => {
+      setRoleLoading(true);
+      try {
+        const res = await api.post<{ ok: boolean; role: WorkspaceRole }>('/v1/me/role', { role: nextRole });
+        setRoleState(res.role);
+        notify(nextRole === 'teacher' ? 'Teacher workspace selected.' : 'Student workspace selected.');
+      } finally {
+        setRoleLoading(false);
+      }
+    },
+    logout: async () => {
+      try { await api.post('/v1/auth/logout', {}); } catch {}
+      try { sessionStorage.setItem('helm_logged_out','1'); } catch {}
+      setAuthRequired(true);
+      setRoleState(null);
+      setWorkspace(initialWorkspace);
+      setAgent(initialAgent);
+      setThreads(initialThreads);
+      setSection('chat');
+      setDetail(undefined);
+    },
+  }), [workspace, agent, threads, section, detail, threadId, toast, aiMode, aiLabel, aiBusy, theme, autoWorkflowRecording, shellReady, shellError, authRequired, role, roleLoading, computerTab, desktopMinimized, desktopWarmed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return createElement(Store.Provider, { value }, children);
 }

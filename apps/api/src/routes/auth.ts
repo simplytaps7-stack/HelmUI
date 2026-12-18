@@ -12,6 +12,7 @@ export const authRouter = Router();
 const devSessionSchema = z.object({
   email: z.string().email().optional(),
   name: z.string().trim().min(1).max(200).optional(),
+  role: z.enum(["teacher", "student"]).optional(),
 }).strict().optional();
 
 function cookieSecure() {
@@ -34,7 +35,12 @@ function safeNext(next: unknown) {
   const v = typeof next === "string" ? next : "";
   if (!v.startsWith("/")) return "/";
   if (v.startsWith("//")) return "/";
+  // Prevent protocol-relative/open redirects; allow only in-app paths.
   return v;
+}
+
+function nextForRole(role: unknown) {
+  return role === "teacher" ? "/teacher" : role === "student" ? "/student" : "/login?selectRole=1";
 }
 function base64url(buf: Buffer) { return buf.toString("base64url"); }
 function sha256base64url(s: string) { return base64url(createHash("sha256").update(s).digest()); }
@@ -111,11 +117,11 @@ authRouter.get("/google/callback", async (req, res, next) => {
     const code = typeof req.query.code === "string" ? req.query.code : "";
     const cookieState = getSessionTokenFromCookieHeader(req.headers.cookie, "helm_google_oauth_state");
     if (!state || !code || !cookieState || cookieState !== state) {
-      throw new AppError({ code: "invalid_oauth_state", message: "Invalid Google OAuth state", status: 400, retryable: false });
+      return res.redirect(`${env.APP_WEB_URL.replace(/\/$/, "")}/login?auth_error=${encodeURIComponent("invalid_oauth_state")}`);
     }
     const row = await consumeOAuthState("google", state);
     if (!row || !row.codeVerifier) {
-      throw new AppError({ code: "invalid_oauth_state", message: "OAuth state expired or invalid", status: 400, retryable: false });
+      return res.redirect(`${env.APP_WEB_URL.replace(/\/$/, "")}/login?auth_error=${encodeURIComponent("oauth_state_expired")}`);
     }
     const token = await exchangeGoogleCode(code, row.codeVerifier);
     if (!token.access_token) throw new AppError({ code: "google_oauth_failed", message: "Google token response missing access_token", status: 502, retryable: true });
@@ -132,10 +138,23 @@ authRouter.get("/google/callback", async (req, res, next) => {
     res.clearCookie("helm_google_oauth_state", { path: "/" });
     res.cookie(SESSION_COOKIE_NAME, session.token, cookieOptions(session.expiresAt));
     const nextPath = safeNext(row.redirectTo || "/");
-    const target = new URL(nextPath, env.APP_WEB_URL);
+    const role = (user as any)?.role as "teacher" | "student" | null;
+    const inferred = nextPath.startsWith("/teacher") ? "teacher" : nextPath.startsWith("/student") ? "student" : null;
+    let targetPath = nextPath;
+    if (role === "teacher" || role === "student") {
+      if (nextPath === "/" || nextPath.startsWith("/login") || (inferred && inferred !== role)) targetPath = nextForRole(role);
+      else targetPath = nextPath;
+    } else {
+      const pick = inferred;
+      targetPath = pick ? `/login/${pick}?selectRole=1&next=${encodeURIComponent(nextForRole(pick))}` : `/login?selectRole=1&next=${encodeURIComponent("/")}`;
+    }
+    const target = new URL(targetPath, env.APP_WEB_URL);
     target.searchParams.set("auth", "google");
     res.redirect(target.toString());
-  } catch (err) { next(err); }
+  } catch (err) {
+    const msg = err instanceof AppError ? err.code : "google_oauth_failed";
+    return res.redirect(`${env.APP_WEB_URL.replace(/\/$/, "")}/login?auth_error=${encodeURIComponent(msg)}`);
+  }
 });
 
 function getSessionTokenFromCookieHeader(header: string | undefined, name: string): string | undefined {

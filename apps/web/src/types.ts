@@ -1,4 +1,7 @@
-﻿export type Section = 'chat' | 'activity' | 'workflow' | 'onesphere' | 'ideas' | 'goals' | 'library' | 'tasks' | 'memory' | 're-overview' | 're-leads' | 're-properties' | 're-deals' | 're-marketing' | 're-workflows' | 're-calendar' | 're-team' | 're-documents' | 're-reports' | 'computer' | 'apps' | 'mail' | 'calendar' | 'files' | 'connections' | 'today';
+﻿export type Section = 'chat' | 'activity' | 'workflow' | 'onesphere' | 'ideas' | 'goals' | 'library' | 'tasks' | 'memory' | 'computer' | 'apps' | 'mail' | 'calendar' | 'files' | 'connections' | 'today'
+  | 'ed-overview' | 'ed-classes' | 'ed-students' | 'ed-timetable' | 'ed-lessons' | 'ed-assignments' | 'ed-attendance' | 'ed-assessments' | 'ed-progress' | 'ed-communication' | 'ed-resources'
+  | 'ed-study' | 'ed-learning' | 'ed-assignments-student' | 'ed-exams' | 'ed-documents' | 'ed-scholarships' | 'ed-applications' | 'ed-student-communication' | 'ed-student-progress';
+export type WorkspaceRole = 'teacher' | 'student';
 export type WorkspaceMode = 'sample' | 'live';
 export interface Mail {
   id: string; threadId: string; from: string; sender: string; to: string[]; subject: string; body: string; snippet?: string; date: string; unread: boolean; label: string; attachments: string[];

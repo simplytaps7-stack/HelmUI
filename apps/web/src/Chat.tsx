@@ -357,8 +357,8 @@ export default function ChatScreen() {
   function submit() { const text = draft.trim(); if (!text || busy || aiBusy || uploading) return; send(text); }
 
   const starters: { label: string; run: () => void }[] = [
-    { label: 'Summarize my property leads', run: () => send('Summarize my property leads and what needs attention today.') },
-    { label: 'Prepare a follow-up plan for today', run: () => send('Prepare a follow-up plan for today for my real-estate leads.') },
+    { label: 'Summarize my deadlines', run: () => send('Summarize my assignments, deadlines, and what needs attention today.') },
+    { label: 'Prepare a follow-up plan for today', run: () => send('Help me create a practical lesson or study plan for this week based on my goals and schedule.') },
     { label: 'Compare recent listings in Whitefield', run: () => send('Compare recent listings in Whitefield and highlight the best options.') },
     { label: 'Review pending approvals', run: () => send('Show pending approvals and what needs my review.') },
   ];

@@ -1,14 +1,17 @@
 ﻿import { Router } from "express";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError, validateBody } from "../middleware/errors.js";
 import { getDb } from "../db/client.js";
-import { userPreferences } from "../db/schema.js";
+import { userPreferences, users } from "../db/schema.js";
 import { aiUsageToday } from "../lib/ai.js";
 import { aiLimits } from "../config/env.js";
+import { z } from "zod";
 import { getMePayload, getOrCreatePreferences, preferencesPatchSchema } from "./shell.js";
 
 export const meRouter = Router();
+
+const roleSchema = z.object({ role: z.enum(["teacher", "student"]) }).strict();
 
 meRouter.get("/", requireAuth, async (req, res, next) => {
   try {
@@ -33,6 +36,28 @@ meRouter.patch("/preferences", requireAuth, validateBody(preferencesPatchSchema)
     }
     const preferences = await getOrCreatePreferences(userId);
     res.json({ preferences: { theme: preferences.theme, autoWorkflowRecording: (preferences as any).autoWorkflowRecording === true } });
+  } catch (err) {
+    next(err);
+  }
+});
+
+meRouter.post("/role", requireAuth, validateBody(roleSchema), async (req, res, next) => {
+  try {
+    const userId = req.user!.id;
+    const role = (req.body as { role: "teacher" | "student" }).role;
+    const db = getDb();
+    const [existing] = await db.select({ role: (users as any).role }).from(users).where(eq(users.id, userId)).limit(1);
+    const current = ((existing as any)?.role ?? null) as string | null;
+    if (current === "teacher" || current === "student") {
+      if (current === role) return res.json({ ok: true, role: current, changed: false });
+      return next(new AppError({ code: "role_locked", message: "Workspace role is fixed for this account. Contact support if you need help.", status: 409, retryable: false }));
+    }
+    await db.update(users).set({ role, updatedAt: new Date() } as any).where(and(eq(users.id, userId), isNull((users as any).role)));
+    const [after] = await db.select({ role: (users as any).role }).from(users).where(eq(users.id, userId)).limit(1);
+    const saved = ((after as any)?.role ?? null) as string | null;
+    if (saved !== "teacher" && saved !== "student") return next(new AppError({ code: "role_not_set", message: "Could not set workspace role.", status: 500, retryable: true }));
+    if (saved !== role) return next(new AppError({ code: "role_locked", message: "Workspace role is fixed for this account.", status: 409, retryable: false }));
+    res.json({ ok: true, role: saved, changed: true });
   } catch (err) {
     next(err);
   }

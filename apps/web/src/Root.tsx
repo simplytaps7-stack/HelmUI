@@ -1,22 +1,12 @@
 // @ts-nocheck
 import { lazy, Suspense, useEffect, useState } from "react";
-import AppShell from "./App";
 import { DesktopWindowView } from "./DesktopConsole";
+import EducationApp from "./education/EducationApp";
 
-// CopilotKit is large, so it is loaded only once we know the runtime is usable.
-// Builds for static hosting (e.g. the Claude artifact preview) set VITE_DISABLE_COPILOT=1,
-// which removes CopilotKit from the bundle entirely.
 const COPILOT_OFF = import.meta.env.VITE_DISABLE_COPILOT === "1";
 const CopilotLayer = COPILOT_OFF ? null : lazy(() => import("./CopilotLayer"));
-
 const runtimeUrl = (import.meta.env.VITE_COPILOT_RUNTIME_URL as string | undefined) || "/api/copilotkit";
 
-/**
- * The runtime is "available" only when it answers without a server error.
- * 404 = no runtime, 503 = runtime up but OPENAI_API_KEY missing, 5xx = proxy/API down.
- * Previously anything except 404 enabled CopilotKit, which showed a blocking
- * error banner whenever the API key was missing.
- */
 async function runtimeAvailable(): Promise<boolean> {
   try {
     const r = await fetch(runtimeUrl, { method: "GET" });
@@ -41,7 +31,7 @@ export default function Root() {
 
   return (
     <>
-      <AppShell />
+      <EducationApp />
       {copilotEnabled && CopilotLayer && (
         <Suspense fallback={null}>
           <CopilotLayer runtimeUrl={runtimeUrl} />

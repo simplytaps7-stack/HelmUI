@@ -1204,3 +1204,25 @@ eplication checkpoint has wrong magic 2001363197 instead of 307747550; no 5432 l
 - Backend: additive `re_leads` schema+migration; CRUD/list/detail/update/delete(archive) with search/filter/pagination/status/follow-up/notes; Zod validation; owner/tenant scoped by `user_id`.
 - Web: wire existing Leads screen + RE overview lead stats to real API/store; create/edit/status/notes/follow-up/archive UI; loading/empty/error states; remove static lead fallbacks from operational Leads surfaces.
 - DoD: required APIs work; persisted in DB; Leads UI uses real backend; RE overview lead stats backend-backed; owner isolation verified; API/web typechecks pass; relevant tests pass; production build passes; evidence in Docs/test.md/implement.md.
+## Education UI Replacement (EUI, Real Estate -> Education) — approved 2026-12-17 (D1=B, D2=fixed role, D3=A, D4=real Google/dev auth, D5=B routes, D6=reuse+placeholders, D7=web-only)
+- Gate: user explicitly approved full implementation in one go and selected decisions. `Docs/Plan_Backend.md` read-only. Step doc: `Docs/educaton/education_ui_replacement_step.md`.
+- [ ] EUI-00 Gate/docs aligned (this section + test/approve entries) before code.
+- [ ] EUI-01 DB role field (`teacher|student`, nullable legacy) + migration + `/v1/me` role exposure.
+- [ ] EUI-02 One-time role selection endpoint, server-side enforced; role fixed after set.
+- [ ] EUI-03 Auth preserved: Google OAuth/dev-session/CSRF/session/logout/redirect safety.
+- [ ] EUI-04 Web routes `/`, `/login`, `/login/teacher`, `/login/student`, `/teacher/*`, `/student/*` with role guards.
+- [ ] EUI-05 Education landing/login/teacher/student workspaces replace RE UI; shared Helm modules reused.
+- [ ] EUI-06 RE removed from active web UI only; no `/v1/re/leads` web calls; RE API/schema untouched.
+- [ ] EUI-07 Typecheck/build/tests/browser verification evidence + known limitations.
+
+### EUI file map
+- API: `apps/api/src/db/schema.ts`, `apps/api/src/db/migrations/0026_user_role.sql`, `apps/api/src/db/migrations/meta/*journal*` (drizzle), `apps/api/src/routes/shell.ts`, `apps/api/src/routes/me.ts`, `apps/api/src/routes/auth.ts`
+- Web: `apps/web/src/Root.tsx`, `apps/web/src/App.tsx`, `apps/web/src/store.tsx`, `apps/web/src/types.ts`, `apps/web/src/api.ts`, `apps/web/src/Chat.tsx`, `apps/web/src/styles.css`, `apps/web/src/main.tsx`, `apps/web/src/mockData.ts`, `apps/web/index.html`, `apps/web/src/education/*`
+- Docs: `Docs/educaton/education_ui_replacement_step.md`, `Docs/steps.md`, `Docs/test.md`, `Docs/approve.md`, `Docs/implement.md`
+
+### EUI acceptance (must pass)
+- No broken Google sign-in/session/logout/redirect loop; dev-session still works only where allowed.
+- Role persisted server-side; wrong workspace URL redirects to correct role workspace; null-role legacy user selects role once.
+- Both workspaces complete and navigable; shared Helm chat/memory/activity/workflows/approvals/overview/apps/connectors/computer/browser preserved.
+- Unsupported education sections clearly labeled placeholders, no fake persistence.
+- No RE UI strings/routes in active web runtime; no `/v1/re/leads` request from web.

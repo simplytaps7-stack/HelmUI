@@ -6,6 +6,7 @@ import { DeviceProvider } from './device'
 import { Provider } from './store'
 import '@fontsource-variable/plus-jakarta-sans'
 import './styles.css'
+import './education/education.css'
 
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

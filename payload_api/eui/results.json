@@ -1,0 +1,44 @@
+[
+  {
+    "id": "EUI-P1-desktop",
+    "ok": false,
+    "note": "title='HelmUI Education' hasRealEstate=True",
+    "shot": "C:/Users/Tapas/Documents/projects/Dubai_final/HelmUI/payload_api/eui/01_landing_desktop.png"
+  },
+  {
+    "id": "EUI-P1-cta",
+    "ok": true,
+    "note": "url=http://localhost:5173/login",
+    "shot": "C:/Users/Tapas/Documents/projects/Dubai_final/HelmUI/payload_api/eui/02_login_from_cta.png"
+  },
+  {
+    "id": "EUI-P2-teacher",
+    "ok": true,
+    "note": "url=http://localhost:5173/login/teacher",
+    "shot": "C:/Users/Tapas/Documents/projects/Dubai_final/HelmUI/payload_api/eui/03_login_teacher.png"
+  },
+  {
+    "id": "EUI-P2-student",
+    "ok": true,
+    "note": "url=http://localhost:5173/login/student",
+    "shot": "C:/Users/Tapas/Documents/projects/Dubai_final/HelmUI/payload_api/eui/04_login_student.png"
+  },
+  {
+    "id": "EUI-P2-oauth-start",
+    "ok": true,
+    "note": "oauth_request='http://localhost:5173/v1/auth/google/start?next=%2Fstudent' final_url=https://accounts.google.com/v3/signin/identifier?opparams=%253F&dsh=S-1979475657%3A1797538861343981&access_type=online&client_id=773936325688-1q7gkkcvc91dj0kf6j",
+    "shot": "C:/Users/Tapas/Documents/projects/Dubai_final/HelmUI/payload_api/eui/05_google_oauth_redirect.png"
+  },
+  {
+    "id": "EUI-P3-select-ui",
+    "ok": false,
+    "note": "devSessionNoRole={'status': 200, 'body': '{\"ok\":true,\"expiresAt\":\"2027-01-16T20:21:06.026Z\",\"user\":{\"id\":\"usr_local_dev\",\"email\":\"tapas@example.com\",\"name\":\"Tapas\",\"role\":\"student\"}}'} url=http://localhost:5173/student",
+    "shot": "C:/Users/Tapas/Documents/projects/Dubai_final/HelmUI/payload_api/eui/06_role_select.png"
+  },
+  {
+    "id": "EUI-RUNTIME",
+    "ok": false,
+    "note": "exception: Locator.click: Timeout 30000ms exceeded.\nCall log:\n  - waiting for get_by_role(\"button\", name=\"Confirm Teacher workspace\")\n",
+    "shot": null
+  }
+]

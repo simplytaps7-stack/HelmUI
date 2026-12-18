@@ -50,7 +50,7 @@ export const api = {
 };
 
 export type MePayload = {
-  user: { id: string; email: string; name: string; avatarUrl?: string | null };
+  user: { id: string; email: string; name: string; avatarUrl?: string | null; role?: "teacher" | "student" | null };
   preferences: { theme: string; autoWorkflowRecording?: boolean };
   identity: { name: string; tone: "warm" | "concise" | "thoughtful"; avatar: "sky" | "sand" | "lilac"; showChatUpdates: boolean };
   summary: { unreadNotifications: number; awaitingApprovals: number; newIdeas: number; activeTask: null | { id: string; title: string; status: string }; threadCount: number };

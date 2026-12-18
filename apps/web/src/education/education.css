@@ -1,0 +1,171 @@
+
+/* Education UI (EUI) - scoped */
+:root{--edu-ink:#1f2a24;--edu-muted:#6f7b73;--edu-teal:#147b6d;--edu-teal-deep:#0d6257;--edu-bg:#f7f5f0;--edu-line:#e6e8e1;--edu-card:#fff;}
+.edu-landing{font-family:"DM Sans",system-ui,sans-serif;color:var(--edu-ink);background:linear-gradient(180deg,#e7f1ec 0%,#f4f7f3 36%,#f8f7f3 100%);min-height:100vh}
+.edu-landing a{text-decoration:none;color:inherit}
+.edu-wrap{max-width:1180px;margin:0 auto;padding:0 28px}
+.edu-topbar{display:flex;align-items:center;justify-content:space-between;padding:22px 0}
+.edu-brand{display:flex;align-items:center;gap:12px}
+.edu-brandmark{width:42px;height:42px;border-radius:14px;background:var(--edu-teal);display:grid;place-items:center;color:#fff;box-shadow:0 8px 18px #147b6d28}
+.edu-brandname{font:800 20px/1 "Plus Jakarta Sans",system-ui,sans-serif;letter-spacing:-.8px}
+.edu-brandname span{color:var(--edu-teal)}
+.edu-brandname small{display:block;margin-top:4px;font:700 9px/1 "DM Sans",sans-serif;letter-spacing:2px;color:#7a8780}
+.edu-navlinks{display:flex;gap:24px;color:#5e6d66;font-size:13px}
+.edu-cta{display:inline-flex;align-items:center;gap:10px;background:var(--edu-teal);color:#fff;border:0;border-radius:14px;padding:12px 20px;font:700 13px "Plus Jakarta Sans",sans-serif;cursor:pointer;box-shadow:0 10px 22px #147b6d25}
+.edu-cta:hover{background:var(--edu-teal-deep)}
+.edu-cta.secondary{background:#fff;color:#2f3c36;border:1px solid var(--edu-line);box-shadow:none}
+.edu-hero{display:grid;grid-template-columns:1.05fr .95fr;gap:28px;align-items:center;padding:28px 0 24px}
+.edu-pill{display:inline-flex;align-items:center;gap:8px;padding:8px 13px;border-radius:999px;background:#fff;border:1px solid #d8e6de;color:#3a7266;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase}
+.edu-dot{width:7px;height:7px;border-radius:50%;background:#36a184;box-shadow:0 0 0 4px #36a18420}
+.edu-hero h1{font:700 clamp(40px,5vw,62px)/1.08 "Plus Jakarta Sans",system-ui,sans-serif;letter-spacing:-3px;margin:22px 0 18px;max-width:700px}
+.edu-hero h1 em{font-style:normal;color:var(--edu-teal)}
+.edu-hero p{font-size:16px;line-height:1.85;color:#65736c;max-width:560px;margin:0 0 28px}
+.edu-hero-actions{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.edu-hero-note{margin-top:18px;font-size:12px;color:#7b8780}
+.edu-visual{position:relative;min-height:430px}
+.edu-visual-card{background:#fff;border:1px solid #edf0eb;border-radius:28px;box-shadow:0 24px 60px #29463b14;overflow:hidden}
+.edu-visual-card img{width:100%;height:430px;object-fit:cover;display:block;filter:saturate(.8) brightness(.97)}
+.edu-float{position:absolute;background:#fff;border:1px solid #edf0eb;border-radius:18px;box-shadow:0 18px 40px #29463b18;padding:14px 16px}
+.edu-float.one{left:-18px;bottom:34px;min-width:210px}
+.edu-float.two{right:-10px;top:28px;display:flex;gap:12px;align-items:center}
+.edu-float .mini-label{font-size:10px;color:#7e8a83;text-transform:uppercase;letter-spacing:1px;font-weight:700}
+.edu-float strong{display:block;margin:6px 0 2px;font:700 16px "Plus Jakarta Sans",sans-serif}
+.edu-float small{color:#74807a;font-size:11px}
+.edu-float-icon{width:34px;height:34px;border-radius:10px;background:#e9f4ef;color:var(--edu-teal);display:grid;place-items:center;font-weight:800}
+.edu-section{padding:34px 0 10px}
+.edu-section-head{max-width:560px;margin-bottom:28px}
+.edu-eyebrow{font-size:11px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:var(--edu-teal);margin-bottom:12px}
+.edu-section h2{font:700 clamp(28px,3.5vw,42px)/1.15 "Plus Jakarta Sans",sans-serif;letter-spacing:-1.8px;margin:0 0 12px}
+.edu-section-head p{color:#6a7770;line-height:1.8;margin:0}
+.edu-features{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.edu-feature{background:#fff;border:1px solid var(--edu-line);border-radius:22px;padding:24px;box-shadow:0 8px 24px #29463b08}
+.edu-feature-icon{width:46px;height:46px;border-radius:14px;background:#ebf5f1;color:var(--edu-teal);display:grid;place-items:center;margin-bottom:18px}
+.edu-feature h3{font:700 17px "Plus Jakarta Sans",sans-serif;margin:0 0 8px;letter-spacing:-.4px}
+.edu-feature p{margin:0;color:#6d7972;font-size:13px;line-height:1.75}
+.edu-workflow{margin:26px 0 10px;background:#173f37;color:#e6efeb;border-radius:30px;padding:34px;display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:center}
+.edu-workflow h2{font:700 clamp(30px,3.5vw,46px)/1.12 "Plus Jakarta Sans",sans-serif;letter-spacing:-2px;margin:10px 0 14px;color:#fff}
+.edu-workflow p{color:#bfd0c8;line-height:1.85;margin:0;max-width:440px}
+.edu-steps{display:grid;gap:14px}
+.edu-step{display:flex;gap:14px;align-items:flex-start;padding:14px 0;border-bottom:1px solid #2d5750}
+.edu-step:last-child{border-bottom:0}
+.edu-step-num{width:30px;height:30px;border-radius:10px;background:#26544c;color:#d6ebe4;display:grid;place-items:center;font:700 12px "Plus Jakarta Sans",sans-serif}
+.edu-step b{display:block;color:#fff;font:700 14px "Plus Jakarta Sans",sans-serif;margin-bottom:4px}
+.edu-step span{color:#bfd0c8;font-size:12px;line-height:1.7}
+.edu-bottom-cta{padding:52px 0 40px;text-align:center}
+.edu-bottom-cta p{max-width:560px;margin:0 auto 22px;color:#6a7770;line-height:1.8}
+.edu-footer{display:flex;justify-content:space-between;gap:20px;align-items:center;padding:22px 0 36px;border-top:1px solid #dfe7e1;color:#7a8680;font-size:12px}
+.edu-footlinks{display:flex;gap:18px}
+.edu-auth-shell{min-height:100vh;background:var(--edu-bg);padding:18px;display:grid;grid-template-columns:1.02fr .98fr;gap:18px;font-family:"DM Sans",system-ui,sans-serif;color:var(--edu-ink)}
+.edu-auth-shell.student{grid-template-columns:.95fr 1.05fr}
+.edu-auth-visual{position:relative;overflow:hidden;border-radius:28px;background:#e6f0e9;min-height:calc(100vh - 36px);padding:42px 48px;display:flex;flex-direction:column;justify-content:space-between}
+.edu-auth-visual.student{background:#0f2f2a;padding:0}
+.edu-auth-visual.student>div{padding:42px 48px;min-height:calc(100vh - 36px)}
+.edu-auth-fullimg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.edu-auth-overlay{position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,35,31,.18),rgba(10,35,31,.34) 35%,rgba(10,35,31,.62));}
+.edu-auth-copy{position:relative;z-index:2;max-width:560px;margin:45px 0 24px}
+.edu-auth-copy h1{font:700 clamp(38px,4vw,57px)/1.12 "Plus Jakarta Sans",sans-serif;letter-spacing:-2.8px;margin:22px 0 17px}
+.edu-auth-copy h1 em{font-style:normal;color:var(--edu-teal)}
+.edu-auth-copy p{font-size:15px;line-height:1.8;color:#64746a;max-width:440px;margin:0}
+.edu-auth-art{position:absolute;right:-20px;bottom:65px;width:min(65%,520px);pointer-events:none}
+.edu-auth-art img{width:100%;height:auto;border-radius:24px;box-shadow:0 30px 70px #2b4e3d20}
+.edu-auth-foot{position:relative;z-index:2;display:flex;justify-content:space-between;color:#839087;font-size:11px}
+.edu-auth-side{display:flex;align-items:center;justify-content:center;padding:34px 5vw}
+.edu-auth-wrap{width:100%;max-width:440px}
+.edu-role-tabs{display:flex;gap:8px;background:#eef2ee;padding:5px;border-radius:14px;margin:0 0 24px}
+.edu-role-tab{flex:1;border:0;background:transparent;padding:11px 14px;border-radius:10px;font:700 12px "Plus Jakarta Sans",sans-serif;color:#708079;cursor:pointer}
+.edu-role-tab.active{background:#fff;color:var(--edu-teal);box-shadow:0 4px 12px #183b3212}
+.edu-welcome .label{font-size:11px;text-transform:uppercase;letter-spacing:1.5px;color:var(--edu-teal);font-weight:700}
+.edu-welcome h2{font:700 34px "Plus Jakarta Sans",sans-serif;letter-spacing:-1.4px;margin:10px 0 8px}
+.edu-welcome p{margin:0;color:var(--edu-muted);font-size:14px;line-height:1.7}
+.edu-role-badge{display:inline-flex;align-items:center;gap:9px;background:#e8f2ed;border:1px solid #d6e7de;border-radius:12px;padding:10px 13px;margin:20px 0 22px;color:#356c5e;font-size:12px;font-weight:700}
+.edu-field{margin-bottom:16px}
+.edu-field label{display:block;font-size:12px;font-weight:700;margin-bottom:8px;color:#39443d}
+.edu-field input{width:100%;height:52px;border:1px solid #e3e5de;background:#fff;border-radius:13px;padding:0 15px;font:14px "DM Sans",sans-serif;outline:none;color:var(--edu-ink)}
+.edu-field input:focus{border-color:#7eb8a6;box-shadow:0 0 0 4px #147b6d12}
+.edu-input-wrap{position:relative}
+.edu-input-wrap input{padding-right:62px}
+.edu-toggle-pass{position:absolute;right:12px;top:50%;transform:translateY(-50%);border:0;background:none;color:#849087;cursor:pointer;font:700 10px "DM Sans",sans-serif;letter-spacing:.5px}
+.edu-form-row{display:flex;justify-content:space-between;gap:12px;margin:4px 0 18px;font-size:12px;color:#69756d}
+.edu-submit{width:100%;height:52px;border:0;border-radius:14px;background:var(--edu-teal);color:#fff;font:700 14px "Plus Jakarta Sans",sans-serif;cursor:pointer;box-shadow:0 10px 22px #147b6d2c}
+.edu-submit:hover{background:var(--edu-teal-deep)}
+.edu-divider{display:flex;align-items:center;gap:13px;color:#a0a8a1;font-size:10px;margin:20px 0}
+.edu-divider:before,.edu-divider:after{content:"";height:1px;background:#e7e8e2;flex:1}
+.edu-google{width:100%;height:50px;border:1px solid #e4e6df;border-radius:13px;background:#fff;color:#48534b;font:600 13px "DM Sans",sans-serif;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px}
+.edu-google:hover{background:#fafbf8;border-color:#cbd9d0}
+.edu-note{margin-top:16px;font-size:11px;line-height:1.7;color:#7f8a84;text-align:center}
+.edu-alert{margin:-4px 0 14px;padding:10px 12px;background:#fff0ed;border:1px solid #f4d5cf;color:#a44f43;border-radius:10px;font-size:12px}
+.edu-muted-link{color:var(--edu-teal);font-weight:700;background:none;border:0;padding:0;cursor:pointer}
+.edu-app{min-height:100vh;background:#f5f7f5;color:#243b34;font:14px/1.5 "DM Sans",system-ui,sans-serif}
+.edu-side{width:252px;background:#173e38;color:#dce9e4;position:fixed;inset:0 auto 0 0;padding:22px 15px 16px;display:flex;flex-direction:column;z-index:20;overflow:auto}
+.edu-side-brand{display:flex;align-items:center;gap:11px;padding:0 8px 20px}
+.edu-side-mark{width:37px;height:37px;border-radius:12px;background:#d7eee4;color:#155b4d;display:grid;place-items:center;font:800 24px "Plus Jakarta Sans",sans-serif}
+.edu-side-name{font:800 18px "Plus Jakarta Sans",sans-serif;color:#fff;letter-spacing:-.5px}
+.edu-side-sub{font-size:10px;color:#9ebbb0;letter-spacing:1.2px;text-transform:uppercase}
+.edu-side-role{display:flex;align-items:center;gap:10px;padding:12px;background:#214d44;border:1px solid #376458;border-radius:12px;margin:0 2px 20px}
+.edu-side-role strong{display:block;font-size:12px;color:#fff}
+.edu-side-role small{font-size:10px;color:#a9c2b8}
+.edu-nav-label{font-size:9px;letter-spacing:1.5px;color:#8eafa3;padding:0 11px 8px;font-weight:700}
+.edu-snav{display:grid;gap:4px}
+.edu-snav button{display:flex;align-items:center;gap:11px;padding:10px 11px;border-radius:9px;color:#c0d4cb;font-size:12px;background:transparent;border:0;text-align:left;width:100%}
+.edu-snav button:hover{background:#214d44;color:#fff}
+.edu-snav button.active{background:#dcefe7;color:#155b4d;font-weight:700}
+.edu-snav .ico{width:18px;text-align:center;font-size:15px;opacity:.9}
+.edu-side-bottom{margin-top:auto;padding-top:18px}
+.edu-profile{display:flex;align-items:center;gap:9px;border-top:1px solid #31574e;padding:14px 4px 0;margin-top:14px}
+.edu-avatar{width:33px;height:33px;border-radius:50%;background:#e9c8a5;color:#6c4a32;display:grid;place-items:center;font-weight:800;font-size:12px}
+.edu-profile strong{display:block;font-size:11px;color:#fff}
+.edu-profile small{font-size:10px;color:#a9c2b8}
+.edu-main{margin-left:252px;min-height:100vh}
+.edu-top{height:66px;background:#fff;border-bottom:1px solid #e7ece8;display:flex;align-items:center;justify-content:space-between;padding:0 30px;position:sticky;top:0;z-index:10}
+.edu-crumb{font-size:11px;color:#9aa59e}.edu-crumb b{color:#40564d;font-weight:650}
+.edu-top-actions{display:flex;align-items:center;gap:9px}
+.edu-pillbtn{border:1px solid #e7ece8;background:#fff;border-radius:9px;padding:8px 12px;color:#53645b;font-size:11px;cursor:pointer}
+.edu-pillbtn.primary{background:var(--edu-teal);border-color:var(--edu-teal);color:#fff}
+.edu-page{max-width:1480px;margin:auto;padding:28px 30px 60px}
+.edu-welcome{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;margin-bottom:22px}
+.edu-welcome h1{font:700 28px "Plus Jakarta Sans",sans-serif;letter-spacing:-1.1px;margin:6px 0 4px;color:#1d3932}
+.edu-welcome p{color:#829087;margin:0;font-size:12px}
+.edu-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px;margin-bottom:18px}
+.edu-stat{background:#fff;border:1px solid #e7ece8;border-radius:13px;padding:16px 17px;box-shadow:0 12px 35px rgba(29,62,52,.05)}
+.edu-stat-top{display:flex;justify-content:space-between;align-items:center;color:#7e8c84;font-size:10px}
+.edu-stat-icon{width:30px;height:30px;border-radius:9px;background:#edf5f1;color:#267965;display:grid;place-items:center;font-size:15px}
+.edu-stat h2{font:800 25px "Plus Jakarta Sans",sans-serif;letter-spacing:-1px;margin:10px 0 2px;color:#203d35}
+.edu-stat small{font-size:10px;color:#96a29b}
+.edu-grid-2{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(270px,.85fr);gap:15px}
+.edu-panel{background:#fff;border:1px solid #e7ece8;border-radius:13px;padding:17px;box-shadow:0 12px 35px rgba(29,62,52,.05);min-width:0}
+.edu-panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px}
+.edu-panel-head h3{font:700 14px "Plus Jakarta Sans",sans-serif;margin:0;color:#29453b}
+.edu-panel-head p{margin:3px 0 0;color:#929e96;font-size:10px}
+.edu-link{font-size:10px;color:#1b7966;font-weight:700;background:none;border:0;padding:0;cursor:pointer}
+.edu-list{display:grid}
+.edu-row{display:flex;gap:11px;align-items:flex-start;padding:12px 0;border-bottom:1px solid #eff2ef}
+.edu-row:last-child{border-bottom:0}
+.edu-row-ico{width:31px;height:31px;flex:none;border-radius:9px;background:#eef5f1;color:#2b7f69;display:grid;place-items:center}
+.edu-row strong{font-size:11px;display:block;color:#30483e}
+.edu-row small{font-size:10px;color:#8b9890}
+.edu-tag{margin-left:auto;font-size:9px;padding:4px 8px;border-radius:20px;background:#edf5f1;color:#357a65;white-space:nowrap}
+.edu-tag.gold{background:#fff4df;color:#9b722b}.edu-tag.blue{background:#eef2fa;color:#607ba8}
+.edu-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}
+.edu-card{border:1px solid #e7ece8;border-radius:14px;overflow:hidden;background:#fff;box-shadow:0 12px 35px rgba(29,62,52,.05)}
+.edu-card-cover{height:90px;padding:14px;display:flex;align-items:flex-start;justify-content:space-between;background:linear-gradient(120deg,#dcefe6,#f2f5e9);color:#345a4c;font-weight:800}
+.edu-card-body{padding:14px}
+.edu-card-body h4{font:700 13px "Plus Jakarta Sans",sans-serif;margin:0 0 4px;color:#2c4239}
+.edu-card-body p{font-size:10px;color:#89968e;margin:0 0 10px;line-height:1.7}
+.edu-card-meta{display:flex;justify-content:space-between;border-top:1px solid #eff2ef;padding-top:10px;font-size:9px;color:#819087}
+.edu-placeholder{background:#fff;border:1px dashed #cfdad4;border-radius:16px;padding:28px;box-shadow:0 8px 20px rgba(29,62,52,.03)}
+.edu-placeholder h3{margin:0 0 8px;font:700 18px "Plus Jakarta Sans",sans-serif;color:#29453b}
+.edu-placeholder p{margin:0;color:#708078;line-height:1.8;font-size:13px;max-width:760px}
+.edu-badge{display:inline-flex;align-items:center;gap:8px;margin-bottom:14px;padding:7px 10px;border-radius:999px;background:#f4f8f5;border:1px solid #dbe7df;color:#4d6f62;font-size:10px;font-weight:700;letter-spacing:.5px;text-transform:uppercase}
+.edu-mobile-top,.edu-mobile-nav{display:none}
+.edu-student .edu-side{background:#1a4239}
+.edu-student .edu-main{background:#f6f6f3}
+.edu-student-hero{background:linear-gradient(120deg,#e4eee8,#f5f2ea);border:1px solid #e4e8e2;border-radius:24px;padding:26px;display:grid;grid-template-columns:1.2fr .8fr;gap:18px;margin-bottom:20px}
+.edu-student-hero h1{font:700 38px/1.08 "Plus Jakarta Sans",sans-serif;letter-spacing:-2px;margin:8px 0 10px;color:#1f3d36}
+.edu-student-hero p{color:#6c7872;line-height:1.8;margin:0 0 18px;max-width:520px}
+.edu-hero-stats{display:grid;gap:12px}
+.edu-mini-stat{background:#fff;border:1px solid #e7ebe6;border-radius:16px;padding:16px}
+.edu-mini-stat .k{font-size:10px;color:#7e8a84;font-weight:700;letter-spacing:.8px;text-transform:uppercase}
+.edu-mini-stat .v{font:800 24px "Plus Jakarta Sans",sans-serif;color:#23453b;margin:8px 0 2px}
+.edu-mini-stat .s{font-size:11px;color:#7d8982}
+@media(max-width:1100px){.edu-hero,.edu-workflow,.edu-auth-shell,.edu-auth-shell.student,.edu-grid-2,.edu-student-hero{grid-template-columns:1fr}.edu-features,.edu-cards,.edu-stats{grid-template-columns:repeat(2,1fr)}.edu-side{width:220px}.edu-main{margin-left:220px}}
+@media(max-width:760px){.edu-wrap{padding:0 18px}.edu-navlinks{display:none}.edu-visual{min-height:320px}.edu-visual-card img{height:320px}.edu-float.one{left:8px}.edu-float.two{right:8px}.edu-features,.edu-cards,.edu-stats{grid-template-columns:1fr}.edu-footer{flex-direction:column;align-items:flex-start}.edu-auth-shell,.edu-auth-shell.student{padding:0;gap:0}.edu-auth-visual{display:none}.edu-auth-side{min-height:100vh;padding:28px 20px}.edu-side{display:none}.edu-main{margin-left:0}.edu-top{padding:0 16px}.edu-page{padding:20px 15px 40px}.edu-welcome{display:block}.edu-mobile-top{display:flex;height:58px;background:#fff;border-bottom:1px solid #e7ece8;align-items:center;justify-content:space-between;padding:0 16px;position:sticky;top:0;z-index:20}.edu-mobile-nav{display:flex;gap:8px;overflow:auto;padding:10px 15px;background:#fff;border-bottom:1px solid #eef1ee;position:sticky;top:58px;z-index:19}.edu-mobile-nav button{white-space:nowrap;border:1px solid #e5e9e5;background:#fff;color:#61706a;border-radius:999px;padding:8px 12px;font-size:11px}.edu-mobile-nav button.active{background:#176b5b;color:#fff;border-color:#176b5b}}

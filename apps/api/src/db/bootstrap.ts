@@ -72,11 +72,11 @@ export async function ensureDevSeed(): Promise<void> {
   }
 }
 
-export async function ensureUserShell(user: { id: string; email: string; name: string; avatarUrl?: string | null }): Promise<void> {
+export async function ensureUserShell(user: { id: string; email: string; name: string; avatarUrl?: string | null; role?: "teacher" | "student" | null }): Promise<void> {
   const db = getDb();
-  await db.insert(users).values({ id: user.id, email: user.email, name: user.name, avatarUrl: user.avatarUrl ?? null }).onConflictDoUpdate({
+  await db.insert(users).values({ id: user.id, email: user.email, name: user.name, avatarUrl: user.avatarUrl ?? null, role: user.role ?? null } as any).onConflictDoUpdate({
     target: users.id,
-    set: { email: user.email, name: user.name, avatarUrl: user.avatarUrl ?? null, updatedAt: new Date() },
+    set: { email: user.email, name: user.name, avatarUrl: user.avatarUrl ?? null, ...(user.role ? { role: user.role } : {}), updatedAt: new Date() } as any,
   });
   await db.insert(userPreferences).values({ userId: user.id, theme: "sand" }).onConflictDoNothing();
   await db.insert(agentIdentities).values({ userId: user.id, name: "Helm", tone: "warm", avatar: "sky", showChatUpdates: true }).onConflictDoNothing();
@@ -99,16 +99,18 @@ export async function createSessionForUser(userId: string): Promise<{ token: str
   return { token, expiresAt };
 }
 
-export async function createDevSession(input?: { email?: string; name?: string }): Promise<{ token: string; expiresAt: Date; user: { id: string; email: string; name: string } }> {
+export async function createDevSession(input?: { email?: string; name?: string; role?: "teacher" | "student" | null }): Promise<{ token: string; expiresAt: Date; user: { id: string; email: string; name: string; role: "teacher" | "student" | null } }> {
   await ensureDevSeed();
   const email = input?.email?.trim().toLowerCase();
   const isDefault = !email || email === DEV_USER.email.toLowerCase();
+  const role = input?.role === "teacher" || input?.role === "student" ? input.role : null;
   const user = isDefault
     ? { ...DEV_USER }
     : { id: `usr_dev_${createHash("sha256").update(email).digest("hex").slice(0, 16)}`, email, name: input?.name?.trim() || email.split("@")[0] || "Dev User" };
-  await ensureUserShell(user);
+  await ensureUserShell({ ...user, role });
+  const [row] = await getDb().select({ role: (users as any).role }).from(users).where(eq(users.id, user.id)).limit(1);
   const { token, expiresAt } = await createSessionForUser(user.id);
-  return { token, expiresAt, user };
+  return { token, expiresAt, user: { ...user, role: ((row as any)?.role ?? null) as "teacher" | "student" | null } };
 }
 
 export async function getSessionUserByToken(token: string) {
@@ -121,16 +123,17 @@ export async function getSessionUserByToken(token: string) {
       userId: users.id,
       email: users.email,
       name: users.name,
+      role: (users as any).role,
     })
     .from(sessions)
     .innerJoin(users, eq(sessions.userId, users.id))
     .where(and(eq(sessions.tokenHash, tokenHash), gt(sessions.expiresAt, now)))
     .limit(1);
 
-  const row = rows[0];
+  const row = rows[0] as any;
   if (!row) return null;
   await getDb().update(sessions).set({ lastSeenAt: now }).where(eq(sessions.id, row.sessionId));
-  return { id: row.userId, email: row.email, name: row.name };
+  return { id: row.userId, email: row.email, name: row.name, role: (row.role ?? null) as "teacher" | "student" | null };
 }
 
 export async function deleteSessionByToken(token: string): Promise<void> {

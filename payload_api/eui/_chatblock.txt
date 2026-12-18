@@ -1,0 +1,10 @@
+<div className="chat-head"><div className="ai-orb">✧</div><div><strong>HelmUI Teaching Assistant</strong><small><span style={{color:'#86d1a8'}}>●</span> Ready to help with your teaching</small></div><button className="chat-close" onClick={closeChat}>×</button></div>
+ <div className="chat-body" id="chatBody"><div className="msg ai">Hello Alex! I’m your teaching assistant. I can help you plan lessons, create assignments, review student work, understand class progress and organise your teaching day.</div><div className="suggestions"><button>Create a lesson plan</button><button>Review assignments</button><button>Student progress</button><button>Create a quiz</button></div></div>
+   <div style={{flex:1,minHeight:0,overflow:'auto'}}><ChatSlot /></div></div>
+<div className="bottom-nav">
+ <button className="active" data-mobile="overview"><span>⌂</span>Home</button>
+ <button data-mobile="classes"><span>▦</span>Classes</button>
+ <button data-mobile="assignments"><span>✎</span>Work</button>
+ <button><span>✧</span>AI</button>
+ <button data-mobile="students"><span>♙</span>Students</button>
+</div>

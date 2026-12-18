@@ -1,0 +1,7 @@
+[
+  {
+    "id": "P6-logout-guard",
+    "ok": true,
+    "note": "after=http://localhost:5173/login?next=%2Fteacher me_after={'status': 401} guard=http://localhost:5173/login?next=%2Fteacher%2Foverview"
+  }
+]
