@@ -21,6 +21,7 @@ export default function TeacherDesign() {
   const view = route.name === 'workspace' && route.role === 'teacher' ? (route.section || 'overview') : 'overview';
   const go = (id: string) => navigate(workspacePath('teacher', id));
   const [chatOpen, setChatOpen] = useState(false);
+  const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
   const toggleChat = () => setChatOpen(v => !v);
   const openChat = () => setChatOpen(true);
   const closeChat = () => setChatOpen(false);
@@ -32,7 +33,14 @@ export default function TeacherDesign() {
 <div className="app">
 <aside className="sidebar">
  <div className="brand"><div className="brand-mark">h</div><div><div className="brand-name">HelmUI</div><div className="brand-sub">Education workspace</div></div></div>
- <div className="switcher"><div className="switch-icon">✦</div><div><strong>Teacher workspace</strong><small>Personal teaching space</small></div><span className="chev">⌄</span></div>
+ <div style={{position:'relative'}}>
+  <button type="button" className="switcher" onClick={()=>setWorkspaceMenuOpen(v=>!v)} aria-expanded={workspaceMenuOpen} aria-haspopup="menu" style={{width:'100%',textAlign:'left',cursor:'pointer'}}>
+    <div className="switch-icon">✦</div><div><strong>Teacher workspace</strong><small>Personal teaching space</small></div><span className="chev">{workspaceMenuOpen ? '⌃' : '⌄'}</span>
+  </button>
+  {workspaceMenuOpen && <div role="menu" style={{position:'absolute',top:'calc(100% + 8px)',left:0,right:0,background:'#fff',border:'1px solid #dbe7e1',borderRadius:12,boxShadow:'0 10px 24px rgba(16,40,34,.10)',padding:8,zIndex:30}}>
+    <button type="button" role="menuitem" onClick={() => { void logout(); navigate('/login', true); }} style={{width:'100%',border:0,background:'transparent',padding:'10px 10px',borderRadius:8,textAlign:'left',font:'600 12px/1.3 DM Sans, sans-serif',color:'#8a4a43',cursor:'pointer'}}>Sign out</button>
+  </div>}
+ </div>
  <div className="nav-label">TEACHING WORKSPACE</div>
  <nav className="nav" id="sideNav">
   <button className={view==='overview' ? 'active' : ''} data-view="overview" onClick={() => go("overview")}><span className="ico">⌂</span>Overview</button>

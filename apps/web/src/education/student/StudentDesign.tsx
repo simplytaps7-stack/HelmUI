@@ -15,6 +15,7 @@ export default function StudentDesign() {
   const { logout, workspace } = store;
   const [chatOpen, setChatOpen] = useState(false);
   const [section, setSection] = useState('overview');
+  const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
   const toggleChat = () => setChatOpen(v => !v);
   const openChat = () => setChatOpen(true);
   const closeChat = () => setChatOpen(false);
@@ -38,7 +39,14 @@ export default function StudentDesign() {
 <div className="app">
 <aside className="sidebar">
  <div className="brand"><div className="brand-mark">h</div><div><div className="brand-name">HelmUI</div><div className="brand-sub">Your personal AI workspace</div></div></div>
- <div className="workspace-switch"><div className="switch-icon">✦</div><div className="switch-copy"><strong>Education & Students</strong><small>Personal workspace</small></div><span>⌄</span></div>
+ <div style={{position:'relative'}}>
+  <button type="button" className="workspace-switch" onClick={()=>setWorkspaceMenuOpen(v=>!v)} aria-expanded={workspaceMenuOpen} aria-haspopup="menu" style={{width:'100%',textAlign:'left',cursor:'pointer',background:'#fff'}}>
+    <div className="switch-icon">✦</div><div className="switch-copy"><strong>Education & Students</strong><small>Personal workspace</small></div><span>{workspaceMenuOpen ? '⌃' : '⌄'}</span>
+  </button>
+  {workspaceMenuOpen && <div role="menu" style={{position:'absolute',top:'calc(100% + 8px)',left:0,right:0,background:'#fff',border:'1px solid #dbe7e1',borderRadius:12,boxShadow:'0 10px 24px rgba(16,40,34,.10)',padding:8,zIndex:30}}>
+    <button type="button" role="menuitem" onClick={() => { void logout(); navigate('/login', true); }} style={{width:'100%',border:0,background:'transparent',padding:'10px 10px',borderRadius:8,textAlign:'left',font:'600 12px/1.3 DM Sans, sans-serif',color:'#8a4a43',cursor:'pointer'}}>Sign out</button>
+  </div>}
+ </div>
  <div className="nav-label">WORKSPACE</div><nav className="nav">
   <button className={section==="overview"?"active":""} data-target="overview" onClick={() => go("overview")}><span className="nav-ico">⌂</span>Overview</button><button className={section==="study"?"active":""} data-target="study" onClick={() => go("study")}><span className="nav-ico">◷</span>Study Planning</button><button className={section==="learning"?"active":""} data-target="learning" onClick={() => go("learning")}><span className="nav-ico">⌕</span>Learning & Research</button><button className={section==="assignments"?"active":""} data-target="assignments" onClick={() => go("assignments")}><span className="nav-ico">▤</span>Assignments & Projects<span className="nav-count">3</span></button><button className={section==="exams"?"active":""} data-target="exams" onClick={() => go("exams")}><span className="nav-ico">✎</span>Examination Prep</button><button className={section==="documents"?"active":""} data-target="documents" onClick={() => go("documents")}><span className="nav-ico">▧</span>Academic Documents</button><button className={section==="scholarships"?"active":""} data-target="scholarships" onClick={() => go("scholarships")}><span className="nav-ico">♧</span>Scholarships & Admissions</button><button className={section==="deadlines"?"active":""} data-target="deadlines" onClick={() => go("deadlines")}><span className="nav-ico">◷</span>Applications & Deadlines</button><button className={section==="communication"?"active":""} data-target="communication" onClick={() => go("communication")}><span className="nav-ico">✉</span>Communication</button><button className={section==="progress"?"active":""} data-target="progress" onClick={() => go("progress")}><span className="nav-ico">▥</span>Progress Tracking</button>
  </nav>
