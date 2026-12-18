@@ -189,7 +189,7 @@ export default function Workspace({ notify }:{ notify:(m:string)=>void }) {
         <header className="top">
           <div style={{display:'flex',alignItems:'center'}}>
             <button className="mobilemenu" onClick={()=>setSideOpen(v=>!v)}>☰</button>
-            <div className="brand">HelmUI<small>BROKERAGE · STRATEGIC OPERATIONS</small></div>
+            <div className="brand">HelmUI<small>{broker ? 'BROKERAGE · STRATEGIC OPERATIONS' : 'AGENT · STRATEGIC OPERATIONS'}</small></div>
           </div>
           <div className="topright">
             <span className="hide-mobile" style={{fontSize:10,color:'#888'}}>{broker ? 'Principal workspace' : 'Agent workspace'}</span>
