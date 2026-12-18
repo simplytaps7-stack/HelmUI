@@ -212,9 +212,9 @@ export default function Workspace({ notify }:{ notify:(m:string)=>void }) {
               ))}
             </nav>
             <div className="side-bottom">
-              <span style={{fontSize:9,letterSpacing:'1.5px',color:'#88758e'}}>{broker ? 'PRINCIPAL WORKSPACE' : 'MY WORKSPACE'}</span>
-              <b>{broker ? 'Keep your focus on the big picture.' : 'Stay close to every client.'}</b>
-              <p>{broker ? 'Review major relationships, strategic decisions and delegated execution from one place.' : 'Keep follow-ups, listings, viewings and next actions moving from one place.'}</p>
+              <span style={{fontSize:9,letterSpacing:'1.5px',color:'#88758e'}}>MY WORKSPACE</span>
+              <b>Keep your focus on the big picture.</b>
+              <p>Review major relationships, strategic decisions and delegated execution from one place.</p>
             </div>
           </aside>
           <main className="main">
