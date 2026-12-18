@@ -68,6 +68,21 @@ docker builder prune -a
 docker rm -f debian-kde 2>$null; docker compose --profile desktop up -d --build; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; docker compose --profile desktop ps
 ```
 
+## Run ALL services at once (HelmUI + Desktop + PaddleOCR-VL, inside HelmUI)
+
+```powershell
+docker compose --profile desktop --profile ocr up -d --build
+```
+
+Starts: `postgres`, `api`, `web`, `browser-worker`, `desktop`, `paddleocr-vl` (all in the same HelmUI compose project/network).
+
+Verify:
+```powershell
+docker compose --profile desktop --profile ocr ps
+Invoke-RestMethod http://localhost:8787/v1/health
+Invoke-RestMethod http://localhost:8866/health
+```
+
 ## Fresh rerun (infra + local dev)
 
 ```powershell
@@ -124,8 +139,16 @@ pnpm dev
 pnpm --filter @helm/api db:migrate
 pnpm --filter @helm/api dev
 
+# HelmUI + desktop + PaddleOCR-VL (all in one HelmUI compose project)
+docker compose --profile desktop --profile ocr up -d --build
 
-
+# host dev API mode (infra in Docker, API/web local hot reload)
+docker compose --profile desktop --profile ocr up -d postgres browser-worker desktop paddleocr-vl
+$env:DATABASE_URL="postgres://helm:helm@localhost:5432/helm"
+pnpm install --frozen-lockfile
+pnpm --filter @helm/api exec drizzle-kit migrate --config drizzle.config.ts
+pnpm dev
+# .env for host-run API: BROWSER_WORKER_URL=http://localhost:8790, KDE_CONTROL_URL=http://localhost:8080, PADDLEOCR_VL_URL=http://localhost:8866, OCR_ARTIFACT_BASE_URL=http://host.docker.internal:8787
 
 
 Step 1 
@@ -143,10 +166,14 @@ docker compose up -d postgres browser-worker
 Step 4 
 #Build Profile 
 docker compose --profile desktop up -d --build desktop
+docker compose --profile desktop --profile ocr up -d --build
+
 pnpm --filter @helm/api build
 pnpm --filter @helm/web build
 
 pnpm --filter @helm/api build; pnpm --filter @helm/web build
+
+
 
 Step 5 
 Database-Migrate
@@ -163,3 +190,9 @@ pnpm dev
 pnpm install
 # or, to match lockfile exactly: 5.5 step 
 pnpm install --frozen-lockfile
+
+
+docker compose --profile desktop --profile ocr ps
+Invoke-RestMethod http://localhost:8787/v1/health
+Invoke-RestMethod http://localhost:8866/health
+

@@ -40,11 +40,18 @@
       AI_SESSION_TOKEN_CAP: ${AI_SESSION_TOKEN_CAP:-400000}
       AI_DAILY_TOKEN_CAP: ${AI_DAILY_TOKEN_CAP:-1000000}
       NET_GUARD_ALLOW_PRIVATE: ${NET_GUARD_ALLOW_PRIVATE:-false}
-      BROWSER_WORKER_URL: ${BROWSER_WORKER_URL:-http://browser-worker:8790}
+      BROWSER_WORKER_URL: http://browser-worker:8790
       WORKER_TOKEN: ${WORKER_TOKEN:-change-me-browser-worker-token-32chars}
-      KDE_CONTROL_URL: ${KDE_CONTROL_URL:-http://desktop:8080}
+      KDE_CONTROL_URL: http://desktop:8080
       KDE_CONTROL_TOKEN: ${KDE_CONTROL_TOKEN:-change-me}
       DESKTOP_URL: ${DESKTOP_URL:-http://localhost:3000}
+      PADDLEOCR_VL_ENABLED: ${PADDLEOCR_VL_ENABLED:-true}
+      PADDLEOCR_VL_URL: http://paddleocr-vl:8080
+      PADDLEOCR_VL_SERVICE_TOKEN: ${PADDLEOCR_VL_SERVICE_TOKEN:-change-me-paddleocr-vl-service-token}
+      OCR_ARTIFACT_BASE_URL: http://api:8787
+      PADDLEOCR_VL_TIMEOUT_MS: ${PADDLEOCR_VL_TIMEOUT_MS:-1800000}
+      PADDLEOCR_VL_MAX_PAGES: ${PADDLEOCR_VL_MAX_PAGES:-10}
+      PADDLEOCR_VL_MAX_CONCURRENCY: ${PADDLEOCR_VL_MAX_CONCURRENCY:-1}
     depends_on:
       postgres:
         condition: service_healthy
@@ -89,6 +96,46 @@
       retries: 10
       start_period: 20s
 
+  paddleocr-vl:
+    build:
+      context: ./infra/paddleocr-vl
+      dockerfile: Dockerfile
+    image: helm-paddleocr-vl:cpu-local
+    profiles: ["ocr"]
+    init: true
+    user: "10001:10001"
+    environment:
+      PADDLEOCR_VL_SERVICE_TOKEN: ${PADDLEOCR_VL_SERVICE_TOKEN:-change-me-paddleocr-vl-service-token}
+      PADDLEOCR_VL_MAX_CONCURRENCY: ${PADDLEOCR_VL_MAX_CONCURRENCY:-1}
+      PADDLEOCR_VL_PAGE_TIMEOUT_SECONDS: ${PADDLEOCR_VL_PAGE_TIMEOUT_SECONDS:-900}
+      PADDLEOCR_VL_DEFAULT_MODEL_VERSION: ${PADDLEOCR_VL_DEFAULT_MODEL_VERSION:-1.5}
+      PADDLEOCR_VL_DEFAULT_PIPELINE_VERSION: ${PADDLEOCR_VL_DEFAULT_PIPELINE_VERSION:-PaddleOCR-VL-1.5}
+      PADDLEOCR_VL_LOG_LEVEL: ${PADDLEOCR_VL_LOG_LEVEL:-INFO}
+      PADDLEOCR_VL_PREWARM: ${PADDLEOCR_VL_PREWARM:-false}
+      PADDLE_PDX_CACHE_HOME: /models/paddlex
+      PADDLEX_HOME: /models/paddlex
+      HOME: /models
+    ports:
+      - "127.0.0.1:${PADDLEOCR_VL_HOST_PORT:-8866}:8080"
+    volumes:
+      - paddleocr_models:/models
+      - paddleocr_tmp:/tmp/helm-ocr
+    cpus: "4.0"
+    mem_limit: 10g
+    mem_reservation: 2g
+    shm_size: "1g"
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 300s
+
   desktop:
     build:
       context: ./kde-computer
@@ -112,4 +159,6 @@ volumes:
   helm_pg:
   helm_kde_config:
   helm_browser_profiles:
+  paddleocr_models:
+  paddleocr_tmp:
 
