@@ -499,37 +499,39 @@ export default function Workspace({ notify }:{ notify:(m:string)=>void }) {
 
             {page === 'team' && <section id="team" className="page">
               <div className="pagehead"><div><div className="eyebrow">{broker?'LEADERSHIP, DELEGATION & PARTNERSHIPS':'TEAM & SUPPORT'}</div><h1 className="heading">{broker?<>A strong team.<br />A clear direction.</>:<>Good people.<br />Working together.</>}</h1><p className="sub">{broker?'See who leads each area, where support sits, and keep the right people connected to the right mandates.':'Find your team leader, colleagues and support contacts. Keep your team details up to date.'}</p></div><div className="actions"><button className="btn" onClick={()=>{ setEditingTeam(null); setTeamForm({name:'',email:'',roleTitle:'Agent',phone:'',status:'active',notes:''}); document.getElementById('team-editor')?.scrollIntoView({behavior:'smooth'}); }}>＋ Invite teammate</button></div></div>
-              <div className="grid three">
-                {team.map((m:any, idx:number)=>{
-                  const colors=['','#dce7df','#eddfd6','#efe0f4','#e7eef5'];
-                  return <div className="panel" key={m.id}>
-                    <div className="personpic" style={{width:54,height:54,fontSize:20,background:colors[idx%colors.length]||undefined}}>{String(m.name||'T').split(/\s+/).slice(0,2).map((s:string)=>s[0]).join('').toUpperCase()}</div>
-                    <h2 className="panel-title" style={{margin:'13px 0 4px'}}>{m.name}</h2>
-                    <p className="meta">{m.roleTitle||m.role||'Team member'}{m.email?` · ${m.email}`:''}</p>
-                    <div style={{marginTop:10}}><span className={"pill "+(m.status==='active'?'':'purple')}>{m.status||'active'}</span></div>
-                    {m.notes ? <p style={{fontSize:10,color:'#777',lineHeight:1.7,marginTop:10}}>{m.notes}</p> : null}
-                    <div style={{display:'flex',gap:10,marginTop:14}}>
-                      <button className="textlink" onClick={()=>editTeam(m)}>Edit</button>
-                      <button className="textlink" style={{color:'#a16f61'}} onClick={()=>deleteTeam(m.id)}>Remove</button>
+              <div className="panel" style={{padding:0,overflow:'hidden'}}>
+                <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(260px,1fr))',gap:0}}>
+                  {team.map((m:any, idx:number)=>{
+                    const colors=['','#dce7df','#eddfd6','#efe0f4','#e7eef5'];
+                    return <div key={m.id} style={{padding:24,borderRight:'1px solid #ebe7eb',borderBottom:'1px solid #ebe7eb',minWidth:0}}>
+                      <div className="personpic" style={{width:54,height:54,fontSize:20,background:colors[idx%colors.length]||undefined}}>{String(m.name||'T').split(/\s+/).slice(0,2).map((s:string)=>s[0]).join('').toUpperCase()}</div>
+                      <h2 className="panel-title" style={{margin:'13px 0 4px'}}>{m.name}</h2>
+                      <p className="meta">{m.roleTitle||m.role||'Team member'}{m.email?` · ${m.email}`:''}</p>
+                      <div style={{marginTop:10}}><span className={"pill "+(m.status==='active'?'':'purple')}>{m.status||'active'}</span></div>
+                      {m.notes ? <p style={{fontSize:10,color:'#777',lineHeight:1.7,marginTop:10}}>{m.notes}</p> : null}
+                      <div style={{display:'flex',gap:10,marginTop:14}}>
+                        <button className="textlink" onClick={()=>editTeam(m)}>Edit</button>
+                        <button className="textlink" style={{color:'#a16f61'}} onClick={()=>deleteTeam(m.id)}>Remove</button>
+                      </div>
+                    </div>;
+                  })}
+                  {!team.length && <div style={{padding:28,gridColumn:'1 / -1'}}><h2 className="panel-title">No team members yet</h2><p style={{fontSize:11,color:'#777',lineHeight:1.8,marginTop:8}}>Add real team members for this owner. No sample people are fabricated.</p></div>}
+                </div>
+                <div id="team-editor" style={{padding:24,borderTop: team.length ? '1px solid #e6e0e6' : 0,background:'#fcfafc'}}>
+                  <div className="panel-top" style={{marginBottom:16}}><h2 className="panel-title">{editingTeam?'Edit team member':'Add team member'}</h2>{editingTeam && <button className="textlink" onClick={()=>{setEditingTeam(null); setTeamForm({name:'',email:'',roleTitle:'Agent',phone:'',status:'active',notes:''});}}>Cancel edit</button>}</div>
+                  <div style={{display:'grid',gap:10}}>
+                    <input className="search" style={{width:'100%'}} placeholder="Name *" value={teamForm.name} onChange={e=>setTeamForm({...teamForm,name:e.target.value})} />
+                    <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10}}>
+                      <input className="search" style={{width:'100%'}} placeholder="Email" value={teamForm.email} onChange={e=>setTeamForm({...teamForm,email:e.target.value})} />
+                      <input className="search" style={{width:'100%'}} placeholder="Phone" value={teamForm.phone} onChange={e=>setTeamForm({...teamForm,phone:e.target.value})} />
                     </div>
-                  </div>;
-                })}
-                {!team.length && <div className="panel" style={{gridColumn:'1 / -1'}}><h2 className="panel-title">No team members yet</h2><p style={{fontSize:11,color:'#777',lineHeight:1.8,marginTop:8}}>Add real team members for this owner. No sample people are fabricated.</p></div>}
-              </div>
-              <div className="panel" id="team-editor" style={{marginTop:18}}>
-                <div className="panel-top"><h2 className="panel-title">{editingTeam?'Edit team member':'Add team member'}</h2>{editingTeam && <button className="textlink" onClick={()=>{setEditingTeam(null); setTeamForm({name:'',email:'',roleTitle:'Agent',phone:'',status:'active',notes:''});}}>Cancel edit</button>}</div>
-                <div style={{display:'grid',gap:10}}>
-                  <input className="search" style={{width:'100%'}} placeholder="Name *" value={teamForm.name} onChange={e=>setTeamForm({...teamForm,name:e.target.value})} />
-                  <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10}}>
-                    <input className="search" style={{width:'100%'}} placeholder="Email" value={teamForm.email} onChange={e=>setTeamForm({...teamForm,email:e.target.value})} />
-                    <input className="search" style={{width:'100%'}} placeholder="Phone" value={teamForm.phone} onChange={e=>setTeamForm({...teamForm,phone:e.target.value})} />
+                    <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10}}>
+                      <input className="search" style={{width:'100%'}} placeholder="Role / title" value={teamForm.roleTitle} onChange={e=>setTeamForm({...teamForm,roleTitle:e.target.value})} />
+                      <select className="search" style={{width:'100%'}} value={teamForm.status} onChange={e=>setTeamForm({...teamForm,status:e.target.value})}><option value="active">Active</option><option value="invited">Invited</option><option value="inactive">Inactive</option></select>
+                    </div>
+                    <textarea className="search" style={{width:'100%',minHeight:70}} placeholder="Notes / focus" value={teamForm.notes} onChange={e=>setTeamForm({...teamForm,notes:e.target.value})} />
+                    <div className="actions"><button className="btn" onClick={saveTeam}>{editingTeam?'Save changes':'Add member'}</button></div>
                   </div>
-                  <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10}}>
-                    <input className="search" style={{width:'100%'}} placeholder="Role / title" value={teamForm.roleTitle} onChange={e=>setTeamForm({...teamForm,roleTitle:e.target.value})} />
-                    <select className="search" style={{width:'100%'}} value={teamForm.status} onChange={e=>setTeamForm({...teamForm,status:e.target.value})}><option value="active">Active</option><option value="invited">Invited</option><option value="inactive">Inactive</option></select>
-                  </div>
-                  <textarea className="search" style={{width:'100%',minHeight:70}} placeholder="Notes / focus" value={teamForm.notes} onChange={e=>setTeamForm({...teamForm,notes:e.target.value})} />
-                  <div className="actions"><button className="btn" onClick={saveTeam}>{editingTeam?'Save changes':'Add member'}</button></div>
                 </div>
               </div>
             </section>}
