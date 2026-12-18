@@ -98,3 +98,13 @@
   .re21 .ai-dock{right:10px;left:10px;bottom:84px;width:auto;height:min(72vh,680px);border-radius:24px}
   .re21 .ai-fab{right:14px;bottom:14px}
 }
+
+/* top-right user menu */
+.re21 .usermenu-wrap{position:relative}
+.re21 .usermenu{position:absolute;top:calc(100% + 10px);right:0;width:220px;background:#fff;border:1px solid #e3dbe4;border-radius:14px;box-shadow:0 16px 34px rgba(30,20,34,.12);padding:10px;z-index:40}
+.re21 .usermenu-meta{padding:8px 8px 10px;border-bottom:1px solid #efe9ef;margin-bottom:6px}
+.re21 .usermenu-meta b{display:block;font-size:12px;color:#3f3542}
+.re21 .usermenu-meta small{display:block;font-size:9px;color:#8a808d;margin-top:4px;word-break:break-word}
+.re21 .usermenu-item{display:block;width:100%;text-align:left;border:0;background:transparent;padding:10px 8px;border-radius:8px;font-size:11px;color:#4f4553;cursor:pointer}
+.re21 .usermenu-item:hover{background:#f7f2f7}
+.re21 .usermenu-item.danger{color:#8d4f52}

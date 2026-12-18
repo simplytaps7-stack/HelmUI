@@ -72,6 +72,13 @@ export default function Workspace({ notify }:{ notify:(m:string)=>void }) {
   const [sideOpen, setSideOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
   const [chatOpen, setChatOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  useEffect(() => {
+    if (!userMenuOpen) return;
+    const close = (e: MouseEvent) => { const t = e.target as HTMLElement | null; if (!t?.closest?.('.usermenu-wrap')) setUserMenuOpen(false); };
+    window.addEventListener('mousedown', close);
+    return () => window.removeEventListener('mousedown', close);
+  }, [userMenuOpen]);
   const [aiQ, setAiQ] = useState('');
   const thread = (store.threads || []).find((t:any)=>t.id === store.threadId) || (store.threads || [])[0];
   const chatMsgs = (thread?.messages || []).filter((m:any)=> (m.role==='user'||m.role==='assistant') && (m.text || m.role==='user')).slice(-12);
@@ -198,7 +205,14 @@ export default function Workspace({ notify }:{ notify:(m:string)=>void }) {
               <span className="ai-topbtn-copy hide-mobile"><b>AI assistant</b><small>{broker ? 'Briefings & decisions' : 'Follow-ups & next steps'}</small></span>
             </button>
             <button className="btn light hide-mobile" onClick={()=>toast('Notifications are up to date')}>Notifications</button>
-            <button className="avatar" onClick={()=>go('identity')} title={name} style={{border:0}}>{initials}</button>
+            <div className="usermenu-wrap">
+              <button className="avatar" onClick={()=>setUserMenuOpen(v=>!v)} title={name} style={{border:0}} aria-haspopup="menu" aria-expanded={userMenuOpen}>{initials}</button>
+              {userMenuOpen && <div className="usermenu" role="menu">
+                <div className="usermenu-meta"><b>{name}</b><small>{store.workspace?.user?.email || ''}</small></div>
+                <button className="usermenu-item" onClick={()=>{ setUserMenuOpen(false); go('identity'); }}>Identity</button>
+                <button className="usermenu-item danger" onClick={async()=>{ setUserMenuOpen(false); await store.signOut(); }}>Sign out</button>
+              </div>}
+            </div>
           </div>
         </header>
         <div className="layout">
