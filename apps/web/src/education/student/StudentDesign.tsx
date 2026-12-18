@@ -93,12 +93,9 @@ export default function StudentDesign() {
 <nav className="bottom-nav"><button className={section==="overview"?"active":""} data-target="overview" onClick={() => go("overview")}><span>⌂</span>Home</button><button className={section==="study"?"active":""} data-target="study" onClick={() => go("study")}><span>◷</span>Study</button><button className={section==="assignments"?"active":""} data-target="assignments" onClick={() => go("assignments")}><span>▤</span>Tasks</button><button className={section==="documents"?"active":""} data-target="documents" onClick={() => go("documents")}><span>▧</span>Library</button><button className={section==="assistant"?"active":""} data-target="assistant" onClick={toggleChat}><span>{chatOpen ? '×' : '✦'}</span>Assistant</button></nav>
 <button className="assistant-launch" onClick={toggleChat} aria-label={chatOpen ? 'Close AI assistant' : 'Open AI assistant'} aria-expanded={chatOpen}><span className="spark">{chatOpen ? '×' : '✦'}</span> {chatOpen ? 'Close assistant' : 'Ask your student assistant'}</button>
 <aside className={chatOpen ? 'chat-panel open' : 'chat-panel'} id="chatPanel" aria-label="AI Student Assistant">
- <div className="chat-head"><div className="bot-avatar">✦</div><div className="chat-head-copy"><strong>AI Student Assistant</strong><small>Design preview · real chat available in Chat module</small></div><button aria-label="Close assistant" onClick={closeChat}>×</button></div>
+ <div className="chat-head"><div className="bot-avatar">✦</div><div className="chat-head-copy"><strong>AI Student Assistant</strong><small>Live chat · shared Helm assistant</small></div><button aria-label="Close assistant" onClick={closeChat}>×</button></div>
  <div className="chat-context">YOUR WORKSPACE <b>· Education & Students</b></div>
- <div className="chat-messages" id="chatMessages"><div className="msg bot">Hi there! 👋 I'm your student assistant. I can help you organise assignments, plan study sessions, research a topic, prepare for exams or keep track of applications.<div className="msg-time">Just now</div></div><div className="msg bot">What would you like to work on today?</div></div>
- <div className="prompt-chips"><button type="button" title="Preview only">Plan my study week</button><button type="button" title="Preview only">Break down an assignment</button><button type="button" title="Preview only">Prepare for an exam</button></div>
- <div className="chat-tools"><span>＋ Attach a document</span><span>AI can make mistakes</span></div>
- <div className="chat-compose"><textarea id="chatInput" rows={1} placeholder="Preview only — open Chat module for real AI" readOnly></textarea><button className="send-btn" aria-label="Preview only" type="button" title="Preview only">↑</button></div>
+ <div style={{flex:1,minHeight:0,overflow:'hidden',display:'flex',flexDirection:'column'}}><ChatSlot /></div>
 </aside>
 <div className="toast" id="toast"></div>
 </div>

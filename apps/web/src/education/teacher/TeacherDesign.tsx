@@ -250,12 +250,9 @@ export default function TeacherDesign() {
 </div>
 <button className="assistant-launch" onClick={toggleChat} aria-label={chatOpen ? 'Close AI assistant' : 'Open AI assistant'} aria-expanded={chatOpen}><span className="spark">{chatOpen ? '×' : '✦'}</span> {chatOpen ? 'Close assistant' : 'Ask your teaching assistant'}</button>
 <aside className={chatOpen ? 'chat-panel open' : 'chat-panel'} id="chatPanel" aria-label="AI Teaching Assistant">
- <div className="chat-head"><div className="bot-avatar">✦</div><div className="chat-head-copy"><strong>AI Teaching Assistant</strong><small>Design preview · real chat available in Chat module</small></div><button aria-label="Close assistant" onClick={closeChat}>×</button></div>
+ <div className="chat-head"><div className="bot-avatar">✦</div><div className="chat-head-copy"><strong>AI Teaching Assistant</strong><small>Live chat · shared Helm assistant</small></div><button aria-label="Close assistant" onClick={closeChat}>×</button></div>
  <div className="chat-context">YOUR WORKSPACE <b>· Education / Teacher</b></div>
- <div className="chat-messages" id="chatMessages"><div className="msg bot">Hello! I’m your teaching assistant. I can help you plan lessons, create assignments, review student work, understand class progress and organise your teaching day.<div className="msg-time">Just now</div></div><div className="msg bot">What would you like to work on today?</div></div>
- <div className="prompt-chips"><button type="button" title="Preview only">Create a lesson plan</button><button type="button" title="Preview only">Review assignments</button><button type="button" title="Preview only">Student progress</button></div>
- <div className="chat-tools"><span>＋ Attach a document</span><span>AI can make mistakes</span></div>
- <div className="chat-compose"><textarea id="chatInput" rows={1} placeholder="Preview only — open Chat module for real AI" readOnly></textarea><button className="send-btn" aria-label="Preview only" type="button" title="Preview only">↑</button></div>
+ <div style={{flex:1,minHeight:0,overflow:'hidden',display:'flex',flexDirection:'column'}}><ChatSlot /></div>
 </aside>
 <div className="bottom-nav">
  <button className={view==='overview'?'active':''} data-mobile="overview" onClick={()=>go('overview')}><span>⌂</span>Home</button>
