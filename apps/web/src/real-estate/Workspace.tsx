@@ -212,10 +212,9 @@ export default function Workspace({ notify }:{ notify:(m:string)=>void }) {
               ))}
             </nav>
             <div className="side-bottom">
-              <span style={{fontSize:9,letterSpacing:'1.5px',color:'#88758e'}}>YOUR AI PARTNER</span>
+              <span style={{fontSize:9,letterSpacing:'1.5px',color:'#88758e'}}>{broker ? 'PRINCIPAL WORKSPACE' : 'MY WORKSPACE'}</span>
               <b>{broker ? 'Keep your focus on the big picture.' : 'Stay close to every client.'}</b>
-              <p>{broker ? 'Get briefed on major accounts, review strategic decisions and keep an eye on delegated execution.' : 'Get help with follow-ups, listings, viewings and the next best action for every lead.'}</p>
-              <button className="textlink" onClick={()=>go('aiworkspace')}>Open AI assistant ↗</button>
+              <p>{broker ? 'Review major relationships, strategic decisions and delegated execution from one place.' : 'Keep follow-ups, listings, viewings and next actions moving from one place.'}</p>
             </div>
           </aside>
           <main className="main">
