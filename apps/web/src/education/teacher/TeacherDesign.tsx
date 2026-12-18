@@ -116,8 +116,10 @@ export default function TeacherDesign() {
 
 
   <section className={view==='chat' ? 'view active' : 'view'} id="view-chat">
-   <div className="view-head"><div><div className="eyebrow">HELMUI MODULE</div><h1>AI Agent Chat</h1><p>Real shared Helm AI chat (history/memory preserved). This is the live module.</p></div></div>
-   <div className="panel" style={{padding:16, minHeight:420}}><ChatScreen /></div>
+   <div className="view-head" style={{marginBottom:12}}><div><div className="eyebrow">HELMUI MODULE</div><h1>AI Agent Chat</h1><p>Real shared Helm AI chat (history/memory preserved). This is the live module.</p></div></div>
+   <div className="panel" style={{padding:0, overflow:'hidden', height:'calc(100dvh - 210px)', minHeight:420, display:'flex', flexDirection:'column'}}>
+     <div style={{flex:1,minHeight:0,overflow:'hidden',display:'flex',flexDirection:'column'}}><ChatScreen embedded /></div>
+   </div>
   </section>
   <section className={view==='computer' ? 'view active' : 'view'} id="view-computer">
    <div className="view-head"><div><div className="eyebrow">HELMUI MODULE</div><h1>Computer</h1><p>Real shared Computer Workspace (sandboxed sessions). Actions here are live.</p></div></div>
@@ -252,7 +254,13 @@ export default function TeacherDesign() {
 <aside className={chatOpen ? 'chat-panel open' : 'chat-panel'} id="chatPanel" aria-label="AI Teaching Assistant">
  <div className="chat-head"><div className="bot-avatar">✦</div><div className="chat-head-copy"><strong>AI Teaching Assistant</strong><small>Live chat · shared Helm assistant</small></div><button aria-label="Close assistant" onClick={closeChat}>×</button></div>
  <div className="chat-context">YOUR WORKSPACE <b>· Education / Teacher</b></div>
- <div style={{flex:1,minHeight:0,overflow:'hidden',display:'flex',flexDirection:'column'}}><ChatSlot /></div>
+ <div style={{flex:1,minHeight:0,overflow:'hidden',display:'flex',flexDirection:'column'}} className="edu-chat-slot">
+   <div style={{padding:'10px 12px',borderBottom:'1px solid #e7ece8',display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,background:'#fff'}}>
+     <span style={{fontSize:10,color:'#738078'}}>Use real chat for messages and tool actions.</span>
+     <button type="button" className="link" style={{fontSize:10,border:0,background:'transparent',cursor:'pointer'}} onClick={()=>{ closeChat(); navigate(workspacePath('teacher','chat')); }}>Open full chat ↗</button>
+   </div>
+   <div style={{flex:1,minHeight:0,overflow:'hidden',display:'flex',flexDirection:'column'}}><ChatScreen embedded /></div>
+ </div>
 </aside>
 <div className="bottom-nav">
  <button className={view==='overview'?'active':''} data-mobile="overview" onClick={()=>go('overview')}><span>⌂</span>Home</button>

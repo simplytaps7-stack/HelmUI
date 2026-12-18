@@ -206,7 +206,7 @@ function CardView({ card, messageId }: { card: ChatCard; messageId: string }) {
   if (card.type === 'ui') return <UiCardView card={card.card as UiCard} messageId={messageId} />;
   return null;
 }
-export default function ChatScreen() {
+export default function ChatScreen({ embedded = false }: { embedded?: boolean }) {
   const { threads, threadId, sendMessage, addLocalChat, clearThreadMessages, newThread, workspace, agent, shellReady, shellError, authRequired, navigate, aiMode, aiLabel, aiBusy, stopReply, computeMode, setComputeMode, saveIdentity, uploadChatFile } = useStore() as any;
   const thread = threads.find((t) => t.id === threadId) || threads[0];
   const [draft, setDraft] = useState('');
@@ -358,8 +358,8 @@ export default function ChatScreen() {
 
   const starters: { label: string; run: () => void }[] = [
     { label: 'Summarize my deadlines', run: () => send('Summarize my assignments, deadlines, and what needs attention today.') },
-    { label: 'Prepare a follow-up plan for today', run: () => send('Help me create a practical lesson or study plan for this week based on my goals and schedule.') },
-    { label: 'Compare recent listings in Whitefield', run: () => send('Compare recent listings in Whitefield and highlight the best options.') },
+    { label: 'Plan my week', run: () => send('Help me create a practical plan for this week based on my goals and schedule.') },
+    { label: 'Draft a follow-up', run: () => send('Draft a follow-up message I can review before sending.') },
     { label: 'Review pending approvals', run: () => send('Show pending approvals and what needs my review.') },
   ];
 
@@ -380,12 +380,12 @@ export default function ChatScreen() {
 
   const showIntro = visible.length <= 2 && !draft;
   return (
-    <div className="chat re-chat-page">
-      <div className="re-chat-pagehead">
+    <div className={`chat re-chat-page${embedded ? ' re-chat-embedded' : ''}`}>
+      {!embedded && <div className="re-chat-pagehead">
         <div className="kicker">Your personal teammate</div>
         <h1 className="re-chat-h1">What can I help move forward?</h1>
         <div className="re-chat-sub">Ask Helm to plan, research or take action. You stay in control of approvals.</div>
-      </div>
+      </div>}
       <div className="re-chat-shell">
         <div className="re-card re-chat-main">
           <div className="re-chat-top">

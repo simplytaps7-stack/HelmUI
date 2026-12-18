@@ -31,7 +31,7 @@ export default function StudentDesign() {
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   if (showReal) {
-    return <div className="student-design"><div className="app"><aside className="sidebar"><div className="brand"><div className="brand-mark">h</div><div><div className="brand-name">HelmUI</div><div className="brand-sub">Your personal AI workspace</div></div></div><div className="side-bottom" style={{marginTop:16}}><button className="btn" onClick={()=>navigate(workspacePath('student','overview'))}>← Back to overview</button><button className="btn" style={{marginTop:8}} onClick={()=>{ void logout(); navigate('/login', true); }}>Sign out</button></div></aside><main className="main"><div style={{padding:'28px 38px'}}><AgentStatus />{routeSection==='chat' ? <div className="panel" style={{padding:16}}><ChatScreen /></div> : <div className="panel" style={{padding:16}}><ComputerScreen /></div>}</div></main></div></div>;
+    return <div className="student-design"><div className="app"><aside className="sidebar"><div className="brand"><div className="brand-mark">h</div><div><div className="brand-name">HelmUI</div><div className="brand-sub">Your personal AI workspace</div></div></div><div className="side-bottom" style={{marginTop:16}}><button className="btn" onClick={()=>navigate(workspacePath('student','overview'))}>← Back to overview</button><button className="btn" style={{marginTop:8}} onClick={()=>{ void logout(); navigate('/login', true); }}>Sign out</button></div></aside><main className="main"><div style={{padding:'28px 38px',height: routeSection==='chat' ? 'calc(100dvh - 40px)' : undefined, display:'flex', flexDirection:'column', minHeight:0}}><AgentStatus />{routeSection==='chat' ? <div className="panel" style={{padding:0, overflow:'hidden', flex:1, minHeight:420, display:'flex', flexDirection:'column'}}><ChatScreen embedded /></div> : <div className="panel" style={{padding:16}}><ComputerScreen /></div>}</div></main></div></div>;
   }
   return (
     <div className="student-design">
@@ -95,7 +95,13 @@ export default function StudentDesign() {
 <aside className={chatOpen ? 'chat-panel open' : 'chat-panel'} id="chatPanel" aria-label="AI Student Assistant">
  <div className="chat-head"><div className="bot-avatar">✦</div><div className="chat-head-copy"><strong>AI Student Assistant</strong><small>Live chat · shared Helm assistant</small></div><button aria-label="Close assistant" onClick={closeChat}>×</button></div>
  <div className="chat-context">YOUR WORKSPACE <b>· Education & Students</b></div>
- <div style={{flex:1,minHeight:0,overflow:'hidden',display:'flex',flexDirection:'column'}}><ChatSlot /></div>
+ <div style={{flex:1,minHeight:0,overflow:'hidden',display:'flex',flexDirection:'column'}} className="edu-chat-slot">
+   <div style={{padding:'10px 12px',borderBottom:'1px solid #e7ece8',display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,background:'#fff'}}>
+     <span style={{fontSize:10,color:'#738078'}}>Use real chat for messages and tool actions.</span>
+     <button type="button" className="link" style={{fontSize:10,border:0,background:'transparent',cursor:'pointer'}} onClick={()=>{ closeChat(); navigate(workspacePath('student','chat')); }}>Open full chat ↗</button>
+   </div>
+   <div style={{flex:1,minHeight:0,overflow:'hidden',display:'flex',flexDirection:'column'}}><ChatScreen embedded /></div>
+ </div>
 </aside>
 <div className="toast" id="toast"></div>
 </div>
