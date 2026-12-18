@@ -189,7 +189,7 @@ export default function Workspace({ notify }:{ notify:(m:string)=>void }) {
         <header className="top">
           <div style={{display:'flex',alignItems:'center'}}>
             <button className="mobilemenu" onClick={()=>setSideOpen(v=>!v)}>☰</button>
-            <div className="brand">21Oaks<small>BROKERAGE · STRATEGIC OPERATIONS</small></div>
+            <div className="brand">HelmUI<small>BROKERAGE · STRATEGIC OPERATIONS</small></div>
           </div>
           <div className="topright">
             <span className="hide-mobile" style={{fontSize:10,color:'#888'}}>{broker ? 'Principal workspace' : 'Agent workspace'}</span>
@@ -658,7 +658,7 @@ export default function Workspace({ notify }:{ notify:(m:string)=>void }) {
                   <div className="row"><span>Google sign-in</span><span className="pill">{(window as any).__helmGoogleConfigured ? 'Configured' : 'Backend setup required'}</span></div>
                   <div className="row"><span>Session</span><span className="pill green">Active</span></div>
                   <div className="row"><span>Email</span><small>{store.workspace?.user?.email || '—'}</small></div>
-                  <p style={{fontSize:10,color:'#888',lineHeight:1.7,marginTop:12}}>Sign out clears the local session and returns to the 21Oaks landing/login screen.</p>
+                  <p style={{fontSize:10,color:'#888',lineHeight:1.7,marginTop:12}}>Sign out clears the local session and returns to the HelmUI landing/login screen.</p>
                   <div className="actions"><button className="btn" onClick={async()=>{ await store.signOut(); }}>Sign out</button></div>
                 </div>
                 <div className="panel"><h2 className="panel-title">Workspace preferences</h2>
@@ -685,7 +685,7 @@ export default function Workspace({ notify }:{ notify:(m:string)=>void }) {
           <div className="ai-dock-head">
             <div className="ai-dock-id">
               <span className="ai-dock-avatar">✦</span>
-              <div><b>21Oaks Assistant</b><small>{broker ? 'Briefings, decisions, execution' : 'Follow-ups, listings, next steps'}</small></div>
+              <div><b>HelmUI Assistant</b><small>{broker ? 'Briefings, decisions, execution' : 'Follow-ups, listings, next steps'}</small></div>
             </div>
             <div className="ai-dock-actions">
               <button className="ai-dock-mini" onClick={()=>go('aiworkspace')} title="Open full AI workspace">↗</button>

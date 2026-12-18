@@ -59,7 +59,7 @@ export function RealEstateLanding(props: {
     <div className="re21-landing">
       <div id="landing" style={{ display: showLogin ? 'none' : 'block' }}>
         <header className="top">
-          <a href="#" className="brand" onClick={(e) => { e.preventDefault(); setShowLogin(false); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>21Oaks<span>REAL ESTATE, REIMAGINED</span></a>
+          <a href="#" className="brand" onClick={(e) => { e.preventDefault(); setShowLogin(false); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>HelmUI<span>REAL ESTATE, REIMAGINED</span></a>
           <nav className="toplinks"><a href="#platform">The platform</a><a href="#roles">For brokers &amp; agents</a><a href="#about">Our approach</a><button className="btn outline" onClick={() => openLogin('broker')}>Sign in</button></nav>
         </header>
 
@@ -68,11 +68,11 @@ export function RealEstateLanding(props: {
             <div className="eyebrow">A calmer way to manage real estate work</div>
             <h1>Where every move<br />feels <i>considered.</i></h1>
             <p>One thoughtful workspace for the relationships, properties and decisions behind every great real estate business. Built for brokerage leaders and the agents who make things happen.</p>
-            <div className="hero-actions"><button className="btn soft" onClick={() => document.getElementById('roles')?.scrollIntoView({ behavior: 'smooth' })}>Explore the workspace ↗</button><button className="btn outline" onClick={() => openLogin('broker')}>Sign in to 21 Oaks</button></div>
+            <div className="hero-actions"><button className="btn soft" onClick={() => document.getElementById('roles')?.scrollIntoView({ behavior: 'smooth' })}>Explore the workspace ↗</button><button className="btn outline" onClick={() => openLogin('broker')}>Sign in to HelmUI</button></div>
           </div>
           <div className="hero-visual">
             <img src="https://images.unsplash.com/photo-1600585154526-990dced4db0d?auto=format&fit=crop&w=1600&q=80" alt="Calm luxury home exterior" />
-            <div className="hero-badge"><div className="label">The 21 Oaks workspace</div><p>For the people, properties and decisions that shape every move.</p></div>
+            <div className="hero-badge"><div className="label">The HelmUI workspace</div><p>For the people, properties and decisions that shape every move.</p></div>
           </div>
         </section>
 
@@ -98,26 +98,26 @@ export function RealEstateLanding(props: {
           </div>
         </section>
 
-        <section className="strip" id="platform"><div><div className="eyebrow" style={{ color: '#c5a9cc' }}>THE 21 OAKS APPROACH</div><h2>One business.<br />Clear ownership.</h2></div><div><p>Brokerage principals get the strategic view: major relationships, portfolio performance, commercial opportunities and decisions that need leadership. Agents get the operational view: leads, clients, properties, viewings, follow-ups and deal progress. Same business, each role with the right focus.</p><div className="quote">“The best work happens when everyone knows where to focus.”</div></div></section>
+        <section className="strip" id="platform"><div><div className="eyebrow" style={{ color: '#c5a9cc' }}>THE HelmUI APPROACH</div><h2>One business.<br />Clear ownership.</h2></div><div><p>Brokerage principals get the strategic view: major relationships, portfolio performance, commercial opportunities and decisions that need leadership. Agents get the operational view: leads, clients, properties, viewings, follow-ups and deal progress. Same business, each role with the right focus.</p><div className="quote">“The best work happens when everyone knows where to focus.”</div></div></section>
 
         <section className="section" id="about">
-          <div className="section-head"><div><div className="eyebrow">MADE FOR REAL ESTATE WORK</div><h2>Everything in its place.<br />Everyone on the same page.</h2></div><p>From first enquiry to closing day, 21 Oaks gives your business one calm, connected place to work.</p></div>
+          <div className="section-head"><div><div className="eyebrow">MADE FOR REAL ESTATE WORK</div><h2>Everything in its place.<br />Everyone on the same page.</h2></div><p>From first enquiry to closing day, HelmUI gives your business one calm, connected place to work.</p></div>
           <div className="features"><div className="feature"><b>See what matters.</b><p>Bring key accounts, active deals, properties and priorities into one clear view.</p></div><div className="feature"><b>Give work its owner.</b><p>Make responsibilities visible, keep teams aligned and let agents own day-to-day execution.</p></div><div className="feature"><b>Move with confidence.</b><p>Support every relationship with context, follow-through and timely next steps.</p></div></div>
         </section>
 
-        <footer className="footer"><a href="#" className="brand" style={{ textDecoration: 'none', color: 'inherit', fontSize: 20 }} onClick={(e)=>{e.preventDefault(); window.scrollTo({top:0,behavior:'smooth'});}}>21Oaks<span>REAL ESTATE, REIMAGINED</span></a><p>© 2026 21 Oaks · A considered workspace for real estate.</p><p>Built for the people behind every move.</p></footer>
+        <footer className="footer"><a href="#" className="brand" style={{ textDecoration: 'none', color: 'inherit', fontSize: 20 }} onClick={(e)=>{e.preventDefault(); window.scrollTo({top:0,behavior:'smooth'});}}>HelmUI<span>REAL ESTATE, REIMAGINED</span></a><p>© 2026 HelmUI · A considered workspace for real estate.</p><p>Built for the people behind every move.</p></footer>
       </div>
 
       <div id="login" style={{ display: showLogin ? 'block' : 'none' }}>
         <header className="top">
-          <a href="#" className="brand" onClick={(e) => { e.preventDefault(); setShowLogin(false); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>21Oaks<span>REAL ESTATE, REIMAGINED</span></a>
+          <a href="#" className="brand" onClick={(e) => { e.preventDefault(); setShowLogin(false); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>HelmUI<span>REAL ESTATE, REIMAGINED</span></a>
           <nav className="toplinks"><a href="#" onClick={(e)=>{e.preventDefault(); setShowLogin(false); setTimeout(()=>document.getElementById('platform')?.scrollIntoView({behavior:'smooth'}),100);}}>The platform</a><a href="#" onClick={(e)=>{e.preventDefault(); setShowLogin(false); setTimeout(()=>document.getElementById('roles')?.scrollIntoView({behavior:'smooth'}),100);}}>Choose a workspace</a><button className="btn outline" onClick={() => { setShowLogin(false); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>← Back to home</button></nav>
         </header>
         <section className="login-area">
           <div className="login-shell">
             <div className="login-side">
               <div>
-                <div className="brand">21Oaks<span>REAL ESTATE, REIMAGINED</span></div>
+                <div className="brand">HelmUI<span>REAL ESTATE, REIMAGINED</span></div>
                 <div className="eyebrow" style={{ color: '#5a4f5b' }}>WELCOME BACK</div>
                 <h2 id="side-title">{content.sideTitleA}<br />{content.sideTitleB}</h2>
                 <p id="side-copy">{content.sideCopy}</p>
@@ -148,7 +148,7 @@ export function RealEstateLanding(props: {
             </div>
           </div>
         </section>
-        <footer className="footer"><a href="#" className="brand" style={{textDecoration:'none',color:'inherit',fontSize:20}} onClick={(e)=>{e.preventDefault(); setShowLogin(false); window.scrollTo({top:0,behavior:'smooth'});}}>21Oaks<span>REAL ESTATE, REIMAGINED</span></a><p>© 2026 21 Oaks · A considered workspace for real estate.</p><p>Private access for brokers and agents.</p></footer>
+        <footer className="footer"><a href="#" className="brand" style={{textDecoration:'none',color:'inherit',fontSize:20}} onClick={(e)=>{e.preventDefault(); setShowLogin(false); window.scrollTo({top:0,behavior:'smooth'});}}>HelmUI<span>REAL ESTATE, REIMAGINED</span></a><p>© 2026 HelmUI · A considered workspace for real estate.</p><p>Private access for brokers and agents.</p></footer>
       </div>
 
       <div id="toast" className={"toast" + (toast ? " show" : "")}>{toast}</div>
