@@ -1,5 +1,16 @@
 import pino from "pino";
+import { createRequire } from "node:module";
 import { env } from "../config/env.js";
+
+const require = createRequire(import.meta.url);
+const hasPinoPretty = (() => {
+  try {
+    require.resolve("pino-pretty");
+    return true;
+  } catch {
+    return false;
+  }
+})();
 
 const redact = {
   paths: [
@@ -25,7 +36,7 @@ export const logger = pino({
   level: env.NODE_ENV === "production" ? "info" : "debug",
   redact,
   transport:
-    env.NODE_ENV === "production"
+    env.NODE_ENV === "production" || !hasPinoPretty
       ? undefined
       : {
           target: "pino-pretty",
