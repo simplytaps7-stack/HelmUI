@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>21 Oaks — Real Estate, Reimagined</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#191817;--muted:#77716c;--paper:#f7f6f3;--white:#fff;--line:#e9e5df;--lav:#e9cafa;--lavlight:#f3e9f6;--rose:#f1c0bc;--sage:#e1e9df;--serif:'Playfair Display',Georgia,serif;--sans:'DM Sans',Arial,sans-serif}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans)}button,input{font:inherit}button{cursor:pointer}.top{height:76px;display:flex;align-items:center;justify-content:space-between;padding:0 clamp(20px,5vw,76px);background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:10}.brand{font:500 25px var(--serif);letter-spacing:-.8px}.brand span{display:block;font:9px var(--sans);letter-spacing:2.3px;color:#8b8580;margin-top:-2px}.toplinks{display:flex;gap:27px;align-items:center}.toplinks a{font-size:11px;color:#625d58;text-decoration:none}.toplinks a:hover{color:#9a70a3}.btn{border:1px solid var(--ink);background:var(--ink);color:white;padding:12px 19px;font-size:11px;letter-spacing:.2px;transition:.2s}.btn:hover{background:#393139}.btn.soft{background:var(--lav);border-color:var(--lav);color:#211a22}.btn.outline{background:transparent;color:var(--ink);border-color:#cfc9c2}.hero{display:grid;grid-template-columns:1fr 1.05fr;min-height:650px;background:#fff}.hero-copy{padding:clamp(45px,8vw,115px) 8vw;display:flex;flex-direction:column;justify-content:center}.eyebrow{font-size:9px;letter-spacing:2.1px;text-transform:uppercase;color:#9a918a;margin-bottom:18px}.hero h1{font:500 clamp(48px,6.5vw,88px)/.99 var(--serif);letter-spacing:-2.6px;margin:0;max-width:650px}.hero h1 em{font-weight:400;color:#9b79a4}.hero-copy p{font-size:13px;line-height:1.9;color:#77716c;max-width:430px;margin:24px 0 28px}.hero-actions{display:flex;gap:10px;flex-wrap:wrap}.hero-visual{position:relative;min-height:500px;background:linear-gradient(90deg,#0001,#0000),url('https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=1500&q=90') center/cover}.visual-note{position:absolute;left:7%;bottom:7%;background:#e9cafa;padding:19px 22px;max-width:230px}.visual-note small{font-size:8px;letter-spacing:1.5px}.visual-note strong{font:24px/1.1 var(--serif);display:block;margin-top:7px}.section{padding:90px clamp(20px,7vw,100px)}.section-head{display:flex;justify-content:space-between;align-items:end;gap:25px;margin-bottom:35px}.section h2{font:500 clamp(35px,4.5vw,57px)/1.05 var(--serif);letter-spacing:-1.3px;margin:0}.section-head p{font-size:11px;color:#827c76;line-height:1.8;max-width:360px}.roles{display:grid;grid-template-columns:1fr 1fr;gap:18px}.role{min-height:390px;padding:35px;position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between}.role.broker{background:#e9cafa}.role.agent{background:#f1c0bc}.role .num{font-size:9px;letter-spacing:2px;color:#766c78}.role h3{font:42px/1.02 var(--serif);max-width:360px;margin:0 0 13px}.role p{font-size:11px;line-height:1.8;color:#655c63;max-width:360px}.role-foot{display:flex;align-items:center;justify-content:space-between;gap:10px}.circle-arrow{width:42px;height:42px;border:1px solid #6c606b;border-radius:50%;display:grid;place-items:center;font-size:19px}.role-art{position:absolute;right:-30px;top:25px;width:43%;height:55%;object-fit:cover;opacity:.16;mix-blend-mode:multiply;filter:grayscale(1)}.strip{background:#171615;color:white;display:grid;grid-template-columns:1fr 1fr;gap:35px;padding:60px clamp(20px,7vw,100px)}.strip h2{font:40px/1.05 var(--serif);margin:0}.strip p{font-size:11px;line-height:1.9;color:#c5bfba;max-width:480px}.features{display:grid;grid-template-columns:repeat(3,1fr);gap:15px}.feature{background:#fff;padding:25px;min-height:190px;border:1px solid var(--line)}.feature:nth-child(2){background:#f1e5f4}.feature:nth-child(3){background:#e6ebe3}.feature b{font:23px var(--serif);font-weight:500}.feature p{font-size:10px;line-height:1.8;color:#817a74;margin-top:12px}.login-area{padding:90px 20px;background:#f2efeb;display:none}.login-shell{max-width:1050px;margin:auto;background:#fff;display:grid;grid-template-columns:.9fr 1.1fr;min-height:540px;box-shadow:0 18px 60px #30251b0b}.login-side{padding:45px;background:#171615;color:#fff;display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden}.login-side:after{content:"";position:absolute;width:320px;height:320px;border:1px solid #ffffff28;border-radius:50%;right:-130px;bottom:-150px;box-shadow:0 0 0 35px #ffffff09,0 0 0 70px #ffffff06}.login-side .brand{position:relative;z-index:1}.login-side .brand span{color:#b7aaa0}.login-side h2{font:42px/1.08 var(--serif);font-weight:400;position:relative;z-index:1}.login-side p{font-size:11px;line-height:1.8;color:#c6bfba;max-width:280px;position:relative;z-index:1}.login-form{padding:clamp(30px,6vw,70px);display:flex;flex-direction:column;justify-content:center}.back{border:0;background:none;padding:0;color:#8b7a8e;font-size:10px;text-align:left;margin-bottom:35px}.login-form h2{font:38px var(--serif);margin:0 0 7px}.login-form .intro{font-size:11px;color:#88817b;margin:0 0 25px}.switch{display:flex;background:#f3f0ed;padding:4px;margin-bottom:25px}.switch button{flex:1;border:0;background:transparent;padding:10px 5px;font-size:10px;color:#817a74}.switch button.active{background:#fff;color:#211b21;box-shadow:0 1px 5px #0000000d}.field{margin-bottom:16px}.field label{display:block;font-size:9px;letter-spacing:1.2px;color:#827b75;margin-bottom:8px;text-transform:uppercase}.field input{width:100%;border:1px solid var(--line);padding:14px 13px;outline:none;font-size:11px;background:#fff}.field input:focus{border-color:#b68dbf}.form-meta{display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#817a74;margin:2px 0 22px}.form-meta a,.form-note a{color:#8b6992;text-decoration:none}.submit{width:100%;padding:15px}.form-note{font-size:9px;color:#99918a;text-align:center;line-height:1.7;margin-top:17px}.login-message{display:none;background:#e6eee4;color:#49634d;padding:11px;margin-top:14px;font-size:10px;line-height:1.6}.footer{background:#fff;border-top:1px solid var(--line);padding:25px clamp(20px,5vw,76px);display:flex;justify-content:space-between;gap:20px;align-items:center}.footer p{font-size:9px;color:#928b84}.toast{position:fixed;bottom:20px;right:20px;background:#191817;color:white;padding:13px 17px;font-size:10px;opacity:0;transform:translateY(8px);transition:.2s;z-index:30}.toast.show{opacity:1;transform:none}
+@media(max-width:800px){.hero{grid-template-columns:1fr}.hero-copy{padding:65px 8vw}.hero-visual{min-height:390px}.roles{grid-template-columns:1fr}.strip{grid-template-columns:1fr}.features{grid-template-columns:1fr}.login-shell{grid-template-columns:1fr}.login-side{min-height:250px;padding:28px}.login-side h2{font-size:34px}.toplinks{gap:12px}.toplinks a:not(.login-link){display:none}}
+@media(max-width:480px){.top{height:65px}.brand{font-size:22px}.toplinks .btn{padding:10px 12px}.hero h1{font-size:53px}.section{padding-top:65px;padding-bottom:65px}.section-head{display:block}.role{min-height:350px;padding:25px}.role h3{font-size:36px}.login-area{padding:35px 12px}.login-form{padding:28px 22px}.footer{display:block}}
+</style>
+</head>
+<body>
+<header class="top">
+  <a href="#" class="brand" style="text-decoration:none;color:inherit">21Oaks<span>REAL ESTATE, REIMAGINED</span></a>
+  <nav class="toplinks"><a href="#platform">The platform</a><a href="#roles">For brokers & agents</a><a href="#about">Our approach</a><button class="btn outline" onclick="showLogin('broker')">Sign in</button></nav>
+</header>
+<main id="landing">
+<section class="hero">
+  <div class="hero-copy">
+    <div class="eyebrow">A MORE CONSIDERED WAY TO RUN REAL ESTATE</div>
+    <h1>Make room for<br><em>what moves</em><br>you forward.</h1>
+    <p>One thoughtful workspace for the relationships, properties and decisions behind every great real estate business. Built for brokerage leaders and the agents who make things happen.</p>
+    <div class="hero-actions"><button class="btn soft" onclick="document.getElementById('roles').scrollIntoView({behavior:'smooth'})">Explore the workspace ↗</button><button class="btn outline" onclick="showLogin('broker')">Sign in to 21 Oaks</button></div>
+  </div>
+  <div class="hero-visual"><div class="visual-note"><small>SPACE TO THINK BIGGER</small><strong>Better work.<br>Better moves.</strong></div></div>
+</section>
+<section class="section" id="roles">
+  <div class="section-head"><div><div class="eyebrow">TWO PERSPECTIVES. ONE CONNECTED BUSINESS.</div><h2>Designed around<br>the way you work.</h2></div><p>Distinct experiences for brokerage principals and real estate agents — connected by shared information, clear responsibilities and work that moves forward.</p></div>
+  <div class="roles">
+    <article class="role broker">
+      <img class="role-art" src="https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=800&q=80" alt="">
+      <div class="num">01 / BROKERAGE PRINCIPAL</div>
+      <div><h3>Keep your eyes<br>on the bigger deal.</h3><p>Strategic accounts, institutional relationships, high-value mandates and the decisions that shape your brokerage. Your teams handle the daily details; you lead the direction.</p></div>
+      <div class="role-foot"><button class="btn" onclick="showLogin('broker')">Broker sign in ↗</button><span class="circle-arrow">↗</span></div>
+    </article>
+    <article class="role agent">
+      <img class="role-art" src="https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=800&q=80" alt="">
+      <div class="num">02 / REAL ESTATE AGENT</div>
+      <div><h3>Make every<br>connection count.</h3><p>Your daily workspace for leads, clients, property matches, viewings, follow-ups and deals. Know what needs attention and keep every client moving.</p></div>
+      <div class="role-foot"><button class="btn" onclick="showLogin('agent')">Agent sign in ↗</button><span class="circle-arrow">↗</span></div>
+    </article>
+  </div>
+</section>
+<section class="strip" id="platform"><div><div class="eyebrow" style="color:#c5a9cc">THE 21 OAKS APPROACH</div><h2>One business.<br>Clear ownership.</h2></div><div><p>Brokerage principals get the strategic view: major relationships, portfolio performance, commercial opportunities and decisions that need their attention. Agents get the operational view: the people, properties and next steps they own. Everyone works from a more connected picture, without pulling the principal into every detail.</p><button class="btn soft" onclick="document.getElementById('roles').scrollIntoView({behavior:'smooth'})">Find your workspace ↗</button></div></section>
+<section class="section" id="about">
+  <div class="section-head"><div><div class="eyebrow">THOUGHTFUL BY DESIGN</div><h2>Less chasing.<br>More meaningful work.</h2></div><p>Keep the experience calm, clear and focused — whether you're leading the business or working directly with clients.</p></div>
+  <div class="features"><div class="feature"><b>See what matters.</b><p>Bring key accounts, active deals, properties and priorities into one clear view.</p></div><div class="feature"><b>Give work its owner.</b><p>Make responsibilities visible, keep teams aligned and let agents own day-to-day execution.</p></div><div class="feature"><b>Stay in control.</b><p>Prepare work with AI assistance and keep people in charge of important approvals.</p></div></div>
+</section>
+</main>
+<section class="login-area" id="login">
+  <div class="login-shell">
+    <aside class="login-side">
+      <div class="brand">21Oaks<span>REAL ESTATE, REIMAGINED</span></div>
+      <div><div class="eyebrow" style="color:#c5a9cc">WELCOME BACK</div><h2 id="side-title">Your business,<br>in a clearer view.</h2><p id="side-copy">A focused space for brokerage leaders to guide the big picture and keep important decisions moving.</p></div>
+      <div style="font-size:9px;letter-spacing:1.5px;color:#a79c95">A MORE CONSIDERED WAY TO WORK</div>
+    </aside>
+    <div class="login-form">
+      <button class="back" onclick="backToLanding()">← BACK TO 21 OAKS</button>
+      <div class="eyebrow">YOUR WORKSPACE AWAITS</div>
+      <h2 id="login-title">Broker sign in.</h2>
+      <p class="intro" id="login-intro">Sign in to your brokerage principal workspace.</p>
+      <div class="switch"><button id="broker-tab" class="active" onclick="setRole('broker')">Broker / Principal</button><button id="agent-tab" onclick="setRole('agent')">Agent</button></div>
+      <form id="signinform" onsubmit="event.preventDefault();demoSignIn()">
+        <div class="field"><label>Work email</label><input type="email" id="email" placeholder="you@company.com" required></div>
+        <div class="field"><label>Password</label><input type="password" id="password" placeholder="Enter your password" required minlength="4"></div>
+        <div class="form-meta"><label style="display:flex;gap:7px;align-items:center"><input type="checkbox" style="accent-color:#a77bb0"> Remember me</label><a href="#" onclick="event.preventDefault();showToast('Password reset would be sent by your workspace administrator.')">Forgot password?</a></div>
+        <button class="btn submit" type="submit" id="submit-label">Sign in to brokerage ↗</button>
+        <div class="login-message" id="login-message">Demo interaction only. Authentication is not connected yet. Connect your identity provider or backend to enable secure sign-in.</div>
+      </form>
+      <p class="form-note">Need access? <a href="#" onclick="event.preventDefault();showToast('Ask your brokerage administrator for an invitation.')">Contact your workspace administrator</a>.<br>By continuing, you agree to your organisation’s access policies.</p>
+    </div>
+  </div>
+</section>
+<footer class="footer"><a href="#" class="brand" style="text-decoration:none;color:inherit;font-size:20px">21Oaks<span>REAL ESTATE, REIMAGINED</span></a><p>© 2026 21 Oaks · A considered workspace for real estate.</p><p>Built for the people behind every move.</p></footer>
+<div class="toast" id="toast"></div>
+<script>
+let role='broker',toastTimer;
+function showLogin(r){role=r;setRole(r);document.getElementById('landing').style.display='none';document.getElementById('login').style.display='block';window.scrollTo({top:0,behavior:'smooth'});}
+function setRole(r){role=r;const broker=r==='broker';document.getElementById('broker-tab').classList.toggle('active',broker);document.getElementById('agent-tab').classList.toggle('active',!broker);document.getElementById('login-title').textContent=broker?'Broker sign in.':'Agent sign in.';document.getElementById('login-intro').textContent=broker?'Sign in to your brokerage principal workspace.':'Sign in to your agent workspace.';document.getElementById('submit-label').textContent=broker?'Sign in to brokerage ↗':'Sign in to agent workspace ↗';document.getElementById('side-title').innerHTML=broker?'Your business,<br>in a clearer view.':'Your clients,<br>one step ahead.';document.getElementById('side-copy').textContent=broker?'A focused space for brokerage leaders to guide the big picture and keep important decisions moving.':'A practical space to manage your clients, properties, appointments and follow-ups — all in one place.';document.getElementById('login-message').style.display='none';}
+function backToLanding(){document.getElementById('login').style.display='none';document.getElementById('landing').style.display='block';window.scrollTo({top:0,behavior:'smooth'});}
+function demoSignIn(){document.getElementById('login-message').style.display='block';}
+function showToast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2600);}
+</script>
+</body></html>

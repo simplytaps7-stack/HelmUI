@@ -51,7 +51,7 @@ export const api = {
 
 export type MePayload = {
   user: { id: string; email: string; name: string; avatarUrl?: string | null };
-  preferences: { theme: string; autoWorkflowRecording?: boolean };
+  preferences: { theme: string; autoWorkflowRecording?: boolean; workspaceRole?: 'agent' | 'broker' };
   identity: { name: string; tone: "warm" | "concise" | "thoughtful"; avatar: "sky" | "sand" | "lilac"; showChatUpdates: boolean };
   summary: { unreadNotifications: number; awaitingApprovals: number; newIdeas: number; activeTask: null | { id: string; title: string; status: string }; threadCount: number };
 };

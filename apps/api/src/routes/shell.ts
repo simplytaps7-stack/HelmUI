@@ -9,10 +9,12 @@ export const avatarSchema = z.string().trim().min(1).max(700000).refine((v) =>
   ["sky", "sand", "lilac", "bunny", "man", "woman"].includes(v) || /^https?:\/\//i.test(v) || v.startsWith("data:image/"),
   "Avatar must be a preset or an http(s)/data:image URL",
 );
+export const workspaceRoleSchema = z.enum(["agent", "broker"]);
 
 export const preferencesPatchSchema = z.object({
   theme: themeSchema.optional(),
   autoWorkflowRecording: z.boolean().optional(),
+  workspaceRole: workspaceRoleSchema.optional(),
 }).strict();
 
 export const identityPatchSchema = z.object({
@@ -27,7 +29,7 @@ export async function getOrCreatePreferences(userId: string) {
   const db = getDb();
   const rows = await db.select().from(userPreferences).where(eq(userPreferences.userId, userId)).limit(1);
   if (rows[0]) return rows[0];
-  await db.insert(userPreferences).values({ userId, theme: "paper", autoWorkflowRecording: false } as any).onConflictDoNothing();
+  await db.insert(userPreferences).values({ userId, theme: "paper", autoWorkflowRecording: false, workspaceRole: "agent" } as any).onConflictDoNothing();
   return (await db.select().from(userPreferences).where(eq(userPreferences.userId, userId)).limit(1))[0]!;
 }
 
@@ -81,7 +83,7 @@ export async function getMePayload(userId: string) {
   ]);
   return {
     user: { id: user.id, email: user.email, name: user.name, avatarUrl: user.avatarUrl },
-    preferences: { theme: preferences.theme, autoWorkflowRecording: (preferences as any).autoWorkflowRecording === true },
+    preferences: { theme: preferences.theme, autoWorkflowRecording: (preferences as any).autoWorkflowRecording === true, workspaceRole: ((preferences as any).workspaceRole === "broker" ? "broker" : "agent") },
     identity: {
       name: identity.name,
       tone: identity.tone,

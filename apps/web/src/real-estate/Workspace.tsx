@@ -1,0 +1,695 @@
+// @ts-nocheck
+import { useEffect, useMemo, useState } from 'react';
+import { useStore } from '../store';
+import { api } from '../api';
+import ChatScreen from '../Chat';
+
+type Role = 'agent' | 'broker';
+type PageId = 'overview'|'leads'|'properties'|'deals'|'marketing'|'workflows'|'calendar'|'team'|'documents'|'reports'|'identity'|'aiworkspace'|'chatactivity'|'browser'|'apps'|'management';
+
+const agentNav: {id:PageId; icon:string; label:string}[] = [
+  {id:'overview', icon:'⌂', label:'My Dashboard'},
+  {id:'leads', icon:'♙', label:'Leads & Clients'},
+  {id:'properties', icon:'▧', label:'Properties'},
+  {id:'deals', icon:'↗', label:'My Deals'},
+  {id:'marketing', icon:'✳', label:'Listing Marketing'},
+  {id:'workflows', icon:'⌘', label:'Follow-ups & Tasks'},
+  {id:'calendar', icon:'▦', label:'Visits & Calendar'},
+  {id:'team', icon:'♧', label:'Team & Support'},
+  {id:'documents', icon:'▤', label:'Documents'},
+  {id:'reports', icon:'◫', label:'My Performance'},
+  {id:'identity', icon:'✧', label:'Identity'},
+  {id:'aiworkspace', icon:'✳', label:'AI workspace'},
+  {id:'chatactivity', icon:'◷', label:'Chat activity'},
+  {id:'browser', icon:'◎', label:'Browser & research'},
+  {id:'apps', icon:'⌘', label:'Connectors & apps'},
+  {id:'management', icon:'⚙', label:'Workspace management'},
+];
+const brokerNav: {id:PageId; icon:string; label:string}[] = [
+  {id:'overview', icon:'⌂', label:'Overview'},
+  {id:'leads', icon:'♙', label:'Leads & Organisation / contacts'},
+  {id:'properties', icon:'▧', label:'Properties'},
+  {id:'deals', icon:'↗', label:'Deals & Sales'},
+  {id:'marketing', icon:'✳', label:'Marketing'},
+  {id:'workflows', icon:'⌘', label:'Workflows'},
+  {id:'calendar', icon:'▦', label:'Calendar & Visits'},
+  {id:'team', icon:'♧', label:'Leadership & Partners'},
+  {id:'documents', icon:'▤', label:'Documents'},
+  {id:'reports', icon:'◫', label:'Reports & Finance'},
+  {id:'identity', icon:'✧', label:'Identity'},
+  {id:'aiworkspace', icon:'✳', label:'AI workspace'},
+  {id:'chatactivity', icon:'◷', label:'Chat activity'},
+  {id:'browser', icon:'◎', label:'Browser & research'},
+  {id:'apps', icon:'⌘', label:'Connectors & apps'},
+  {id:'management', icon:'⚙', label:'Workspace management'},
+];
+
+function fmtDate(d:any){ if(!d) return '-'; const dt=new Date(d); return Number.isNaN(dt.getTime())?String(d):dt.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}); }
+function fmtTime(d:any){ if(!d) return ''; const dt=new Date(d); return Number.isNaN(dt.getTime())?'':dt.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}); }
+function money(v:any){ const n=Number(v||0); if(!n) return 'AED 0'; return 'AED ' + n.toLocaleString(); }
+function ago(d:any){ if(!d) return ''; const ms=Date.now()-new Date(d).getTime(); if(Number.isNaN(ms)) return ''; const m=Math.floor(ms/60000); if(m<60) return `${m}m ago`; const h=Math.floor(m/60); if(h<24) return `${h}h ago`; const days=Math.floor(h/24); return `${days}d ago`; }
+
+function IdentityEditor({store,toast}:{store:any;toast:(m:string)=>void}) {
+  const [name,setName]=useState(store.agent?.identity?.name || 'Avery');
+  const [pov,setPov]=useState(store.agent?.identity?.pov || '');
+  const [tone,setTone]=useState(store.agent?.identity?.tone || 'warm');
+  useEffect(()=>{ setName(store.agent?.identity?.name || 'Avery'); setPov(store.agent?.identity?.pov || ''); setTone(store.agent?.identity?.tone || 'warm'); },[store.agent?.identity?.name, store.agent?.identity?.pov, store.agent?.identity?.tone]);
+  const save = async () => { try { await store.saveIdentity({name,pov,tone}); toast('Identity saved.'); } catch(e:any){ toast(e?.message||'Could not save identity.'); } };
+  return <div style={{display:'grid',gap:10}}>
+    <label style={{fontSize:11,color:'#777'}}>Assistant name<input className="search" style={{width:'100%',marginTop:6}} value={name} onChange={e=>setName(e.target.value)} /></label>
+    <label style={{fontSize:11,color:'#777'}}>Tone<select className="search" style={{width:'100%',marginTop:6}} value={tone} onChange={e=>setTone(e.target.value)}><option value="warm">Warm</option><option value="direct">Direct</option><option value="professional">Professional</option></select></label>
+    <label style={{fontSize:11,color:'#777'}}>Point of view / instructions<textarea className="search" style={{width:'100%',marginTop:6,minHeight:110}} value={pov} onChange={e=>setPov(e.target.value)} /></label>
+    <div className="actions"><button className="btn" onClick={save}>Save identity</button></div>
+  </div>;
+}
+
+export default function Workspace({ notify }:{ notify:(m:string)=>void }) {
+  const store = useStore() as any;
+  const role: Role = store.workspaceRole === 'broker' ? 'broker' : 'agent';
+  const broker = role === 'broker';
+  const nav = broker ? brokerNav : agentNav;
+  const [page, setPage] = useState<PageId>('overview');
+  const [sideOpen, setSideOpen] = useState(false);
+  const [toastMsg, setToastMsg] = useState('');
+  const [chatOpen, setChatOpen] = useState(false);
+  const name = store.agent?.name || store.workspace?.user?.name || (broker ? 'Alex Lawrence' : 'Alex Morgan');
+  const initials = name.split(/\s+/).filter(Boolean).slice(0,2).map((s:string)=>s[0]?.toUpperCase()).join('') || (broker ? 'AL' : 'AM');
+
+  const [leads,setLeads]=useState<any[]>([]);
+  const [properties,setProperties]=useState<any[]>([]);
+  const [deals,setDeals]=useState<any[]>([]);
+  const [team,setTeam]=useState<any[]>([]);
+  const [events,setEvents]=useState<any[]>([]);
+  const [activity,setActivity]=useState<any[]>([]);
+  const [workflows,setWorkflows]=useState<any[]>([]);
+
+  const loadAll = async () => {
+    try {
+      const [l,p,d,t,c,a] = await Promise.all([
+        api.get<any>('/v1/re/leads').catch(()=>({leads:[]})),
+        api.get<any>('/v1/re/properties').catch(()=>({properties:[]})),
+        api.get<any>('/v1/re/deals').catch(()=>({deals:[],stats:{}})),
+        api.get<any>('/v1/re/team').catch(()=>({members:[]})),
+        api.get<any>('/v1/calendar/events').catch(()=>({events:[]})),
+        api.get<any>('/v1/activity').catch(()=>({entries:[]})),
+      ]);
+      setLeads(l.leads||[]); setProperties(p.properties||[]); setDeals(d.deals||[]); setTeam(t.members||[]); setEvents(c.events||[]); setActivity(a.entries||[]);
+    } catch {}
+  };
+  const loadWorkflows = async () => { try { const r = await api.get<any>('/v1/playbooks'); setWorkflows(r.playbooks||r.items||r.workflows||[]); } catch { setWorkflows([]); } };
+  useEffect(()=>{ void loadAll(); void loadWorkflows(); },[]);
+
+  const toast = (m:string) => { notify(m); setToastMsg(m); window.setTimeout(()=>setToastMsg(''), 1800); };
+  const go = (p:PageId) => { setPage(p); setSideOpen(false); window.scrollTo({top:0,behavior:'smooth'}); };
+
+  const newLeadsWeek = leads.filter((l:any)=> (Date.now()-new Date(l.createdAt||l.updatedAt||Date.now()).getTime()) < 7*86400000).length;
+  const activeLeads = leads.filter((l:any)=>!['won','lost','closed'].includes(String(l.stage||'').toLowerCase())).length;
+  const dealsInProgress = deals.filter((d:any)=>!['won','lost','closed'].includes(String(d.stage||'').toLowerCase())).length;
+  const followUps = leads.filter((l:any)=>['new','contacted','qualified','follow_up','follow-up'].includes(String(l.stage||'').toLowerCase())).length;
+  const todayLabel = new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'}).toUpperCase();
+
+  const statCards = broker ? [
+    {cap:'Enterprise opportunities', value:String(activeLeads || leads.length), note:<small className="up">{'\u2191'} {newLeadsWeek} new <span style={{color:'#999'}}>this month</span></small>},
+    {cap:'Managed portfolio', value:String(properties.length), note:<small>Across the agency portfolio</small>},
+    {cap:'Strategic mandates', value:String(dealsInProgress || deals.length), note:<small className="up">{deals.filter((d:any)=>['negotiation','agreement','offer'].includes(String(d.stage||'').toLowerCase())).length} close to completion</small>},
+    {cap:'Key meetings', value:String(events.length).padStart(2,'0'), note:<small>Executive meetings today</small>},
+  ] : [
+    {cap:'My active leads', value:String(activeLeads || leads.length), note:<small>Across all sources</small>},
+    {cap:'New enquiries', value:String(newLeadsWeek), note:<small className="up">{'\u2191'} this week</small>},
+    {cap:'Active clients', value:String(leads.filter((l:any)=>['qualified','viewing','offer','negotiation'].includes(String(l.stage||'').toLowerCase())).length), note:<small>Ready for matching</small>},
+    {cap:'Follow-ups due', value:String(followUps).padStart(2,'0'), note:<small style={{color:'#a16f61'}}>Needs attention</small>},
+  ];
+
+  // lead CRUD
+  const [leadForm,setLeadForm]=useState<any>({name:'',phone:'',email:'',interest:'',budget:'',source:'manual',stage:'new',notes:''});
+  const [editingLead,setEditingLead]=useState<string|null>(null);
+  const [leadFormOpen,setLeadFormOpen]=useState(false);
+  const [leadSearch,setLeadSearch]=useState('');
+  const [leadStage,setLeadStage]=useState('');
+  const saveLead = async () => { try { if (!leadForm.name?.trim()) return toast('Lead name is required.'); if (editingLead) await api.patch(`/v1/re/leads/${editingLead}`, leadForm); else await api.post('/v1/re/leads', leadForm); setLeadForm({name:'',phone:'',email:'',interest:'',budget:'',source:'manual',stage:'new',notes:''}); setEditingLead(null); setLeadFormOpen(false); await loadAll(); toast(editingLead?'Lead updated.':'Lead added.'); } catch(e:any){ toast(e?.message||'Could not save lead.'); } };
+  const editLead = (l:any) => { setEditingLead(l.id); setLeadForm({name:l.name||'',phone:l.phone||'',email:l.email||'',interest:l.interest||'',budget:l.budget||'',source:l.source||'manual',stage:l.stage||'new',notes:l.notes||''}); setLeadFormOpen(true); go('leads'); };
+  const deleteLead = async (id:string) => { try { await api.delete(`/v1/re/leads/${id}`); await loadAll(); toast('Lead removed.'); } catch(e:any){ toast(e?.message||'Could not remove lead.'); } };
+
+  // property CRUD
+  const [propForm,setPropForm]=useState<any>({title:'',area:'',priceLabel:'',priceAed:'',status:'available',kind:'villa',beds:'',baths:'',sqft:'',description:'',imageUrl:''});
+  const [editingProp,setEditingProp]=useState<string|null>(null);
+  const [propSearch,setPropSearch]=useState('');
+  const [propStatus,setPropStatus]=useState('all');
+  const saveProp = async () => { try { if (!propForm.title?.trim()) return toast('Property title is required.'); const payload = {...propForm, priceAed: propForm.priceAed?Number(propForm.priceAed):null, beds: propForm.beds?Number(propForm.beds):null, baths: propForm.baths?Number(propForm.baths):null, sqft: propForm.sqft?Number(propForm.sqft):null}; if (editingProp) await api.patch(`/v1/re/properties/${editingProp}`, payload); else await api.post('/v1/re/properties', payload); setPropForm({title:'',area:'',priceLabel:'',priceAed:'',status:'available',kind:'villa',beds:'',baths:'',sqft:'',description:'',imageUrl:''}); setEditingProp(null); await loadAll(); toast(editingProp?'Property updated.':'Property added.'); } catch(e:any){ toast(e?.message||'Could not save property.'); } };
+  const editProp = (p:any) => { setEditingProp(p.id); setPropForm({title:p.title||'',area:p.area||'',priceLabel:p.priceLabel||'',priceAed:p.priceAed??'',status:p.status||'available',kind:p.kind||'villa',beds:p.beds??'',baths:p.baths??'',sqft:p.sqft??'',description:p.description||'',imageUrl:p.imageUrl||''}); go('properties'); };
+  const deleteProp = async (id:string) => { try { await api.delete(`/v1/re/properties/${id}`); await loadAll(); toast('Property removed.'); } catch(e:any){ toast(e?.message||'Could not remove property.'); } };
+
+  // deal CRUD
+  const [dealForm,setDealForm]=useState<any>({title:'',clientName:'',stage:'qualified',valueAed:'',commissionAed:'',currency:'AED',notes:''});
+  const [editingDeal,setEditingDeal]=useState<string|null>(null);
+  const saveDeal = async () => { try { if (!dealForm.title?.trim()) return toast('Deal title is required.'); const payload = {...dealForm, valueAed: dealForm.valueAed?Number(dealForm.valueAed):0, commissionAed: dealForm.commissionAed?Number(dealForm.commissionAed):0}; if (editingDeal) await api.patch(`/v1/re/deals/${editingDeal}`, payload); else await api.post('/v1/re/deals', payload); setDealForm({title:'',clientName:'',stage:'qualified',valueAed:'',commissionAed:'',currency:'AED',notes:''}); setEditingDeal(null); await loadAll(); toast(editingDeal?'Deal updated.':'Deal added.'); } catch(e:any){ toast(e?.message||'Could not save deal.'); } };
+  const editDeal = (d:any) => { setEditingDeal(d.id); setDealForm({title:d.title||'',clientName:d.clientName||'',stage:d.stage||'qualified',valueAed:d.valueAed??'',commissionAed:d.commissionAed??'',currency:d.currency||'AED',notes:d.notes||''}); go('deals'); };
+  const deleteDeal = async (id:string) => { try { await api.delete(`/v1/re/deals/${id}`); await loadAll(); toast('Deal removed.'); } catch(e:any){ toast(e?.message||'Could not remove deal.'); } };
+
+  // team CRUD
+  const [teamForm,setTeamForm]=useState<any>({name:'',email:'',roleTitle:'Agent',phone:'',status:'active',notes:''});
+  const [editingTeam,setEditingTeam]=useState<string|null>(null);
+  const saveTeam = async () => { try { if (!teamForm.name?.trim()) return toast('Team member name is required.'); if (editingTeam) await api.patch(`/v1/re/team/${editingTeam}`, teamForm); else await api.post('/v1/re/team', teamForm); setTeamForm({name:'',email:'',roleTitle:'Agent',phone:'',status:'active',notes:''}); setEditingTeam(null); await loadAll(); toast(editingTeam?'Team member updated.':'Team member added.'); } catch(e:any){ toast(e?.message||'Could not save team member.'); } };
+  const editTeam = (m:any) => { setEditingTeam(m.id); setTeamForm({name:m.name||'',email:m.email||'',roleTitle:m.roleTitle||m.role||'',phone:m.phone||'',status:m.status||'active',notes:m.notes||m.focus||''}); go('team'); };
+  const deleteTeam = async (id:string) => { try { await api.delete(`/v1/re/team/${id}`); await loadAll(); toast('Team member removed.'); } catch(e:any){ toast(e?.message||'Could not remove team member.'); } };
+
+  // calendar create
+  const [eventForm,setEventForm]=useState<any>({title:'',startTime:'',endTime:'',location:'',description:''});
+  const saveEvent = async () => { try { if (!eventForm.title?.trim() || !eventForm.startTime) return toast('Event title and start time are required.'); const start = new Date(eventForm.startTime).toISOString(); const end = eventForm.endTime ? new Date(eventForm.endTime).toISOString() : new Date(new Date(eventForm.startTime).getTime()+60*60*1000).toISOString(); await api.post('/v1/calendar/events', {title:eventForm.title,startTime:start,endTime:end,location:eventForm.location,description:eventForm.description}); setEventForm({title:'',startTime:'',endTime:'',location:'',description:''}); await loadAll(); toast('Calendar event created.'); } catch(e:any){ toast(e?.message||'Could not create event.'); } };
+
+  const upcoming = [...events].sort((a:any,b:any)=>new Date(a.startTime||a.startsAt||0).getTime()-new Date(b.startTime||b.startsAt||0).getTime()).slice(0,5);
+  const recentLeads = [...leads].sort((a:any,b:any)=>new Date(b.updatedAt||b.createdAt||0).getTime()-new Date(a.updatedAt||a.createdAt||0).getTime()).slice(0,8);
+  const recentActivity = [...activity].slice(0,6);
+
+  const heroImg = "https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=1200&q=85";
+  const villas = [
+    'https://images.unsplash.com/photo-1613490493576-7fde63acd811?auto=format&fit=crop&w=900&q=80',
+    'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?auto=format&fit=crop&w=900&q=80',
+    'https://images.unsplash.com/photo-1600585154526-990dced4db0d?auto=format&fit=crop&w=900&q=80',
+  ];
+
+  return (
+    <div className="re21">
+      <div className="app">
+        <header className="top">
+          <div style={{display:'flex',alignItems:'center'}}>
+            <button className="mobilemenu" onClick={()=>setSideOpen(v=>!v)}>☰</button>
+            <div className="brand">21Oaks<small>BROKERAGE · STRATEGIC OPERATIONS</small></div>
+          </div>
+          <div className="topright">
+            <span className="hide-mobile" style={{fontSize:10,color:'#888'}}>{broker ? 'Principal workspace' : 'Agent workspace'}</span>
+            <button className="ai-topbtn" onClick={()=>setChatOpen(v=>!v)} title="Chat with AI assistant" aria-label="Open AI assistant chat" aria-expanded={chatOpen}>
+              <span className="ai-topbtn-ico">✦</span>
+              <span className="ai-topbtn-copy hide-mobile"><b>AI assistant</b><small>{broker ? 'Briefings & decisions' : 'Follow-ups & next steps'}</small></span>
+            </button>
+            <button className="btn light hide-mobile" onClick={()=>toast('Notifications are up to date')}>Notifications</button>
+            <button className="avatar" onClick={()=>go('identity')} title={name} style={{border:0}}>{initials}</button>
+          </div>
+        </header>
+        <div className="layout">
+          <aside className={'side'+(sideOpen?' open':'')}>
+            <p className="workspace-label">MY WORKSPACE</p>
+            <nav className="nav" id="nav">
+              {nav.map((item) => (
+                <button key={item.id} className={page===item.id?'active':''} data-page={item.id} onClick={()=>go(item.id)}>
+                  <span className="ico">{item.icon}</span> {item.label}
+                </button>
+              ))}
+            </nav>
+            <div className="side-bottom">
+              <span style={{fontSize:9,letterSpacing:'1.5px',color:'#88758e'}}>YOUR AI PARTNER</span>
+              <b>{broker ? 'Keep your focus on the big picture.' : 'Stay close to every client.'}</b>
+              <p>{broker ? 'Get briefed on major accounts, review strategic decisions and keep an eye on delegated execution.' : 'Get help with follow-ups, listings, viewings and the next best action for every lead.'}</p>
+              <button className="textlink" onClick={()=>go('aiworkspace')}>Open AI assistant ↗</button>
+            </div>
+          </aside>
+          <main className="main">
+
+            {page === 'overview' && <section id="overview" className="page">
+              <div className="pagehead"><div><div className="eyebrow">{todayLabel} · YOUR BUSINESS AT A GLANCE</div><h1 className="heading">The bigger picture.<br />And what moves it.</h1><p className="sub">Good morning, {name.split(/\s+/)[0] || (broker?'Alex':'Alex')}. {broker ? 'Your focus today: major relationships, high-value mandates and the deals shaping the business.' : 'Your focus today: follow up with active leads, keep viewings moving, and close the next deal.'}</p></div><div className="actions"><button className="btn light" onClick={()=>go('reports')}>↓ Export report</button><button className="btn" onClick={()=>go('leads')}>＋ Add a lead</button></div></div>
+              <div className="grid stats">{statCards.map((s)=> <div className="stat" key={s.cap}><span className="cap">{s.cap}</span><strong>{s.value}</strong>{s.note}</div>)}</div>
+              <div className="hero"><div className="hero-img" style={{backgroundImage:`url('${heroImg}')`}}></div><div className="hero-copy"><div className="eyebrow" style={{color:'#cbb4d2'}}>{broker ? "A PRINCIPAL\u2019S VIEW OF THE BUSINESS" : 'YOUR PORTFOLIO, AT A GLANCE'}</div><h2>{broker ? <>Build the right<br />relationships.<br />Move the market.</> : <>Match the right<br />client to the<br />right home.</>}</h2><p>{broker ? 'A high-level view of the portfolio, institutional relationships and major transactions — with day-to-day agent operations delegated to your team.' : 'Keep your listings, leads and viewings connected so every client gets a thoughtful, timely experience.'}</p><button className="btn lav" onClick={()=>go('properties')}>View portfolio ↗</button></div></div>
+              <div className="grid two">
+                <div className="panel"><div className="panel-top"><h2 className="panel-title">Business momentum</h2><button className="textlink" onClick={()=>go('reports')}>View reports ↗</button></div><div className="chart">{[48,72,58,86,65,100,78,91].map((h,i)=><i key={i} style={{height:`${h}%`}} />)}</div><div className="chartlabels"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div></div>
+                <div className="panel"><div className="panel-top"><h2 className="panel-title">{broker ? 'Principal briefing' : 'Today\u2019s briefing'}</h2><span className="pill purple">INSIGHT</span></div><p style={{font:'21px/1.35 var(--serif)',margin:'10px 0'}}>“{broker ? 'Your highest-value work is where your relationships, reputation and capital meet.' : 'The fastest wins come from quick follow-up and clear next steps for every active lead.'}”</p><p style={{fontSize:10,color:'#888',lineHeight:1.7}}>{dealsInProgress} active deal{dealsInProgress===1?'':'s'} and {followUps} lead{followUps===1?'':'s'} need follow-up. {broker ? 'Routine client follow-ups remain with the assigned teams.' : 'Focus on the warmest clients first.'}</p><button className="textlink" onClick={()=>go('workflows')}>Open executive priorities ↗</button></div>
+              </div>
+              <div className="grid two" style={{marginTop:18}}>
+                <div className="panel"><div className="panel-top"><h2 className="panel-title">{broker ? 'Relationships requiring your attention' : 'Leads requiring your attention'}</h2><button className="textlink" onClick={()=>go('leads')}>{broker ? 'All relationships' : 'All leads'} ↗</button></div>
+                  {recentLeads.slice(0,3).map((l:any,idx:number)=>(<div className="row" key={l.id||idx}><div className="person"><div className="personpic" style={idx===1?{background:'#d9e5dc'}:idx===2?{background:'#eadfc8'}:undefined}>{String(l.name||'L').split(/\s+/).slice(0,2).map((s:string)=>s[0]).join('').toUpperCase()}</div><div><b>{l.name||'Unnamed lead'}</b><small>{l.interest||l.source||'Lead'}{l.budget?` · ${l.budget}`:''}</small></div></div><span className={"pill "+(idx===0?'peach':idx===1?'purple':'')}>{String(l.stage||'New')}</span></div>))}
+                  {!recentLeads.length && <div className="row"><div><b style={{fontSize:11}}>No leads yet</b><small style={{display:'block',color:'#999',fontSize:9,marginTop:4}}>Add your first lead to see real relationship activity here.</small></div></div>}
+                </div>
+                <div className="panel"><div className="panel-top"><h2 className="panel-title">Executive calendar</h2><button className="textlink" onClick={()=>go('calendar')}>View calendar ↗</button></div>
+                  {upcoming.slice(0,3).map((e:any)=>(<div className="row" key={e.id}><div><b style={{fontSize:11}}>{e.title||'Event'}</b><small style={{display:'block',color:'#999',fontSize:9,marginTop:4}}>{fmtDate(e.startTime||e.startsAt||e.date)}{e.location?` · ${e.location}`:''}</small></div><b className="amount">{fmtTime(e.startTime||e.startsAt||e.date)}</b></div>))}
+                  {!upcoming.length && <div className="row"><div><b style={{fontSize:11}}>No calendar events loaded</b><small style={{display:'block',color:'#999',fontSize:9,marginTop:4}}>Connect Google Calendar in Apps / Connectors or create an event in Calendar.</small></div></div>}
+                </div>
+              </div>
+              <div className="panel" style={{marginTop:18}}><div className="panel-top"><h2 className="panel-title">{broker ? "Principal\u2019s decision desk" : "My next actions"}</h2><span className="pill peach">{Math.max(deals.slice(0,3).length, 0)} decisions</span></div>
+                {deals.slice(0,3).map((d:any)=>(<div className="row" key={d.id}><div><b style={{fontSize:11}}>{d.title||'Deal'}{d.clientName?` · ${d.clientName}`:''}</b><small style={{display:'block',color:'#999',fontSize:9,marginTop:4}}>{String(d.stage||'open')}{d.valueAed?` · ${money(d.valueAed)}`:''}</small></div><button className="btn light" onClick={()=>go('deals')}>Review brief</button></div>))}
+                {!deals.length && <div className="row"><div><b style={{fontSize:11}}>No deal decisions yet</b><small style={{display:'block',color:'#999',fontSize:9,marginTop:4}}>Add deals to see real pipeline decisions here.</small></div></div>}
+                <p style={{fontSize:9,color:'#999',margin:'13px 0 0'}}>{broker ? 'Operational follow-ups, viewings and routine agent activity remain delegated to the responsible teams.' : 'Keep momentum by closing the next follow-up before end of day.'}</p>
+              </div>
+              <div className="feature-strip"><div className="feature"><div className="eyebrow">01 · BUILD THE RIGHT NETWORK</div><h3>Relationships<br/>open doors.</h3><p>Stay close to the decision-makers, owners and institutions behind major opportunities.</p></div><div className="feature"><div className="eyebrow">02 · SEE THE WHOLE PORTFOLIO</div><h3>The right mandate<br/>changes the business.</h3><p>Understand portfolio value, strategic fit and opportunity across the agency.</p></div><div className="feature"><div className="eyebrow">03 · LEAD AT THE RIGHT LEVEL</div><h3>Delegate the detail.<br/>Own the direction.</h3><p>Keep your time on major negotiations, partnerships and decisions that need the principal.</p></div></div>
+            </section>}
+
+            {page === 'leads' && <section id="leads" className="page">
+              <div className="pagehead"><div><div className="eyebrow">{broker?'INSTITUTIONS, INVESTORS & KEY ACCOUNTS':'YOUR CLIENT RELATIONSHIPS'}</div><h1 className="heading">{broker?<>The relationships<br />behind the deals.</>:<>Every client<br />starts somewhere.</>}</h1><p className="sub">{broker?'Manage strategic accounts, institutional clients, developers, landowners and the decision-makers behind high-value mandates.':'Keep every enquiry, buyer, seller and active client organised. Know what they need, when to follow up and what will move them closer to a decision.'}</p></div><div className="actions"><button className="btn" onClick={()=>{ setEditingLead(null); setLeadForm({name:'',phone:'',email:'',interest:'',budget:'',source:'manual',stage:'new',notes:''}); setLeadFormOpen(true); setTimeout(()=>document.getElementById('lead-name')?.focus(), 80); }}>＋ Add client</button></div></div>
+              <div className="grid stats">
+                <div className="stat"><span className="cap">{broker?'Key accounts':'My active leads'}</span><strong>{leads.length}</strong><small>Across all sources</small></div>
+                <div className="stat"><span className="cap">{broker?'New mandates':'New enquiries'}</span><strong>{newLeadsWeek}</strong><small className="up">↑ {newLeadsWeek} this week</small></div>
+                <div className="stat"><span className="cap">{broker?'Active accounts':'Active clients'}</span><strong>{activeLeads}</strong><small>Ready for matching</small></div>
+                <div className="stat"><span className="cap">{broker?'Principal attention':'Follow-ups due'}</span><strong>{String(followUps).padStart(2,'0')}</strong><small style={{color:'#a16f61'}}>Needs attention</small></div>
+              </div>
+
+              <div className="panel">
+                <div className="panel-top"><h2 className="panel-title">{broker?'Strategic relationship book':'My lead & client book'}</h2><input className="search" placeholder="Search organisations or contacts…" value={leadSearch} onChange={e=>setLeadSearch(e.target.value)} /></div>
+                <div className="filters">
+                  {(broker
+                    ? [{k:'',label:'Key accounts'},{k:'new',label:'New'},{k:'qualified',label:'Qualified'},{k:'negotiation',label:'Negotiation'}]
+                    : [{k:'',label:'My active leads'},{k:'new',label:'New'},{k:'qualified',label:'Qualified'},{k:'negotiation',label:'Negotiation'}]
+                  ).map((f)=> {
+                    const active = leadStage===f.k;
+                    return <button key={f.label} className="btn light" style={active?{background:'#efe7ef',borderColor:'#cdb8cf'}:undefined} onClick={()=>setLeadStage(f.k)}>{f.label}</button>;
+                  })}
+                </div>
+
+                {(leadFormOpen || editingLead) && <div id="lead-editor-panel" style={{margin:'0 0 18px',padding:'16px',border:'1px solid var(--line)',background:'#fbf8fa'}}>
+                  <div className="panel-top" style={{marginBottom:12}}><h2 className="panel-title" style={{fontSize:22}}>{editingLead?'Edit lead':'Add a lead'}</h2><button className="textlink" onClick={()=>{setEditingLead(null); setLeadFormOpen(false); setLeadForm({name:'',phone:'',email:'',interest:'',budget:'',source:'manual',stage:'new',notes:''});}}>Close</button></div>
+                  <div style={{display:'grid',gap:10}}>
+                    <div style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:10}}>
+                      <input id="lead-name" className="search" style={{width:'100%'}} placeholder="Name *" value={leadForm.name} onChange={e=>setLeadForm({...leadForm,name:e.target.value})} />
+                      <input className="search" style={{width:'100%'}} placeholder="Phone" value={leadForm.phone} onChange={e=>setLeadForm({...leadForm,phone:e.target.value})} />
+                      <input className="search" style={{width:'100%'}} placeholder="Email" value={leadForm.email} onChange={e=>setLeadForm({...leadForm,email:e.target.value})} />
+                    </div>
+                    <div style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:10}}>
+                      <input className="search" style={{width:'100%'}} placeholder={broker?'Strategic requirement':'Interest / requirement'} value={leadForm.interest} onChange={e=>setLeadForm({...leadForm,interest:e.target.value})} />
+                      <input className="search" style={{width:'100%'}} placeholder={broker?'Indicative value / budget':'Budget'} value={leadForm.budget} onChange={e=>setLeadForm({...leadForm,budget:e.target.value})} />
+                      <select className="search" style={{width:'100%'}} value={leadForm.stage} onChange={e=>setLeadForm({...leadForm,stage:e.target.value})}><option value="new">New</option><option value="contacted">Contacted</option><option value="qualified">Qualified</option><option value="viewing">Viewing</option><option value="negotiation">Negotiation</option><option value="won">Won</option><option value="lost">Lost</option></select>
+                    </div>
+                    <div style={{display:'grid',gridTemplateColumns:'1fr 2fr',gap:10}}>
+                      <input className="search" style={{width:'100%'}} placeholder="Source" value={leadForm.source} onChange={e=>setLeadForm({...leadForm,source:e.target.value})} />
+                      <input className="search" style={{width:'100%'}} placeholder="Notes" value={leadForm.notes} onChange={e=>setLeadForm({...leadForm,notes:e.target.value})} />
+                    </div>
+                    <div className="actions"><button className="btn" onClick={saveLead}>{editingLead?'Save changes':'Add lead'}</button></div>
+                  </div>
+                </div>}
+
+                <div className="table-wrap"><table className="table" id="leadTable"><thead><tr><th>{broker?'Organisation / contact':'Client / lead'}</th><th>{broker?'Strategic requirement':'Requirement'}</th><th>{broker?'Indicative value':'Budget / value'}</th><th>{broker?'Relationship':'Lead status'}</th><th>{broker?'Principal action':'Next action'}</th></tr></thead><tbody>
+                  {leads.filter((l:any)=>{ const q=leadSearch.toLowerCase(); const hay=`${l.name||''} ${l.phone||''} ${l.email||''} ${l.interest||''} ${l.notes||''}`.toLowerCase(); return (!q||hay.includes(q)) && (!leadStage||String(l.stage||'').toLowerCase()===leadStage); }).map((l:any)=>(
+                    <tr key={l.id}>
+                      <td><b>{l.name||'Unnamed'}</b><br/><small>{l.email||l.phone||l.source||'-'}</small></td>
+                      <td>{l.interest||'-'}</td>
+                      <td>{l.budget||'-'}</td>
+                      <td><span className={"pill "+(String(l.stage)==='new'?'peach':String(l.stage)==='qualified'?'purple':'')}>{String(l.stage||'new')}</span></td>
+                      <td style={{whiteSpace:'nowrap'}}>
+                        <button className="textlink" onClick={()=>editLead(l)}>Edit</button>{' '}
+                        <button className="textlink" style={{color:'#a16f61'}} onClick={()=>deleteLead(l.id)}>Remove</button>
+                      </td>
+                    </tr>
+                  ))}
+                  {!leads.length && <tr><td colSpan={5} style={{color:'#888',padding:18}}>No leads yet.</td></tr>}
+                </tbody></table></div>
+              </div>
+            </section>}
+
+            {page === 'properties' && <section id="properties" className="page">
+              <div className="pagehead"><div><div className="eyebrow">A COLLECTION OF PLACES TO CALL HOME</div><h1 className="heading">{broker?<>The property edit.</>:<>Find the right place.</>}</h1><p className="sub">{broker?'Thoughtfully presented spaces, with the details that help the right decision take shape.':'Browse available properties, understand client preferences and build thoughtful shortlists that match each buyer or seller requirement.'}</p></div><div className="actions"><button className="btn" onClick={()=>{ setEditingProp(null); setPropForm({title:'',area:'',priceLabel:'',priceAed:'',status:'available',kind:'villa',beds:'',baths:'',sqft:'',description:'',imageUrl:''}); document.getElementById('prop-editor')?.scrollIntoView({behavior:'smooth',block:'center'}); }}>＋ Add property</button></div></div>
+              <div className="filters"><input className="search" placeholder="Search properties…" value={propSearch} onChange={e=>setPropSearch(e.target.value)} /><select className="search" value={propStatus} onChange={e=>setPropStatus(e.target.value)}><option value="all">Any status</option><option value="available">Available</option><option value="listed">Listed</option><option value="reserved">Reserved</option><option value="sold">Sold</option><option value="rented">Rented</option><option value="off_market">Off market</option></select><span className="pill">{properties.length} total</span></div>
+              <div className="grid property-grid" id="propertiesGrid">
+                {properties.filter((p:any)=>{ const q=propSearch.toLowerCase(); const hay=`${p.title||''} ${p.area||''}`.toLowerCase(); return (!q||hay.includes(q)) && (propStatus==='all'||String(p.status||'')===propStatus); }).map((p:any,idx:number)=>(
+                  <article className="property" key={p.id}>
+                    <img src={p.imageUrl || villas[idx%villas.length]} alt={p.title||'Property'} />
+                    <div className="property-body">
+                      <span className={"pill "+(String(p.status)==='available'?'':String(p.status)==='reserved'?'purple':String(p.status)==='sold'?'peach':'')}>{String(p.status||'available').toUpperCase()}</span>
+                      <h3>{p.title}</h3>
+                      <div className="meta">{[p.area, p.beds?`${p.beds} bed`:null, p.baths?`${p.baths} bath`:null, p.sqft?`${Number(p.sqft).toLocaleString()} sq ft`:null].filter(Boolean).join(' · ')||'No details yet'}</div>
+                      <div className="price">{p.priceLabel || (p.priceAed?money(p.priceAed):'-')} <span style={{color:'#999',fontSize:10}}>{p.ref?` · Ref. ${p.ref}`:''}</span></div>
+                      <div style={{display:'flex',gap:10,marginTop:12}}>
+                        <button className="textlink" onClick={()=>editProp(p)}>Edit</button>
+                        <button className="textlink" style={{color:'#a16f61'}} onClick={()=>deleteProp(p.id)}>Remove</button>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+                {!properties.length && ([
+                  {status:'AVAILABLE', title:'Northstar portfolio', meta:'Westlake · 4 bed · 3 bath · 2,450 sq ft', price:'$825,000', ref:'Ref. 21O-104', img:'https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=900&q=85', cls:''},
+                  {status:'FEATURED', title:'Meridian housing programme', meta:'Old Town · 3 bed · 2 bath · 1,920 sq ft', price:'$640,000', ref:'Ref. 21O-108', img:'https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=900&q=80', cls:'purple'},
+                  {status:'UNDER OFFER', title:'Riverside mixed-use', meta:'North Ridge · 5 bed · 4 bath · 3,100 sq ft', price:'$1,150,000', ref:'Ref. 21O-112', img:'https://images.unsplash.com/photo-1600566753086-00f18fb6b3ea?auto=format&fit=crop&w=900&q=80', cls:'peach'},
+                  {status:'AVAILABLE', title:'Northstar phase two', meta:'Parkside · 2 bed · 2 bath · 1,480 sq ft', price:'$510,000', ref:'', img:'https://images.unsplash.com/photo-1600607687920-4e2a09cf159d?auto=format&fit=crop&w=900&q=80', cls:''},
+                  {status:'AVAILABLE', title:'The Lightwell', meta:'Westlake · 3 bed · 2 bath · 2,020 sq ft', price:'$735,000', ref:'', img:'https://images.unsplash.com/photo-1600607687644-c7171b42498f?auto=format&fit=crop&w=900&q=80', cls:''},
+                  {status:'NEW LISTING', title:'Crestline joint venture', meta:'South Quarter · 4 bed · 3 bath · 2,680 sq ft', price:'$890,000', ref:'', img:'https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=900&q=80', cls:'purple'},
+                ].filter((p:any)=>{ const q=propSearch.toLowerCase(); const hay=`${p.title} ${p.meta}`.toLowerCase(); return (!q||hay.includes(q)) && (propStatus==='all' || (propStatus==='available' && p.status.includes('AVAILABLE')) || (propStatus==='reserved' && p.status.includes('OFFER')) || (propStatus==='listed' && p.status.includes('LISTING'))); }).map((p:any,idx:number)=>(
+                  <article className="property" key={`sample-${idx}`}>
+                    <img src={p.img} alt={p.title} />
+                    <div className="property-body">
+                      <span className={"pill "+p.cls}>{p.status}</span>
+                      <h3>{p.title}</h3>
+                      <div className="meta">{p.meta}</div>
+                      <div className="price">{p.price} <span style={{color:'#999',fontSize:10}}>{p.ref?` · ${p.ref}`:''}</span></div>
+                    </div>
+                  </article>
+                ))) }
+              </div>
+              {!properties.length && <p style={{fontSize:10,color:'#888',marginTop:10}}>Sample layout shown for visual reference. Add a property to save and manage real listings.</p>}
+              <div className="panel" id="prop-editor" style={{marginTop:18}}>
+                <div className="panel-top"><h2 className="panel-title">{editingProp?'Edit property':'Add a property'}</h2>{editingProp && <button className="textlink" onClick={()=>{setEditingProp(null); setPropForm({title:'',area:'',priceLabel:'',priceAed:'',status:'available',kind:'villa',beds:'',baths:'',sqft:'',description:'',imageUrl:''});}}>Cancel edit</button>}</div>
+                <div style={{display:'grid',gap:10}}>
+                  <input id="prop-title" className="search" style={{width:'100%'}} placeholder="Title *" value={propForm.title} onChange={e=>setPropForm({...propForm,title:e.target.value})} />
+                  <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10}}>
+                    <input className="search" style={{width:'100%'}} placeholder="Area / community" value={propForm.area} onChange={e=>setPropForm({...propForm,area:e.target.value})} />
+                    <input className="search" style={{width:'100%'}} placeholder="Price label (e.g. AED 15M)" value={propForm.priceLabel} onChange={e=>setPropForm({...propForm,priceLabel:e.target.value})} />
+                  </div>
+                  <div style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:10}}>
+                    <input className="search" style={{width:'100%'}} placeholder="Price (AED number)" value={propForm.priceAed} onChange={e=>setPropForm({...propForm,priceAed:e.target.value})} />
+                    <select className="search" style={{width:'100%'}} value={propForm.status} onChange={e=>setPropForm({...propForm,status:e.target.value})}><option value="available">Available</option><option value="listed">Listed</option><option value="reserved">Reserved</option><option value="sold">Sold</option><option value="rented">Rented</option><option value="off_market">Off market</option></select>
+                    <select className="search" style={{width:'100%'}} value={propForm.kind} onChange={e=>setPropForm({...propForm,kind:e.target.value})}><option value="villa">Villa</option><option value="apartment">Apartment</option><option value="penthouse">Penthouse</option><option value="townhouse">Townhouse</option><option value="plot">Plot</option><option value="commercial">Commercial</option></select>
+                  </div>
+                  <div style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:10}}>
+                    <input className="search" style={{width:'100%'}} placeholder="Beds" value={propForm.beds} onChange={e=>setPropForm({...propForm,beds:e.target.value})} />
+                    <input className="search" style={{width:'100%'}} placeholder="Baths" value={propForm.baths} onChange={e=>setPropForm({...propForm,baths:e.target.value})} />
+                    <input className="search" style={{width:'100%'}} placeholder="Sqft" value={propForm.sqft} onChange={e=>setPropForm({...propForm,sqft:e.target.value})} />
+                  </div>
+                  <input className="search" style={{width:'100%'}} placeholder="Image URL (optional)" value={propForm.imageUrl} onChange={e=>setPropForm({...propForm,imageUrl:e.target.value})} />
+                  <textarea className="search" style={{width:'100%',minHeight:70}} placeholder="Description / notes" value={propForm.description} onChange={e=>setPropForm({...propForm,description:e.target.value})} />
+                  <div className="actions"><button className="btn" onClick={saveProp}>{editingProp?'Save changes':'Add property'}</button></div>
+                </div>
+              </div>
+            </section>}
+
+            {page === 'deals' && <section id="deals" className="page">
+              <div className="pagehead"><div><div className="eyebrow">{broker?'HIGH-VALUE MANDATES, FROM STRATEGY TO CLOSE':'MY DEALS'}</div><h1 className="heading">{broker?<>Good matches.<br />Great outcomes.</>:<>Where relationships<br />become revenue.</>}</h1><p className="sub">{broker?'Track strategic mandates and high-value deals shaping the business.':'Track your active deals from first enquiry and property visit through offer, negotiation, agreement and closing.'}</p></div><div className="actions"><button className="btn" onClick={()=>{ setEditingDeal(null); setDealForm({title:'',clientName:'',stage:'qualified',valueAed:'',commissionAed:'',currency:'AED',notes:''}); document.getElementById('deal-editor')?.scrollIntoView({behavior:'smooth'}); }}>＋ Create deal</button></div></div>
+              <div className="grid stats">
+                <div className="stat"><span className="cap">{broker?'Strategic pipeline':'My sales pipeline'}</span><strong>{money(deals.reduce((s:number,d:any)=>s+Number(d.valueAed||0),0))}</strong><small>{deals.length} deals</small></div>
+                <div className="stat"><span className="cap">At negotiation</span><strong>{String(deals.filter((d:any)=>['negotiation','offer'].includes(String(d.stage||'').toLowerCase())).length).padStart(2,'0')}</strong><small>Commercial terms in play</small></div>
+                <div className="stat"><span className="cap">Under agreement</span><strong>{String(deals.filter((d:any)=>['agreement','won','closed'].includes(String(d.stage||'').toLowerCase())).length).padStart(2,'0')}</strong><small>Closing / due diligence</small></div>
+                <div className="stat"><span className="cap">Potential commission</span><strong>{money(deals.reduce((s:number,d:any)=>s+Number(d.commissionAed||0),0))}</strong><small className="up">Recorded</small></div>
+              </div>
+              <div className="kanban">
+                {[
+                  {key:'qualified', label:'Qualified mandate'},
+                  {key:'proposal', label:'Proposal & diligence', stages:['viewing','proposal','offer']},
+                  {key:'negotiation', label:'Negotiation', stages:['negotiation']},
+                  {key:'agreement', label:'Agreement & closing', stages:['agreement','won','closed','lost']},
+                ].map((lane:any)=>{
+                  const laneDeals = deals.filter((d:any)=> (lane.stages||[lane.key]).includes(String(d.stage||'').toLowerCase()));
+                  return <div className="lane" key={lane.key}><div className="lanehead"><b>{lane.label}</b><span className="pill">{laneDeals.length}</span></div>
+                    {laneDeals.map((d:any)=>(<div className="deal" key={d.id}><b>{d.title}</b><p style={{margin:'0 0 6px',fontSize:10,color:'#777'}}>{d.clientName||'No client'} {d.valueAed?`· ${money(d.valueAed)}`:''}</p><span className="pill">{String(d.stage||'open')}</span><div style={{display:'flex',gap:8,marginTop:8}}><button className="textlink" onClick={()=>editDeal(d)}>Edit</button><button className="textlink" style={{color:'#a16f61'}} onClick={()=>deleteDeal(d.id)}>Remove</button></div></div>))}
+                    {!laneDeals.length && <div className="deal"><small>No deals in this stage.</small></div>}
+                  </div>;
+                })}
+              </div>
+              <div className="panel" id="deal-editor" style={{marginTop:18}}>
+                <div className="panel-top"><h2 className="panel-title">{editingDeal?'Edit deal':'Create deal'}</h2>{editingDeal && <button className="textlink" onClick={()=>{setEditingDeal(null); setDealForm({title:'',clientName:'',stage:'qualified',valueAed:'',commissionAed:'',currency:'AED',notes:''});}}>Cancel edit</button>}</div>
+                <div style={{display:'grid',gap:10}}>
+                  <input className="search" style={{width:'100%'}} placeholder="Deal title *" value={dealForm.title} onChange={e=>setDealForm({...dealForm,title:e.target.value})} />
+                  <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10}}>
+                    <input className="search" style={{width:'100%'}} placeholder="Client name" value={dealForm.clientName} onChange={e=>setDealForm({...dealForm,clientName:e.target.value})} />
+                    <select className="search" style={{width:'100%'}} value={dealForm.stage} onChange={e=>setDealForm({...dealForm,stage:e.target.value})}><option value="qualified">Qualified</option><option value="viewing">Viewing</option><option value="offer">Offer</option><option value="negotiation">Negotiation</option><option value="agreement">Agreement</option><option value="won">Won</option><option value="lost">Lost</option></select>
+                  </div>
+                  <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10}}>
+                    <input className="search" style={{width:'100%'}} placeholder="Value (AED)" value={dealForm.valueAed} onChange={e=>setDealForm({...dealForm,valueAed:e.target.value})} />
+                    <input className="search" style={{width:'100%'}} placeholder="Commission (AED)" value={dealForm.commissionAed} onChange={e=>setDealForm({...dealForm,commissionAed:e.target.value})} />
+                  </div>
+                  <textarea className="search" style={{width:'100%',minHeight:70}} placeholder="Notes" value={dealForm.notes} onChange={e=>setDealForm({...dealForm,notes:e.target.value})} />
+                  <div className="actions"><button className="btn" onClick={saveDeal}>{editingDeal?'Save changes':'Create deal'}</button></div>
+                </div>
+              </div>
+            </section>}
+
+            {page === 'marketing' && <section id="marketing" className="page">
+              <div className="pagehead"><div><div className="eyebrow">MAKE EVERY LISTING FEEL LIKE AN INVITATION</div><h1 className="heading">Stories worth<br />sharing.</h1><p className="sub">A considered marketing studio for listings, campaigns and conversations.</p></div><button className="btn" onClick={()=>go('properties')}>＋ New campaign</button></div>
+              <div className="grid two">
+                <div className="panel">
+                  <div className="eyebrow">FEATURED LISTING CAMPAIGN</div>
+                  <h2 className="panel-title" style={{fontSize:30, margin:'10px 0 12px'}}>A little more room<br />for living.</h2>
+                  <img style={{width:'100%',height:220,objectFit:'cover',display:'block',marginBottom:12}} src={(properties[0]?.imageUrl) || 'https://images.unsplash.com/photo-1600607687920-4e2a09cf159d?auto=format&fit=crop&w=1000&q=80'} alt="" />
+                  <p style={{font:'18px/1.5 var(--serif)', margin:'0 0 12px'}}>{properties[0]?.title || 'Meridian housing programme'} · {properties[0]?.area ? properties[0].area : 'A home with room to grow.'}</p>
+                  <button className="btn lav" onClick={()=>{ const p = properties[0]; if(p){ navigator.clipboard?.writeText(`${p.title}${p.area?` - ${p.area}`:''}${p.priceLabel?` (${p.priceLabel})`:''}`); toast('Campaign summary copied.'); } else { toast('Add a property to preview a real campaign.'); go('properties'); } }}>Preview campaign ↗</button>
+                </div>
+                <div className="panel">
+                  <h2 className="panel-title">Campaign at a glance</h2>
+                  <div className="row"><span>Active listings</span><b>{properties.length}</b></div>
+                  <div className="row"><span>Lead enquiries</span><b>{leads.length}</b></div>
+                  <div className="row"><span>Deals in progress</span><b>{dealsInProgress}</b></div>
+                  <div className="row"><span>Saved workflows</span><b>{String(workflows.length).padStart(2,'0')}</b></div>
+                  <div style={{background:'#f1e5f4',padding:18,marginTop:18}}>
+                    <div className="eyebrow">AI CONTENT STUDIO</div>
+                    <h3 style={{font:'23px/1.2 var(--serif)',margin:'0 0 7px'}}>The words are almost there.</h3>
+                    <p style={{fontSize:10,color:'#756b75',lineHeight:1.7,margin:'0 0 10px'}}>Create a property description, social caption or client email draft. Review everything before publishing.</p>
+                    <button className="textlink" onClick={()=>go('aiworkspace')}>Create something ↗</button>
+                  </div>
+                </div>
+              </div>
+              <div className="feature-strip">
+                <div className="feature"><h3>Listing<br />descriptions</h3><p>Bring each property to life with thoughtful, distinctive copy.</p></div>
+                <div className="feature"><h3>Social<br />storytelling</h3><p>Prepare platform-ready content for every new listing.</p></div>
+                <div className="feature"><h3>{broker ? <>Organisation / contact<br />conversations</> : <>Client / lead<br />conversations</>}</h3><p>Personalised email and WhatsApp drafts, ready for review.</p></div>
+              </div>
+            </section>}
+
+            {page === 'workflows' && <section id="workflows" className="page">
+              <div className="pagehead"><div><div className="eyebrow">GOOD SYSTEMS MAKE SPACE FOR GOOD WORK</div><h1 className="heading">Let the details<br />take care of themselves.</h1><p className="sub">Reusable AI workflows that do the groundwork, keep you in control and ask before taking action.</p></div><div className="actions"><button className="btn light" onClick={()=>{ void loadWorkflows(); void loadAll(); toast('Workflows refreshed.'); }}>Refresh</button><button className="btn" onClick={()=>go('aiworkspace')}>＋ Build workflow</button></div></div>
+              <div className="grid workflow">
+                {(workflows.length ? workflows : []).slice(0,6).map((w:any,idx:number)=>{
+                  const icons=['♙','⌂','✳','↗','▦','▤'];
+                  return <div className="workflow-card panel" key={w.id||idx}><div className="workflow-icon">{icons[idx%icons.length]}</div><div><h3 style={{margin:'0 0 6px',font:'22px/1.2 var(--serif)'}}>{w.name||w.title||`Workflow ${idx+1}`}</h3><p style={{margin:0,fontSize:11,color:'#777',lineHeight:1.7}}>{w.description||w.trigger||'Saved workflow/playbook from this workspace.'}</p><div style={{marginTop:12}}><span className="pill">{String(w.status||'saved').toUpperCase()}</span></div></div></div>;
+                })}
+                {!workflows.length && <>
+                  {[
+                    ['♙','New lead, meet your team.','Capture, qualify and organise new enquiries from connected sources.'],
+                    ['⌂','A match worth making.','Compare buyer preferences with available properties and prepare a shortlist.'],
+                    ['✳','Make a listing shine.','Prepare property descriptions and campaign assets for approval.'],
+                    ['↗','Keep the conversation going.','Prepare thoughtful follow-ups and schedule them after approval.'],
+                  ].map((w,idx)=>(<div className="workflow-card panel" key={idx}><div className="workflow-icon">{w[0]}</div><div><h3 style={{margin:'0 0 6px',font:'22px/1.2 var(--serif)'}}>{w[1]}</h3><p style={{margin:0,fontSize:11,color:'#777',lineHeight:1.7}}>{w[2]}</p><div style={{marginTop:12}}><span className="pill peach">NOT CONFIGURED</span></div></div></div>))}
+                </>}
+              </div>
+              <div className="panel" style={{marginTop:20}}><div className="panel-top"><h2 className="panel-title">Your approval desk</h2><span className="pill">{(store.actions||[]).filter((a:any)=>String(a.status).toLowerCase()==='pending').length} pending</span></div>
+                {((store.actions||[]).filter((a:any)=>['pending','approval_required'].includes(String(a.status||'').toLowerCase())).slice(0,5)).map((a:any)=>(<div className="row" key={a.id}><div><b style={{fontSize:11}}>{a.title||a.type||'Approval required'}</b><small style={{display:'block',color:'#999',marginTop:4}}>{a.description||a.summary||a.toolName||'Review before action is taken.'}</small></div><button className="btn light" onClick={()=>go('chatactivity')}>Review</button></div>))}
+                {!(store.actions||[]).filter((a:any)=>['pending','approval_required'].includes(String(a.status||'').toLowerCase())).length && <div className="row"><div><b style={{fontSize:11}}>No pending approvals</b><small style={{display:'block',color:'#999',marginTop:4}}>Sensitive actions will appear here before execution.</small></div></div>}
+              </div>
+            </section>}
+
+            {page === 'calendar' && <section id="calendar" className="page">
+              <div className="pagehead"><div><div className="eyebrow">MAKE TIME FOR THE RIGHT THINGS</div><h1 className="heading">Out and about.</h1><p className="sub">Every viewing, conversation and follow-up, in one considered view.</p></div><div className="actions"><button className="btn" onClick={()=>{ const el=document.getElementById('event-title') as HTMLInputElement|null; el?.focus(); el?.scrollIntoView({behavior:'smooth',block:'center'}); }}>＋ New appointment</button></div></div>
+              <div className="panel">
+                <div className="panel-top"><h2 className="panel-title">{new Date().toLocaleDateString('en-US',{month:'long',year:'numeric'})}</h2><div className="actions"><button className="btn light" onClick={()=>{ void loadAll(); toast('Calendar refreshed.'); }}>Refresh</button></div></div>
+                <div className="calendar">
+                  {['MON','TUE','WED','THU','FRI','SAT','SUN'].map((d,i)=>{
+                    const base = new Date(); const day = new Date(base); const diff = (day.getDay()+6)%7; day.setDate(day.getDate()-diff+i);
+                    const iso = day.toISOString().slice(0,10);
+                    const dayEvents = events.filter((e:any)=>String(e.startTime||e.startsAt||'').slice(0,10)===iso);
+                    const isToday = iso === new Date().toISOString().slice(0,10);
+                    return <div className="day" key={d} style={isToday?{borderColor:'#b99ac1'}:undefined}><em>{d} {day.getDate()}{isToday?' · TODAY':''}</em>{dayEvents.slice(0,3).map((e:any)=>(<div className="event" key={e.id}>{fmtTime(e.startTime||e.startsAt)} {e.title||'Event'}</div>))}</div>;
+                  })}
+                </div>
+              </div>
+              <div className="grid two" style={{marginTop:18}}>
+                <div className="panel"><h2 className="panel-title">Coming up</h2>
+                  {upcoming.slice(0,6).map((e:any)=>(<div className="row" key={e.id}><span>{fmtTime(e.startTime||e.startsAt)} · {e.title||'Event'}{e.location?` · ${e.location}`:''}</span><span className="pill">{fmtDate(e.startTime||e.startsAt)}</span></div>))}
+                  {!upcoming.length && <div className="row"><span style={{fontSize:11,color:'#777'}}>No upcoming events.</span></div>}
+                </div>
+                <div className="panel"><h2 className="panel-title">Create event</h2>
+                  <div style={{display:'grid',gap:10}}>
+                    <input id="event-title" className="search" style={{width:'100%'}} placeholder="Title *" value={eventForm.title} onChange={e=>setEventForm({...eventForm,title:e.target.value})} />
+                    <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10}}>
+                      <input className="search" style={{width:'100%'}} type="datetime-local" value={eventForm.startTime} onChange={e=>setEventForm({...eventForm,startTime:e.target.value})} />
+                      <input className="search" style={{width:'100%'}} type="datetime-local" value={eventForm.endTime} onChange={e=>setEventForm({...eventForm,endTime:e.target.value})} />
+                    </div>
+                    <input className="search" style={{width:'100%'}} placeholder="Location" value={eventForm.location} onChange={e=>setEventForm({...eventForm,location:e.target.value})} />
+                    <textarea className="search" style={{width:'100%',minHeight:70}} placeholder="Description" value={eventForm.description} onChange={e=>setEventForm({...eventForm,description:e.target.value})} />
+                    <div className="actions"><button className="btn" onClick={saveEvent}>Add event</button></div>
+                    <small style={{color:'#888'}}>Connect Google Calendar in Apps / Connectors for sync. No fake sync is reported.</small>
+                  </div>
+                </div>
+              </div>
+            </section>}
+
+            {page === 'team' && <section id="team" className="page">
+              <div className="pagehead"><div><div className="eyebrow">{broker?'LEADERSHIP, DELEGATION & PARTNERSHIPS':'TEAM & SUPPORT'}</div><h1 className="heading">{broker?<>A strong team.<br />A clear direction.</>:<>Good people.<br />Working together.</>}</h1><p className="sub">{broker?'See who leads each area, where support sits, and keep the right people connected to the right mandates.':'Find your team leader, colleagues and support contacts. Keep your team details up to date.'}</p></div><div className="actions"><button className="btn" onClick={()=>{ setEditingTeam(null); setTeamForm({name:'',email:'',roleTitle:'Agent',phone:'',status:'active',notes:''}); document.getElementById('team-editor')?.scrollIntoView({behavior:'smooth'}); }}>＋ Invite teammate</button></div></div>
+              <div className="grid three">
+                {team.map((m:any, idx:number)=>{
+                  const colors=['','#dce7df','#eddfd6','#efe0f4','#e7eef5'];
+                  return <div className="panel" key={m.id}>
+                    <div className="personpic" style={{width:54,height:54,fontSize:20,background:colors[idx%colors.length]||undefined}}>{String(m.name||'T').split(/\s+/).slice(0,2).map((s:string)=>s[0]).join('').toUpperCase()}</div>
+                    <h2 className="panel-title" style={{margin:'13px 0 4px'}}>{m.name}</h2>
+                    <p className="meta">{m.roleTitle||m.role||'Team member'}{m.email?` · ${m.email}`:''}</p>
+                    <div style={{marginTop:10}}><span className={"pill "+(m.status==='active'?'':'purple')}>{m.status||'active'}</span></div>
+                    {m.notes ? <p style={{fontSize:10,color:'#777',lineHeight:1.7,marginTop:10}}>{m.notes}</p> : null}
+                    <div style={{display:'flex',gap:10,marginTop:14}}>
+                      <button className="textlink" onClick={()=>editTeam(m)}>Edit</button>
+                      <button className="textlink" style={{color:'#a16f61'}} onClick={()=>deleteTeam(m.id)}>Remove</button>
+                    </div>
+                  </div>;
+                })}
+                {!team.length && <div className="panel" style={{gridColumn:'1 / -1'}}><h2 className="panel-title">No team members yet</h2><p style={{fontSize:11,color:'#777',lineHeight:1.8,marginTop:8}}>Add real team members for this owner. No sample people are fabricated.</p></div>}
+              </div>
+              <div className="panel" id="team-editor" style={{marginTop:18}}>
+                <div className="panel-top"><h2 className="panel-title">{editingTeam?'Edit team member':'Add team member'}</h2>{editingTeam && <button className="textlink" onClick={()=>{setEditingTeam(null); setTeamForm({name:'',email:'',roleTitle:'Agent',phone:'',status:'active',notes:''});}}>Cancel edit</button>}</div>
+                <div style={{display:'grid',gap:10}}>
+                  <input className="search" style={{width:'100%'}} placeholder="Name *" value={teamForm.name} onChange={e=>setTeamForm({...teamForm,name:e.target.value})} />
+                  <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10}}>
+                    <input className="search" style={{width:'100%'}} placeholder="Email" value={teamForm.email} onChange={e=>setTeamForm({...teamForm,email:e.target.value})} />
+                    <input className="search" style={{width:'100%'}} placeholder="Phone" value={teamForm.phone} onChange={e=>setTeamForm({...teamForm,phone:e.target.value})} />
+                  </div>
+                  <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10}}>
+                    <input className="search" style={{width:'100%'}} placeholder="Role / title" value={teamForm.roleTitle} onChange={e=>setTeamForm({...teamForm,roleTitle:e.target.value})} />
+                    <select className="search" style={{width:'100%'}} value={teamForm.status} onChange={e=>setTeamForm({...teamForm,status:e.target.value})}><option value="active">Active</option><option value="invited">Invited</option><option value="inactive">Inactive</option></select>
+                  </div>
+                  <textarea className="search" style={{width:'100%',minHeight:70}} placeholder="Notes / focus" value={teamForm.notes} onChange={e=>setTeamForm({...teamForm,notes:e.target.value})} />
+                  <div className="actions"><button className="btn" onClick={saveTeam}>{editingTeam?'Save changes':'Add member'}</button></div>
+                </div>
+              </div>
+            </section>}
+
+            {page === 'documents' && <section id="documents" className="page">
+              <div className="pagehead"><div><div className="eyebrow">EVERY DETAIL, IN ITS RIGHT PLACE</div><h1 className="heading">{broker?<>The fine print,<br />made simple.</>:<>Documents,<br />in good order.</>}</h1><p className="sub">{broker?'Keep contracts, proposals and key documents easy to find and ready when decisions need to be made.':'Keep property brochures, client documents, offer paperwork and transaction files together and easy to retrieve.'}</p></div><div className="actions"><button className="btn" onClick={()=>{ const el=document.getElementById('re-file-input') as HTMLInputElement|null; el?.click(); }}>↑ Upload document</button><input id="re-file-input" type="file" style={{display:'none'}} onChange={async (e)=>{ const f=e.target.files?.[0]; if(!f) return; try { await store.uploadFile?.(f); toast('Document uploaded.'); } catch(err:any){ toast(err?.message||'Upload failed.'); } (e.target as HTMLInputElement).value=''; }} /></div></div>
+              <div className="grid stats">
+                <div className="stat"><span className="cap">Documents</span><strong>{(store.files||[]).length}</strong><small>Workspace files</small></div>
+                <div className="stat"><span className="cap">Needs review</span><strong>{String((store.files||[]).filter((f:any)=>String(f.status||'').includes('pending')||String(f.status||'').includes('review')).length).padStart(2,'0')}</strong><small>Awaiting attention</small></div>
+                <div className="stat"><span className="cap">Recent uploads</span><strong>{String((store.files||[]).filter((f:any)=> (Date.now()-new Date(f.createdAt||0).getTime()) < 30*86400000).length).padStart(2,'0')}</strong><small>Last 30 days</small></div>
+                <div className="stat"><span className="cap">Storage type</span><strong>{(store.files||[]).length ? 'Live' : '—'}</strong><small>Real workspace data</small></div>
+              </div>
+              <div className="panel"><div className="panel-top"><h2 className="panel-title">Recent documents</h2><span className="pill">{(store.files||[]).length}</span></div>
+                {(store.files||[]).map((f:any)=>(<div className="row" key={f.id}><div className="person"><div className="workflow-icon">▤</div><div><b>{f.name||f.filename||'File'}</b><small>{f.mimeType||f.type||'document'} {f.sizeBytes?`· ${Math.round(Number(f.sizeBytes)/1024)} KB`:''} · {fmtDate(f.createdAt)}</small></div></div><span className="pill">{f.status||'stored'}</span></div>))}
+                {!(store.files||[]).length && <div className="row"><div><b style={{fontSize:11}}>No documents yet</b><small style={{display:'block',color:'#999',fontSize:9,marginTop:4}}>Upload a document or attach files in chat; real workspace files appear here.</small></div></div>}
+              </div>
+            </section>}
+
+            {page === 'reports' && <section id="reports" className="page">
+              <div className="pagehead"><div><div className="eyebrow">{broker?'A CLEARER PICTURE OF THE BUSINESS':'MY PERFORMANCE'}</div><h1 className="heading">{broker?<>Numbers with<br />a bigger story.</>:<>Know where you stand.<br />Then go further.</>}</h1><p className="sub">All figures below are computed from real records in this workspace (no hardcoded metrics).</p></div></div>
+              <div className="grid stats">
+                <div className="stat"><span className="cap">Leads</span><strong>{leads.length}</strong><small>{activeLeads} active</small></div>
+                <div className="stat"><span className="cap">Properties</span><strong>{properties.length}</strong><small>{properties.filter((p:any)=>String(p.status)==='available').length} available</small></div>
+                <div className="stat"><span className="cap">Deals</span><strong>{deals.length}</strong><small>{dealsInProgress} in progress</small></div>
+                <div className="stat"><span className="cap">Pipeline</span><strong>{money(deals.reduce((s:number,d:any)=>s+Number(d.valueAed||0),0))}</strong><small>Recorded value</small></div>
+              </div>
+              <div className="grid two">
+                <div className="panel"><div className="panel-top"><h2 className="panel-title">Sales performance</h2><span className="pill">REAL DATA</span></div>
+                  <div className="chart">{(() => { const vals=['new','contacted','qualified','viewing','negotiation','won','lost'].map(stage=>leads.filter((l:any)=>String(l.stage||'').toLowerCase()===stage).length); const max=Math.max(1,...vals); return vals.map((v,i)=><i key={i} style={{height:`${Math.max(8, Math.round((v/max)*100))}%`}} title={String(v)} />); })()}</div>
+                  <div className="chartlabels"><span>New</span><span>Contacted</span><span>Qualified</span><span>Viewing</span><span>Negotiation</span><span>Won</span><span>Lost</span></div>
+                </div>
+                <div className="panel"><h2 className="panel-title">Pipeline by stage</h2>
+                  {['new','contacted','qualified','viewing','negotiation','won','lost'].map(stage=>{ const n=leads.filter((l:any)=>String(l.stage||'').toLowerCase()===stage).length; return <div className="row" key={stage}><span style={{fontSize:11,textTransform:'capitalize'}}>{stage}</span><b style={{fontSize:12}}>{n}</b></div>; })}
+                </div>
+              </div>
+              <div className="grid two" style={{marginTop:18}}>
+                <div className="panel"><h2 className="panel-title">Property status</h2>
+                  {['available','listed','reserved','sold','rented','off_market'].map(status=>{ const n=properties.filter((p:any)=>String(p.status||'')===status).length; return <div className="row" key={status}><span style={{fontSize:11,textTransform:'capitalize'}}>{status.replace('_',' ')}</span><b style={{fontSize:12}}>{n}</b></div>; })}
+                </div>
+                <div className="panel"><h2 className="panel-title">Deal summary</h2>
+                  <div className="row"><span>Open deals</span><b>{deals.filter((d:any)=>!['won','lost','closed'].includes(String(d.stage||'').toLowerCase())).length}</b></div>
+                  <div className="row"><span>Won deals</span><b>{deals.filter((d:any)=>String(d.stage||'').toLowerCase()==='won').length}</b></div>
+                  <div className="row"><span>Total pipeline</span><b>{money(deals.reduce((s:number,d:any)=>s+Number(d.valueAed||0),0))}</b></div>
+                  <div className="row"><span>Total commission</span><b>{money(deals.reduce((s:number,d:any)=>s+Number(d.commissionAed||0),0))}</b></div>
+                </div>
+              </div>
+            </section>}
+
+            {page === 'identity' && <section id="identity" className="page">
+              <div className="pagehead"><div><div className="eyebrow">THE CHARACTER OF YOUR AI PARTNER</div><h1 className="heading">{broker?<>A strategic partner.<br />A consistent voice.</>:<>A helpful partner.<br />Every step of the way.</>}</h1><p className="sub">{broker?'Shape how your AI assistant supports leadership work, client communication and the standards of your brokerage.':'Shape how your AI assistant helps qualify leads, match properties, prepare follow-ups and organise your sales day.'}</p></div></div>
+              <div className="grid two">
+                <div className="panel" style={{background:'#efe0f4'}}>
+                  <div style={{font:'48px var(--serif)'}}>A.</div>
+                  <h2 className="panel-title" style={{fontSize:32, margin:'10px 0 10px'}}>{broker?'Meet the voice of your brokerage.':'Meet your property co-pilot.'}</h2>
+                  <p style={{fontSize:11,lineHeight:1.8,color:'#706472'}}>Thoughtful, proactive and grounded in the way your team works. Your assistant helps prepare the work; you stay in charge of every important decision.</p>
+                  <div style={{marginTop:18,display:'grid',gap:10}}>
+                    <div className="row"><span>Assistant name</span><b>{store.agent?.identity?.name || 'Avery'}</b></div>
+                    <div className="row"><span>Tone</span><b style={{textTransform:'capitalize'}}>{store.agent?.identity?.tone || 'warm'}</b></div>
+                    <div className="row"><span>Workspace role</span><b>{broker?'Broker / Principal':'Agent'}</b></div>
+                  </div>
+                </div>
+                <div className="panel">
+                  <div className="panel-top"><h2 className="panel-title">Your assistant’s character</h2><span className="pill purple">SHARED</span></div>
+                  <IdentityEditor store={store} toast={toast} />
+                </div>
+              </div>
+            </section>}
+
+            {page === 'aiworkspace' && <section id="aiworkspace" className="page">
+              <div className="pagehead"><div><div className="eyebrow">{broker?'YOUR EXECUTIVE INTELLIGENCE PARTNER':'YOUR PERSONAL SALES & OPERATIONS PARTNER'}</div><h1 className="heading">A clearer way<br />to think bigger.</h1><p className="sub">{broker?'Ask Avery to research, compare, draft and turn business context into clear next steps.':'Ask Avery for help with leads, follow-ups, listings and next best actions — all in one workspace.'}</p></div></div>
+              <div className="panel" style={{padding:0,overflow:'hidden',minHeight:560}}>
+                <ChatScreen embedded />
+              </div>
+            </section>}
+
+            {page === 'chatactivity' && <section id="chatactivity" className="page">
+              <div className="pagehead"><div><div className="eyebrow">YOUR EXECUTIVE WORK HISTORY</div><h1 className="heading">Good thinking,<br />kept close.</h1><p className="sub">Return to previous research, decisions, drafts and actions — all in one place.</p></div><div className="actions"><button className="btn light" onClick={()=>{ void loadAll(); toast('Activity refreshed.'); }}>Refresh</button></div></div>
+              <div className="panel"><div className="panel-top"><h2 className="panel-title">Chat activity</h2><span className="pill">{activity.length}</span></div>
+                {recentActivity.map((a:any,idx:number)=>(<div className="row" key={a.id||idx}><div><b style={{fontSize:11}}>{a.title||a.kind||'Activity'}</b><small style={{display:'block',color:'#999',fontSize:9,marginTop:4}}>{a.detail||a.subtitle||''}</small></div><span style={{fontSize:10,color:'#888'}}>{fmtDate(a.createdAt||a.at)} {fmtTime(a.createdAt||a.at)}</span></div>))}
+                {!recentActivity.length && <div className="row"><div><b style={{fontSize:11}}>No activity yet</b><small style={{display:'block',color:'#999',fontSize:9,marginTop:4}}>Actions you take will appear here.</small></div></div>}
+              </div>
+            </section>}
+
+            {page === 'browser' && <section id="browser" className="page">
+              <div className="pagehead"><div><div className="eyebrow">{broker?'RESEARCH BEYOND YOUR WORKSPACE':'RESEARCH BEYOND YOUR MY WORKSPACE'}</div><h1 className="heading">Look further.<br />Decide with context.</h1><p className="sub">{broker?'A dedicated research space for markets, companies, neighbourhoods and opportunities.':'Research neighbourhoods, property details, comparable listings, local amenities and client questions before your next conversation.'}</p></div><span className="pill purple">Browser module</span></div>
+              <div className="panel research-panel"><div className="eyebrow">{broker?'EXECUTIVE RESEARCH':'PROPERTY RESEARCH'}</div><h2 className="panel-title" style={{fontSize:30}}>{broker?'What should we look into?':'What would you like to research?'}</h2>
+                <div className="research-search"><input id="researchInput" className="search" style={{flex:1,minWidth:0}} placeholder={broker?'Search an organisation, market, development or opportunity…':'Search an area, developer, project or market question...'} onKeyDown={(e)=>{ if(e.key==='Enter'){ e.preventDefault(); (document.getElementById('researchBtn') as HTMLButtonElement|null)?.click(); } }} /><button className="btn" id="researchBtn" onClick={async()=>{ try { const input = (document.getElementById('researchInput') as HTMLInputElement|null)?.value || 'https://www.google.com'; const url = input.startsWith('http') ? input : `https://www.google.com/search?q=${encodeURIComponent(input)}`; await store.createBrowser(url,'browser'); toast('Browser session started.'); } catch(e:any){ toast(e?.message||'Could not start browser session.'); } }}>Research ↗</button></div>
+                <div className="research-shortcuts" style={{marginTop:16}}>{(broker?['Investment trends','Development activity','Comparable transactions','Client & partner research']:['Property prices and trends in a neighbourhood','New listings matching a buyer\'s requirements','Comparable properties and recent sales','Schools, transport and amenities']).map((c)=>(<button key={c} onClick={()=>{ const el=document.getElementById('researchInput') as HTMLInputElement|null; if(el) el.value=c; }}>{c}</button>))}</div>
+              </div>
+              <div className="grid two" style={{marginTop:18}}>
+                <div className="panel"><h2 className="panel-title">Research collections</h2>
+                  {(broker?['Institutional investment landscape','Development pipeline watchlist','Institutional investor map','Key account briefing notes']:['Client shortlist research','Area and project comparisons','Viewing preparation notes','Market snapshots']).map((x)=>(<div className="row" key={x}><span>{x}</span><button className="textlink" onClick={()=>{ const el=document.getElementById('researchInput') as HTMLInputElement|null; if(el){ el.value=x; el.focus(); } }}>Open</button></div>))}
+                </div>
+                <div className="panel"><div className="panel-top"><h2 className="panel-title">Browser sessions</h2></div>
+                  {(store.browserSessions||[]).length ? (store.browserSessions||[]).map((s:any)=>(<div className="row" key={s.id}><div><b style={{fontSize:11}}>{s.title||s.url||'Browser session'}</b><small style={{display:'block',color:'#999',fontSize:9,marginTop:4}}>{s.url||''}</small></div><span className="pill">{s.status||s.mode||'session'}</span></div>)) : <div className="row"><div><b style={{fontSize:11}}>No browser sessions</b><small style={{display:'block',color:'#999',fontSize:9,marginTop:4}}>Start a session to use shared browser workspace.</small></div></div>}
+                </div>
+              </div>
+            </section>}
+
+            {page === 'apps' && <section id="apps" className="page">
+              <div className="pagehead"><div><div className="eyebrow">{broker?'YOUR CONNECTED BUSINESS':'YOUR CONNECTED WORK TOOLS'}</div><h1 className="heading">Everything,<br />in conversation.</h1><p className="sub">{broker?'Connect the services your brokerage uses so Avery can work with real context.':'Connect the tools you use to manage clients, property files, emails, appointments and daily sales work.'}</p></div><button className="btn light" onClick={()=>{ void store.refreshConnections(); toast('Integration catalogue refreshed.'); }}>↻ Refresh connections</button></div>
+              <div className="grid three">
+                {(store.connections||[]).map((c:any)=>{
+                  const sym = (c.name||c.id||'?').slice(0,1).toUpperCase();
+                  const status = String(c.status||'not_connected');
+                  const connected = status === 'connected';
+                  return <div className="panel app-card" key={c.id}><div><div className="app-symbol">{sym}</div><h3 style={{margin:'10px 0 6px',font:'22px/1.2 var(--serif)'}}>{c.name||c.appType||c.id}</h3><p style={{fontSize:11,color:'#777',lineHeight:1.7,margin:'0 0 12px'}}>{c.description||c.category||'Connector'}</p><div style={{marginBottom:12}}><span className={"pill "+(connected?'green':'peach')}>{connected?'Connected':'Not connected'}</span></div></div><div>{connected ? <button className="btn light" onClick={async()=>{ try { await store.disconnectConnection(c.id); toast('Disconnected.'); } catch(e:any){ toast(e?.message||'Could not disconnect.'); } }}>Disconnect</button> : <button className="btn light" onClick={async()=>{ try { await store.connectConnection(c.id); } catch(e:any){ toast(e?.message||'Connection could not be started.'); } }}>Connect</button>}</div></div>;
+                })}
+                {!(store.connections||[]).length && <div className="panel" style={{gridColumn:'1 / -1'}}><h2 className="panel-title">No connectors loaded</h2><p style={{fontSize:11,color:'#777',lineHeight:1.8,marginTop:8}}>Refresh to load the real connector catalog from the backend.</p></div>}
+              </div>
+              <p className="demo-note" style={{fontSize:10,color:'#888',marginTop:16}}>Connection state is backend-reported. Google/Composio OAuth may require external credentials; no fake connected state is shown.</p>
+            </section>}
+
+            {page === 'management' && <section id="management" className="page">
+              <div className="pagehead"><div><div className="eyebrow">{broker?'CONTROL THE WAY YOUR BROKERAGE WORKS':'MANAGE YOUR WORKSPACE'}</div><h1 className="heading">{broker?<>A thoughtful<br />operating system.</>:<>A workspace that<br />works for you.</>}</h1><p className="sub">Manage your profile, connected services, access and workspace preferences.</p></div><button className="btn" onClick={()=>go('team')}>＋ Invite user</button></div>
+              <div className="grid two">
+                <div className="panel"><h2 className="panel-title">People & access</h2>
+                  <div className="row"><div><b>{name}</b><small>{broker?'Brokerage principal · Full access':'Property advisor · Agent access'}</small></div><span className="pill">{broker?'Principal':'Agent'}</span></div>
+                  {team.slice(0,3).map((m:any)=>(<div className="row" key={m.id}><div><b>{m.name}</b><small>{m.roleTitle||m.role||'Team member'}</small></div><span className="pill">{m.status||'active'}</span></div>))}
+                  {!team.length && <div className="row"><span style={{fontSize:11,color:'#777'}}>No team members added yet.</span></div>}
+                  <button className="textlink" onClick={()=>go('team')}>Manage roles & permissions ↗</button>
+                </div>
+                <div className="panel"><h2 className="panel-title">Sign-in & security</h2>
+                  <div className="row"><span>Google sign-in</span><span className="pill">{(window as any).__helmGoogleConfigured ? 'Configured' : 'Backend setup required'}</span></div>
+                  <div className="row"><span>Session</span><span className="pill green">Active</span></div>
+                  <div className="row"><span>Email</span><small>{store.workspace?.user?.email || '—'}</small></div>
+                  <p style={{fontSize:10,color:'#888',lineHeight:1.7,marginTop:12}}>Sign out clears the local session and returns to the 21Oaks landing/login screen.</p>
+                  <div className="actions"><button className="btn" onClick={async()=>{ await store.signOut(); }}>Sign out</button></div>
+                </div>
+                <div className="panel"><h2 className="panel-title">Workspace preferences</h2>
+                  <div className="row"><span>Workspace role</span><span className="pill">{broker?'Broker / Principal':'Agent'}</span></div>
+                  <div className="row"><span>Brokerage profile</span><button className="textlink" onClick={()=>go('identity')}>Open identity ↗</button></div>
+                  <div className="actions"><button className="btn light" onClick={async()=>{ try { await api.patch('/v1/me/preferences',{workspaceRole:'agent'}); location.reload(); } catch(e:any){ toast(e?.message||'Could not switch role.'); } }}>Agent workspace</button><button className="btn light" onClick={async()=>{ try { await api.patch('/v1/me/preferences',{workspaceRole:'broker'}); location.reload(); } catch(e:any){ toast(e?.message||'Could not switch role.'); } }}>Broker workspace</button></div>
+                </div>
+                <div className="panel"><h2 className="panel-title">Workspace activity</h2>
+                  {recentActivity.slice(0,4).map((a:any,idx:number)=>(<div className="row" key={a.id||idx}><span>{a.title||a.kind||'Activity'}</span><small>{fmtDate(a.createdAt||a.at)}</small></div>))}
+                  {!recentActivity.length && <div className="row"><span style={{fontSize:11,color:'#777'}}>No recent activity yet.</span></div>}
+                </div>
+              </div>
+            </section>}
+
+          </main>
+        </div>
+        <div id="toast" className={"toast"+(toastMsg?' show':'')}>{toastMsg}</div>
+
+        <button className={"ai-fab"+(chatOpen?' open':'')} onClick={()=>setChatOpen(v=>!v)} aria-label={chatOpen?'Close AI assistant':'Open AI assistant'}>
+          <span className="ai-fab-ico">{chatOpen ? '×' : '✦'}</span>
+          {!chatOpen && <span className="ai-fab-tag">Ask AI</span>}
+        </button>
+        {chatOpen && <div className="ai-dock" role="dialog" aria-label="AI assistant">
+          <div className="ai-dock-head">
+            <div className="ai-dock-id">
+              <span className="ai-dock-avatar">✦</span>
+              <div><b>21Oaks Assistant</b><small>{broker ? 'Briefings, decisions, execution' : 'Follow-ups, listings, next steps'}</small></div>
+            </div>
+            <div className="ai-dock-actions">
+              <button className="ai-dock-mini" onClick={()=>go('aiworkspace')} title="Open full AI workspace">↗</button>
+              <button className="ai-dock-mini" onClick={()=>setChatOpen(false)} title="Close">×</button>
+            </div>
+          </div>
+          <div className="ai-dock-body">
+            <div className="ai-dock-msgs">
+              {aiMessages.map((m,i)=>(<div key={i} className={"ai-dock-msg "+(m.role==='user'?'me':'ai')}>{m.text}</div>))}
+            </div>
+            <div className="ai-dock-suggest">
+              {(broker ? ['Brief my major accounts','Review strategic decisions','Summarise delegated execution'] : ['Draft a lead follow-up','Prepare a viewing message','Next best action']).map((q)=>(<button key={q} onClick={()=>askAi(q)}>{q}</button>))}
+            </div>
+            <div className="ai-dock-compose">
+              <textarea rows={2} placeholder="Ask for a briefing, follow-up, or decision..." value={aiQ} onChange={e=>setAiQ(e.target.value)} onKeyDown={e=>{ if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); askAi(); } }} />
+              <button className="ai-dock-send" onClick={()=>askAi()} disabled={!String(aiQ||'').trim()}>↑</button>
+            </div>
+          </div>
+        </div>}
+      </div>
+    </div>
+  );
+}

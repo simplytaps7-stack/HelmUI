@@ -1,5 +1,5 @@
 import { relations, sql } from "drizzle-orm";
-import { boolean, integer, jsonb, pgTable, text, timestamp, uniqueIndex, varchar, index } from "drizzle-orm/pg-core";
+import { bigint, boolean, integer, jsonb, pgTable, text, timestamp, uniqueIndex, varchar, index } from "drizzle-orm/pg-core";
 
 export const users = pgTable("users", {
   id: varchar("id", { length: 64 }).primaryKey(),
@@ -23,6 +23,7 @@ export const userPreferences = pgTable("user_preferences", {
   userId: varchar("user_id", { length: 64 }).primaryKey().references(() => users.id, { onDelete: "cascade" }),
   theme: varchar("theme", { length: 32 }).notNull().default("paper"),
   autoWorkflowRecording: boolean("auto_workflow_recording").notNull().default(false),
+  workspaceRole: varchar("workspace_role", { length: 32 }).notNull().default("agent"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -1006,6 +1007,62 @@ export const reLeads = pgTable("re_leads", {
 }));
 
 // AI spend ledger: one row per model call (tokens + outcome) for per-turn/session/day caps.
+
+export const reProperties = pgTable("re_properties", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  title: varchar("title", { length: 300 }).notNull(),
+  area: varchar("area", { length: 200 }).notNull().default(""),
+  priceLabel: varchar("price_label", { length: 120 }).notNull().default(""),
+  priceAed: bigint("price_aed", { mode: "number" }),
+  status: varchar("status", { length: 40 }).notNull().default("available"),
+  kind: varchar("kind", { length: 60 }).notNull().default("villa"),
+  beds: integer("beds"),
+  baths: integer("baths"),
+  sqft: integer("sqft"),
+  description: text("description").notNull().default(""),
+  imageUrl: text("image_url").notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  userUpdatedIdx: index("re_properties_user_updated_idx").on(table.userId, table.updatedAt),
+}));
+
+export const reDeals = pgTable("re_deals", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  title: varchar("title", { length: 300 }).notNull(),
+  clientName: varchar("client_name", { length: 200 }).notNull().default(""),
+  propertyId: varchar("property_id", { length: 64 }).references(() => reProperties.id, { onDelete: "set null" }),
+  leadId: varchar("lead_id", { length: 64 }).references(() => reLeads.id, { onDelete: "set null" }),
+  stage: varchar("stage", { length: 40 }).notNull().default("qualified"),
+  valueAed: bigint("value_aed", { mode: "number" }),
+  commissionAed: bigint("commission_aed", { mode: "number" }),
+  currency: varchar("currency", { length: 12 }).notNull().default("AED"),
+  notes: text("notes").notNull().default(""),
+  expectedCloseAt: timestamp("expected_close_at", { withTimezone: true }),
+  closedAt: timestamp("closed_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  userUpdatedIdx: index("re_deals_user_updated_idx").on(table.userId, table.updatedAt),
+  stageIdx: index("re_deals_stage_idx").on(table.userId, table.stage),
+}));
+
+export const reTeamMembers = pgTable("re_team_members", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: varchar("name", { length: 200 }).notNull(),
+  role: varchar("role", { length: 120 }).notNull().default(""),
+  email: varchar("email", { length: 320 }).notNull().default(""),
+  phone: varchar("phone", { length: 40 }).notNull().default(""),
+  status: varchar("status", { length: 32 }).$type<"active" | "inactive" | "invited">().notNull().default("active"),
+  focus: varchar("focus", { length: 300 }).notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  userUpdatedIdx: index("re_team_members_user_updated_idx").on(table.userId, table.updatedAt),
+}));
 export const aiUsage = pgTable("ai_usage", {
   id: varchar("id", { length: 64 }).primaryKey(),
   userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),

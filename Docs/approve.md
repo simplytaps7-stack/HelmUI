@@ -568,7 +568,8 @@ px --no-install tsc -p apps/web/tsconfig.json --noEmit PASS. |
 - Code-level Phase 2 complete: draft reopen/edit in EmailSheet (update same draft via existing PATCH/save path, draftId included in email.send review action, approval review required; no auto-send). Web typecheck/build PASS. Vite parse error fixed.
 - Browser verification: NOT VERIFIED by automation/click-through. Only evidence: Vite dev (127.0.0.1:5173) HTTP 200. UI runtime blocked because 8787 is unrelated openmuse-standalone (401/404) and local Helm API/DB unavailable.
 - Email E2E: payload_api/email/test_email_management_e2e.mjs created (no real send) but NOT RUN (no safe Helm API+DB). Step 7 NOT RUN.
-- DB blocker (diagnosed, no changes): postgresql-x64-17 stopped; PG log shows interrupted recovery then PANIC eplication checkpoint has wrong magic 2001363197 instead of 307747550; pg_ctl status no server running; no 5432 listener. Do not start/modify DB config speculatively.
+- DB blocker (diagnosed, no changes): postgresql-x64-17 stopped; PG log shows interrupted recovery then PANIC 
+eplication checkpoint has wrong magic 2001363197 instead of 307747550; pg_ctl status no server running; no 5432 listener. Do not start/modify DB config speculatively.
 - Approval/draftId trace: draftId carried in action data/review + agent tool; executor does not consume draftId or mutate draft state; approval remains mandatory and direct send remains blocked.
 ## Workflow 1 — FINAL SIGN-OFF (2026-12-15)
 
@@ -605,3 +606,12 @@ User explicitly requested: "Sign off and continue next".
   - Scope: owner-scoped basic search over processed markdown derivatives (WF3 output). Shared helper pps/api/src/lib/document-search.ts; GET /v1/files/search?q=&limit=&fileId= returns evidence snippets + sourceRef + sourceHash + score/pageCount; agent tool search_document_evidence reused same helper. Basic Files UI search input/results in pps/web/src/Screens.tsx. No new DB table/migration, no embeddings/vector/FTS/queue.
   - Evidence: API/web typecheck PASS. payload_api/docproc/test_workflow4_search.mjs PASS (8/8: unauth 401, processed-doc search hit with sourceRef/sourceHash/snippet/token, no-match empty, fileId filter, unknown fileId empty). Regressions PASS: 	est_e2e_digital.mjs, 	est_scanned_pdf_regression.mjs, 	est_workflow2_classification.mjs, Step 10 17/17.
   - Caveats: automated/API verification (no human browser click-through recorded for this sign-off); dev-session model cannot prove cross-user identity isolation end-to-end, but route uses auth + owner-scoped DB queries. No WF5+ implementation started.
+
+
+## Real Estate 21Oaks workspace implementation (2026-12-18)
+- Status: PENDING USER SIGN-OFF (not approved).
+- Implementation: 21Oaks landing/login + Agent workspace + Broker/Principal workspace implemented in web app with role-aware routing and real backend wiring (leads/properties/deals/team CRUD, reports/overview from live data, shared Helm modules preserved).
+- Automated evidence: API/web typecheck PASS; API build PASS; DB migrations applied; API smoke PASS (`Docs/real estate/screenshots/re-api-smoke.json`, includes 401 unauth + cross-user isolation); Playwright regression PASS 17/0 (`Docs/real estate/screenshots/final-regression.json`).
+- Visual evidence: reference vs implementation screenshots under `Docs/real estate/screenshots/` (`ref-*` and `impl-*`, desktop+mobile) plus verify/fix screenshots.
+- External blocker (cannot be completed without user action): real Google/Composio OAuth end-to-end consent/connect flow requires valid Google OAuth client credentials + Composio auth config and an interactive user authorization. No fabricated success recorded.
+- Required for approval: user visual sign-off on Agent + Broker + Landing/Login (desktop/mobile) and confirmation of any acceptable remaining visual deltas.

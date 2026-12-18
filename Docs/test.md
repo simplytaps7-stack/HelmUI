@@ -848,3 +848,45 @@ ode payload_api/docproc/test_workflow2_classification.mjs PASS. python payload_a
 - Prototype alignment: page kicker restyled to match `Docs/real estate/helmui_design_prototype.html`; violet button rule scoped to the follow-up card only (was turning every primary button violet).
 - Evidence: test_re_leads 15/15, governance 10/10, workflows_h2 18/18, step11 12/12; API + web typecheck and build exit 0; Playwright: 3 leads added via UI, stage changed, Overview shows them, 0 page errors.
 - Physical UI sign-off: pending user.
+
+
+## Real Estate 21Oaks workspace implementation (2026-12-18)
+
+Scope: `Docs/real estate/21oaks-agent-workspace-complete.html`, `21oaks-broker-principal-complete.html`, `21oaks-landing-and-login.html` implemented as role-aware React workspaces (Agent/Broker distinct nav/copy/layout sections) with real backend wiring. No unrelated flows rewritten.
+
+### Automated checks / builds
+- `npx pnpm --filter @helm/api typecheck` PASS.
+- `npx pnpm --filter @helm/api build` PASS.
+- `npx pnpm --filter @helm/api db:migrate` PASS (`migrations applied`; includes 0026 workspace_role, 0027 re_properties/re_deals/re_team_members; journal repaired).
+- `npx pnpm --filter @helm/web typecheck` PASS.
+- `npx pnpm --filter @helm/web build` PASS (Vite build completed; prior recorded build 2026-12-18; chunk-size warnings only).
+
+### API smoke (real HTTP, owner isolation)
+- Evidence: `Docs/real estate/screenshots/re-api-smoke.json` (scripted smoke run).
+- PASS: unauth `GET /v1/re/properties|deals|team|leads` => 401.
+- PASS: dev-session + CRUD for properties/deals/team/leads (POST/GET/PATCH/DELETE) on local API.
+- PASS: cross-user isolation (user B cannot list/patch/delete user A records; list filtered; patch/delete 404).
+- PASS: post-delete lists clean.
+
+### Browser verification (Playwright, local API+web)
+- Evidence screenshots: `Docs/real estate/screenshots/verify-landing-role-selection.png`, `verify-login-agent.png`, `verify-agent-overview.png`, `verify-agent-leads-crud.png`, `verify-agent-properties-crud.png`, `verify-agent-deals-crud.png`, `verify-agent-team-crud.png`, `verify-agent-reports.png`, `verify-after-logout.png`, `verify-broker-overview.png`, `verify-broker-leads.png`, `verify-agent-session-restored.png`, `verify-agent-aiworkspace.png`, `verify-agent-apps.png`, `verify-agent-browser.png`, `verify-logout-landing.png`, `verify-property-delete.png`, `verify-team-edit.png`, `fix-broker-leads.png`, `fix-broker-leads-form.png`.
+- PASS: landing/login shows Broker/Agent role selection and Google sign-in CTA.
+- PASS: agent login lands in Agent workspace (`My Dashboard`, agent nav labels).
+- PASS: broker login lands in Broker workspace (`Principal workspace`, broker nav labels).
+- PASS: leads/properties/deals/team create visible in UI; property delete and team edit verified.
+- PASS: reports show real records/counts (no hardcoded metric cards).
+- PASS: session restore after reload (agent).
+- PASS: logout returns to landing.
+- PASS: shared modules smoke render: AI workspace (chat), Apps/connectors, Browser/research sessions panel.
+- Regression script: `Docs/real estate/screenshots/final-regression.json` => 17 PASS / 0 FAIL.
+
+### Visual comparison artifacts (reference vs implementation)
+- Reference captures (from source HTML): `Docs/real estate/screenshots/ref-agent-*-{desktop,mobile}.png`, `ref-broker-*-{desktop,mobile}.png`, `ref-landing-desktop.png`, `ref-login-desktop.png`, `ref-landing-mobile.png`, `ref-login-mobile.png`.
+- Implementation captures (running app): `Docs/real estate/screenshots/impl-agent-*-{desktop,mobile}.png`, `impl-broker-*-{desktop,mobile}.png`, `impl-landing-desktop.png`, `impl-login-desktop.png`, `impl-landing-mobile.png`, `impl-login-mobile.png`, `impl-agent-mobile-menu.png`.
+- Compared sections (desktop+mobile): overview, leads, properties, deals, marketing, workflows, calendar, team, documents, reports, identity, aiworkspace, chatactivity, browser, apps, management, landing/login.
+- Parity fixes applied during comparison: leads page rebuilt to match design (stats + search/filter/table + collapsible add form, no always-visible form bar); properties rebuilt to card-grid + filters + add form; deals rebuilt to kanban + stats + create form; team rebuilt to people cards; marketing/workflows/calendar/documents/browser/apps/management/identity aligned to reference structure with real-data wiring; nav icons/labels aligned to reference.
+
+### Known gaps / external blockers
+- Full Google/Composio OAuth end-to-end (real consent/token exchange/connected account lifecycle) NOT executed: requires real Google OAuth client/app config + Composio auth config/credentials and interactive consent. No fake success recorded.
+- Manual physical UI sign-off not performed.
+- Desktop/mobile visual parity is substantially aligned and screenshot-documented, but remaining pixel-level deltas may exist in dense content states (empty vs populated data) because live data differs from static HTML mock content; no fabricated records were added to force pixel identity.

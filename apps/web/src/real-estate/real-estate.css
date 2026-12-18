@@ -1,0 +1,95 @@
+﻿/* 21 Oaks landing/login - scoped */
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500&family=DM+Sans:wght@400;500;600&display=swap');
+.re21-landing{--ink:#171717;--muted:#77736f;--paper:#f7f6f3;--white:#fff;--line:#e9e6e1;--lav:#e9cafa;--lav2:#f3e6f8;--rose:#f3b8b5;--sage:#dfe8df;--dark:#151515;--serif:'Playfair Display',Georgia,serif;--sans:'DM Sans',Arial,sans-serif;margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);min-height:100vh}
+.re21-landing *{box-sizing:border-box}
+.re21-landing button,.re21-landing input{font:inherit}
+.re21-landing button{cursor:pointer}
+.re21-landing .top{height:76px;display:flex;align-items:center;justify-content:space-between;padding:0 clamp(20px,5vw,76px);background:rgba(247,246,243,.94);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:30;backdrop-filter:blur(10px)}
+.re21-landing .brand{font-family:var(--serif);font-size:26px;letter-spacing:-.02em;color:var(--ink);display:flex;align-items:baseline;gap:8px;text-decoration:none}
+.re21-landing .brand span{font-family:var(--sans);font-size:9px;letter-spacing:.22em;color:var(--muted);font-weight:500}
+.re21-landing .toplinks{display:flex;gap:26px;align-items:center}
+.re21-landing .toplinks a{font-size:12px;color:#444;text-decoration:none}
+.re21-landing .btn{padding:12px 20px;border:1px solid transparent;border-radius:2px;font-size:11px;letter-spacing:.1em;font-weight:500;transition:.2s}
+.re21-landing .btn.dark{background:var(--ink);color:#fff}
+.re21-landing .btn.dark:hover{background:#333}
+.re21-landing .btn.outline{background:transparent;border-color:#cfcac5;color:var(--ink)}
+.re21-landing .btn.outline:hover{background:var(--ink);color:#fff;border-color:var(--ink)}
+.re21-landing .btn.soft{background:rgba(255,255,255,.88);color:var(--ink);border-color:rgba(255,255,255,.88)}
+.re21-landing .hero{display:grid;grid-template-columns:1.05fr .95fr;min-height:640px;border-bottom:1px solid var(--line)}
+.re21-landing .hero-copy{padding:86px clamp(24px,6vw,90px);display:flex;flex-direction:column;justify-content:center}
+.re21-landing .eyebrow{font-size:10px;letter-spacing:.24em;color:#8c857d;text-transform:uppercase;margin-bottom:20px}
+.re21-landing .hero h1{font-family:var(--serif);font-size:clamp(46px,5.8vw,84px);line-height:.93;letter-spacing:-.04em;font-weight:400;margin:0 0 24px;max-width:760px}
+.re21-landing .hero h1 i{font-style:italic;color:#8a7a8d}
+.re21-landing .hero p{font-size:15px;line-height:1.85;color:#66605a;max-width:520px;margin:0 0 32px}
+.re21-landing .hero-actions{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.re21-landing .hero-visual{position:relative;overflow:hidden;min-height:420px}
+.re21-landing .hero-visual img{width:100%;height:100%;object-fit:cover;display:block;filter:saturate(.72) brightness(.97) sepia(.08)}
+.re21-landing .hero-visual::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.02),rgba(0,0,0,.15))}
+.re21-landing .hero-badge{position:absolute;left:28px;bottom:28px;background:rgba(255,255,255,.94);padding:18px 20px;max-width:300px;z-index:2}
+.re21-landing .hero-badge .label{font-size:9px;letter-spacing:.18em;color:var(--muted);text-transform:uppercase;margin-bottom:8px}
+.re21-landing .hero-badge p{margin:0;font-size:13px;line-height:1.7;color:#555}
+.re21-landing .section{padding:84px clamp(20px,5vw,76px)}
+.re21-landing .section-head{display:flex;justify-content:space-between;align-items:end;gap:28px;margin-bottom:34px}
+.re21-landing .section-head h2{font-family:var(--serif);font-size:clamp(34px,4.4vw,58px);line-height:1.02;letter-spacing:-.03em;font-weight:400;margin:0}
+.re21-landing .section-head p{max-width:430px;font-size:14px;line-height:1.85;color:#66605a;margin:0}
+.re21-landing .roles{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.re21-landing .role{min-height:500px;padding:36px;display:flex;flex-direction:column;justify-content:space-between;border:1px solid var(--line);position:relative;overflow:hidden}
+.re21-landing .role.broker{background:linear-gradient(180deg,#f5eef7 0%,#efe6f2 100%)}
+.re21-landing .role.agent{background:linear-gradient(180deg,#f8f6f2 0%,#f1ede8 100%)}
+.re21-landing .role .num{font-size:10px;letter-spacing:.2em;color:#7a7570;margin-bottom:18px}
+.re21-landing .role h3{font-family:var(--serif);font-size:46px;line-height:1;letter-spacing:-.03em;font-weight:400;margin:0 0 16px}
+.re21-landing .role p{font-size:14px;line-height:1.85;color:#5f5b57;max-width:360px;margin:0}
+.re21-landing .role-foot{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:28px}
+.re21-landing .role-art{position:absolute;right:-10px;bottom:-10px;width:52%;max-width:340px;opacity:.18;filter:grayscale(100%);pointer-events:none}
+.re21-landing .circle-arrow{width:48px;height:48px;border-radius:50%;border:1px solid rgba(0,0,0,.18);display:grid;place-items:center;background:transparent;color:var(--ink);font-size:18px}
+.re21-landing .strip{background:#1a1918;color:#fff;padding:72px clamp(20px,5vw,76px);display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:end}
+.re21-landing .strip h2{font-family:var(--serif);font-size:clamp(34px,4.4vw,60px);line-height:1;letter-spacing:-.03em;font-weight:400;margin:0}
+.re21-landing .strip p{font-size:14px;line-height:1.9;color:#c8c2bc;max-width:470px;margin:0}
+.re21-landing .strip .quote{margin-top:28px;padding-top:22px;border-top:1px solid rgba(255,255,255,.14);font-family:var(--serif);font-size:24px;line-height:1.45;color:#efe9e4}
+.re21-landing .features{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:#fff}
+.re21-landing .feature{padding:34px 28px;border-right:1px solid var(--line)}
+.re21-landing .feature:last-child{border-right:none}
+.re21-landing .feature b{display:block;font-size:13px;font-weight:500;margin-bottom:10px;color:#222}
+.re21-landing .feature p{margin:0;font-size:13px;line-height:1.8;color:#6f6b67}
+.re21-landing .login-area{padding:90px clamp(20px,5vw,76px);background:linear-gradient(180deg,#f7f6f3 0%,#f1eeea 100%)}
+.re21-landing .login-shell{max-width:1120px;margin:0 auto;display:grid;grid-template-columns:1fr 1fr;min-height:620px;border:1px solid var(--line);background:#fff;box-shadow:0 20px 60px rgba(0,0,0,.04)}
+.re21-landing .login-side{padding:48px;background:linear-gradient(180deg,#d8bfdc 0%,#cda9d3 55%,#b88cbf 100%);color:#1e171f;display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden}
+.re21-landing .login-side::before{content:"";position:absolute;inset:auto -10% -12% 30%;height:58%;background:radial-gradient(closest-side,#f5dfd8,transparent 72%);opacity:.85}
+.re21-landing .login-side .brand{margin-bottom:40px;position:relative}
+.re21-landing .login-side h2{font-family:var(--serif);font-size:54px;line-height:.96;letter-spacing:-.04em;font-weight:400;margin:0 0 18px;position:relative}
+.re21-landing .login-side p{font-size:14px;line-height:1.85;max-width:340px;color:#3e3440;position:relative;margin:0}
+.re21-landing .workspace-list{margin-top:28px;display:grid;gap:12px;position:relative}
+.re21-landing .workspace-item{padding:14px 0;border-top:1px solid rgba(0,0,0,.14);display:flex;justify-content:space-between;gap:16px;font-size:12px}
+.re21-landing .workspace-item span:last-child{color:#4e4350;text-align:right}
+.re21-landing .login-form{padding:56px clamp(24px,5vw,70px);display:flex;flex-direction:column;justify-content:center}
+.re21-landing .login-form .eyebrow{margin-bottom:14px}
+.re21-landing .login-form h2{font-family:var(--serif);font-size:48px;line-height:1;letter-spacing:-.03em;font-weight:400;margin:0 0 12px}
+.re21-landing .login-form .intro{font-size:14px;line-height:1.8;color:#6b6662;margin:0 0 28px;max-width:360px}
+.re21-landing .switch{display:flex;border:1px solid var(--line);margin-bottom:26px}
+.re21-landing .switch button{flex:1;padding:13px 12px;background:#fff;border:0;border-right:1px solid var(--line);font-size:11px;letter-spacing:.06em;color:#666}
+.re21-landing .switch button:last-child{border-right:0}
+.re21-landing .switch button.active{background:var(--ink);color:#fff}
+.re21-landing .field{margin-bottom:18px}
+.re21-landing .field label{display:block;font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:#666;margin-bottom:8px}
+.re21-landing .field input{width:100%;padding:14px 14px;border:1px solid #ddd8d2;background:#fcfcfb;font-size:14px;color:var(--ink);outline:none}
+.re21-landing .field input:focus{border-color:#b59abb}
+.re21-landing .form-meta{display:flex;justify-content:space-between;gap:16px;align-items:center;margin:4px 0 24px;font-size:12px;color:#666}
+.re21-landing .form-meta a{color:#666;text-decoration:none;border-bottom:1px solid #ccc}
+.re21-landing .submit{width:100%;padding:15px 20px;background:var(--ink);color:#fff;border:1px solid var(--ink);font-size:11px;letter-spacing:.12em;font-weight:500}
+.re21-landing .submit:hover{background:#333}
+.re21-landing .form-note{margin-top:20px;font-size:12px;line-height:1.8;color:#777}
+.re21-landing .form-note a{color:#444}
+.re21-landing .divider{margin:20px 0 0;display:flex;gap:10px;align-items:center;color:#888;font-size:11px}
+.re21-landing .divider::before,.re21-landing .divider::after{content:"";height:1px;background:var(--line);flex:1}
+.re21-landing .google{width:100%;margin-top:14px;padding:14px 20px;background:#fff;color:var(--ink);border:1px solid #d8d3cd;font-size:11px;letter-spacing:.08em;font-weight:500;display:flex;align-items:center;justify-content:center;gap:10px}
+.re21-landing .google:hover{background:#faf8f6}
+.re21-landing .google svg{width:16px;height:16px}
+.re21-landing .dev-link{margin-top:14px;background:none;border:0;color:#777;font-size:11px;text-decoration:underline;padding:0}
+.re21-landing .footer{padding:30px clamp(20px,5vw,76px);display:flex;justify-content:space-between;gap:20px;align-items:center;border-top:1px solid var(--line);font-size:12px;color:#777;background:#f7f6f3}
+.re21-landing .footer a{color:#777;text-decoration:none}
+.re21-landing .toast{position:fixed;right:20px;bottom:20px;background:#171717;color:#fff;padding:14px 18px;border-radius:3px;font-size:12px;box-shadow:0 10px 30px rgba(0,0,0,.18);opacity:0;transform:translateY(10px);pointer-events:none;transition:.25s;z-index:60;max-width:320px}
+.re21-landing .toast.show{opacity:1;transform:none}
+@media(max-width:1120px){.re21-landing .hero h1{font-size:64px}.re21-landing .role h3{font-size:40px}.re21-landing .login-side h2{font-size:46px}}
+@media(max-width:980px){.re21-landing .toplinks a{display:none}.re21-landing .section-head{display:block}.re21-landing .section-head p{margin-top:16px}}
+@media(max-width:800px){.re21-landing .hero{grid-template-columns:1fr}.re21-landing .hero-copy{padding:65px 8vw}.re21-landing .hero-visual{min-height:390px}.re21-landing .roles{grid-template-columns:1fr}.re21-landing .strip{grid-template-columns:1fr}.re21-landing .features{grid-template-columns:1fr}.re21-landing .feature{border-right:0;border-bottom:1px solid var(--line)}.re21-landing .feature:last-child{border-bottom:0}.re21-landing .login-shell{grid-template-columns:1fr}.re21-landing .login-side{min-height:250px;padding:28px}.re21-landing .login-side h2{font-size:36px}.re21-landing .login-form{padding:35px 22px}.re21-landing .footer{flex-direction:column;align-items:flex-start}}
+@media(max-width:480px){.re21-landing .top{height:65px}.re21-landing .brand{font-size:22px}.re21-landing .toplinks .btn{padding:10px 12px}.re21-landing .hero h1{font-size:53px}.re21-landing .section{padding-top:65px;padding-bottom:65px}.re21-landing .role{min-height:350px;padding:25px}.re21-landing .role h3{font-size:36px}.re21-landing .login-area{padding:35px 12px}.re21-landing .login-form{padding:24px 0 0}.re21-landing .login-shell{border:0;box-shadow:none;background:transparent}.re21-landing .login-form h2{font-size:40px}.re21-landing .form-meta{flex-direction:column;align-items:flex-start}}
