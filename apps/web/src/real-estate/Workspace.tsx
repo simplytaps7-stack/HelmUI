@@ -189,7 +189,7 @@ export default function Workspace({ notify }:{ notify:(m:string)=>void }) {
         <header className="top">
           <div style={{display:'flex',alignItems:'center'}}>
             <button className="mobilemenu" onClick={()=>setSideOpen(v=>!v)}>☰</button>
-            <div className="brand">HelmUI<small>MY WORKSPACE</small></div>
+            <div className="brand">HelmUI<small>{broker ? 'BROKERAGE · STRATEGIC OPERATIONS' : 'AGENT · STRATEGIC OPERATIONS'}</small></div>
           </div>
           <div className="topright">
             <span className="hide-mobile" style={{fontSize:10,color:'#888'}}>{broker ? 'Principal workspace' : 'Agent workspace'}</span>
@@ -203,6 +203,7 @@ export default function Workspace({ notify }:{ notify:(m:string)=>void }) {
         </header>
         <div className="layout">
           <aside className={'side'+(sideOpen?' open':'')}>
+            <p className="workspace-label">MY WORKSPACE</p>
             <nav className="nav" id="nav">
               {nav.map((item) => (
                 <button key={item.id} className={page===item.id?'active':''} data-page={item.id} onClick={()=>go(item.id)}>
