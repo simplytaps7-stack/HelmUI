@@ -21,6 +21,7 @@ export default function TeacherDesign() {
   const view = route.name === 'workspace' && route.role === 'teacher' ? (route.section || 'overview') : 'overview';
   const go = (id: string) => navigate(workspacePath('teacher', id));
   const [chatOpen, setChatOpen] = useState(false);
+  const toggleChat = () => setChatOpen(v => !v);
   const openChat = () => setChatOpen(true);
   const closeChat = () => setChatOpen(false);
   const name = workspace?.profile?.name || 'Teacher';
@@ -54,7 +55,7 @@ export default function TeacherDesign() {
 </aside>
 <main className="main">
  <div className="mobile-top"><div className="mobile-brand"><div className="brand-mark">h</div>HelmUI <small>/ Teacher</small></div><button className="icon-btn">♧</button></div>
- <header className="topbar"><div className="crumb">OneSphere <span style={{padding:'0 8px', color:'#b6c0b9'}}>/</span><b>Education / Teacher Workspace</b></div><div className="top-actions"><button className="pill-btn" onClick={()=>go('computer')}>▣ Computer <span className="dot"></span></button><button className="pill-btn" onClick={()=>go('browser')}>◎ Browser</button><button className="icon-btn" onClick={openChat} title="AI Teaching Assistant">✧</button></div></header>
+ <header className="topbar"><div className="crumb">OneSphere <span style={{padding:'0 8px', color:'#b6c0b9'}}>/</span><b>Education / Teacher Workspace</b></div><div className="top-actions"><button className="pill-btn" onClick={()=>go('computer')}>▣ Computer <span className="dot"></span></button><button className="pill-btn" onClick={()=>go('browser')}>◎ Browser</button><button className="icon-btn" onClick={toggleChat} title="AI Teaching Assistant">{chatOpen ? '×' : '✧'}</button></div></header>
  <div className="page">
   <section className={view==='overview' ? 'view active' : 'view'} id="view-overview">
    <div className="welcome"><div><div className="eyebrow">WEDNESDAY · YOUR TEACHING DAY</div><h1>Good morning, {(name.split(/\s+/)[0] || 'Teacher')} <span style={{fontSize:'23px'}}>☀</span></h1><p>Your classes are ready. Here’s what needs your attention today.</p></div><div className="date-actions"><button className="btn">▦ &nbsp; Dec 17, 2026</button><button className="btn primary">✦ &nbsp; Ask AI Assistant</button></div></div>
@@ -239,7 +240,7 @@ export default function TeacherDesign() {
  </div>
 </main>
 </div>
-<button className="assistant-launch" onClick={openChat}><span className="spark">✦</span> Ask your teaching assistant</button>
+<button className="assistant-launch" onClick={toggleChat} aria-label={chatOpen ? 'Close AI assistant' : 'Open AI assistant'} aria-expanded={chatOpen}><span className="spark">{chatOpen ? '×' : '✦'}</span> {chatOpen ? 'Close assistant' : 'Ask your teaching assistant'}</button>
 <aside className={chatOpen ? 'chat-panel open' : 'chat-panel'} id="chatPanel" aria-label="AI Teaching Assistant">
  <div className="chat-head"><div className="bot-avatar">✦</div><div className="chat-head-copy"><strong>AI Teaching Assistant</strong><small>Design preview · real chat available in Chat module</small></div><button aria-label="Close assistant" onClick={closeChat}>×</button></div>
  <div className="chat-context">YOUR WORKSPACE <b>· Education / Teacher</b></div>
@@ -252,7 +253,7 @@ export default function TeacherDesign() {
  <button className={view==='overview'?'active':''} data-mobile="overview" onClick={()=>go('overview')}><span>⌂</span>Home</button>
  <button className={view==='classes'?'active':''} data-mobile="classes" onClick={()=>go('classes')}><span>▦</span>Classes</button>
  <button className={view==='assignments'?'active':''} data-mobile="assignments" onClick={()=>go('assignments')}><span>✎</span>Work</button>
- <button data-mobile="ai" onClick={openChat}><span>✦</span>AI</button>
+ <button data-mobile="ai" onClick={toggleChat}><span>{chatOpen ? '×' : '✦'}</span>AI</button>
  <button className={view==='students'?'active':''} data-mobile="students" onClick={()=>go('students')}><span>♙</span>Students</button>
 </div>
 <div className="toast" id="toast"></div>
