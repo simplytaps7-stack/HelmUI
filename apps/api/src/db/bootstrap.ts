@@ -1,5 +1,5 @@
 ﻿import { createHash, randomBytes } from "node:crypto";
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { env } from "../config/env.js";
 import { getDb } from "./client.js";
 import { agentIdentities, notifications, sessions, threads, userPreferences, users } from "./schema.js";
@@ -76,7 +76,7 @@ export async function ensureUserShell(user: { id: string; email: string; name: s
   const db = getDb();
   await db.insert(users).values({ id: user.id, email: user.email, name: user.name, avatarUrl: user.avatarUrl ?? null, role: user.role ?? null } as any).onConflictDoUpdate({
     target: users.id,
-    set: { email: user.email, name: user.name, avatarUrl: user.avatarUrl ?? null, ...(user.role ? { role: user.role } : {}), updatedAt: new Date() } as any,
+    set: { email: user.email, name: user.name, avatarUrl: user.avatarUrl ?? null, updatedAt: new Date() } as any,
   });
   await db.insert(userPreferences).values({ userId: user.id, theme: "sand" }).onConflictDoNothing();
   await db.insert(agentIdentities).values({ userId: user.id, name: "Helm", tone: "warm", avatar: "sky", showChatUpdates: true }).onConflictDoNothing();
@@ -103,14 +103,21 @@ export async function createDevSession(input?: { email?: string; name?: string; 
   await ensureDevSeed();
   const email = input?.email?.trim().toLowerCase();
   const isDefault = !email || email === DEV_USER.email.toLowerCase();
-  const role = input?.role === "teacher" || input?.role === "student" ? input.role : null;
+  const requestedRole = input?.role === "teacher" || input?.role === "student" ? input.role : null;
   const user = isDefault
     ? { ...DEV_USER }
     : { id: `usr_dev_${createHash("sha256").update(email).digest("hex").slice(0, 16)}`, email, name: input?.name?.trim() || email.split("@")[0] || "Dev User" };
-  await ensureUserShell({ ...user, role });
-  const [row] = await getDb().select({ role: (users as any).role }).from(users).where(eq(users.id, user.id)).limit(1);
+  await ensureUserShell({ ...user });
+  const db = getDb();
+  const [existing] = await db.select({ role: (users as any).role }).from(users).where(eq(users.id, user.id)).limit(1);
+  let role = ((existing as any)?.role ?? null) as "teacher" | "student" | null;
+  if (requestedRole && !role) {
+    await db.update(users).set({ role: requestedRole, updatedAt: new Date() } as any).where(and(eq(users.id, user.id), isNull((users as any).role)));
+    const [after] = await db.select({ role: (users as any).role }).from(users).where(eq(users.id, user.id)).limit(1);
+    role = ((after as any)?.role ?? null) as "teacher" | "student" | null;
+  }
   const { token, expiresAt } = await createSessionForUser(user.id);
-  return { token, expiresAt, user: { ...user, role: ((row as any)?.role ?? null) as "teacher" | "student" | null } };
+  return { token, expiresAt, user: { ...user, role } };
 }
 
 export async function getSessionUserByToken(token: string) {

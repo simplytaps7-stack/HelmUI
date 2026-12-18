@@ -134,12 +134,17 @@ authRouter.get("/google/callback", async (req, res, next) => {
       scope: token.scope,
     });
     await ensureUserShell({ id: user.id, email: user.email, name: user.name, avatarUrl: (user as any).avatarUrl ?? null });
-    const session = await createSessionForUser(user.id);
-    res.clearCookie("helm_google_oauth_state", { path: "/" });
-    res.cookie(SESSION_COOKIE_NAME, session.token, cookieOptions(session.expiresAt));
     const nextPath = safeNext(row.redirectTo || "/");
     const role = (user as any)?.role as "teacher" | "student" | null;
     const inferred = nextPath.startsWith("/teacher") ? "teacher" : nextPath.startsWith("/student") ? "student" : null;
+    if ((role === "teacher" || role === "student") && inferred && inferred !== role) {
+      res.clearCookie("helm_google_oauth_state", { path: "/" });
+      const msg = `This account is registered as ${role}. Sign in to the ${role} workspace.`;
+      return res.redirect(`${env.APP_WEB_URL.replace(/\/$/, "")}/login/${inferred}?auth_error=${encodeURIComponent(msg)}`);
+    }
+    const session = await createSessionForUser(user.id);
+    res.clearCookie("helm_google_oauth_state", { path: "/" });
+    res.cookie(SESSION_COOKIE_NAME, session.token, cookieOptions(session.expiresAt));
     let targetPath = nextPath;
     if (role === "teacher" || role === "student") {
       if (nextPath === "/" || nextPath.startsWith("/login") || (inferred && inferred !== role)) targetPath = nextForRole(role);
@@ -181,6 +186,10 @@ authRouter.post("/dev-session", (req, res, next) => {
   if (!parsed.success) return next(parsed.error);
   createDevSession(parsed.data || undefined)
     .then(({ token, expiresAt, user }) => {
+      const requestedRole = parsed.data?.role;
+      if (requestedRole && user.role && requestedRole !== user.role) {
+        return next(new AppError({ code: "workspace_role_mismatch", message: `This account is registered as ${user.role}. Sign in to the ${user.role} workspace.`, status: 403, retryable: false }));
+      }
       res.cookie(SESSION_COOKIE_NAME, token, cookieOptions(expiresAt));
       res.json({ ok: true, expiresAt: expiresAt.toISOString(), user });
     })

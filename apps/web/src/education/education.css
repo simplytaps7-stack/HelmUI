@@ -106,10 +106,10 @@
 .edu-side-role small{font-size:10px;color:#a9c2b8}
 .edu-nav-label{font-size:9px;letter-spacing:1.5px;color:#8eafa3;padding:0 11px 8px;font-weight:700}
 .edu-snav{display:grid;gap:4px}
-.edu-snav button{display:flex;align-items:center;gap:11px;padding:10px 11px;border-radius:9px;color:#c0d4cb;font-size:12px;background:transparent;border:0;text-align:left;width:100%}
+.edu-snav button{display:flex;flex-direction:row;align-items:center;gap:11px;padding:10px 11px;border-radius:9px;color:#c0d4cb;font-size:12px;background:transparent;border:0;text-align:left;width:100%;line-height:1.35;white-space:nowrap}
 .edu-snav button:hover{background:#214d44;color:#fff}
 .edu-snav button.active{background:#dcefe7;color:#155b4d;font-weight:700}
-.edu-snav .ico{width:18px;text-align:center;font-size:15px;opacity:.9}
+.edu-snav .ico{width:18px;min-width:18px;flex:0 0 18px;display:inline-flex;align-items:center;justify-content:center;text-align:center;font-size:15px;line-height:1;opacity:.9;vertical-align:middle}
 .edu-side-bottom{margin-top:auto;padding-top:18px}
 .edu-profile{display:flex;align-items:center;gap:9px;border-top:1px solid #31574e;padding:14px 4px 0;margin-top:14px}
 .edu-avatar{width:33px;height:33px;border-radius:50%;background:#e9c8a5;color:#6c4a32;display:grid;place-items:center;font-weight:800;font-size:12px}
