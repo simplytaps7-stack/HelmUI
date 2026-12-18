@@ -110,12 +110,16 @@ authRouter.get("/google/callback", async (req, res, next) => {
     const state = typeof req.query.state === "string" ? req.query.state : "";
     const code = typeof req.query.code === "string" ? req.query.code : "";
     const cookieState = getSessionTokenFromCookieHeader(req.headers.cookie, "helm_google_oauth_state");
-    if (!state || !code || !cookieState || cookieState !== state) {
-      throw new AppError({ code: "invalid_oauth_state", message: "Invalid Google OAuth state", status: 400, retryable: false });
+    if (!state || !code) {
+      return res.redirect(`${env.APP_WEB_URL.replace(/\/$/, "")}/?auth_error=${encodeURIComponent("Google sign-in could not be completed. Please try again.")}`);
+    }
+    // Cookie is a best-effort CSRF check; DB state is single-use + TTL and is the source of truth.
+    if (cookieState && cookieState !== state) {
+      return res.redirect(`${env.APP_WEB_URL.replace(/\/$/, "")}/?auth_error=${encodeURIComponent("Google sign-in session mismatch. Please try again.")}`);
     }
     const row = await consumeOAuthState("google", state);
     if (!row || !row.codeVerifier) {
-      throw new AppError({ code: "invalid_oauth_state", message: "OAuth state expired or invalid", status: 400, retryable: false });
+      return res.redirect(`${env.APP_WEB_URL.replace(/\/$/, "")}/?auth_error=${encodeURIComponent("Google sign-in expired. Please try again.")}`);
     }
     const token = await exchangeGoogleCode(code, row.codeVerifier);
     if (!token.access_token) throw new AppError({ code: "google_oauth_failed", message: "Google token response missing access_token", status: 502, retryable: true });

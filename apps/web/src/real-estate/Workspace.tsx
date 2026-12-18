@@ -72,6 +72,21 @@ export default function Workspace({ notify }:{ notify:(m:string)=>void }) {
   const [sideOpen, setSideOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
   const [chatOpen, setChatOpen] = useState(false);
+  const [aiQ, setAiQ] = useState('');
+  const thread = (store.threads || []).find((t:any)=>t.id === store.threadId) || (store.threads || [])[0];
+  const chatMsgs = (thread?.messages || []).filter((m:any)=> (m.role==='user'||m.role==='assistant') && (m.text || m.role==='user')).slice(-12);
+  const aiBusy = !!store.aiBusy;
+  const askAi = async (q?: string) => {
+    const text = String(q ?? aiQ ?? '').trim();
+    if (!text) return;
+    setAiQ('');
+    try {
+      if (typeof store.sendMessage === 'function') await Promise.resolve(store.sendMessage(text));
+      else toast('Chat is not ready yet.');
+    } catch (e:any) {
+      toast(e?.message || 'Could not send message.');
+    }
+  };
   const name = store.agent?.name || store.workspace?.user?.name || (broker ? 'Alex Lawrence' : 'Alex Morgan');
   const initials = name.split(/\s+/).filter(Boolean).slice(0,2).map((s:string)=>s[0]?.toUpperCase()).join('') || (broker ? 'AL' : 'AM');
 
@@ -678,14 +693,16 @@ export default function Workspace({ notify }:{ notify:(m:string)=>void }) {
           </div>
           <div className="ai-dock-body">
             <div className="ai-dock-msgs">
-              {aiMessages.map((m,i)=>(<div key={i} className={"ai-dock-msg "+(m.role==='user'?'me':'ai')}>{m.text}</div>))}
+              {!chatMsgs.length && <div className="ai-dock-msg ai">{broker ? 'Ready to help. Ask me to brief a major account, review a strategic decision, or summarise delegated execution.' : 'Ready to help. Ask me to draft a follow-up, prepare a viewing message, or suggest the next best action for a lead.'}</div>}
+              {chatMsgs.map((m:any,i:number)=>(<div key={m.id||i} className={"ai-dock-msg "+(m.role==='user'?'me':'ai')}>{String(m.text||'').trim() || (m.role==='assistant' && aiBusy ? 'Thinking…' : '')}</div>))}
+              {aiBusy && <div className="ai-dock-msg ai">Thinking…</div>}
             </div>
             <div className="ai-dock-suggest">
               {(broker ? ['Brief my major accounts','Review strategic decisions','Summarise delegated execution'] : ['Draft a lead follow-up','Prepare a viewing message','Next best action']).map((q)=>(<button key={q} onClick={()=>askAi(q)}>{q}</button>))}
             </div>
             <div className="ai-dock-compose">
               <textarea rows={2} placeholder="Ask for a briefing, follow-up, or decision..." value={aiQ} onChange={e=>setAiQ(e.target.value)} onKeyDown={e=>{ if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); askAi(); } }} />
-              <button className="ai-dock-send" onClick={()=>askAi()} disabled={!String(aiQ||'').trim()}>↑</button>
+              <button className="ai-dock-send" onClick={()=>askAi()} disabled={aiBusy || !String(aiQ||'').trim()}>{aiBusy ? '…' : '↑'}</button>
             </div>
           </div>
         </div>}
