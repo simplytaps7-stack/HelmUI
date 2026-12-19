@@ -16,7 +16,7 @@ type Ctx = {
   navigate: (s: Section) => void; open: (d?: Detail) => void; close: () => void; notify: (msg: string) => void; ask: (text: string) => void;
   setThreadId: (id: string) => void; newThread: (opts?: { name?: string; select?: boolean }) => Promise<string | null>; renameThread: (id: string, name: string) => void; archiveThread: (id: string, archived: boolean) => void; deleteThread: (id: string) => Promise<void>;
   sendMessage: (text: string, attachmentFileIds?: string[]) => void; chooseOption: (threadId: string, messageId: string, optionId: string) => void;
-  addLocalChat: (command: string, reply: string) => void;
+  addLocalChat: (command: string, reply: string, cards?: any[]) => void;
   clearThreadMessages: () => Promise<void>;
   refresh: () => void; refreshFiles: () => Promise<void>; saveIdentity: (patch: Partial<AgentWorkspace['identity']>) => void; addMemory: (text: string) => void; updateMemory: (id: string, text: string) => void; forgetMemory: (id: string) => void;
   markNotificationRead: (id: string) => void; createGoal: (input: { title: string; description: string; category: string; milestones: string[] }) => void;
@@ -28,7 +28,7 @@ type Ctx = {
   createBrowser: (url: string, mode?: 'browser' | 'desktop') => Promise<BrowserSession>; closeBrowser: (id: string) => Promise<void>; controlBrowser: (id: string, action: 'take_control' | 'return_to_agent') => Promise<void>;
   delegateTask: (input: { title?: string; prompt: string; kind: AgentTask['kind']; goalId?: string; milestoneId?: string }) => Promise<AgentTask>;
   deleteTask: (id: string) => Promise<void>;
-  computeMode: 'browser' | 'desktop'; setComputeMode: (mode: 'browser' | 'desktop') => void;
+  computeMode: 'browser' | 'desktop'; computeModeByThread: Record<string, 'browser' | 'desktop'>; setComputeMode: (mode: 'browser' | 'desktop', forThreadId?: string) => void;
   computerTab: 'Browser' | 'Desktop' | 'Terminal' | 'Files'; setComputerTab: (tab: 'Browser' | 'Desktop' | 'Terminal' | 'Files') => void;
   desktopMinimized: boolean; setDesktopMinimized: (v: boolean) => void;
   desktopWarmed: boolean; warmDesktop: () => void;
@@ -40,8 +40,10 @@ type Ctx = {
 };
 
 const Store = createContext<Ctx | null>(null);
-const ls = <T,>(_k: string, fallback: T): T => fallback;
-const save = (_k: string, _v: unknown) => {};
+const ls = <T,>(k: string, fallback: T): T => {
+  try { const v = localStorage.getItem(k); return v ? JSON.parse(v) as T : fallback; } catch { return fallback; }
+};
+const save = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
 function withThreadUpdate(threads: Thread[], id: string, fn: (t: Thread) => Thread) { return threads.map(t => t.id === id ? fn(t) : t); }
 function makeArtifact(taskId: string, kind: AgentArtifact['kind'], title: string, summary: string, data: Record<string, unknown>): AgentArtifact { return { id: uid('art'), taskId, kind, title, summary, data, createdAt: nowIso() }; }
@@ -593,11 +595,11 @@ export function Provider({ children }: { children: ReactNode }) {
       try { await api.post(`/v1/threads/${tid}/clear-messages`, {}); }
       catch (err) { console.error(err); notify('Failed to clear chat on server.'); void loadThreadMessages(tid); }
     },
-    addLocalChat: (command: string, reply: string) => {
+    addLocalChat: (command: string, reply: string, cards?: any[]) => {
       const tid = threadId;
       const now = Date.now();
       appendMessage(tid, { id: `cmd-${now}`, role: 'user', text: command });
-      appendMessage(tid, { id: `cmdr-${now}`, role: 'assistant', text: reply });
+      appendMessage(tid, { id: `cmdr-${now}`, role: 'assistant', text: reply, cards: cards && cards.length ? cards : undefined });
     },
     chooseOption,
     saveIdentity: (patch) => {
@@ -802,7 +804,8 @@ export function Provider({ children }: { children: ReactNode }) {
       setDetail(d => (d?.type === 'task' && d.taskId === id) ? undefined : d);
     },
     computeMode: computeModeByThread[threadId] || 'browser',
-    setComputeMode: (mode) => setComputeModeByThread(m => ({ ...m, [threadId]: mode })),
+    computeModeByThread,
+    setComputeMode: (mode: 'browser' | 'desktop', forThreadId?: string) => setComputeModeByThread(m => ({ ...m, [forThreadId || threadId]: mode })),
     computerTab, setComputerTab,
     desktopMinimized, setDesktopMinimized,
     desktopWarmed, warmDesktop,
