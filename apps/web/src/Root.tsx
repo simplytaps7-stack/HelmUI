@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { lazy, Suspense, useEffect, useState } from "react";
-import { DesktopWindowView } from "./DesktopConsole";
+import { BrowserWindowView, DesktopWindowView } from "./DesktopConsole";
 import EducationApp from "./education/EducationApp";
 
 const COPILOT_OFF = import.meta.env.VITE_DISABLE_COPILOT === "1";
@@ -18,16 +18,19 @@ async function runtimeAvailable(): Promise<boolean> {
 
 export default function Root() {
   const [copilotEnabled, setCopilotEnabled] = useState(false);
-  const desktopView = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("view") === "desktop";
+  const view = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("view") : null;
+  const desktopView = view === "desktop";
+  const browserView = view === "browser";
 
   useEffect(() => {
-    if (COPILOT_OFF || desktopView) return;
+    if (COPILOT_OFF || desktopView || browserView) return;
     let active = true;
     runtimeAvailable().then((ok) => { if (active) setCopilotEnabled(ok); });
     return () => { active = false; };
-  }, [desktopView]);
+  }, [desktopView, browserView]);
 
   if (desktopView) return <DesktopWindowView />;
+  if (browserView) return <BrowserWindowView />;
 
   return (
     <>

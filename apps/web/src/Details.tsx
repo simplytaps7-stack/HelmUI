@@ -9,9 +9,9 @@ import { cleanText, fmtDate, fmtTime, statusLabel } from './utils';
 import { DESKTOP_URL, DesktopConsole } from './DesktopConsole';
 
 export function Details() {
-  const { detail, desktopWarmed } = useStore();
+  const { detail, desktopMinimized } = useStore();
   const showDesktop = detail?.type === 'computer';
-  const desktop = (desktopWarmed || showDesktop) ? <DesktopSheet hidden={!showDesktop} /> : null;
+  const desktop = showDesktop ? <DesktopSheet hidden={false} /> : (desktopMinimized ? <DesktopSheet hidden /> : null);
   if (!detail) return desktop;
   if (detail.type === 'task') return <>{desktop}<TaskDetail taskId={detail.taskId} /></>;
   if (detail.type === 'notifications') return <>{desktop}<NotificationsSheet /></>;
@@ -48,8 +48,9 @@ export function Details() {
 
 function DesktopSheet({ hidden = false }: { hidden?: boolean }) {
   const { close, desktopMinimized, setDesktopMinimized } = useStore();
-  return <Sheet title="Live desktop" onClose={close} wide floating minimized={desktopMinimized} onMinimizedChange={setDesktopMinimized} hidden={hidden}>
-    <DesktopConsole minimal />
+  if (hidden) return null;
+  return <Sheet title="Live desktop" onClose={close} wide floating minimized={desktopMinimized} onMinimizedChange={setDesktopMinimized}>
+    {desktopMinimized ? <div className="small muted">Desktop minimized.</div> : <DesktopConsole minimal />}
   </Sheet>;
 }
 

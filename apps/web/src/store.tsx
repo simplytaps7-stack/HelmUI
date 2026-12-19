@@ -28,7 +28,7 @@ type Ctx = {
   createBrowser: (url: string, mode?: 'browser' | 'desktop') => Promise<BrowserSession>; closeBrowser: (id: string) => Promise<void>; controlBrowser: (id: string, action: 'take_control' | 'return_to_agent') => Promise<void>;
   delegateTask: (input: { title?: string; prompt: string; kind: AgentTask['kind']; goalId?: string; milestoneId?: string }) => Promise<AgentTask>;
   deleteTask: (id: string) => Promise<void>;
-  computeMode: 'browser' | 'desktop'; setComputeMode: (mode: 'browser' | 'desktop') => void;
+  computeMode: 'browser' | 'desktop'; computeModeByThread: Record<string, 'browser' | 'desktop'>; setComputeMode: (mode: 'browser' | 'desktop') => void;
   computerTab: 'Browser' | 'Desktop' | 'Terminal' | 'Files'; setComputerTab: (tab: 'Browser' | 'Desktop' | 'Terminal' | 'Files') => void;
   desktopMinimized: boolean; setDesktopMinimized: (v: boolean) => void;
   desktopWarmed: boolean; warmDesktop: () => void;
@@ -347,7 +347,7 @@ export function Provider({ children }: { children: ReactNode }) {
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      await streamChatRun({ threadId: tid, prompt, computeMode: computeModeByThread[tid] || "browser" } as any, {
+      await streamChatRun({ threadId: tid, prompt, computeMode: computeModeByThread[tid] || "desktop" } as any, {
         onStarted: (data) => { activeRunRef.current = { runId: data.runId, threadId: tid, assistantMessageId: data.assistantMessageId }; patchMessage(tid, assistantId, m => ({ ...m, id: data.assistantMessageId || m.id })); },
         onDelta: (data) => {
           const targetId = activeRunRef.current?.assistantMessageId || assistantId;
@@ -418,8 +418,8 @@ export function Provider({ children }: { children: ReactNode }) {
       navigate: s => navigate(s), createAction: (k, d, t) => { void value.createAction(k, d, t); return { id: uid('action'), title: t, kind: k, data: d, status: 'awaiting_review', hash: '', createdAt: nowIso(), expiresAt: new Date(Date.now()+86400000).toISOString() } as ActionProposal; },
       createGoal: input => value.createGoal(input), createMonitor: input => value.createMonitor(input),
       addMemory: t => value.addMemory(t), addCard,
-      computeMode: () => computeModeByThread[tid] || 'browser',
-      openBrowser: async (url: string) => { const mode = computeModeByThread[tid] || 'browser'; const b = await value.createBrowser(url, mode); addCard({ type: 'browser', browserId: b.id }); },
+      computeMode: () => computeModeByThread[tid] || 'desktop',
+      openBrowser: async (url: string) => { const mode = computeModeByThread[tid] || 'desktop'; const b = await value.createBrowser(url, mode); addCard({ type: 'browser', browserId: b.id }); },
     });
     try {
       const text = await provider.chat({
@@ -475,7 +475,7 @@ export function Provider({ children }: { children: ReactNode }) {
         appendMessage(tid, { id: uid('a'), role: 'assistant', text: 'I mapped your calendar, unread mail, and pending reviews into a practical plan.', cards: [{ type:'task', taskId: task.id }] }); return;
       }
       if (lower.includes('hacker news') || lower.includes('browse') || lower.includes('search')) {
-        const mode = computeModeByThread[tid] || 'browser';
+        const mode = computeModeByThread[tid] || 'desktop';
         void value.createBrowser('https://news.ycombinator.com', mode).then(b => {
           appendMessage(tid, { id: uid('a'), role: 'assistant', text: mode === 'desktop' ? 'Opened BrowserOS Neo desktop session for browsing.' : 'Opened browser session. You can take control at any time.', cards: [{ type:'browser', browserId: b.id }] });
         });
@@ -774,13 +774,14 @@ export function Provider({ children }: { children: ReactNode }) {
       setAgent(a => ({ ...a, tasks: (a.tasks || []).filter(t => t.id !== id), notifications: (a.notifications || []).filter(n => n.taskId !== id) }));
       setDetail(d => (d?.type === 'task' && d.taskId === id) ? undefined : d);
     },
-    computeMode: computeModeByThread[threadId] || 'browser',
+    computeMode: computeModeByThread[threadId] || 'desktop',
+    computeModeByThread,
     setComputeMode: (mode) => setComputeModeByThread(m => ({ ...m, [threadId]: mode })),
     computerTab, setComputerTab,
     desktopMinimized, setDesktopMinimized,
     desktopWarmed, warmDesktop,
     createBrowser: async (url, mode) => {
-      const m = mode || computeModeByThread[threadId] || 'browser';
+      const m = mode || computeModeByThread[threadId] || 'desktop';
       const href = browserAddress(url);
       const path = m === 'desktop' ? '/v1/computer/sessions' : '/v1/browser/sessions';
       try {

@@ -192,6 +192,7 @@ pnpm install
 pnpm install --frozen-lockfile
 
 
+
 docker compose --profile desktop --profile ocr ps
 Invoke-RestMethod http://localhost:8787/v1/health
 Invoke-RestMethod http://localhost:8866/health
