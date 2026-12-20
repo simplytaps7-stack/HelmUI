@@ -179,9 +179,11 @@ async function staleDeals(userId: string, days: number) {
 export async function dealStaleScan(userId: string, input: unknown) {
   const { days } = staleSchema.parse(input); const { actor, items } = await staleDeals(userId, days); const out = [];
   for (const { deal, lead, idle } of items) {
-    const already = lead.nextAction.startsWith("Stuck deal");
+    // Dedupe on our own log (one reminder per deal per threshold window); internal only, so the follow-up schedule is not touched (that would message the client).
+    const [prev] = await getDb().select({ id: activityEntries.id }).from(activityEntries).where(and(eq(activityEntries.userId, lead.userId), sql`${activityEntries.metadata}->>'dealId' = ${deal.id}`, sql`${activityEntries.title} like 'Stuck deal reminder%'`, gte(activityEntries.createdAt, new Date(Date.now() - days * DAY)))).limit(1);
+    const already = Boolean(prev);
     if (!already) {
-      await updateLead(actor, lead.id, { nextAction: `Stuck deal (${idle}d idle): ${deal.title}`.slice(0, 300), nextFollowUpAt: new Date().toISOString() }, "ai");
+      await updateLead(actor, lead.id, { nextAction: `Stuck deal (${idle}d idle): ${deal.title}`.slice(0, 300) }, "ai");
       await notify(ownerOf(lead), `Stuck deal: ${deal.title}`, `No update for ${idle} days (stage ${deal.stage}).${idle >= days * 2 ? " Consider escalating to the broker." : ""}`, { leadId: lead.id, dealId: deal.id });
       await logLead(lead.userId, lead.id, `Stuck deal reminder · ${lead.name}`, `${deal.title}: ${idle} days idle in ${deal.stage}`, { dealId: deal.id });
     }
@@ -261,7 +263,7 @@ export async function leadSlaEscalate(userId: string, _input: unknown) {
     const done = Boolean((l.qualification as any)?.slaEscalatedAt);
     if (!done) {
       const mins = Math.round((now - l.createdAt.getTime()) / 60_000);
-      await updateLead(actor, l.id, { nextAction: `URGENT: first response overdue (${mins} min)`.slice(0, 300), nextFollowUpAt: new Date(now).toISOString(), qualification: { ...(l.qualification as any), slaEscalatedAt: new Date(now).toISOString(), needsAttention: true } }, "ai");
+      await updateLead(actor, l.id, { nextAction: `URGENT: first response overdue (${mins} min)`.slice(0, 300), qualification: { ...(l.qualification as any), slaEscalatedAt: new Date(now).toISOString(), needsAttention: true } }, "ai");
       if (l.assignedUserId) await notify(l.assignedUserId, `SLA breached: ${l.name}`, `No first response after ${mins} minutes. Respond now.`, { leadId: l.id });
       await notify(userId, `SLA escalation: ${l.name}`, `No first response after ${mins} minutes${l.assignedUserId ? " from the assigned agent" : " (unassigned)"}.`, { leadId: l.id });
       await getDb().insert(activityEntries).values({ id: newId("act"), userId, title: `SLA escalated · ${l.name}`, detail: `No first response after ${mins} minutes`, status: "attention", taskId: null, actionId: null, metadata: { kind: "re_lead", leadId: l.id, by: "ai" } } as any);

@@ -1061,3 +1061,28 @@ Mock Graph server only (no Meta credentials).
 |---|---|---|---|
 | RE-M17-01 | 14 `skills/lead-*/SKILL.md` with valid frontmatter; Safety Sentinel scan decision `approved`, no findings; `listApprovedSkills()` = 15 (14 + helm-safe-demo) | PASS | `scanBundledSkills()` run 2026-12-20 |
 | RE-M17-02 | Each pack names only tools that exist in the registry and chat commands that run (verified by test_re_workflows / test_re_chat_commands) | PASS | same suites |
+
+## RE-M18 Self-improvement tools (2026-12-20)
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| RE-M18-01 | Observe counts failed runs/tool calls/sends/SLA misses; diagnose classifies "No lead named" as `data` | PASS | `payload_api/re_leads/test_re_self_improve.py` 25/25 |
+| RE-M18-02 | Propose practice-scores edits and saves nothing; probe/score work on versions; other users get 404 | PASS | same |
+| RE-M18-03 | apply_draft saves a DRAFT only; published v1 unchanged; publish_request = pending + notification, still draft; rollback archives drafts, only files a request for published; publish request for a published version → 409 | PASS | same |
+| RE-M18-04 | Kill switch (lead automation pause) stops self-improvement (409) | PASS | same |
+| RE-M18-05 | Memory: secrets rejected; candidate with provenance; duplicate not stored twice; conflict flagged; sensitive → needs_approval; dedupe report; forget erases value | PASS | same |
+| RE-M18-06 | Evals: incident case (AED 12M) passes, wrong expectation fails, eval_run 1/2, owner-scoped | PASS | same |
+
+## RE-M19 Live execution & audit (2026-12-20)
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| RE-M19-01 | run_timeline_get (owner-scoped, honest "no model calls"), tool_call_log_get per run, audit_event_search by lead/run, hachi_safety_log_get counts the consent block, model_call_log_get totals, improvement_event_get | PASS | `payload_api/re_leads/test_re_observability.py` 9/9 |
+| RE-M19-02 | UI: run card panel with 7 tabs (one aria-selected), Timeline events, Tools with lead_capture, Safety guardrail checks per send, Audit with run id + idempotency keys, Approvals empty-state explains policy v2; no page errors | PASS | `ui_m19_live_audit.cjs`; m19-live-audit-timeline.png, m19-live-audit-safety.png |
+| RE-M19-03 | A12 rerun after the worker's cadence tick does not duplicate the reminder; internal reminders do not move the follow-up schedule | PASS | test_re_workflows 43/43 twice in a row with the worker running |
+| RE-M19-04 | Full RE regression | PASS | agent_replies 18/18, analytics 18/18, cadence 10/10, channels 32/32, chat_commands 20/20, deal_flow 17/17, enrichment 11/11, lead_tools 20/20, leads 40/40, observability 9/9, outreach 13/13, rules 15/15, safety_evals 16/16, self_improve 25/25, settings 18/18, workflows 43/43 |
+
+## RE-M20 §7 handoff + next-action flag (2026-12-20)
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| RE-M20-01 | Inbound "This is unacceptable, I will talk to my lawyer…" → intent `escalate`, no message sent, AI paused, next action ESCALATED, one escalation notification | PASS | `test_re_agent_replies.py` 19/19 |
+| RE-M20-02 | Morning brief reports leads missing a next action or due time | PASS | `test_re_chat_commands.py` 20/20 |
+| RE-M20-03 | Regression fix: scheduled auto-runner ignored playbooks once the table passed 1000 rows (unfiltered `limit(1000)`); `runDueSchedules` now selects only playbooks with a schedule | PASS | `harness2/test_workflows_h2.py` 16/18 before fix (1124 playbooks) → 18/18 after |

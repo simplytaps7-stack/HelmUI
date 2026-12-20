@@ -14,6 +14,8 @@ import { assertActionKindAllowed, computeActionHash } from "../lib/approval-poli
 import { searchDocumentEvidence } from "../lib/document-search.js";
 
 import { WORKFLOW_TOOLS } from "../lib/re-lead-workflows.js";
+import { SELF_IMPROVE_TOOLS } from "../lib/self-improve.js";
+import { OBSERVABILITY_TOOLS } from "../lib/observability.js";
 import { leadAssign, leadBookViewing, leadCapture, leadCloseWon, leadEnrich, leadMatchProperties, leadOutreach, leadQualify, leadRecordOffer, leadSendMessage, leadSetNextAction, leadViewingOutcome } from "../lib/re-lead-tools.js";
 export const agentToolsRouter = Router();
 
@@ -293,7 +295,7 @@ const defs: ToolDef[] = [
 ];
 
 // Lead workflow catalog tools (A2-A14 / B1-B15); policy v2: no approval click, sends are guardrailed inside the tool.
-for (const t of WORKFLOW_TOOLS) defs.push({ name: t.name as ToolName, description: t.description, risk: t.risk, requiresApproval: false, inputSchema: { type: "object", properties: t.props, ...(t.required ? { required: t.required } : {}) }, execute: ({ userId, input }) => t.run(userId, input) });
+for (const t of [...WORKFLOW_TOOLS, ...SELF_IMPROVE_TOOLS, ...OBSERVABILITY_TOOLS]) defs.push({ name: t.name as ToolName, description: t.description, risk: t.risk, requiresApproval: false, inputSchema: { type: "object", properties: t.props, ...(t.required ? { required: t.required } : {}) }, execute: ({ userId, input }) => t.run(userId, input) });
 const toolMap = new Map(defs.map((d) => [d.name, d]));
 function manifest(d: ToolDef) { return { name: d.name, description: d.description, risk: d.risk, requiresApproval: d.requiresApproval, inputSchema: d.inputSchema }; }
 

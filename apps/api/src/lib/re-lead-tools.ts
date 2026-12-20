@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { and, asc, desc, eq, gt, gte, inArray, lt, lte, notInArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../db/client.js";
-import { actionAudits, actions, activityEntries, calendarEventsCache, playbooks, playbookVersions, reDeals, reLeads, reProperties, users } from "../db/schema.js";
+import { actionAudits, actions, activityEntries, calendarEventsCache, notifications, playbooks, playbookVersions, reDeals, reLeads, reProperties, users } from "../db/schema.js";
 import { cacheDel, playbookCacheKey } from "./playbook-cache.js";
 import { AppError } from "../middleware/errors.js";
 import { assignableUsers, createLead, findDuplicate, getLead, getLeadSettings, leadDto, priorityForScore, updateLead, LEAD_SLA_MINUTES } from "../routes/re-leads.js";
@@ -468,6 +468,8 @@ export async function recordInbound(channel: "whatsapp" | "email", from: string,
 
 // ---------- M9 conversational agent: classify the reply, answer it, move the lead ----------
 const INTENTS: [string, RegExp][] = [
+  // §7 human handoff: legal / complaint / anger -> AI stops and a person answers (checked first so it wins over e.g. "refund on the viewing").
+  ["escalate", /\b(lawyers?|legal action|solicitor|court|sue|suing|police|complaint|complain(ed|ing)?|refund|scam|fraud|cheat(ed|ing)?|harass(ment|ing)?|unacceptable|disgusting|terrible service|worst service|furious|angry|ridiculous)\b/i],
   ["handoff", /\b(call me|ring me|phone me|speak (to|with)|talk (to|with)|real person|a human|an agent)\b/i],
   ["bought_elsewhere", /\b(already (bought|purchased|rented|found|signed)|bought (elsewhere|another)|found (a|another|my) (place|property|home|flat|apartment|villa))\b/i],
   ["not_interested", /\b(not interested|no longer (looking|interested)|not looking|no thanks|no thank you)\b/i],
@@ -481,6 +483,13 @@ async function respondToInbound(actor: { id: string; email: string; name: string
   const toHuman = { contactState: "connected" as const, nextAction: `Reply to ${channel} message: "${q}"`, nextFollowUpAt: new Date().toISOString() };
   if ((lead.cadence as any)?.aiPaused) { await updateLead(actor, lead.id, toHuman, "ai"); return { intent: "human_owned", reply: null }; } // a person owns the conversation
   const intent = classifyReply(text); const first = firstName(lead.name) || "there"; const soon = new Date().toISOString();
+  if (intent === "escalate") { // no AI reply at all: a person must answer
+    await updateLead(actor, lead.id, { ...toHuman, nextAction: `ESCALATED (complaint/legal): reply personally to "${q}"`.slice(0, 300) }, "ai");
+    await getDb().update(reLeads).set({ cadence: { ...(lead.cadence as any), aiPaused: true, pausedReason: "escalated: complaint/legal" } }).where(eq(reLeads.id, lead.id));
+    for (const uid of new Set([lead.userId, lead.assignedUserId].filter(Boolean) as string[])) await getDb().insert(notifications).values({ id: newId("ntf"), userId: uid, title: `Escalation: ${lead.name}`.slice(0, 300), body: `AI stopped. ${channel} message needs a person: "${q}"`, read: false, taskId: null, actionId: null, metadata: { kind: "re_lead", leadId: lead.id, escalation: true } } as any);
+    await logLead(lead.userId, lead.id, `Escalated to a person · ${lead.name}`, `AI stopped on a complaint/legal message: "${q}"`, { intent }, "attention");
+    return { intent, reply: null };
+  }
   const early = ["new", "contacting"].includes(lead.stage) ? { stage: "contacted" as const } : {};
   const top = intent === "viewing" || intent === "info" ? (await leadMatchProperties(lead.userId, { leadId: lead.id, limit: 3 })).matches : [];
   const price = (m: any) => m.priceLabel || (m.priceAed ? `AED ${Number(m.priceAed).toLocaleString("en-US")}` : "price on request");

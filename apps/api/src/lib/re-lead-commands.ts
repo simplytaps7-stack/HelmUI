@@ -47,13 +47,15 @@ export async function runLeadCommand(actor: Actor, prompt: string): Promise<Lead
     const breached = leads.filter((l) => !l.firstResponseAt && l.slaDueAt && l.slaDueAt < now);
     const high = leads.filter((l) => l.priority === "high");
     const due = leads.filter((l) => l.nextFollowUpAt && l.nextFollowUpAt <= now);
+    const noNext = leads.filter((l) => !l.nextAction.trim() || !l.nextFollowUpAt); // §7: every active lead needs a next action + due time
     const { paused } = await getLeadSettings(actor.id);
-    return { text: `Morning brief: ${leads.length} open leads, ${unassigned.length} unassigned, ${breached.length} past the 5-minute first-response SLA, ${high.length} high priority, ${due.length} follow-ups due, ${blocked.length} blocked sends in the last 24h. Automation is ${paused ? "PAUSED" : "active"}.`,
+    return { text: `Morning brief: ${leads.length} open leads, ${unassigned.length} unassigned, ${breached.length} past the 5-minute first-response SLA, ${high.length} high priority, ${due.length} follow-ups due, ${noNext.length} missing a next action or due time, ${blocked.length} blocked sends in the last 24h. Automation is ${paused ? "PAUSED" : "active"}.`,
       card: table("Morning brief", ["Item", "Count", "Leads"], [
         ["Unassigned", String(unassigned.length), unassigned.slice(0, 5).map((l) => l.name).join(", ")],
         ["SLA breached (no first response)", String(breached.length), breached.slice(0, 5).map((l) => l.name).join(", ")],
         ["High priority", String(high.length), high.slice(0, 5).map((l) => l.name).join(", ")],
         ["Follow-ups due now", String(due.length), due.slice(0, 5).map((l) => l.name).join(", ")],
+        ["Missing next action or due time", String(noNext.length), noNext.slice(0, 5).map((l) => l.name).join(", ")],
         ["Blocked sends (24h)", String(blocked.length), "Say: show blocked and failed actions"],
       ]) };
   }

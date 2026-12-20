@@ -158,5 +158,45 @@ function WorkflowRunCard({ runId, title }: { runId: string; title: string }) {
       </li>; })}
     </ol>
     {run?.error && <div className="small" style={{color:'var(--danger, #c33)'}}>{run.error}</div>}
+    {run && <LiveAudit runId={runId} run={run} steps={steps} />}
   </Card></div>;
+}
+
+// lead_chat.md §11: behind-the-scenes view of the same run. Read-only; "done" only from backend evidence.
+const AUDIT_TABS = ['Timeline','Tools','Models','Approvals','Safety','Audit','Self-improvement'] as const;
+const hhmmss = (iso?: string) => iso ? new Date(iso).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit', second:'2-digit' }) : '';
+function findGuardrails(v: any, out: any[] = [], depth = 0): any[] {
+  if (!v || typeof v !== 'object' || depth > 4) return out;
+  if (Array.isArray(v.guardrails)) out.push(...v.guardrails);
+  for (const k of Object.keys(v)) if (k !== 'guardrails' && typeof v[k] === 'object') findGuardrails(v[k], out, depth + 1);
+  return out;
+}
+function LiveAudit({ runId, run, steps }: { runId: string; run: any; steps: any[] }) {
+  const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState<(typeof AUDIT_TABS)[number]>('Timeline');
+  const [audit, setAudit] = useState<any>(null);
+  useEffect(() => { if (open) api.get<any>(`/v1/workflow-runs/${runId}/audit`).then((r) => setAudit(r.audit)).catch(() => {}); }, [open, runId, run?.status, run?.updatedAt]);
+  const rows: string[][] = useMemo(() => {
+    if (!audit) return [];
+    const tl: any[] = audit.timeline || [];
+    if (tab === 'Timeline') return tl.map((e) => [hhmmss(e.at), e.source === 'approval' ? 'Approval' : 'Helm orchestrator', `${e.event}${e.stepId ? ` · ${e.stepId}` : ''}`]);
+    if (tab === 'Tools') return steps.map((st) => [st.tool || st.kind, st.status, stepSummary(st) || '-']);
+    if (tab === 'Models') return [[`${audit.modelUsage?.llmCalls ?? 0} calls`, `${audit.modelUsage?.tokens ?? 0} tokens`, audit.modelUsage?.note || '']];
+    if (tab === 'Approvals') return (audit.approvals || []).map((a: any) => [a.title, a.status, hhmmss(a.decidedAt)]);
+    if (tab === 'Safety') return steps.flatMap((st) => findGuardrails(st.output).map((g: any) => [st.title || st.id, g.check, `${g.pass ? 'OK' : 'BLOCKED'} · ${g.detail || ''}`]));
+    if (tab === 'Audit') return [['Run', `${audit.run?.id} · v${audit.run?.playbookVersion}`, `${audit.run?.trigger} · ${audit.run?.status}`], ...steps.map((st) => [st.title || st.id, st.idempotencyKey || '-', st.actionId || (st.output?.output?.actionId ?? '-')])];
+    return tl.filter((e) => String(e.event).startsWith('harness2')).map((e) => [hhmmss(e.at), e.data?.outcome || e.event, e.data?.adoptedVersion ? `draft v${e.data.adoptedVersion} (needs review)` : `baseline ${e.data?.baseline?.score ?? '-'}`]);
+  }, [audit, tab, steps]);
+  const empty: Record<string, string> = { Approvals: 'No approval needed (policy lead.autonomy.v2: guardrails run automatically).', Safety: 'No send in this run, so no guardrail checks.', 'Self-improvement': 'No improvement activity for this run.' };
+  return <details onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)} data-testid="live-audit">
+    <summary className="small muted" style={{cursor:'pointer'}}>Live execution & audit</summary>
+    <div role="tablist" aria-label="Execution views" style={{display:'flex',flexWrap:'wrap',gap:4,margin:'8px 0'}}>
+      {AUDIT_TABS.map((t) => <button key={t} role="tab" aria-selected={tab === t} className="chip" onClick={() => setTab(t)} style={{cursor:'pointer',fontSize:11,padding:'2px 8px',fontWeight: tab === t ? 600 : 400, outline: tab === t ? '1px solid var(--accent)' : 'none'}}>{t}</button>)}
+    </div>
+    <div role="tabpanel" aria-label={tab} style={{maxHeight:220,overflow:'auto'}}>
+      {!audit ? <div className="small muted">Loading…</div> : rows.length ? <table className="small" style={{width:'100%',borderCollapse:'collapse'}}><tbody>
+        {rows.map((r, i) => <tr key={i} style={{borderTop:'1px solid var(--line, #eee)'}}>{r.map((c, j) => <td key={j} style={{padding:'3px 6px',verticalAlign:'top',whiteSpace: j === 1 ? 'nowrap' : 'normal',overflowWrap:'anywhere'}}>{c}</td>)}</tr>)}
+      </tbody></table> : <div className="small muted">{empty[tab] || 'Nothing yet.'}</div>}
+    </div>
+  </details>;
 }

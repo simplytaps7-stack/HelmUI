@@ -31,7 +31,7 @@ K1 = a("POST", "/v1/re/leads", {"name": "Omar Khan", "email": f"o1+{ts}@example.
 K2 = a("POST", "/v1/re/leads", {"name": "Omar Khanji", "email": f"o2+{ts}@example.com"})[1]["lead"]
 L = a("POST", "/v1/re/leads", {"name": "Lina Lost", "email": f"lina+{ts}@example.com"})[1]["lead"]
 
-s, t, c = chat("/workflow morning-brief"); ok("morning brief counts + card", s == 201 and "4 open leads" in t and "4 unassigned" in t and "Morning brief" in c, t)
+s, t, c = chat("/workflow morning-brief"); ok("morning brief counts + card (incl. missing next action)", s == 201 and "4 open leads" in t and "4 unassigned" in t and "missing a next action" in t and "Morning brief" in c, t)
 s, t, c = chat("Show high-priority leads right now and why they are high priority."); ok("high-priority card", "High-priority leads" in c, t)
 s, t, c = chat("Assign lead Hana Hot to Agent Nobody for follow-up today"); ok("assign to non-member refused", "not an active team member" in t and lead(H["id"])["assignedUserId"] != B_ID, t)
 s, t, c = chat("Assign lead Omar to Agent Sara Agent"); ok("ambiguous lead name not guessed", ("Omar Khan" in t and "Omar Khanji" in t) and not lead(K1["id"]).get("assignedUserId") == B_ID, t)
