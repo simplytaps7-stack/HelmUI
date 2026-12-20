@@ -405,3 +405,25 @@ UI follow-up (2026-12-08): Node detail panel now includes action/input, executio
 | `GET /v1/re/analytics` | adds `areas[{area, listings, available, activeLeads, openDeals, wonDeals}]` | Owner's listings only (max 12) |
 | Lead `slaDueAt` | business-hours clock | Outside send window/work days the 5 min start at the next opening |
 
+### RE-M23..M29 - voice notes, AI calls, AI replies, native CRM, Web Push, map, lead tools (2026-12-20)
+| Endpoint / tool | Shape | Notes |
+|---|---|---|
+| env (M23) | `STT_API_KEY`, `STT_BASE_URL` (default OpenAI), `STT_MODEL` (default `whisper-1`) | openai-compatible `POST /audio/transcriptions`; unset = lead asked to type |
+| Telegram `voice`/`audio`, WhatsApp `type:"audio"` | webhook/polling update -> `{outcome: replied|voice_untranscribed|duplicate|unknown_chat|opted_out}` | Known leads only are downloaded (<=10 MB); transcript handled as a typed reply; audit `Lead sent a voice note` + `🎤 Transcript:` |
+| tool `lead_ai_call_start` (M24) | `{leadId, agentPhone?}` -> `{status: started|blocked|not_configured|failed, callSid}` | Needs Twilio + `API_PUBLIC_URL`; same guardrails as messages; duplicate within 2 min prevented; chat `ai call <lead> [transfer to <phone>]` |
+| `POST /v1/re/webhooks/voice/ai?lead&a&t&turn&asked` | Twilio form (`CallSid`, `SpeechResult`) -> TwiML | Twilio signature (full URL + params) **and** per-lead HMAC `t`; disclosure, missing questions once each, answers -> lead notes/qualification, summary; agent -> `<Dial>` or call-back; "don't call" -> opted out |
+| `POST /v1/re/webhooks/voice/status?lead&a&t` | Twilio status callback | busy/no-answer/failed/canceled -> activity + next action; completed -> logged; deduped |
+| AI replies (M25) | info / viewing / general intents | Model writes the words from lead + matched stock only; guard: every 4+ digit number must come from our data, no links, <=700 chars; else template. Ledger purpose `re_lead_reply` |
+| env (M26) | `HUBSPOT_TOKEN`/`HUBSPOT_API_BASE`, `SALESFORCE_INSTANCE_URL`/`SALESFORCE_TOKEN`, `ZOHO_TOKEN`/`ZOHO_API_BASE` | One set per deployment (shortcut) |
+| `PATCH /v1/re/settings` | adds `crmProvider: "hubspot"|"salesforce"|"zoho"|null` | Job `re.crm_native`: HubSpot `contacts/batch/upsert` by email; Salesforce `PATCH Lead/Helm_Lead_Id__c/<id>` (external id field required); Zoho `Leads/upsert` duplicate check Email/Phone. 5xx/429 retried, 4xx/record error logged blocked; deletes never delete CRM records |
+| `GET /v1/re/settings` | `channels` adds `voiceNotes`, `aiCalls`, `aiReplies`, `crm{hubspot,salesforce,zoho}` | configured / not_configured |
+| env (M27) | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | `npx web-push generate-vapid-keys` |
+| `GET /v1/notifications/push/key` | `{publicKey|null}` | |
+| `POST /v1/notifications/push/subscribe` | browser `PushSubscription.toJSON()` -> 201 | Endpoint must be https and not private (same rules as CRM URL) |
+| `POST /v1/notifications/push/unsubscribe` | `{endpoint}` | |
+| Push delivery | worker, every 5 s | Each notification claimed once (`notifications.pushed_at`), last 30 min only; 404/410 removes the subscription. Migration `0034_web_push` |
+| `GET /v1/re/analytics` (M28) | `areas[].point {lat,lng}|null`, `map {tileUrl, attribution}` | Static Dubai area centres; env `MAP_TILE_URL`, `MAP_TILE_ATTRIBUTION` |
+| tools (M29) | `lead_search {query?, stage?, limit?}`, `lead_get {leadId}`, `lead_timeline {leadId, limit?}`, `lead_followup_pause {leadId, until?}`, `lead_followup_resume {leadId}` | Access-checked like the lead API. `until`: "9 AM", "14:30", "tomorrow 8am", "for 2 hours"; unreadable -> 400 |
+| chat | `pause AI for <lead> [until …]`, `resume AI for <lead>`, `pause follow-ups until 9 AM` / `for 2 hours` | Worker resumes timed pauses (`cadence.pausedUntil`, `lead_settings.pausedUntil`) |
+| Telegram polling | worker/API inline workers | One poller at a time (Postgres advisory lock) - fixes `409 Conflict` when several processes run |
+
