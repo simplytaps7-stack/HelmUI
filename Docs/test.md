@@ -908,7 +908,7 @@ Scope: `Docs/real estate/helm-agent-workspace-complete.html`, `helm-broker-princ
 | RE-M1-03 | Lead model smoke (SLA 5 min, dedupe email/phone 409, score->priority, lost reason rule, won evidence rule, contact state stamps, opt-out consent, stats) | PASS | `python payload_api/re_leads/test_re_leads.py` -> SUMMARY 40/40 PASS |
 | RE-M1-04 | Team assignment: non-member 400, assignees list, assignee sees only assigned lead, can update working fields, cannot reassign/rename (403) or delete (404), inactive member loses access | PASS | same run (40/40) |
 | RE-M1-05 | Regression: governance gate | PASS | `payload_api/governance` 10/10 |
-| RE-M1-P01 | Physical UI check of new stage list + lost reason input | PENDING | needs user sign-off |
+| RE-M1-P01 | Physical UI check of new stage list + lost reason input | PASS | user sign-off 2026-12-20 ("All is completed") |
 
 ## RE-M2 Lead tools + guardrails + A1 intake workflow (2026-12-20)
 | ID | Check | Result | Evidence |
@@ -930,4 +930,4 @@ Scope: `Docs/real estate/helm-agent-workspace-complete.html`, `helm-broker-princ
 | RE-M3-04 | Browser/Computer toggle in RE dock (aria-pressed switches, sets thread compute mode) | PASS | same script; `m3-dock-mode-toggle.png` |
 | RE-M3-05 | Dashboard reloads after reply (My active leads 0 -> 1 without refresh); no page errors | PASS | same script |
 | RE-M3-06 | Regression | PASS | test_re_lead_tools 20/20, step14 32/32. step9 14/28: browser-worker/desktop services not running in this container (503), unrelated |
-| RE-M3-P01 | Physical UI sign-off of dock card + toggle | PENDING | needs user sign-off |
+| RE-M3-P01 | Physical UI sign-off of dock card + toggle | PASS | user sign-off 2026-12-20 ("All is completed") |
