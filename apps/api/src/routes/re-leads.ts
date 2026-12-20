@@ -197,6 +197,16 @@ reLeadsRouter.patch("/:id", requireAuth, validateBody(leadUpdateSchema), async (
   try { res.json({ lead: leadDto(await updateLead(req.user!, String(req.params.id), req.body as LeadUpdate), req.user!.id) }); } catch (e) { next(e); }
 });
 
+// Human takeover: AI stops messaging this lead on every path (replies, cadence, confirmations) until handed back.
+reLeadsRouter.post("/:id/takeover", requireAuth, validateBody(z.object({ aiPaused: z.boolean() }).strict()), async (req, res, next) => {
+  try {
+    const lead = await getLead(req.user!, String(req.params.id)); const aiPaused = (req.body as { aiPaused: boolean }).aiPaused;
+    const [row] = await getDb().update(reLeads).set({ cadence: { ...(lead.cadence as any), aiPaused, pausedReason: aiPaused ? "taken over by a person" : undefined }, updatedAt: new Date() }).where(eq(reLeads.id, lead.id)).returning();
+    await logActivity(lead.userId, aiPaused ? `Lead taken over · ${lead.name}` : `Lead handed back to AI · ${lead.name}`, aiPaused ? `${req.user!.email} took over; AI messaging stopped for this lead` : `${req.user!.email} handed the lead back to AI`, lead.id);
+    res.json({ lead: leadDto(row, req.user!.id) });
+  } catch (e) { next(e); }
+});
+
 reLeadsRouter.delete("/:id", requireAuth, async (req, res, next) => {
   try {
     const userId = req.user!.id;
@@ -247,7 +257,7 @@ reLeadSettingsRouter.post("/reset", requireAuth, async (req, res, next) => {
 });
 // Run due follow-ups now for the caller's own leads (the worker also runs them every minute).
 reLeadSettingsRouter.post("/run-follow-ups", requireAuth, async (req, res, next) => {
-  try { const { applyEmailOptOuts, runLeadCadence } = await import("../lib/re-lead-tools.js"); const optedOut = await applyEmailOptOuts(new Date(), req.user!.id); res.json({ ...(await runLeadCadence(new Date(), req.user!.id)), optedOut }); } catch (e) { next(e); }
+  try { const { processEmailReplies, runLeadCadence } = await import("../lib/re-lead-tools.js"); const inbound = await processEmailReplies(new Date(), req.user!.id); res.json({ ...(await runLeadCadence(new Date(), req.user!.id)), ...inbound }); } catch (e) { next(e); }
 });
 reLeadSettingsRouter.patch("/", requireAuth, validateBody(settingsSchema), async (req, res, next) => {
   try {

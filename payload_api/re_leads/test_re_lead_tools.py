@@ -53,7 +53,7 @@ s, o = tool(a, "lead_assign", {"leadId": L.get("id")}); ok("assign: no team -> o
 s, o = tool(a, "lead_set_next_action", {"leadId": L.get("id"), "nextAction": "Call now", "dueInHours": 1}); ok("next action + due time set", s == 200 and o.get("nextAction") == "Call now" and o.get("dueAt"), s)
 
 s, o = tool(a, "lead_send_message", {"leadId": L.get("id")})
-ok("send (phone only) -> auto whatsapp, never 'sent', 6 guardrails evaluated", s == 200 and o.get("channel") == "whatsapp" and o.get("status") in ("not_configured", "blocked") and len(o.get("guardrails", [])) == 6, (o.get("status"), o.get("blockedBy")))
+ok("send (phone only) -> auto whatsapp, never 'sent', 7 guardrails evaluated (incl. ai_active)", s == 200 and o.get("channel") == "whatsapp" and o.get("status") in ("not_configured", "blocked") and len(o.get("guardrails", [])) == 7, (o.get("status"), o.get("blockedBy")))
 
 s, o = tool(a, "lead_capture", {"name": "Mail Lead", "email": f"mail-lead+{ts}@example.com", "interest": "Villa"}); M = o.get("lead") or {}
 s, o = tool(a, "lead_send_message", {"leadId": M.get("id"), "channel": "email"}, key=f"send-{ts}")

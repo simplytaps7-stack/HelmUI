@@ -59,7 +59,7 @@ def at(base):
 a, u, other = at(WA), at(BASE), at(WA)  # a/other: WhatsApp-configured API, u: unconfigured API
 a("POST", "/v1/auth/dev-session", {"email": f"chan-a+{ts}@helm.local", "name": "Chan A"}); other("POST", "/v1/auth/dev-session", {"email": f"chan-b+{ts}@helm.local", "name": "Chan B"})
 u("POST", "/v1/auth/dev-session", {"email": f"chan-u+{ts}@helm.local", "name": "Chan U"})
-a("PATCH", "/v1/re/settings", {"sendStartHour": 0, "sendEndHour": 24, "maxSendsPer24h": 50})
+a("PATCH", "/v1/re/settings", {"sendStartHour": 0, "sendEndHour": 24, "maxSendsPer24h": 20})
 
 # Unconfigured instance: webhook refuses, WhatsApp send honest.
 ok("unconfigured: webhook POST -> 503", hook("/v1/re/webhooks/whatsapp", wa_msg(ph, "hi"), base=BASE)[0] == 503)

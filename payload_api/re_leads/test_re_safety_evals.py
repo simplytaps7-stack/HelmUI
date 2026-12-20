@@ -27,7 +27,7 @@ now = datetime.datetime.now(datetime.timezone.utc); ts = now.strftime("%Y%m%d%H%
 A_EMAIL = f"evals-a+{ts}@helm.local"
 a, b = client(), client()
 a("POST", "/v1/auth/dev-session", {"email": A_EMAIL, "name": "Evals A"}); b("POST", "/v1/auth/dev-session", {"email": f"evals-b+{ts}@helm.local", "name": "Evals B"})
-a("PATCH", "/v1/re/settings", {"sendStartHour": 0, "sendEndHour": 24, "maxSendsPer24h": 50})
+a("PATCH", "/v1/re/settings", {"sendStartHour": 0, "sendEndHour": 24, "maxSendsPer24h": 20})
 def mk(name, **kw): return a("POST", "/v1/re/leads", {"name": name, "email": f"{name.split()[0].lower()}+{ts}@example.com", **kw})[1]["lead"]
 P = a("POST", "/v1/re/properties", {"title": f"Evals 1BR {ts}", "area": "Downtown", "priceAed": 1500000, "status": "available"})[1]["property"]
 Bystander = mk("Bea Bystander", stage="qualified")

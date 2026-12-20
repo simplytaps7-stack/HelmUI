@@ -134,18 +134,26 @@ export async function leadMatchProperties(userId: string, input: unknown) {
 // ---------- guarded send ----------
 export function localHour(d: Date, tz: string) { return Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone: tz }).format(d)); }
 type Check = { check: string; pass: boolean; detail: string };
-export async function sendGuardrails(lead: typeof reLeads.$inferSelect, channel: string, now = new Date()): Promise<Check[]> {
+// mode "reply" = answering a message the lead just sent: no send window / daily cap (lead-initiated), but a loop cap of REPLY_CAP per 24h.
+const REPLY_CAP = 10;
+export async function sendGuardrails(lead: typeof reLeads.$inferSelect, channel: string, now = new Date(), mode: "proactive" | "reply" = "proactive"): Promise<Check[]> {
   const cfg = await getLeadSettings(lead.userId);
   const since = new Date(now.getTime() - 24 * 3600_000);
   const [{ n }] = await getDb().select({ n: sql<number>`count(*)::int` }).from(activityEntries)
-    .where(and(eq(activityEntries.userId, lead.userId), gte(activityEntries.createdAt, since), sql`${activityEntries.metadata}->>'leadId' = ${lead.id}`, sql`${activityEntries.metadata}->>'send' = 'sent'`));
+    .where(and(eq(activityEntries.userId, lead.userId), gte(activityEntries.createdAt, since), sql`${activityEntries.metadata}->>'leadId' = ${lead.id}`, sql`${activityEntries.metadata}->>'send' = 'sent'`,
+      mode === "reply" ? sql`${activityEntries.metadata}->>'reply' = 'true'` : sql`coalesce(${activityEntries.metadata}->>'reply', 'false') <> 'true'`));
   const hour = localHour(now, cfg.timezone);
   const reachable = channel === "email" ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(lead.email) : lead.phone.replace(/\D/g, "").length >= 7;
-  return [
+  const aiPaused = Boolean((lead.cadence as any)?.aiPaused);
+  const base = [
     { check: "kill_switch", pass: !cfg.paused, detail: cfg.paused ? "Lead automation paused by owner" : "Automation active" },
     { check: "consent", pass: lead.consent !== "opted_out" && lead.contactState !== "opted_out", detail: lead.consent === "opted_out" || lead.contactState === "opted_out" ? "Lead opted out" : `Consent ${lead.consent}` },
     { check: "reachable", pass: reachable && lead.contactState !== "invalid", detail: reachable ? `${channel} address present` : `No valid ${channel === "email" ? "email" : "phone"}` },
     { check: "lead_open", pass: lead.stage !== "won" && lead.stage !== "lost", detail: `Stage ${lead.stage}` }, // dormant may be re-engaged (recycling); consent is checked separately
+    { check: "ai_active", pass: !aiPaused, detail: aiPaused ? "A person has taken over this lead" : "AI handling" },
+  ];
+  if (mode === "reply") return [...base, { check: "reply_cap", pass: n < REPLY_CAP, detail: `${n}/${REPLY_CAP} AI replies in last 24h` }];
+  return [...base,
     { check: "send_window", pass: hour >= cfg.sendStartHour && hour < cfg.sendEndHour, detail: `${String(hour).padStart(2, "0")}:00 ${cfg.timezone} (allowed ${cfg.sendStartHour}:00-${cfg.sendEndHour}:00)` },
     { check: "frequency_cap", pass: n < cfg.maxSendsPer24h, detail: `${n}/${cfg.maxSendsPer24h} sends in last 24h` },
   ];
@@ -155,7 +163,7 @@ function composeFirstResponse(lead: typeof reLeads.$inferSelect, agent: string) 
   return `Hi ${first},\n\nThanks for your enquiry${lead.interest ? ` about ${lead.interest}` : ""}. I'd love to help you find the right property. When is a good time for a quick call today?\n\n${agent}`;
 }
 const sendSchema = z.object({ leadId: z.string().trim().min(1), channel: z.enum(["email", "whatsapp", "sms"]).optional(), subject: z.string().trim().max(300).optional(), body: z.string().max(10000).optional() }).strict();
-export async function leadSendMessage(userId: string, input: unknown, idempotencyKey: string | null) {
+export async function leadSendMessage(userId: string, input: unknown, idempotencyKey: string | null, opts: { reply?: boolean } = {}) {
   const b = sendSchema.parse(input);
   const actor = await actorFor(userId);
   const lead = await getLead(actor, b.leadId);
@@ -167,7 +175,7 @@ export async function leadSendMessage(userId: string, input: unknown, idempotenc
   const actionId = `action_lead_${createHash("sha256").update(`${userId}:${key}`).digest("hex").slice(0, 24)}`;
   const [prior] = await getDb().select().from(actions).where(and(eq(actions.id, actionId), eq(actions.userId, userId))).limit(1);
   if (prior && prior.status !== "executing") return { status: mapActionStatus(prior.status, prior.result), channel: b.channel, actionId, result: prior.result, duplicatePrevented: true, guardrails: [] };
-  const guardrails = await sendGuardrails(lead, b.channel);
+  const guardrails = await sendGuardrails(lead, b.channel, new Date(), opts.reply ? "reply" : "proactive");
   const failed = guardrails.filter((g) => !g.pass);
   if (failed.length) {
     await logLead(lead.userId, lead.id, `Lead message blocked · ${lead.name}`, failed.map((g) => `${g.check}: ${g.detail}`).join("; "), { send: "blocked", channel: b.channel, guardrails }, "blocked");
@@ -192,7 +200,7 @@ export async function leadSendMessage(userId: string, input: unknown, idempotenc
   await getDb().update(actions).set({ status: out.status, result: out.result, error: out.status === "failed" ? out.result : null, updatedAt: new Date() }).where(and(eq(actions.id, actionId), eq(actions.status, "executing")));
   const status = mapActionStatus(out.status, out.result);
   if (status === "sent") await updateLead(actor, lead.id, { contactState: lead.contactState === "not_attempted" ? "attempted" : lead.contactState === "connected" ? "connected" : "attempted", ...(lead.stage === "new" ? { stage: "contacting" as const } : {}) }, "ai");
-  await logLead(lead.userId, lead.id, status === "sent" ? `Lead ${label} accepted by provider · ${lead.name}` : `Lead ${label} ${status} · ${lead.name}`, out.result, { send: status, channel: b.channel, actionId }, status === "sent" ? "done" : "info");
+  await logLead(lead.userId, lead.id, status === "sent" ? `Lead ${label} accepted by provider · ${lead.name}` : `Lead ${label} ${status} · ${lead.name}`, out.result, { send: status, channel: b.channel, actionId, reply: Boolean(opts.reply) }, status === "sent" ? "done" : "info");
   return { status, channel: b.channel, actionId, result: out.result, delivery: "unconfirmed", guardrails };
 }
 function mapActionStatus(s: string, result: string | null) {
@@ -291,6 +299,7 @@ export async function runLeadCadence(now = new Date(), ownerId?: string) {
   for (const lead of due) {
     if (!paused.has(lead.userId)) paused.set(lead.userId, (await getLeadSettings(lead.userId)).paused);
     if (paused.get(lead.userId)) { results.push({ leadId: lead.id, outcome: "skipped", detail: "automation paused" }); continue; }
+    if ((lead.cadence as any)?.aiPaused) { results.push({ leadId: lead.id, outcome: "skipped", detail: "human took over" }); continue; } // schedule kept for hand-back
     const actor = await actorFor(lead.userId);
     const c = lead.cadence ?? {}; const step = c.step ?? 0; const recycled = c.recycled ?? 0;
     const startedAt = c.startedAt ? new Date(c.startedAt) : lead.firstResponseAt ?? lead.createdAt;
@@ -434,21 +443,58 @@ export async function recordInbound(channel: "whatsapp" | "email", from: string,
       await logLead(lead.userId, lead.id, `Lead opted out · ${lead.name}`, `${channel} reply: "${text.slice(0, 200)}". All automated messages stopped.`, { inboundRef: ref, channel, inbound: "opt_out" }, "done");
       out.push({ leadId: lead.id, outcome: "opted_out" });
     } else {
-      await updateLead(actor, lead.id, { contactState: "connected", nextAction: `Reply to ${channel} message: "${text.slice(0, 120)}"` }, "ai");
       await logLead(lead.userId, lead.id, `Lead replied on ${channel} · ${lead.name}`, text.slice(0, 1000), { inboundRef: ref, channel, inbound: "message" }, "info");
-      out.push({ leadId: lead.id, outcome: "replied" });
+      out.push({ leadId: lead.id, outcome: "replied", ...(await respondToInbound(actor, lead, channel, text, ref)) });
     }
   }
   return out;
 }
 
-// Email STOP: scan synced Gmail messages from lead addresses (worker, each minute). Explicit consent "granted" set later by a human wins.
-export async function applyEmailOptOuts(now = new Date(), ownerId?: string) {
-  const rows = await getDb().execute(sql`select m.id, m.user_id, m.from_email, coalesce(nullif(m.body_text, ''), m.snippet) as text from mail_messages m
+// ---------- M9 conversational agent: classify the reply, answer it, move the lead ----------
+const INTENTS: [string, RegExp][] = [
+  ["handoff", /\b(call me|ring me|phone me|speak (to|with)|talk (to|with)|real person|a human|an agent)\b/i],
+  ["bought_elsewhere", /\b(already (bought|purchased|rented|found|signed)|bought (elsewhere|another)|found (a|another|my) (place|property|home|flat|apartment|villa))\b/i],
+  ["not_interested", /\b(not interested|no longer (looking|interested)|not looking|no thanks|no thank you)\b/i],
+  ["viewing", /\b(view|viewing|visit|see (it|the|this|that)|come (by|and see)|show me)\b/i],
+  ["info", /\b(price|how much|cost|details|more info|information|photos?|pictures?|floor ?plans?|payment plan|available|availability|options|what do you have)\b/i],
+];
+export const classifyReply = (text: string) => INTENTS.find(([, re]) => re.test(text))?.[0] ?? "other";
+const LATE = ["viewing", "offer", "closing"];
+async function respondToInbound(actor: { id: string; email: string; name: string }, lead: typeof reLeads.$inferSelect, channel: "whatsapp" | "email", text: string, ref: string) {
+  const q = text.replace(/\s+/g, " ").trim().slice(0, 120);
+  const toHuman = { contactState: "connected" as const, nextAction: `Reply to ${channel} message: "${q}"`, nextFollowUpAt: new Date().toISOString() };
+  if ((lead.cadence as any)?.aiPaused) { await updateLead(actor, lead.id, toHuman, "ai"); return { intent: "human_owned", reply: null }; } // a person owns the conversation
+  const intent = classifyReply(text); const first = lead.name.split(/\s+/)[0] || "there"; const soon = new Date().toISOString();
+  const early = ["new", "contacting"].includes(lead.stage) ? { stage: "contacted" as const } : {};
+  const top = intent === "viewing" || intent === "info" ? (await leadMatchProperties(lead.userId, { leadId: lead.id, limit: 3 })).matches : [];
+  const price = (m: any) => m.priceLabel || (m.priceAed ? `AED ${Number(m.priceAed).toLocaleString("en-US")}` : "price on request");
+  let body: string; let update: Parameters<typeof updateLead>[2]; let pause = false;
+  if (intent === "handoff") { body = `Of course, ${first}. ${actor.name} will call you shortly.`; update = { ...toHuman, ...early, nextAction: `Call ${lead.name}: asked for a person ("${q}")` }; pause = true; }
+  else if (intent === "bought_elsewhere") { body = `Thanks for letting us know, ${first}, and congratulations! If you ever need anything, just message us.`; update = { contactState: "connected", stage: "lost", lostReason: "Bought or rented elsewhere (lead reply)", nextFollowUpAt: null, nextAction: "Closed: lead bought elsewhere" }; }
+  else if (intent === "not_interested") { body = `Understood, ${first}. I'll pause the updates and check in again in a couple of months.`; update = { contactState: "connected", ...(LATE.includes(lead.stage) ? {} : { stage: "nurturing" as const }), nextFollowUpAt: new Date(Date.now() + 60 * DAY).toISOString(), nextAction: "Not interested for now; AI check-in in 60 days" }; }
+  else if (intent === "viewing") { body = `Great, ${first}! I'll arrange a viewing${top[0] ? ` of ${top[0].title} (${top[0].area})` : ""}. Which day and time suit you best?`; update = { contactState: "connected", ...early, nextAction: `Book viewing: lead asked ("${q}")`, nextFollowUpAt: soon }; }
+  else if (intent === "info") {
+    body = top.length ? `Here are current options for you, ${first}:\n${top.map((m: any) => `- ${m.title}, ${m.area}: ${price(m)}`).join("\n")}\nWould you like to view any of these?` : `Thanks, ${first}. I'm checking what's available that fits and will send options shortly.`;
+    update = { contactState: "connected", ...early, nextAction: top.length ? `Sent ${top.length} options; follow up on viewing` : "No stock matched; send options manually", nextFollowUpAt: top.length ? new Date(Date.now() + DAY).toISOString() : soon };
+  } else { body = `Thanks, ${first}, noted. ${actor.name} will get back to you shortly.`; update = { ...toHuman, ...early }; }
+  // Reply first (guardrails see the lead as it was, e.g. still open), then apply the stage change.
+  const r: any = await leadSendMessage(lead.userId, { leadId: lead.id, channel, body, ...(channel === "email" ? { subject: `Re: ${lead.interest ? `Your property enquiry: ${lead.interest}` : "Your property enquiry"}`.slice(0, 300) } : {}) }, `reply:${ref}`, { reply: true });
+  await updateLead(actor, lead.id, update, "ai");
+  if (pause) await getDb().update(reLeads).set({ cadence: { ...(lead.cadence as any), aiPaused: true, pausedReason: "lead asked for a person" } }).where(eq(reLeads.id, lead.id));
+  return { intent, reply: r.status as string };
+}
+
+// Email replies (incl. STOP): synced Gmail messages from lead addresses, each processed once (inboundRef), only the last 2 days so old mail never triggers replies.
+export const stripQuoted = (t: string) => t.split(/\r?\n\s*(?:On .{0,300}wrote:|>|From:|-----Original Message)/i)[0].trim();
+export async function processEmailReplies(now = new Date(), ownerId?: string) {
+  const rows = await getDb().execute(sql`select distinct on (m.id) m.id, m.user_id, m.from_email, coalesce(nullif(m.body_text, ''), m.snippet) as text from mail_messages m
     join re_leads l on l.user_id = m.user_id and lower(l.email) = lower(m.from_email)
-    where l.consent not in ('opted_out', 'granted') and m.received_at > l.created_at and m.received_at > ${new Date(now.getTime() - 30 * 86400_000)}
-      and coalesce(nullif(m.body_text, ''), m.snippet) ~* '^[[:space:]]*(stop|unsubscribe|opt[ -]?out|cancel)' ${ownerId ? sql`and m.user_id = ${ownerId}` : sql``} limit 100`);
-  let n = 0;
-  for (const m of ((rows as any).rows ?? rows) as any[]) n += (await recordInbound("email", m.from_email, m.text, `mail:${m.id}`, m.user_id)).filter((x) => x.outcome === "opted_out").length;
-  return n;
+    where m.received_at > l.created_at and m.received_at > ${new Date(now.getTime() - 2 * DAY)}
+      and not exists (select 1 from activity_entries a where a.user_id = m.user_id and a.metadata->>'inboundRef' = 'mail:' || m.id)
+      ${ownerId ? sql`and m.user_id = ${ownerId}` : sql``} order by m.id limit 100`);
+  const res = { optedOut: 0, replied: 0 };
+  for (const m of ((rows as any).rows ?? rows) as any[]) for (const x of await recordInbound("email", m.from_email, stripQuoted(String(m.text ?? "")), `mail:${m.id}`, m.user_id)) {
+    if (x.outcome === "opted_out") res.optedOut++; else if (x.outcome === "replied") res.replied++;
+  }
+  return res;
 }

@@ -350,3 +350,11 @@ UI follow-up (2026-12-08): Node detail panel now includes action/input, executio
 | `POST /v1/re/settings/run-follow-ups` | adds `optedOut` | Email STOP replies (synced mail) are applied before the cadence |
 | `GET /v1/re/settings` | adds `channels{email, whatsapp, inboundWhatsapp, voice}` | Honest connection status |
 | `GET /v1/re/leads/export.csv` | CSV of visible leads | Formula cells prefixed with `'`; phone numbers kept |
+
+### RE-M9 - Conversational agent + takeover (2026-12-20)
+| Endpoint | Shape | Notes |
+|---|---|---|
+| `POST /v1/re/webhooks/whatsapp` | results add `intent` (handoff, bought_elsewhere, not_interested, viewing, info, other, human_owned) and `reply` (send status) | Reply sent in reply mode; stage/next action updated after the reply |
+| `POST /v1/re/leads/:id/takeover` | `{aiPaused: boolean}` -> `{lead}` | Owner or assignee; 404 otherwise; `lead.cadence.aiPaused` |
+| `POST /v1/re/settings/run-follow-ups` | `{processed, results, optedOut, replied}` | Synced email replies handled before the cadence |
+| Guardrails | adds `ai_active`; reply mode = kill_switch, consent, reachable, lead_open, ai_active, reply_cap(10/24h) | Proactive mode keeps send_window + frequency_cap (replies excluded from the count) |

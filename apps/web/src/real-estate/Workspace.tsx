@@ -319,7 +319,10 @@ export default function Workspace() {
                       <td>{l.budget||'-'}</td>
                       <td><span className={"pill "+(String(l.stage)==='new'?'peach':String(l.stage)==='qualified'?'purple':'')}>{String(l.stage||'new')}</span></td>
                       <td style={{whiteSpace:'nowrap'}}>
+                        {l.nextAction && <small style={{display:'block',maxWidth:260,whiteSpace:'normal',color:'#666',marginBottom:4}}>{l.nextAction}</small>}
+                        {l.cadence?.aiPaused && <span className="pill peach" style={{marginRight:6}}>Human</span>}
                         <button className="textlink" onClick={()=>editLead(l)}>Edit</button>{' '}
+                        <button className="textlink" onClick={async()=>{ try { await api.post(`/v1/re/leads/${l.id}/takeover`,{aiPaused:!l.cadence?.aiPaused}); await loadAll(); toast(l.cadence?.aiPaused?'Handed back to AI.':'You took over: AI stopped messaging this lead.'); } catch(e:any){ toast(e?.message||'Could not change.'); } }}>{l.cadence?.aiPaused?'Hand back to AI':'Take over'}</button>{' '}
                         <button className="textlink" style={{color:'#a16f61'}} onClick={()=>deleteLead(l.id)}>Remove</button>
                       </td>
                     </tr>

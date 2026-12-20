@@ -981,3 +981,16 @@ Real Meta delivery NOT executed (no credentials). Adapter verified against a loc
 | RE-M8-07 | CSV export: header + own leads, `=` formula neutralised, phone intact, other owner excluded | PASS | same |
 | RE-M8-08 | UI: Export CSV downloads leads; Channels row shows honest status; no page errors | PASS | `payload_api/re_leads/ui_m8_channels.cjs`; m8-lead-channels.png |
 | RE-M8-09 | Regression | PASS | re_leads 40/40, lead_tools 20/20, settings 18/18, cadence 10/10, deal_flow 17/17, analytics 11/11, safety_evals 16/16, retention PASS, step14 32/32, step11 12/12, harness2 17/17, workflows_h2 18/18, governance 10/10 |
+
+## RE-M9 Conversational agent + human takeover (2026-12-20)
+Run against the WhatsApp-configured API on :8788 + local mock Graph server (as RE-M8). No real Meta/Gmail delivery.
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| RE-M9-01 | API + web typecheck/build | PASS | exit 0 |
+| RE-M9-02 | Info request -> top match with price sent on WhatsApp, AI disclosure, new -> contacted | PASS | `payload_api/re_leads/test_re_agent_replies.py` 18/18 |
+| RE-M9-03 | Reply mode answers outside send window and over the proactive daily cap; proactive cap still enforced and ignores replies; loop cap blocks the 11th AI reply in 24h | PASS | same |
+| RE-M9-04 | Viewing request -> "Book viewing" next action due now; bought elsewhere -> reply then lost with reason; not interested -> nurturing + ~60-day check-in | PASS | same |
+| RE-M9-05 | Handoff -> ack, AI paused; later messages go to the human only; direct send blocked (ai_active); cadence skips; hand back re-enables; takeover API; other owner 404 | PASS | same |
+| RE-M9-06 | Email reply in synced mail processed once, quoted "call me" in history ignored, Gmail missing -> outcome_unknown (not sent) | PASS | same |
+| RE-M9-07 | UI: next action in lead row, Take over -> Human pill + Hand back to AI, persisted, hand back works, no page errors | PASS | `payload_api/re_leads/ui_m9_takeover.cjs`; m9-lead-takeover.png |
+| RE-M9-08 | Regression | PASS | re_leads 40/40, lead_tools 20/20 (7 guardrails), settings 18/18, cadence 10/10, deal_flow 17/17, analytics 11/11, safety_evals 16/16, channels 22/22 |
