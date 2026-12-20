@@ -6,7 +6,7 @@ import { activityEntries, playbooks, reDeals, reLeads, reProperties, reTeamMembe
 import { getOrCreatePreferences } from "./shell.js";
 import { newId } from "../lib/ids.js";
 import { requireAuth } from "../middleware/auth.js";
-import { env } from "../config/env.js";
+import { aiConfig, env } from "../config/env.js";
 import { AppError, validateBody } from "../middleware/errors.js";
 
 // Real Estate leads. The creating user (broker/agent) owns the lead; the owner can assign it to an
@@ -332,7 +332,8 @@ async function settingsPayload(userId: string) {
     .orderBy(desc(activityEntries.createdAt)).limit(20);
   // What can really deliver right now (email still needs the user's own Gmail connection; voice has no provider yet).
   const channels = { email: env.COMPOSIO_API_KEY ? "gmail_connector" : "not_configured", whatsapp: env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID ? "configured" : "not_configured", inboundWhatsapp: env.WHATSAPP_APP_SECRET ? "configured" : "not_configured", voice: env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN && env.TWILIO_FROM_NUMBER ? "configured" : "not_configured", sms: env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN && env.TWILIO_FROM_NUMBER ? "configured" : "not_configured",
-    telegram: env.TELEGRAM_BOT_TOKEN ? "configured" : "not_configured", inboundTelegram: !env.TELEGRAM_BOT_TOKEN ? "not_configured" : env.TELEGRAM_WEBHOOK_SECRET ? "webhook" : "polling" };
+    telegram: env.TELEGRAM_BOT_TOKEN ? "configured" : "not_configured", inboundTelegram: !env.TELEGRAM_BOT_TOKEN ? "not_configured" : env.TELEGRAM_WEBHOOK_SECRET ? "webhook" : "polling",
+    voiceNotes: env.STT_API_KEY ? "configured" : "not_configured", aiCalls: env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN && env.TWILIO_FROM_NUMBER && env.API_PUBLIC_URL ? "configured" : "not_configured", aiReplies: aiConfig.apiKey ? "configured" : "not_configured" };
   const { telegramLink } = await import("../lib/re-lead-tools.js"); // lazy: re-lead-tools imports this module
   return { settings: await getLeadSettings(userId), assignees: await assignableUsers(userId), channels, telegramLink: telegramLink("o", userId),
     recentSends: sends.map((a) => ({ id: a.id, title: a.title, detail: a.detail, send: (a.metadata as any).send, channel: (a.metadata as any).channel ?? null, leadId: (a.metadata as any).leadId, createdAt: a.createdAt.toISOString() })) };

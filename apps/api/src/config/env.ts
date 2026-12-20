@@ -40,6 +40,10 @@ const EnvSchema = z.object({
   TWILIO_AUTH_TOKEN: z.string().optional(),
   TWILIO_FROM_NUMBER: z.string().optional(),
   TWILIO_API_BASE: z.string().default("https://api.twilio.com/2010-04-01"),
+  // Speech-to-text for lead voice notes (openai-compatible /audio/transcriptions). Unset = the lead is asked to type.
+  STT_API_KEY: z.string().optional(),
+  STT_BASE_URL: z.string().default("https://api.openai.com/v1"),
+  STT_MODEL: z.string().default("whisper-1"),
   APP_WEB_URL: z.string().default("http://localhost:5173"),
   API_PUBLIC_URL: z.string().optional(),
   GOOGLE_CLIENT_ID: z.string().optional(),

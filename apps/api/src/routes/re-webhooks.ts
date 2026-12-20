@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import express, { Router } from "express";
 import { env } from "../config/env.js";
-import { handleTelegramUpdate, recordInbound, twilioConfigured, recordWhatsappStatus } from "../lib/re-lead-tools.js";
+import { fetchAudio, handleTelegramUpdate, recordInbound, recordVoiceNote, twilioConfigured, recordWhatsappStatus } from "../lib/re-lead-tools.js";
 
 // M8: WhatsApp Cloud API webhook (Meta). Unauthenticated by design; trust comes from the app-secret signature on every POST.
 export const reWebhooksRouter = Router();
@@ -26,7 +26,16 @@ reWebhooksRouter.post("/whatsapp", async (req: any, res, next) => {
     for (const entry of req.body?.entry ?? []) for (const ch of entry?.changes ?? []) for (const st of ch?.value?.statuses ?? [])
       if (typeof st?.id === "string" && typeof st?.status === "string") results.push(await recordWhatsappStatus(st.id, st.status, st.errors?.[0]?.title ?? st.errors?.[0]?.message));
     for (const entry of req.body?.entry ?? []) for (const ch of entry?.changes ?? []) for (const m of ch?.value?.messages ?? []) {
-      // shortcut: text messages only (and button replies); media/location are ignored until a human-handoff inbox exists.
+      if (m?.type === "audio" && m.audio?.id && typeof m.from === "string" && m.id) { // voice note: media id -> signed URL -> bytes (both calls need the token)
+        const auth = { Authorization: `Bearer ${env.WHATSAPP_TOKEN}` };
+        results.push(...(await recordVoiceNote("whatsapp", m.from, `wa:${m.id}`, async () => {
+          const meta: any = await (await fetch(`${env.WHATSAPP_API_BASE}/${encodeURIComponent(m.audio.id)}`, { headers: auth, signal: AbortSignal.timeout(15_000) })).json();
+          const bytes = typeof meta?.url === "string" ? await fetchAudio(meta.url, auth) : null;
+          return bytes ? { bytes, name: "voice.ogg", mime: String(m.audio.mime_type || "audio/ogg").split(";")[0] } : null;
+        })));
+        continue;
+      }
+      // shortcut: text, button replies and voice notes only; images/location are ignored until a human-handoff inbox exists.
       const text = m?.text?.body ?? m?.button?.text ?? m?.interactive?.button_reply?.title;
       if (typeof m?.from === "string" && typeof text === "string" && m?.id) results.push(...(await recordInbound("whatsapp", m.from, text, `wa:${m.id}`)));
     }

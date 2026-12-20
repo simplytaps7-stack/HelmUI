@@ -449,27 +449,63 @@ export async function sendWhatsapp(to: string, body: string, template?: { name: 
 
 const STOP_RE = /^\s*(stop|unsubscribe|opt[\s-]?out|cancel)\b/i;
 // A reply from a lead (WhatsApp webhook or synced email). STOP -> opted out + cadence stopped; anything else -> connected + next action for a human.
-export async function recordInbound(channel: "whatsapp" | "email" | "telegram" | "sms", from: string, text: string, ref: string, ownerId?: string) {
+type InChannel = "whatsapp" | "email" | "telegram" | "sms";
+async function leadsFrom(channel: InChannel, from: string, ownerId?: string) {
   const digits = from.replace(/\D/g, "");
   const match = channel === "email" ? sql`lower(${reLeads.email}) = ${from.trim().toLowerCase()}` : channel === "telegram" ? eq(reLeads.telegramChatId, from) : sql`regexp_replace(${reLeads.phone}, '[^0-9]', '', 'g') = ${digits}`;
   if ((channel === "whatsapp" || channel === "sms") && digits.length < 6) return [];
   if (channel === "telegram" && !from) return [];
-  const leads = await getDb().select().from(reLeads).where(and(match, ownerId ? eq(reLeads.userId, ownerId) : undefined)).limit(20);
+  return getDb().select().from(reLeads).where(and(match, ownerId ? eq(reLeads.userId, ownerId) : undefined)).limit(20);
+}
+// voice: "transcribed" = text is a voice-note transcript; "untranscribed" = audio we could not turn into text (no STT key, too big, provider error).
+export async function recordInbound(channel: InChannel, from: string, text: string, ref: string, ownerId?: string, voice?: "transcribed" | "untranscribed") {
+  const leads = await leadsFrom(channel, from, ownerId);
   const out: { leadId: string; outcome: string }[] = [];
   for (const lead of leads) {
     const [seen] = await getDb().select({ id: activityEntries.id }).from(activityEntries).where(and(eq(activityEntries.userId, lead.userId), sql`${activityEntries.metadata}->>'inboundRef' = ${ref}`)).limit(1);
     if (seen) { out.push({ leadId: lead.id, outcome: "duplicate" }); continue; } // provider retries the same webhook
     const actor = await actorFor(lead.userId);
-    if (STOP_RE.test(text)) {
+    if (voice === "untranscribed") { // never guess what was said: ask the lead to type and put a person on it
+      await logLead(lead.userId, lead.id, `Lead sent a voice note on ${channel} · ${lead.name}`, "Voice note not transcribed (speech-to-text not available). A person should listen to it.", { inboundRef: ref, channel, inbound: "voice", transcribed: false }, "attention");
+      await updateLead(actor, lead.id, { contactState: "connected", nextAction: `Listen to ${channel} voice note from ${lead.name}`, nextFollowUpAt: new Date().toISOString() }, "ai");
+      const r: any = await leadSendMessage(lead.userId, { leadId: lead.id, channel, body: `Thanks for the voice note, ${firstName(lead.name) || "there"}! 🎤 I can't listen to audio here, so could you type your message? **${actor.name}** will listen to it too.` }, `voice-ask:${ref}`, { reply: true });
+      out.push({ leadId: lead.id, outcome: "voice_untranscribed", reply: r.status } as any);
+    } else if (STOP_RE.test(text)) {
       if (lead.consent !== "opted_out") await updateLead(actor, lead.id, { contactState: "opted_out", nextFollowUpAt: null, nextAction: `Opted out by ${channel} reply; do not contact` }, "ai");
       await logLead(lead.userId, lead.id, `Lead opted out · ${lead.name}`, `${channel} reply: "${text.slice(0, 200)}". All automated messages stopped.`, { inboundRef: ref, channel, inbound: "opt_out" }, "done");
       out.push({ leadId: lead.id, outcome: "opted_out" });
     } else {
-      await logLead(lead.userId, lead.id, `Lead replied on ${channel} · ${lead.name}`, text.slice(0, 1000), { inboundRef: ref, channel, inbound: "message" }, "info");
+      await logLead(lead.userId, lead.id, voice ? `Lead sent a voice note on ${channel} · ${lead.name}` : `Lead replied on ${channel} · ${lead.name}`, (voice ? `🎤 Transcript: ${text}` : text).slice(0, 1000), { inboundRef: ref, channel, inbound: voice ? "voice" : "message", ...(voice ? { transcribed: true } : {}) }, "info");
       out.push({ leadId: lead.id, outcome: "replied", ...(await respondToInbound(actor, lead, channel, text, ref)) });
     }
   }
   return out;
+}
+
+// ---------- M23 voice notes: download the lead's audio, transcribe it, then handle it like a typed reply ----------
+export const sttConfigured = () => Boolean(env.STT_API_KEY);
+const MAX_AUDIO = 10 * 1024 * 1024;
+export async function fetchAudio(url: string, headers: Record<string, string> = {}): Promise<ArrayBuffer | null> {
+  const r = await fetch(url, { headers, signal: AbortSignal.timeout(30_000) }).catch(() => null);
+  if (!r?.ok || Number(r.headers.get("content-length") || 0) > MAX_AUDIO) return null;
+  const b = await r.arrayBuffer(); return b.byteLength && b.byteLength <= MAX_AUDIO ? b : null;
+}
+export async function transcribeAudio(bytes: ArrayBuffer, name: string, mime: string): Promise<string | null> {
+  if (!sttConfigured()) return null;
+  const fd = new FormData(); fd.append("file", new Blob([bytes], { type: mime }), name); fd.append("model", env.STT_MODEL);
+  try {
+    const r = await fetch(`${env.STT_BASE_URL.replace(/\/$/, "")}/audio/transcriptions`, { method: "POST", headers: { Authorization: `Bearer ${env.STT_API_KEY}` }, body: fd, signal: AbortSignal.timeout(60_000) });
+    const j: any = await r.json().catch(() => ({}));
+    return r.ok && typeof j?.text === "string" && j.text.trim() ? j.text.trim().slice(0, 4000) : null;
+  } catch { return null; }
+}
+// Only known leads cost a download + transcription; strangers get the usual "open your agent's link" answer from the caller.
+export async function recordVoiceNote(channel: "telegram" | "whatsapp", from: string, ref: string, load: () => Promise<{ bytes: ArrayBuffer; name: string; mime: string } | null>) {
+  if (!(await leadsFrom(channel, from)).length) return [];
+  if ((await getDb().select({ id: activityEntries.id }).from(activityEntries).where(sql`${activityEntries.metadata}->>'inboundRef' = ${ref}`).limit(1))[0]) return recordInbound(channel, from, "", ref); // retry: reports duplicate
+  const a = sttConfigured() ? await load().catch(() => null) : null;
+  const text = a ? await transcribeAudio(a.bytes, a.name, a.mime) : null;
+  return text ? recordInbound(channel, from, text, ref, undefined, "transcribed") : recordInbound(channel, from, "", ref, undefined, "untranscribed");
 }
 
 // ---------- M21 Telegram Bot API: opt-in links, sends, inbound updates (webhook or worker polling) ----------
@@ -502,6 +538,18 @@ const seenRef = async (ref: string) => Boolean((await getDb().select({ id: activ
 // One Bot API update. Private text messages only; /start <payload> links or creates the lead, /stop opts out, anything else is a lead reply.
 export async function handleTelegramUpdate(u: any): Promise<{ leadId?: string; outcome: string }[]> {
   const m = u?.message ?? u?.edited_message;
+  const audio = m?.voice ?? m?.audio;
+  if (m?.chat?.type === "private" && audio?.file_id && typeof u.update_id === "number") {
+    const chatId = String(m.chat.id);
+    const out = await recordVoiceNote("telegram", chatId, `tg:${u.update_id}`, async () => {
+      if (Number(audio.file_size || 0) > MAX_AUDIO) return null;
+      const f: any = await (await fetch(`${env.TELEGRAM_API_BASE}/bot${env.TELEGRAM_BOT_TOKEN}/getFile?file_id=${encodeURIComponent(audio.file_id)}`, { signal: AbortSignal.timeout(15_000) })).json();
+      const bytes = f?.ok && f.result?.file_path ? await fetchAudio(`${env.TELEGRAM_API_BASE}/file/bot${env.TELEGRAM_BOT_TOKEN}/${f.result.file_path}`) : null;
+      return bytes ? { bytes, name: String(f.result.file_path).split("/").pop() || "voice.ogg", mime: audio.mime_type || "audio/ogg" } : null;
+    });
+    if (!out.length) await sendTelegram(chatId, "Hi! To chat with an agent, please open the Telegram link they shared with you.");
+    return out.length ? out : [{ outcome: "unknown_chat" }];
+  }
   if (!m || m.chat?.type !== "private" || typeof m.text !== "string" || typeof u.update_id !== "number") return [{ outcome: "ignored" }];
   const chatId = String(m.chat.id), ref = `tg:${u.update_id}`, text = m.text.trim();
   const start = /^\/start(?:\s+(\S+))?$/.exec(text);
