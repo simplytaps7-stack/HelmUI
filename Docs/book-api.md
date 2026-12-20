@@ -431,7 +431,7 @@ UI follow-up (2026-12-08): Node detail panel now includes action/input, executio
 | Endpoint / env | Shape | Notes |
 |---|---|---|
 | env | `LLM_FALLBACK_MODEL`, `LLM_FALLBACK_API_KEY`, `LLM_FALLBACK_BASE_URL` | Blank key = fallback model on the main provider. Fallback only on timeouts, 408/409/429/5xx; auth/bad-request errors are not retried elsewhere |
-| `GET /v1/chat` | adds `fallback {model, provider: same|separate}|null` | Never returns keys |
+| `GET /api/chat` | adds `fallback {model, provider: same|separate}|null` | Never returns keys |
 | `GET /v1/me/ai-usage` | today's tokens/calls + caps | Ledger `ai_usage.outcome` = ok / fallback / error |
 | `/manifest.webmanifest` | name, standalone, icons 192/512 | Install: Chrome/Edge (Windows, Mac, Android) "Install app"; iPhone Safari Share -> Add to Home Screen (needed for push on iOS 16.4+) |
 
