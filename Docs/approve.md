@@ -648,3 +648,13 @@ User instruction (chat, 2026-12-20): "Give them sign-off status if they are alre
 | Document OCR B1/B2, WF2 reopen addendum | Docs only / not started. |
 | Production hardening (Step 12 deferred ops), OS-global auto-record | Deferred by plan. |
 | Real Google/Composio OAuth + real email send end-to-end | Needs live credentials; never executed. |
+
+## Real Estate Lead-to-Deal M0-M3 sign-off (2026-12-20, user: "All is completed")
+| Item | Evidence | Status |
+|---|---|---|
+| M0 doc alignment (workflow IDs, canonical stages) | lead_chat.md §1.1, README, journeys | ✅ signed off |
+| M1 lead model v2 + team assignment | test_re_leads 40/40; RE-M1-P01 | ✅ signed off |
+| M2 lead tools + guardrails + A1 intake | test_re_lead_tools 20/20; regressions green | ✅ signed off (real email/WhatsApp delivery never executed: no provider configured) |
+| M3 live workflow card + RE dock Browser/Computer toggle | ui_m3_workflow_card.cjs; screenshots m3-*.png; RE-M3-P01 | ✅ signed off |
+
+Still open: M4 broker controls/settings/session history, M5 follow-up/nurture/recycling + reset/retention, M6 viewings/offers/close, M7 dashboard + safety evals, M8 WhatsApp/voice/CRM (needs provider credentials); real Gmail send end-to-end.
