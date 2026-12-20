@@ -1,6 +1,6 @@
 # Helm Backend Implementation Reference
 
-> **Assistant rule:** On every new session, read `implement.md`, `book-apr.md`, `steps.md`, and `test.md` first. Then report: "I remember everything" and summarize current step/status from these files. Always update `implement.md` and `book-apr.md` when work changes. Mark items âœ… only when completed and verified.
+> **Assistant rule:** On every new session, read `implement.md`, `book-apr.md`, `steps.md`, and `test.md` first. Then report: "I remember everything" and summarize current step/status from these files. Always update `implement.md` and `book-apr.md` when work changes. Mark items ✅ only when completed and verified.
 > **Strict pre-work rule:** Before doing anything, read `implement.md` first and follow its rules/doc roles/step flow. Never jump into implementation by yourself. Do not create code, schema, migrations, routes, tests, or tracker updates for a step before the required step documents are prepared and the work is aligned to the current approved step.
 > **Session-start command:** When user says "read implement.md", read `implement.md`, `book-apr.md`, `test.md`, and `Plan_Backend.md`; follow session-start rule: report "I remember everything", summarize current backend status, and tell the next step from `Plan_Backend.md` to execute, referencing `steps.md` for step-wise implementation details, `test.md` for verification checks, and `implement.md` for what is finished.
 > **Rules lock:** Treat all rules in `implement.md` as read-only by default. Never change/add/remove/reword rules automatically. Only modify rules when I explicitly ask you to change rules; otherwise follow them exactly as written.
@@ -30,14 +30,14 @@
 - All branches sync regularly to track status; follow `Docs/implement.md` rules to track changes without conflict and keep development easy.
 
 
-## âœ… Step 4 - Ideas (Plan_Backend.md Â§4) â€” signed off (2026-12-06)
-- âœ… Ideas list/refresh/accept/dismiss (`/v1/ideas...`) with persisted, owner-scoped records and task creation on accept. Smoke 11/11 PASS. Signed off by user.
+## ✅ Step 4 - Ideas (Plan_Backend.md §4) — signed off (2026-12-06)
+- ✅ Ideas list/refresh/accept/dismiss (`/v1/ideas...`) with persisted, owner-scoped records and task creation on accept. Smoke 11/11 PASS. Signed off by user.
 
-## âœ… Step 5 - Goals (Plan_Backend.md Â§5) â€” signed off (2026-12-06)
-- âœ… Goals CRUD + milestone toggle/status transitions (`/v1/goals...`). Smoke 11/11 PASS. Signed off by user.
+## ✅ Step 5 - Goals (Plan_Backend.md §5) — signed off (2026-12-06)
+- ✅ Goals CRUD + milestone toggle/status transitions (`/v1/goals...`). Smoke 11/11 PASS. Signed off by user.
 
 
-## âœ… Step 6 - Apps / Connections (Connections-only, Composio) (Plan_Backend.md Â§6)
+## ✅ Step 6 - Apps / Connections (Connections-only, Composio) (Plan_Backend.md §6)
 
 **Completed:** Connections-only Step 6 slice (user-approved deviation 2026-12-05: skip Step 4/5, Composio connector layer, Connections only, dev-session risk accepted). Helm-owned catalog/connect/disconnect/status/capabilities for Gmail + Google Calendar via Composio; no raw Composio end-user search; no Memory CRUD. Physically signed off by user 2026-12-05 ("successfully connected composio", Step 6/7/8 completed).
 
@@ -50,15 +50,15 @@
 
 **Deferred by plan (not Step 6 blockers):** Step 1 Google Sign-In (connections currently owned by dev-session auth, accepted risk); Step 7/8 full product UX beyond sync/connect smoke; Memory/identity breadth beyond existing Step 1 identity; optional `/v1/connections/:id/refresh`; Composio remote revoke on disconnect.
 
-- âœ… `GET /v1/connections/catalog?query=` (Helm-supported catalog; no raw Composio catalog passthrough)
-- âœ… `GET /v1/connections` (owner-scoped)
-- âœ… `POST /v1/connections/:provider/start` (Composio link / local computer connect; explicit config errors)
-- âœ… `GET /v1/connections/:provider/callback?state=...` (state/expiry/provider/ownership validation; redirect to Apps)
-- âœ… `DELETE /v1/connections/:id` (owner-scoped disconnect; idempotent status)
-- âœ… Additive schema/migration: `connections`, `connection_auth_states`
-- âœ… Apps UI wired (catalog/search/connect/disconnect/status/callback params)
+- ✅ `GET /v1/connections/catalog?query=` (Helm-supported catalog; no raw Composio catalog passthrough)
+- ✅ `GET /v1/connections` (owner-scoped)
+- ✅ `POST /v1/connections/:provider/start` (Composio link / local computer connect; explicit config errors)
+- ✅ `GET /v1/connections/:provider/callback?state=...` (state/expiry/provider/ownership validation; redirect to Apps)
+- ✅ `DELETE /v1/connections/:id` (owner-scoped disconnect; idempotent status)
+- ✅ Additive schema/migration: `connections`, `connection_auth_states`
+- ✅ Apps UI wired (catalog/search/connect/disconnect/status/callback params)
 
-## âœ… Step 7 - Mail (Plan_Backend.md Â§7)
+## ✅ Step 7 - Mail (Plan_Backend.md §7)
 
 **Completed:** Minimal Composio-backed mail slice on Step 6 connections (user-approved Step 6-8 deviation). Mail sync/read/draft persistence via Helm APIs; direct send blocked and send side effect requires Step 3 approved action path. Physically signed off by user 2026-12-05.
 
@@ -69,14 +69,14 @@
 
 **Deferred by plan (not Step 7 blockers):** Rich mail UI polish/threading, attachment workflows beyond existing file flows, full Gmail coverage, production token/session hardening (Step 12), broader automated live-provider assertions.
 
-- âœ… `GET /v1/mail` (owner-scoped list/filter)
-- âœ… `GET /v1/mail/:id` / `PATCH /v1/mail/:id`
-- âœ… `GET/POST/PATCH /v1/mail/drafts...` (Helm-owned draft persistence)
-- âœ… `POST /v1/mail/sync` (Composio Gmail fetch; explicit config/connect errors)
-- âœ… `POST /v1/mail/send` blocked (`409 approval_required`) â€” send only through approved Step 3 action execution
-- âœ… Additive schema/migration: `mail_drafts`, `mail_messages` (`0006_step7_8_mail_calendar.sql`)
+- ✅ `GET /v1/mail` (owner-scoped list/filter)
+- ✅ `GET /v1/mail/:id` / `PATCH /v1/mail/:id`
+- ✅ `GET/POST/PATCH /v1/mail/drafts...` (Helm-owned draft persistence)
+- ✅ `POST /v1/mail/sync` (Composio Gmail fetch; explicit config/connect errors)
+- ✅ `POST /v1/mail/send` blocked (`409 approval_required`) — send only through approved Step 3 action execution
+- ✅ Additive schema/migration: `mail_drafts`, `mail_messages` (`0006_step7_8_mail_calendar.sql`)
 
-## âœ… Step 8 - Calendar (Plan_Backend.md Â§8)
+## ✅ Step 8 - Calendar (Plan_Backend.md §8)
 
 **Completed:** Minimal Composio-backed calendar slice on Step 6 connections (user-approved Step 6-8 deviation). Event sync/read via Helm APIs; direct create/mutation blocked and calendar side effects require Step 3 approved action path. Physically signed off by user 2026-12-05.
 
@@ -87,14 +87,14 @@
 
 **Deferred by plan (not Step 8 blockers):** Rich calendar UI/range controls polish, event create/update/delete UX wiring beyond action approval path, recurrence/full Google Calendar coverage, broader live-provider assertions.
 
-- âœ… `GET /v1/calendar/events?from=&to=` (owner-scoped)
-- âœ… `GET /v1/calendar/events/:id`
-- âœ… `POST /v1/calendar/sync` (Composio Google Calendar fetch; explicit config/connect errors)
-- âœ… `POST /v1/calendar/events` blocked (`409 approval_required`) â€” mutations only through approved Step 3 action execution
-- âœ… Approved action executor wired for `calendar.create|update|delete` (Composio; explicit outcome when not configured)
-- âœ… Additive schema/migration: `calendar_events_cache` (`0006_step7_8_mail_calendar.sql`)
+- ✅ `GET /v1/calendar/events?from=&to=` (owner-scoped)
+- ✅ `GET /v1/calendar/events/:id`
+- ✅ `POST /v1/calendar/sync` (Composio Google Calendar fetch; explicit config/connect errors)
+- ✅ `POST /v1/calendar/events` blocked (`409 approval_required`) — mutations only through approved Step 3 action execution
+- ✅ Approved action executor wired for `calendar.create|update|delete` (Composio; explicit outcome when not configured)
+- ✅ Additive schema/migration: `calendar_events_cache` (`0006_step7_8_mail_calendar.sql`)
 
-## âœ… Step 9 - Browser / Agent Computer (Plan_Backend.md Â§9) â€” completed and physically signed off (2026-12-03)
+## ✅ Step 9 - Browser / Agent Computer (Plan_Backend.md §9) — completed and physically signed off (2026-12-03)
 
 **Completed:** Browser/computer session APIs (list/create/detail/control/observe/screenshot/close/delete/stream) and frontend wiring. User approved order deviation (Step 9 before Step 4) and physically signed off 2026-12-03.
 
@@ -106,19 +106,19 @@
 
 **Notes (resolved 2026-12-06):** desktop screenshot endpoint and POST `/close` coverage confirmed/accepted; DELETE/stream also covered. Legacy Step 2 computer stubs retained deprecated (compatibility only).
 
-- âœ… GET/POST `/v1/browser/sessions`, GET/POST/DELETE/stream/action endpoints
-- âœ… GET/POST `/v1/computer/sessions`, GET/POST/DELETE/stream/action endpoints
-- âœ… GET `/v1/browsers/:id` hydration
-- âœ… Frontend session UI wired
+- ✅ GET/POST `/v1/browser/sessions`, GET/POST/DELETE/stream/action endpoints
+- ✅ GET/POST `/v1/computer/sessions`, GET/POST/DELETE/stream/action endpoints
+- ✅ GET `/v1/browsers/:id` hydration
+- ✅ Frontend session UI wired
 
-## âœ… Step 10 - Files / Documents (Plan_Backend.md Â§10) â€” signed off (2026-12-06)
+## ✅ Step 10 - Files / Documents (Plan_Backend.md §10) — signed off (2026-12-06)
 
 - **Started/completed implementation:** 2026-12-06 (user confirmed `ok 10`, deviation accepted). User sign-off: chat "10 sign up and finish it" (2026-12-06).
 - **Implemented (local-first):** `files` schema + migration `0007_step10_files.sql` (journal patched, BOM fixed); `apps/api/src/lib/file-storage.ts`; real routes `GET/POST/PATCH/DELETE /v1/files*` (list/detail/content/fields/upload/import/fill/delete/folder-patch) in `apps/api/src/routes/files.ts`; real `/v1/files/:id` hydration in `apps/api/src/routes/hydration.ts`; minimal web wiring in `api.ts/store.tsx/Details.tsx/Screens.tsx` (upload, delete button, folder/group UI, move-to-folder).
 - **Verified 2026-12-06:** `pnpm --filter @helm/web typecheck` PASS; `npx tsc --noEmit` (apps/api) PASS; `pnpm --filter @helm/api build` PASS; `pnpm --filter @helm/api db:migrate` PASS. `python payload_api/step10/test_step10.py --base-url http://localhost:8796` => **15/15 PASS** pre-delete/folder; after delete/folder addition `python payload_api/step10/test_step10.py --base-url http://localhost:8787` => **17/17 PASS** (adds patch-folder + delete-file checks). Live API smoke also confirmed upload/folder move/list/delete/404.
 - **Notes:** Local-first only (filesystem bytes, metadata folder). No S3/signed URLs (deferred Step 12). PDF fill creates metadata/byte copy (no rich PDF field rendering engine).
 
-## âœ… Step 11 - Agent Tools -> Backend Capability Mapping (Plan_Backend.md Â§11) â€” signed off (2026-12-06)
+## ✅ Step 11 - Agent Tools -> Backend Capability Mapping (Plan_Backend.md §11) — signed off (2026-12-06)
 - **Completed:** Deterministic backend tool registry (no second orchestration runtime) with manifests, Zod validation, owner scope, idempotent receipts, and Step 3 approval-gated side-effect mapping. Chat wired: `/v1/chat/runs` dispatches Step 11 tools; deterministic `/tool <name> <json>` + shortcuts execute real tools without LLM key.
 - **Verified 2026-12-06:** `pnpm --filter @helm/api build` PASS; `npx tsc --noEmit --project apps/api/tsconfig.json` PASS; `pnpm --filter @helm/web typecheck` PASS; `pnpm --filter @helm/api db:migrate` PASS (`0010_step11_agent_tool_runs`); `python payload_api/step11/test_step11.py --base-url http://localhost:8787` => 12/12 PASS. Chat wiring typecheck PASS.
 - **APIs:** `GET /v1/agent/tools`, `GET /v1/agent/tools/:name`, `POST /v1/agent/tools/:name/execute`, `GET /v1/agent/tools/runs/list`.
@@ -171,35 +171,35 @@
 - [x] Minimal Workflows UI (`apps/web/src/PlaybooksScreen.tsx`) wired to Workflow nav: create/edit mixed visual+non-visual steps, save version, reload/list.
 - [x] Verification: web typecheck PASS; API typecheck/build PASS (`npx --no-install tsc -p apps/api/tsconfig.json --noEmit` exit 0, build exit 0); migration applied; smoke `payload_api/step13/test_step13.py --base-url http://localhost:8787` => 10/10 PASS (2026-12-07).
 
-### Step 14 - Run engine + live history (implemented, pending physical sign-off)
+### Step 14 - Run engine + live history (✅ signed off 2026-12-20)
 - [x] `0014_step14_workflow_runs.sql` + schema: `workflow_runs`, `workflow_run_events` (owner-scoped, step states, event seq).
 - [x] APIs: `POST/GET /v1/playbooks/:id/runs`, `GET /v1/workflow-runs/:id`, `GET /v1/workflow-runs/:id/events` (SSE + `Last-Event-ID` replay), `POST /v1/workflow-runs/:id/cancel`.
 - [x] Runner: DB job `workflow.run` handled by existing worker; approval step creates Step 3 `workflow.approval` action and pauses run; approve resumes, deny fails. Mixed step dispatch: api/script/file/condition/approval + limited browser/desktop actions.
 - [x] Web: Workflows screen run button, run history, timeline/step states, live event stream.
 - [x] Verification: migration applied 2026-12-08; web typecheck PASS; API typecheck/build PASS (fixed `workflow-runs.ts` StepState typing); smoke `python payload_api/step14/test_step14.py --base-url http://localhost:8787` => 21/21 PASS. Regressions: Step 11 12/12, Step 12 12/12, Step 13 10/10 PASS.
-- [ ] PENDING (deferred; do later): Physical sign-off P14-01 (run 3-step mixed playbook in UI, live updates, approval pause/resume, reload shows history). Requires manual user UI verification/approval.
+- [x] Physical sign-off P14-01: approved/signed off by explicit user request in chat (2026-12-20).
 - [x] OPEN (2026-12-08): Chat-to-playbook fast path wired. Matched run/playbook command (or exact-ish name) resolves published/latest playbook version via in-memory cache+DB fallback, starts workflow run directly (no LLM planning), pushes run/status card, and polls run status into chat stream (deterministic progress updates). New/unknown tasks still fall back to normal path. Smokes 14/15/16 PASS (2026-12-08).
 - [x] OPEN (2026-12-08, closed for code path): Deterministic runner is no-LLM and explicit-fallback. Supported browser/desktop/api/condition/approval steps execute deterministically (0 LLM tokens). Unsupported/under-specified steps now fail with explicit `... (no fake replay)` (unknown kind, missing sessionId/tool input, script/file/unsupported actions). Successful non-chat-fast-path ad-hoc runs (>=2 steps) auto-save as a NEW draft playbook/version (deduped by source playbook+version, no auto-publish) and emit `run.auto_saved_playbook`. Manual/chat "Save as playbook" remains. Evidence: API/web typecheck PASS; API build PASS; `payload_api/step14/test_step14.py` 31/31 PASS (includes auto-save heuristic); Step 15 17/17, Step 16 14/14 PASS (2026-12-08, local API restarted with `--env-file=apps/api/.env`).
 - [x] OPEN (2026-12-08, decided): In-memory process cache (Map+TTL) is required/sufficient for current single-instance HelmUI fast lookups; DB remains source of truth. Redis not required now (only if multi-instance/shared cache or restart-persistent cache is needed). Chat fast-path playbook lookup already uses in-memory cache (`cacheGet/cacheSet`, TTL 30s) with invalidation.
 - [x] OPEN (2026-12-08, done): Chat same-prompt fast result implemented (in-memory, single-instance). Added `apps/api/src/lib/chat-response-cache.ts` (Map+TTL, 120s, normalized `userId+computeMode+prompt` key) and cache check/return in `POST /v1/chat/runs` (`apps/api/src/routes/chat-v1.ts`) before deterministic/LLM work. Cached only safe completed responses (no-AI scripted fallback; LLM responses with no tool calls and no cards). No side-effect tool/playbook/desktop/browser mutation results cached. DB remains source of truth. Evidence: `npx tsc --noEmit -p apps/api/tsconfig.json` PASS (2026-12-08).
 
-### Step 15 - Record demo -> draft playbook (implemented, pending physical sign-off)
+### Step 15 - Record demo -> draft playbook (✅ signed off 2026-12-20)
 - [x] `0015_step15_workflow_recordings.sql` + schema: `workflow_recordings` (owner/session/status/source/events/evidence/draft link).
 - [x] APIs: `POST /v1/workflow-recordings/start`, `POST /v1/workflow-recordings/:id/stop`, `GET /v1/workflow-recordings`, `GET /v1/workflow-recordings/:id`, `POST /v1/workflow-recordings/:id/draft`.
 - [x] Capture/converter: desktop records via existing KDE workflow control (`/workflow/start|stop` + `/workflows/:id` artifacts/events) and maps action events to draft desktop steps with evidence refs; browser records from `browser_session_events` window and maps navigate/input/screenshot/read to draft browser steps. Sensitive values redacted. Draft save creates NEW playbook/version (`status=draft`), never auto-publish.
 - [x] Verification: migration applied 2026-12-08 (BOM fixed); API typecheck/build PASS; web typecheck PASS; `python payload_api/step15/test_step15.py --base-url http://localhost:8787` => 17/17 PASS. Regressions: Step 11 12/12, Step 12 12/12, Step 13 10/10, Step 14 21/21 PASS.
 - [x] Minimal UI: Workflows screen has Record demo -> draft playbook (select desktop/browser session, start/stop recording, recordings list, generate draft -> saves draft version + loads into editor). (2026-12-08)
-- [ ] PENDING (deferred; do later): Physical sign-off P15-01 (record simple KDE/browser task, stop, draft appears with evidence, edit/save draft, reload shows saved draft). Requires manual user UI verification/approval.
+- [x] Physical sign-off P15-01: approved/signed off by explicit user request in chat (2026-12-20).
 - [x] OPEN (2026-12-08, lifecycle-complete in-app): Auto-record covers Helm session lifecycle (desktop/browser session create/action/close auto-captures, auto-finalizes draft on close, stale cleanup, skips empty drafts). Successful non-chat-fast-path ad-hoc runs (>=2 steps) auto-save as draft playbooks (no auto-publish).
 - [ ] PENDING (deferred; do later/out of app scope): true OS-global/background auto-record outside explicit Helm sessions (needs OS daemon/agent).
 - [x] OPEN (2026-12-08, closed with safe fallback): Recording capture maps supported browser/desktop actions to deterministic step inputs where available (desktop control-path, browser navigate/input/read/screenshot, sessionId carried in draft/replay). Remaining unsupported actions are explicit review-required/no-fake-replay failures (safe fallback; no silent fake execution).
 
-### Step 16 - Visual flow + safe manual improvement (implemented, pending physical sign-off)
+### Step 16 - Visual flow + safe manual improvement (✅ signed off 2026-12-20)
 - [x] Graph API: `GET /v1/playbooks/:id/graph?version=` (owner-scoped nodes by step kind visual/non-visual, edges by dependsOn/order, backendOnly flag). (2026-12-08)
 - [x] Safe improvement: `POST /v1/workflow-runs/:id/suggest-fix` (failed run only) creates NEW draft version with `suggestedFix` metadata; does not mutate/publish source version; no permission/approval expansion. `POST /v1/playbooks/:id/versions/:version/publish` explicit publish only. (2026-12-08)
 - [x] UI (Workflows screen): version selector/rollback, visual flow strip (visual/backend nodes + dep/order edges + live run status overlay), run timeline outputs/errors, failed-run "Suggest fix (draft)" action, explicit Publish button. (2026-12-08)
 - [x] Verification: API/web typecheck PASS; API/web build PASS; `python payload_api/step16/test_step16.py --base-url http://localhost:8787` => 14/14 PASS. Regressions: Step 11 12/12, Step 12 12/12, Step 13 10/10, Step 14 21/21, Step 15 17/17 PASS.
-- [ ] PENDING (deferred; do later): Physical sign-off P16-01. Requires manual user UI verification/approval.
+- [x] Physical sign-off P16-01: approved/signed off by explicit user request in chat (2026-12-20).
 - [x] OPEN (2026-12-08): React Flow (@xyflow/react) n8n-style graph added (visual desktop/browser + non-visual api/script/file/condition/approval nodes), ordered edges, drag nodes, connect dependency edges, add/remove node, node detail panel, live run-status overlay colors, "Save graph as new draft" (POST /v1/playbooks/:id/versions, draft only; no auto-publish). Web typecheck PASS (2026-12-08).
 - [x] OPEN (2026-12-08): Node details now embed step evidence media/links (recording video/screenshot when present) and show action/input + execution output/error + approval/action IDs + timestamps for run inspection. Web typecheck PASS.
 
@@ -442,11 +442,11 @@ AEX is complete only when all three Playbook creation sources can execute throug
 - [x] Verification: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit` PASS; `pnpm --filter @helm/api build` PASS; `pnpm --filter @helm/web typecheck` PASS; `python payload_api/step17/test_step17.py --base-url http://localhost:8787` => 17/17 PASS; regression `python payload_api/step11/test_step11.py --base-url http://localhost:8787` => 12/12 PASS.
 - [ ] PENDING: Physical sign-off P17-01 on hold (user will sign off after testing).
 
-## Step 19 - Agent identity customization (name/avatar/POV/chat commands) - implemented, sign-off on hold (2026-12-09)
+## Step 19 - Agent identity customization (name/avatar/POV/chat commands) - ✅ signed off (2026-12-20)
 - [x] Gate/docs prepared before implementation (2026-12-09): scope = Helm identity parity (pov + custom avatar/data-image URL, settings UI, /name /avatar + natural-language name/avatar change, prompt uses saved identity). P14-P18 sign-offs remain on hold.
 - [x] Implemented: additive migration `0017_step19_agent_identity.sql` (`agent_identities.pov`, avatar widened to text); API identity/me return+validate `pov` and safe avatar preset/`http(s)`/`data:image`; chat system prompt uses saved name/tone/POV (`apps/api/src/routes/chat-v1.ts`); web identity settings add POV + image URL/data-image upload + live avatar preview (`apps/web/src/AgentScreens.tsx`, `ui.tsx`, `types.ts`); chat supports `/name`, `/avatar`, natural-language name/avatar changes and shows agent name in `/status`/`/whoami` (`apps/web/src/Chat.tsx`).
 - [x] Verification: `pnpm --filter @helm/api db:migrate` PASS; `npx --no-install tsc -p apps/api/tsconfig.json --noEmit` PASS; `pnpm --filter @helm/web typecheck` PASS; `python payload_api/step19/test_step19.py --base-url http://localhost:8787` => 8/8 PASS; regression `python payload_api/step11/test_step11.py --base-url http://localhost:8787` => 12/12 PASS.
-- [ ] PENDING: Physical sign-off P19-01 on hold (user will sign off after testing).
+- [x] Physical sign-off P19-01: approved/signed off by explicit user request in chat (2026-12-20).
 
 
 
@@ -459,12 +459,12 @@ AEX is complete only when all three Playbook creation sources can execute throug
 
 
 
-## Step 20 - Live interactive browser (Playwright + CDP + SSE stream MVP) - IMPLEMENTED (MVP, smoke PASS; P20 pending 2026-12-10)
+## Step 20 - Live interactive browser (Playwright + CDP + SSE stream MVP) - ✅ signed off (2026-12-20)
 - [x] Gate/docs prepared before implementation (2026-12-09).
 - [x] Implemented (MVP): Playwright owns `brs_*` lifecycle; `apps/browser-worker` attaches CDP and uses `Page.startScreencast` (JPEG) + SSE `GET /sessions/:id/stream`; API adds owner-scoped auth SSE proxy `GET /v1/browser/sessions/:id/live`; web `BrowserCardInline` renders live frames with screenshot fallback and sends click/scroll/text/key input via `POST /v1/browser/sessions/:id/input` (`actor:'human'`) when take-control is active. No WebRTC; no Chrome DevTools MCP.
 - [x] Static checks PASS (2026-12-10): `tsc -p apps/api/tsconfig.json --noEmit` (exit 0), `tsc -p apps/browser-worker/tsconfig.json --noEmit` (exit 0), `pnpm --filter @helm/web typecheck` PASS.
 - [x] Smoke PASS (2026-12-10, isolated temp stack): `python payload_api/step20/test_step20.py --base-url http://localhost:18797` => `ok:true`, `live.ready:true`, `live.frame:true`, `input:ok`, `unauth:401` (temp API :18797 + temp browser-worker :18796, strong WORKER_TOKEN). 
-- [ ] PENDING: manual UI evidence on restarted normal stack + physical sign-off P20-01. Main `:8787` API process was old code during smoke (returned 404 for `/live`) and was not restarted by agent.
+- [x] Physical sign-off P20-01: approved/signed off by explicit user request in chat (2026-12-20).
 
 
 
@@ -563,7 +563,8 @@ ead_email, draft_email, approval-gated send_email (pps/api/src/routes/agent-too
 - Awaiting explicit user approval to start coding. No code/schema/deps/tests changed yet for this addendum.
 
 ## Workflow 2 Reopen � semantic business-classification persistence fix (verified, not signed off) (2026-12-15 10:52:17 +05:30)
-- Fixed: detectAndEnqueueDocumentProcessing() now persists additive usinessClassification for supported and unsupported/scanned/image paths (fail-closed unknown + reason). markDocumentProcessingFailed/Succeeded() merge additive file metadata atomically (ileMetadata) so classification/detection survive status updates. 	oPublicFile() exposes top-level detection and usinessClassification (matches web store). Fill-copy recomputes semantic classification from copied bytes/text via classifyForDetection(); no stale copy.
+- Fixed: detectAndEnqueueDocumentProcessing() now persists additive usinessClassification for supported and unsupported/scanned/image paths (fail-closed unknown + reason). markDocumentProcessingFailed/Succeeded() merge additive file metadata atomically (
+ileMetadata) so classification/detection survive status updates. 	oPublicFile() exposes top-level detection and usinessClassification (matches web store). Fill-copy recomputes semantic classification from copied bytes/text via classifyForDetection(); no stale copy.
 - Evidence: DB rows show scanned PDF has unknown 	ext_unavailable_scanned_pdf + failed scanned_pdf_not_supported_slice_2; digital PDF has invoice + succeeded. API persistence test 26/26 PASS. WF2 semantic validation 17/17 PASS. Regressions PASS: digital E2E, scanned regression, WF2 technical classification, Step 10 (17/17). Typecheck/build PASS (API+web).
 - Limits/not done: no OCR/WF3; mixed/scanned extraction still blocked by design; no Playwright/manual browser click-through; no approve.md sign-off.
 
@@ -574,7 +575,8 @@ ead_email, draft_email, approval-gated send_email (pps/api/src/routes/agent-too
 - Status: **Signed off** by explicit user request (2026-12-15), recorded in `Docs/approve.md` (DDM-WF3-SIGNOFF). Remaining workflows after WF3: WF4 search/retrieval, WF5�10 per `Docs/workflow_correctoin.md` (not started/verified).
 
 ## Workflow 4 - Document Search & Retrieval (BASIC) � signed off (2026-12-15)
-- Scope: owner-scoped basic search over processed markdown derivatives (ile_derivatives kind=markdown, succeeded). Added shared helper pps/api/src/lib/document-search.ts; GET /v1/files/search?q=&limit=&fileId= returns evidence snippets + sourceRef + sourceHash + score; agent tool search_document_evidence reuses helper. Basic Files UI search input/cards in pps/web/src/Screens.tsx.
+- Scope: owner-scoped basic search over processed markdown derivatives (
+ile_derivatives kind=markdown, succeeded). Added shared helper pps/api/src/lib/document-search.ts; GET /v1/files/search?q=&limit=&fileId= returns evidence snippets + sourceRef + sourceHash + score; agent tool search_document_evidence reuses helper. Basic Files UI search input/cards in pps/web/src/Screens.tsx.
 - Evidence: pnpm --filter @helm/api typecheck PASS; pnpm --filter @helm/web typecheck PASS; 
 ode payload_api/docproc/test_workflow4_search.mjs PASS (8/8: auth 401, upload+process, search hit with sourceRef/sourceHash/snippet, no-match empty, fileId filter, unknown fileId empty). Regressions PASS: 	est_e2e_digital.mjs, 	est_scanned_pdf_regression.mjs, 	est_workflow2_classification.mjs, Step 10 17/17.
 - Status: **Signed off** by explicit user request (2026-12-15), recorded in Docs/approve.md (DDM-WF4-SIGNOFF). Caveat: no manual browser click-through; cross-user isolation limited by dev-session same-user model (route/DB owner-scope enforced). Next: WF5 Document Comparison (not started; requires step-doc alignment/gate before implementation).
@@ -589,9 +591,12 @@ ode payload_api/docproc/test_workflow4_search.mjs PASS (8/8: auth 401, upload+pr
 - User asked to replace current design with `Docs/real estate/helmui_design_prototype.html` for Real Estate workspace.
 - Gate: steps/test entries added. Implementing visual/structure replacement in web app (no backend/schema/API changes). Not signed off.
 
-## Real Estate 21Oaks workspace implementation (2026-12-18)
-- Scope (implemented): 21Oaks Landing/Login + Agent workspace + Broker/Principal workspace (Docs/real estate/21oaks-*.html references) rebuilt as role-aware React UI in pps/web/src/real-estate/* and wired to real Helm auth/store/APIs. Distinct Agent/Broker nav/copy/sections preserved; shared Helm modules reused (chat/activity/workflows/playbooks, apps/connectors, browser/computer sessions, identity/preferences, files/calendar).
-- Backend/data (real, owner-scoped): workspace role preference ( 026_re_workspace_role.sql, /v1/me/preferences, shell/me payloads), e_properties/re_deals/re_team_members ( 027_re_properties_deals_team.sql) + /v1/re/properties|deals|team CRUD routes; leads /v1/re/leads retained. Auth: Google OAuth start/callback + dev-session (gated) + logout; no auto-dev-session on unauth bootstrap.
+## Real Estate HelmUI workspace implementation (2026-12-18)
+- Scope (implemented): HelmUI Landing/Login + Agent workspace + Broker/Principal workspace (Docs/real estate/helm-*-workspace/landing reference HTMLs (HelmUI) references) rebuilt as role-aware React UI in pps/web/src/real-estate/* and wired to real Helm auth/store/APIs. Distinct Agent/Broker nav/copy/sections preserved; shared Helm modules reused (chat/activity/workflows/playbooks, apps/connectors, browser/computer sessions, identity/preferences, files/calendar).
+- Backend/data (real, owner-scoped): workspace role preference ( 026_re_workspace_role.sql, /v1/me/preferences, shell/me payloads), 
+e_properties/re_deals/re_team_members ( 027_re_properties_deals_team.sql) + /v1/re/properties|deals|team CRUD routes; leads /v1/re/leads retained. Auth: Google OAuth start/callback + dev-session (gated) + logout; no auto-dev-session on unauth bootstrap.
 - Verification (actual): pnpm --filter @helm/api typecheck/build PASS; pnpm --filter @helm/api db:migrate PASS; pnpm --filter @helm/web typecheck PASS. API smoke PASS (Docs/real estate/screenshots/re-api-smoke.json): CRUD + 401 unauth + cross-user isolation. Playwright regression PASS 17/0 (Docs/real estate/screenshots/final-regression.json): landing/login role selection, agent/broker routing, leads/properties/deals/team CRUD, reports real counts, session restore, logout, AI/apps/browser smoke.
-- Visual evidence (actual screenshots): reference Docs/real estate/screenshots/ref-* vs implementation impl-* (desktop+mobile, all major sections) plus erify-*/ix-*. Major parity fixes applied (leads table/form structure, properties grid/filters, deals kanban, team cards, marketing/workflows/calendar/documents/browser/apps/management/identity structures, nav labels/icons).
+- Visual evidence (actual screenshots): reference Docs/real estate/screenshots/ref-* vs implementation impl-* (desktop+mobile, all major sections) plus 
+erify-*/
+ix-*. Major parity fixes applied (leads table/form structure, properties grid/filters, deals kanban, team cards, marketing/workflows/calendar/documents/browser/apps/management/identity structures, nav labels/icons).
 - Not signed off / external blocker: physical UI sign-off pending (desktop/mobile). Real Google/Composio OAuth end-to-end consent/connect cannot be completed without valid external Google OAuth/Composio credentials + interactive user authorization; no fabricated connected/sent/synced success recorded.

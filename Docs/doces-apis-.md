@@ -1,4 +1,4 @@
-﻿# Helm API Documentation (`doces-apis-.md`)
+# Helm API Documentation (`doces-apis-.md`)
 
 > **Purpose:** Human-readable API documentation by step. For each API: purpose, where used, payload test result/status, request/response sample, and sign-off state.  
 > **Update rule:** After payload/API testing for a step, update this file with tested payloads, pass/fail status, what the API is for, and where it is used (frontend/backend) or `Not used yet`. Keep in sync with `working_api.md`, `payload_api/`, `test.md`, `book-apr.md`, `appprove.md`.

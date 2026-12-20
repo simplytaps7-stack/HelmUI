@@ -1,4 +1,4 @@
-﻿# Broker / Principal — Workflows (Lead-focused)
+# Broker / Principal — Workflows (Lead-focused)
 
 ## Summary
 - **Total workflows designed:** 15 (broker view).

@@ -1,4 +1,4 @@
-﻿# Broker / Principal — Lead Journey (End-to-End)
+# Broker / Principal — Lead Journey (End-to-End)
 
 ## Purpose
 Design a **true lead-to-close** journey for the Broker/Principal in HelmUI Real Estate workspace. Focus: get real leads, respond fast, qualify honestly, route to the right agent, nurture until decision, close, and measure AI vs human revenue impact.

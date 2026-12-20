@@ -1,4 +1,4 @@
-﻿# Helm Working API Reference (`working_api.md`)
+# Helm Working API Reference (`working_api.md`)
 
 > **Purpose:** Single reference for APIs by step: what is implemented, working, verified, and signed off.  
 > **Rule:** Update this file whenever API work changes. Mark an API "Working/Verified" only with evidence. Mark "Signed Off" only after your explicit physical sign-off for that step. Keep in sync with `implement.md`, `book-apr.md`, `test.md`, `appprove.md`, and `steps.md`.

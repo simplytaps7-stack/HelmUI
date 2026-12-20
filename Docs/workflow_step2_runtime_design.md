@@ -1,4 +1,4 @@
-﻿# Workflow Step 2 — Autonomous Runtime Design (gate prep, NOT implemented)
+# Workflow Step 2 — Autonomous Runtime Design (gate prep, NOT implemented)
 
 > Status: design/gate-prep only (2026-12-11). No code/schema/routes/tests added for Step 2. Do not implement before explicit alignment/approval.
 

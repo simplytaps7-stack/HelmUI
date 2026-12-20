@@ -1,4 +1,4 @@
-﻿# Workflow Step 0 — Helm Architecture Baseline Audit (2026-12-11)
+# Workflow Step 0 — Helm Architecture Baseline Audit (2026-12-11)
 
 > Scope: Workflow execution-engine extension (Docs/workflow_correctoin.md). **No code changed.** Source of truth: existing code + Docs/implement.md/steps.md/test.md. This is not Plan_Backend.md Step 0.
 

@@ -1,4 +1,4 @@
-﻿# Lead Module — Index
+# Lead Module — Index
 
 ## Goal
 Build Helm as an **AI Sales Workforce for real-estate developers/brokerages** (not another CRM): revenue recovery + sales conversion, with human approval for external actions.

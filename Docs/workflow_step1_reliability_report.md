@@ -1,4 +1,4 @@
-﻿# Workflow Step 1 — Reliability Report (2026-12-11)
+# Workflow Step 1 — Reliability Report (2026-12-11)
 
 Scope: deterministic DB+worker execution reliability hardening (no LangGraph/Temporal/new engine). Existing workflow APIs/approval behavior preserved.
 

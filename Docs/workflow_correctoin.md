@@ -1,4 +1,4 @@
-﻿# Helm Workflow Architecture Correction
+# Helm Workflow Architecture Correction
 
 You don't need to rebuild Helm. You need to correct **how workflows are defined, executed and recorded**.
 

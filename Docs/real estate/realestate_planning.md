@@ -1,4 +1,4 @@
-﻿# Real Estate AI Operations Workspace - Planning
+# Real Estate AI Operations Workspace - Planning
 
 ## Purpose
 Manage leads, properties, deals, and daily operations. AI executes work across connected apps with user approvals.

@@ -1,4 +1,4 @@
-﻿# Agent — Lead Journey (End-to-End)
+# Agent — Lead Journey (End-to-End)
 
 ## Purpose
 Design a **true lead-to-close** journey for the Agent in HelmUI Real Estate workspace. Focus: respond fast, qualify properly, manage follow-ups, book visits, move deals forward, and never lose a real opportunity.
