@@ -994,3 +994,19 @@ Run against the WhatsApp-configured API on :8788 + local mock Graph server (as R
 | RE-M9-06 | Email reply in synced mail processed once, quoted "call me" in history ignored, Gmail missing -> outcome_unknown (not sent) | PASS | same |
 | RE-M9-07 | UI: next action in lead row, Take over -> Human pill + Hand back to AI, persisted, hand back works, no page errors | PASS | `payload_api/re_leads/ui_m9_takeover.cjs`; m9-lead-takeover.png |
 | RE-M9-08 | Regression | PASS | re_leads 40/40, lead_tools 20/20 (7 guardrails), settings 18/18, cadence 10/10, deal_flow 17/17, analytics 11/11, safety_evals 16/16, channels 22/22 |
+
+## RE-M10 CRM import + cold outreach (2026-12-20)
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| RE-M10-01 | API + web typecheck/build | PASS | exit 0 |
+| RE-M10-02 | Import: quoted commas + escaped quotes + BOM, consent lower-cased, source import; invalid email row error; duplicate row reported; no name column 400; export -> re-import all duplicates | PASS | `payload_api/re_leads/test_re_outreach.py` 12/12 (WhatsApp mock on :8788/:8799) |
+| RE-M10-03 | Outreach: only consent granted, unknown/opted-out skipped, contacted in 30 days skipped, {first} merged, disclosure present; sent lead -> contacting + cadence step 1, next touch ~3 days; same campaign re-run sends nothing; short message 400; no target 400; other owner 404; agent tool by stage | PASS | same |
+| RE-M10-04 | UI: Import CSV from Leads (rows appear enriched), Outreach panel counts consented leads, send result honest (email not configured -> not_configured) | PASS | `payload_api/re_leads/ui_m10_import_outreach.cjs`; m10-outreach.png |
+
+## RE-M11 Lead enrichment (2026-12-20)
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| RE-M11-01 | Capture: local 05x -> +9715x, UAE; same number in +971 format -> duplicate | PASS | `payload_api/re_leads/test_re_enrichment.py` 11/11 |
+| RE-M11-02 | 00 prefix -> +44 UK, ALL-CAPS name tidied, business email -> company + domain, changes returned and logged in Activity | PASS | same |
+| RE-M11-03 | Gmail personal, mixed-case name and unknown phone untouched; normalising into an existing lead's number -> flagged, not changed; import normalises + enriches + dedupes across formats; London owner 07 -> +44; other owner 404 | PASS | same |
+| RE-M11-04 | Full regression | PASS | agent_replies 18/18, analytics 11/11, cadence 10/10, channels 22/22, deal_flow 17/17, enrichment 11/11, lead_tools 20/20, leads 40/40, outreach 12/12, safety_evals 16/16, settings 18/18, retention PASS, step14 32/32, step11 12/12, harness2 17/17, workflows_h2 18/18, governance 10/10; api/web build exit 0 |

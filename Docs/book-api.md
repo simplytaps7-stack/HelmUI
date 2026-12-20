@@ -358,3 +358,10 @@ UI follow-up (2026-12-08): Node detail panel now includes action/input, executio
 | `POST /v1/re/leads/:id/takeover` | `{aiPaused: boolean}` -> `{lead}` | Owner or assignee; 404 otherwise; `lead.cadence.aiPaused` |
 | `POST /v1/re/settings/run-follow-ups` | `{processed, results, optedOut, replied}` | Synced email replies handled before the cadence |
 | Guardrails | adds `ai_active`; reply mode = kill_switch, consent, reachable, lead_open, ai_active, reply_cap(10/24h) | Proactive mode keeps send_window + frequency_cap (replies excluded from the count) |
+
+### RE-M10/M11 - Import, outreach, enrichment (2026-12-20)
+| Endpoint | Shape | Notes |
+|---|---|---|
+| `POST /v1/re/leads/import` | `{csv}` -> `{created, duplicates[{row, existingId}], errors[{row, message}]}` | Header names: name (required), email, phone, source, interest, budget, notes, consent, stage, lostReason; ≤1000 rows; 400 invalid_csv / too_many_rows |
+| `POST /v1/re/leads/outreach`, tool `lead_outreach` | `{leadIds[]? , stage?, message (≥10, {first}), subject?, channel?}` -> `{campaignId, targeted, sent, skipped, blocked, results[]}` | Consent granted only; 30-day skip; idempotent per campaign |
+| tool `lead_enrich` | `{leadId}` -> `{lead, changes[{field, from, to}], enrichment{phoneCountry, emailType, companyDomain, company, possibleDuplicateOf, source, enrichedAt}}` | Also runs on `lead_capture` and import |

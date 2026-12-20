@@ -13,7 +13,7 @@ import { getProcedureSkillDetail, listProcedureSkills } from "../lib/procedure-s
 import { assertActionKindAllowed, computeActionHash } from "../lib/approval-policy.js";
 import { searchDocumentEvidence } from "../lib/document-search.js";
 
-import { leadAssign, leadBookViewing, leadCapture, leadCloseWon, leadMatchProperties, leadQualify, leadRecordOffer, leadSendMessage, leadSetNextAction, leadViewingOutcome } from "../lib/re-lead-tools.js";
+import { leadAssign, leadBookViewing, leadCapture, leadCloseWon, leadEnrich, leadMatchProperties, leadOutreach, leadQualify, leadRecordOffer, leadSendMessage, leadSetNextAction, leadViewingOutcome } from "../lib/re-lead-tools.js";
 export const agentToolsRouter = Router();
 
 type ToolName =
@@ -22,7 +22,7 @@ type ToolName =
   | "list_tasks" | "open_screen" | "remember" | "track_website"
   | "skills_list" | "skill_view" | "procedure_skills_list" | "procedure_skill_view"
   | "lead_capture" | "lead_qualify" | "lead_match_properties" | "lead_send_message" | "lead_assign" | "lead_set_next_action"
-  | "lead_book_viewing" | "lead_viewing_outcome" | "lead_record_offer" | "lead_close_won";
+  | "lead_book_viewing" | "lead_viewing_outcome" | "lead_record_offer" | "lead_close_won" | "lead_outreach" | "lead_enrich";
 
 type ToolDef = {
   name: ToolName;
@@ -285,6 +285,10 @@ const defs: ToolDef[] = [
     async execute({ userId, input }) { return leadRecordOffer(userId, input); } },
   { name: "lead_close_won", description: "Verify and record a closed deal: value, close date and evidence (e.g. SPA or transfer reference) are required; marks the deal and lead won and the property sold.", risk: "high", requiresApproval: false, inputSchema: { type:"object", properties:{ leadId:{type:"string"}, valueAed:{type:"number"}, closedAt:{type:"string"}, evidence:{type:"string"}, propertyId:{type:"string"} }, required:["leadId","valueAed","evidence"] },
     async execute({ userId, input }) { return leadCloseWon(userId, input); } },
+  { name: "lead_outreach", description: "Cold outreach campaign: send a message (use {first} for the first name) to the given leads or all leads in a stage. Only leads with consent granted and not contacted in 30 days; every send passes guardrails; sent leads join the follow-up cadence. Re-running the same campaign never resends.", risk: "high", requiresApproval: false, inputSchema: { type:"object", properties:{ leadIds:{type:"array", items:{type:"string"}}, stage:{type:"string"}, message:{type:"string"}, subject:{type:"string"}, channel:{type:"string", enum:["email","whatsapp"]} }, required:["message"] },
+    async execute({ userId, input }) { return leadOutreach(userId, input); } },
+  { name: "lead_enrich", description: "Enrich a lead from its own data (no external provider): phone to international format using your time zone's country, phone country, personal vs business email and company domain, tidy name. Changes are logged; a phone that would duplicate another lead is flagged, not changed.", risk: "low", requiresApproval: false, inputSchema: { type:"object", properties:{ leadId:{type:"string"} }, required:["leadId"] },
+    async execute({ userId, input }) { return leadEnrich(userId, input); } },
 ];
 
 const toolMap = new Map(defs.map((d) => [d.name, d]));

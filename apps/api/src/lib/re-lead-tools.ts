@@ -50,7 +50,7 @@ export async function leadCapture(userId: string, input: unknown) {
   const b = captureSchema.parse(input);
   const parsed = b.text ? parseLeadText(b.text) : null;
   const actor = await actorFor(userId);
-  const email = b.email ?? parsed?.email ?? ""; const phone = b.phone ?? parsed?.phone ?? "";
+  const email = b.email ?? parsed?.email ?? ""; const phone = normalizePhone(b.phone ?? parsed?.phone ?? "", (await getLeadSettings(userId)).timezone); // local 05x and +971 5x dedupe alike
   const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : "";
   const dup = await findDuplicate(userId, validEmail, phone);
   if (dup) {
@@ -60,7 +60,8 @@ export async function leadCapture(userId: string, input: unknown) {
   const interest = b.interest ?? parsed?.interest ?? "";
   const row = await createLead(actor, { name: b.name || parsed?.name || "Unknown lead", email: validEmail, phone, interest, budget: b.budget ?? "", source: b.source ?? parsed?.source ?? "chat",
     notes: (b.message ?? parsed?.message ?? "").slice(0, 5000) }, "ai");
-  return { duplicate: false, lead: leadDto(row, userId), slaMinutes: LEAD_SLA_MINUTES };
+  const enriched = await leadEnrich(userId, { leadId: row.id });
+  return { duplicate: false, lead: enriched.lead, enrichment: enriched.enrichment, slaMinutes: LEAD_SLA_MINUTES };
 }
 
 // ---------- qualify (rule-based; shortcut: no LLM extraction yet, add aiComplete extraction when an AI key is configured) ----------
@@ -497,4 +498,70 @@ export async function processEmailReplies(now = new Date(), ownerId?: string) {
     if (x.outcome === "opted_out") res.optedOut++; else if (x.outcome === "replied") res.replied++;
   }
   return res;
+}
+
+// ---------- M10 cold outreach ----------
+// Cold = we start the conversation, so explicit consent ("granted") is required on top of the normal guardrails; leads contacted in the last 30 days are skipped.
+// shortcut: WhatsApp free text is rejected by Meta outside the 24h window (honestly reported as failed); approved templates are needed for WhatsApp cold outreach.
+const outreachSchema = z.object({ leadIds: z.array(z.string().trim().min(1)).min(1).max(200).optional(), stage: z.enum(["new", "contacting", "contacted", "qualified", "nurturing", "dormant"]).optional(),
+  message: z.string().trim().min(10).max(2000), subject: z.string().trim().max(300).optional(), channel: z.enum(["email", "whatsapp"]).optional() }).strict()
+  .refine((b) => b.leadIds || b.stage, { message: "Give leadIds or a stage" });
+export async function leadOutreach(userId: string, input: unknown) {
+  const b = outreachSchema.parse(input);
+  const actor = await actorFor(userId);
+  const targets = b.leadIds ? await Promise.all(b.leadIds.map((id) => getLead(actor, id)))
+    : (await getDb().select().from(reLeads).where(and(eq(reLeads.userId, userId), eq(reLeads.stage, b.stage!))).limit(200));
+  const campaignId = `outreach_${createHash("sha256").update(`${userId}:${b.message}:${b.subject ?? ""}:${targets.map((t) => t.id).sort().join(",")}`).digest("hex").slice(0, 16)}`; // same request -> same sends -> no duplicates
+  const now = Date.now(); const results: { leadId: string; name: string; outcome: string; detail?: string }[] = [];
+  for (const lead of targets) {
+    if (lead.consent !== "granted") { results.push({ leadId: lead.id, name: lead.name, outcome: "skipped", detail: "consent not granted" }); continue; }
+    if (lead.lastContactAt && now - lead.lastContactAt.getTime() < 30 * DAY) { results.push({ leadId: lead.id, name: lead.name, outcome: "skipped", detail: "contacted in last 30 days" }); continue; }
+    const first = lead.name.split(/\s+/)[0] || "there";
+    const r: any = await leadSendMessage(userId, { leadId: lead.id, body: b.message.replace(/\{first\}/g, first), ...(b.subject ? { subject: b.subject } : {}), ...(b.channel ? { channel: b.channel } : {}) }, `${campaignId}:${lead.id}`);
+    if (r.status === "sent" && !r.duplicatePrevented) await updateLead(actor, lead.id, { ...(lead.stage === "new" ? { stage: "contacting" as const } : {}), nextFollowUpAt: new Date(now + CADENCE_DAYS[1] * DAY).toISOString(), nextAction: "Outreach sent; follow-up 2/7 scheduled" }, "ai").then(() =>
+      getDb().update(reLeads).set({ cadence: { ...(lead.cadence as any), step: 1, startedAt: new Date(now).toISOString() } }).where(eq(reLeads.id, lead.id)));
+    results.push({ leadId: lead.id, name: lead.name, outcome: r.status, detail: r.status === "blocked" ? (r.blockedBy ?? []).join(", ") : r.duplicatePrevented ? "already sent in this campaign" : undefined });
+  }
+  const count = (o: string) => results.filter((x) => x.outcome === o).length;
+  await getDb().insert(activityEntries).values({ id: newId("act"), userId, title: `Outreach campaign · ${targets.length} leads`, detail: `${count("sent")} sent, ${count("skipped")} skipped, ${count("blocked")} blocked, ${results.length - count("sent") - count("skipped") - count("blocked")} not delivered`, status: "info", taskId: null, actionId: null, metadata: { kind: "re_lead_campaign", campaignId, by: "ai" } } as any);
+  return { campaignId, targeted: targets.length, sent: count("sent"), skipped: count("skipped"), blocked: count("blocked"), results };
+}
+
+// ---------- M11 enrichment (derived only: no external data provider) ----------
+// Facts go to qualification.enrichment with source "derived"; every changed field is logged (never silent). Phone country is where the number is registered, not nationality.
+const TZ_CC: Record<string, string> = { "Asia/Dubai": "971", "Asia/Riyadh": "966", "Asia/Qatar": "974", "Asia/Bahrain": "973", "Asia/Kuwait": "965", "Asia/Muscat": "968", "Africa/Cairo": "20", "Europe/London": "44", "Asia/Kolkata": "91", "Asia/Karachi": "92" };
+const CC_COUNTRY = Object.entries({ "971": "United Arab Emirates", "966": "Saudi Arabia", "974": "Qatar", "973": "Bahrain", "965": "Kuwait", "968": "Oman", "962": "Jordan", "961": "Lebanon", "20": "Egypt", "90": "Turkey", "98": "Iran",
+  "44": "United Kingdom", "353": "Ireland", "49": "Germany", "33": "France", "39": "Italy", "31": "Netherlands", "41": "Switzerland", "7": "Russia/Kazakhstan", "1": "United States/Canada", "61": "Australia",
+  "91": "India", "92": "Pakistan", "880": "Bangladesh", "94": "Sri Lanka", "63": "Philippines", "86": "China", "65": "Singapore", "27": "South Africa", "234": "Nigeria", "254": "Kenya" }).sort((x, y) => y[0].length - x[0].length);
+const PERSONAL_DOMAINS = new Set(["gmail.com", "googlemail.com", "yahoo.com", "hotmail.com", "outlook.com", "live.com", "msn.com", "icloud.com", "me.com", "aol.com", "proton.me", "protonmail.com", "gmx.com", "yandex.com", "yandex.ru", "mail.ru", "example.com"]);
+export function normalizePhone(raw: string, tz: string) {
+  const t = raw.trim(); const d = t.replace(/\D/g, ""); const cc = TZ_CC[tz];
+  if (d.length < 7) return t;
+  if (t.startsWith("+")) return `+${d}`;
+  if (d.startsWith("00")) return `+${d.slice(2)}`;
+  if (cc && d.startsWith(cc) && d.length >= cc.length + 7) return `+${d}`;
+  if (cc && d.startsWith("0") && d.length >= 9 && d.length <= 11) return `+${cc}${d.slice(1)}`; // local trunk 0 -> owner's country
+  return t; // unknown format: keep as typed
+}
+export const phoneCountry = (e164: string) => e164.startsWith("+") ? CC_COUNTRY.find(([cc]) => e164.slice(1).startsWith(cc))?.[1] ?? null : null;
+const tidyName = (n: string) => { const t = n.trim().replace(/\s+/g, " "); return t === t.toLowerCase() || t === t.toUpperCase() ? t.toLowerCase().replace(/(^|[\s'-])\p{L}/gu, (m) => m.toUpperCase()) : t; };
+export async function leadEnrich(userId: string, input: unknown) {
+  const b = z.object({ leadId: z.string().trim().min(1) }).strict().parse(input);
+  const lead = await getLead(await actorFor(userId), b.leadId); const owner = await actorFor(lead.userId);
+  const { timezone } = await getLeadSettings(lead.userId);
+  const changes: { field: string; from: string; to: string }[] = []; const update: Parameters<typeof updateLead>[2] = {};
+  let possibleDuplicateOf: string | null = null;
+  const phone = normalizePhone(lead.phone, timezone);
+  if (phone !== lead.phone) {
+    const dup = await findDuplicate(lead.userId, "", phone, lead.id);
+    if (dup) possibleDuplicateOf = dup.id; else { update.phone = phone; changes.push({ field: "phone", from: lead.phone, to: phone }); }
+  }
+  const name = tidyName(lead.name); if (name !== lead.name && name) { update.name = name; changes.push({ field: "name", from: lead.name, to: name }); }
+  const domain = (lead.email.split("@")[1] ?? "").toLowerCase(); const business = Boolean(domain) && !PERSONAL_DOMAINS.has(domain);
+  const enrichment = { phoneCountry: phoneCountry(phone), emailType: domain ? (business ? "business" : "personal") : null, companyDomain: business ? domain : null,
+    company: business ? tidyName(domain.split(".")[0].replace(/[-_]/g, " ")) : null, possibleDuplicateOf, source: "derived", enrichedAt: new Date().toISOString() };
+  const row = await updateLead(owner, lead.id, { ...update, qualification: { ...(lead.qualification as any), enrichment } }, "ai");
+  if (changes.length || possibleDuplicateOf) await logLead(lead.userId, lead.id, `Lead enriched · ${row.name}`,
+    [...changes.map((c) => `${c.field}: "${c.from}" -> "${c.to}"`), possibleDuplicateOf ? `possible duplicate of ${possibleDuplicateOf} (phone not changed)` : ""].filter(Boolean).join("; "), { tool: "lead_enrich", changes, possibleDuplicateOf });
+  return { lead: leadDto(row, userId), changes, enrichment };
 }

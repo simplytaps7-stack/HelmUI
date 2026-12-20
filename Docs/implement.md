@@ -202,21 +202,22 @@ _Engineering-readiness estimate from inspected repo/docs (not production proof).
 | Lead-to-deal end-to-end (RE-L2D) | 15% | Planning/docs complete (journeys, A1-A14/B1-B15, chat flow, master plan §15.3, future §13). Basic lead/property/deal records exist | RE-L2D-0..6 execution: consent/dedupe/owner/SLA, workflow wiring, WhatsApp/voice/call, matching, nurture/recycling, viewing/offer/close evidence, AI-vs-human analytics |
 | **Overall real-estate lead-to-deal goal** | **28%** | Foundation + complete plan | Implement RE-L2D slices with evidence/sign-off |
 
-### Lead-to-deal module status (execution)
+### Lead-to-deal module status (execution) — updated 2026-12-20 after M1-M11
+_Implemented + verified locally (test.md RE-M1..M11); real external delivery not proven (no Gmail/WhatsApp credentials in this environment)._
 
-| Module | % | Status | Next execution ref |
+| Module | % | Status | Remaining |
 |---|---:|---|---|
-| AI Speed to Lead | 0% | Missing | RE-L2D-1/4 + voice §13.9; lead plan §15.3 |
-| AI Qualification | 20% | Partial (fields only) | RE-L2D-0/1 facts+score |
-| Live Inventory match | 25% | Partial (properties CRUD only) | RE-L2D-1/5 matcher/shortlist |
-| WhatsApp AI Agent | 0% | Missing | RE-L2D-1/4 WhatsApp webhook+approval |
-| 90-Day Follow-up | 5% | Missing (runtime only) | RE-L2D-4 nurture scheduler |
-| Lead Enrichment | 0% | Missing | RE-L2D-0/4 approved adapter |
-| Cold Outreach | 0% | Missing | RE-L2D-4 after consent/caps |
-| Lead Recycling | 0% | Missing | RE-L2D-4 stale-lead workflow |
-| Intelligent Automation (stage rules) | 15% | Partial (stages only) | RE-L2D-1/4/5 rule engine |
-| CRM Integration (external) | 5% | Missing (Gmail/Calendar only) | RE-L2D-0/6 adapter sync |
-| Sales Dashboard (AI vs human) | 15% | Partial (basic counts) | RE-L2D-6 cohort metrics |
+| AI Speed to Lead | 85% | A1 intake: capture, enrich, qualify, match, assign, first reply, next action; SLA 5 min tracked on dashboard | Real provider delivery; voice call-back |
+| AI Qualification | 80% | Score/priority/reasons, stage by score | LLM extraction for free-form chats (rules today) |
+| Live Inventory match | 80% | Open stock only, budget/beds/type/area scoring, sent in replies | Geo radius, price history |
+| WhatsApp AI Agent | 75% | Cloud API send, signed webhook, intent replies, STOP, human takeover (verified on mock) | Meta credentials + templates, delivery receipts, media messages |
+| 90-Day Follow-up | 90% | 7-touch cadence, window/cap defer, stop rules, manual run | Real delivery |
+| Lead Enrichment | 50% | Derived (phone/country/email/company), dedupe flag | External data provider |
+| Cold Outreach | 70% | Consent-gated campaigns, idempotent, cadence enrolment, UI panel | WhatsApp templates, real delivery |
+| Lead Recycling | 90% | Dormant after 90 days, recycle after 90 more | — |
+| Intelligent Automation (stage rules) | 80% | Stage rules (lost reason, won evidence), reply intents move stages, viewing/offer/close tools | Configurable rule editor |
+| CRM Integration (external) | 40% | CSV export + import with dedupe | Live HubSpot/Salesforce/Zoho sync (no CRM chosen) |
+| Sales Dashboard (AI vs human) | 85% | Funnel, conversion, speed-to-lead, AI vs human actions/sends, sources, team | Cohorts over time, revenue attribution |
 
 ### Pending technology (not implemented; plan in future_plan.md §13.9-13.10)
 - **Voice/audio (pending):** Twilio/Telnyx + LiveKit Agents/SIP, Silero VAD, Deepgram STT, Cartesia/ElevenLabs TTS, call recording/consent/handoff.
@@ -708,5 +709,5 @@ Source of truth for design: `Docs/real estate/lead/lead_chat.md` (§1 policy v2,
 | M7 | `GET /v1/re/analytics?days=` (leads/conversion, funnel, speed-to-lead median + within-5-min rate + overdue, AI vs human actions from activity `by`, message outcomes, lead workflow runs, sources, team); every lead change now records who did it (`by: ai|human`); Reports page "Sales dashboard · AI vs human" with period select; safety evals suite (prompt injection is data, opt-out/lost/kill switch block direct + cadence + viewing paths, AI disclosure + STOP on every stored message, never `sent` without a provider, cross-owner 404) | ✅ implemented + verified (test.md "RE-M7") · user review pending |
 | M8 | WhatsApp Cloud API adapter in `lead_send_message` (env-gated; same guardrails, AI disclosure, deterministic action id + no resend; 2xx -> sent, 4xx -> failed, timeout/5xx -> outcome_unknown); signed inbound webhook `/v1/re/webhooks/whatsapp` (Meta handshake, `X-Hub-Signature-256` required, retry dedupe): reply -> lead connected + next action, STOP -> opted out + cadence cleared; email STOP replies from synced Gmail -> opted out (worker each minute + "Run due follow-ups now"); CRM hand-off `GET /v1/re/leads/export.csv` (formula-injection safe) + Export CSV button; channel status in Lead automation panel | ✅ implemented + verified against a local mock Graph server (test.md "RE-M8") · user review pending. **Not done / blocked on credentials:** real WhatsApp delivery (needs Meta WABA token, phone number id, app secret, public webhook URL; free text only reaches leads inside Meta's 24h window, templates needed for first contact); voice/calls (no provider chosen); live CRM API sync (no CRM chosen; CSV export only); delivery/read receipts not processed |
 | M9 | Conversational agent on inbound WhatsApp + synced email replies (quoted history stripped, each message once, last 2 days): intent (handoff, bought elsewhere, not interested, viewing, info, other) -> guardrailed reply in the same channel + stage automation (new/contacting -> contacted; bought elsewhere -> lost with reason; not interested -> nurturing + 60-day check-in; viewing -> "Book viewing" due now; info -> top-3 matching stock with prices; handoff -> ack then AI stops). Reply mode: lead-initiated so no send window/daily cap, loop cap 10 AI replies/24h; proactive cap no longer counts replies. Human takeover: `POST /v1/re/leads/:id/takeover {aiPaused}` + Leads row "Take over / Hand back to AI" + next action shown; new guardrail `ai_active` on every send path; cadence holds the schedule while taken over | ✅ implemented + verified (test.md "RE-M9") · user review pending. Intents are keyword rules (no LLM); WhatsApp replies verified against the mock Graph server only |
-| M10 | Cold outreach + CRM import: CSV lead import (dedupe, consent column honoured); outreach campaign to selected leads (consent granted required, skip contacted in last 30 days, per-run cap), sent leads enrolled into cadence | pending |
-| M11 | Lead enrichment (no external provider): phone normalised to international format using the owner's country, phone country, email type/company domain; provenance kept in `qualification.enrichment`, changes logged (never silent); runs on capture + `lead_enrich` tool | pending |
+| M10 | CRM import `POST /v1/re/leads/import {csv}` (RFC 4180 quoting, BOM, header-mapped columns, ≤1000 rows, per-row validation errors, duplicates reported not created, consent/stage honoured, phones normalised first) + Leads "Import CSV"; cold outreach `POST /v1/re/leads/outreach` + tool `lead_outreach` (leadIds or stage; consent granted only; skip contacted in 30 days; {first} merge; deterministic campaign id so re-runs never resend; normal proactive guardrails; sent leads -> contacting + cadence step 1, next touch day 3; campaign summary in Activity) + Leads "Outreach" panel for the leads shown | ✅ implemented + verified (test.md "RE-M10") · user review pending. WhatsApp cold messages need Meta-approved templates (free text is rejected outside 24h and reported failed) |
+| M11 | Derived enrichment (no external provider) `lead_enrich` tool, auto on capture + import: phone to international format by owner time zone country (00/+/local trunk 0), phone country, personal vs business email + company/domain, tidy all-caps/lower names; stored in `qualification.enrichment` (source derived); changes logged to Activity; a normalisation that would duplicate another lead is flagged `possibleDuplicateOf`, phone unchanged; capture dedupes across phone formats; Leads row shows company · country | ✅ implemented + verified (test.md "RE-M11") · user review pending. External enrichment (company data, socials) not done: needs an approved data provider |

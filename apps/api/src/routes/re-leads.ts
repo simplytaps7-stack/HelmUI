@@ -185,6 +185,43 @@ reLeadsRouter.get("/export.csv", requireAuth, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// CRM import: RFC 4180 CSV (quoted fields, "" escapes, CRLF). Returns rows of cells.
+export function parseCsv(text: string): string[][] {
+  const rows: string[][] = []; let row: string[] = []; let cell = ""; let q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') q = false; else cell += c; }
+    else if (c === '"' && cell === "") q = true;
+    else if (c === ",") { row.push(cell); cell = ""; }
+    else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
+    else cell += c;
+  }
+  if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter((r) => r.some((x) => x.trim() !== ""));
+}
+const IMPORT_COLS = ["name", "email", "phone", "source", "interest", "budget", "notes", "consent", "stage", "lostReason"] as const;
+reLeadsRouter.post("/import", requireAuth, validateBody(z.object({ csv: z.string().min(1).max(2_000_000) }).strict()), async (req, res, next) => {
+  try {
+    const { leadEnrich, normalizePhone } = await import("../lib/re-lead-tools.js"); const tz = (await getLeadSettings(req.user!.id)).timezone; // normalised before the duplicate check
+    const [head, ...rows] = parseCsv((req.body as { csv: string }).csv.replace(/^\uFEFF/, ""));
+    const idx = (head ?? []).map((h) => IMPORT_COLS.find((c) => c.toLowerCase() === h.trim().toLowerCase()) ?? null);
+    if (!idx.includes("name")) throw rule("invalid_csv", "CSV needs a header row with at least a name column");
+    if (rows.length > 1000) throw rule("too_many_rows", "Import at most 1000 rows at a time");
+    const out = { created: 0, duplicates: [] as { row: number; existingId: unknown }[], errors: [] as { row: number; message: string }[] };
+    for (const [i, r] of rows.entries()) {
+      const rec: Record<string, string> = {}; idx.forEach((c, j) => { const v = (r[j] ?? "").trim(); if (c && v) rec[c] = v; });
+      const parsed = leadCreateSchema.safeParse({ source: "import", ...rec, ...(rec.consent ? { consent: rec.consent.toLowerCase() } : {}), ...(rec.stage ? { stage: rec.stage.toLowerCase() } : {}) });
+      if (!parsed.success) { out.errors.push({ row: i + 2, message: parsed.error.issues.map((x) => `${x.path.join(".")}: ${x.message}`).join("; ") }); continue; }
+      try { const row = await createLead(req.user!, { ...parsed.data, ...(parsed.data.phone ? { phone: normalizePhone(parsed.data.phone, tz) } : {}) }); await leadEnrich(req.user!.id, { leadId: row.id }); out.created++; }
+      catch (e: any) { if (e?.code === "duplicate_lead") out.duplicates.push({ row: i + 2, existingId: e.details?.existingId }); else out.errors.push({ row: i + 2, message: e?.message || "Could not create" }); }
+    }
+    res.json(out);
+  } catch (e) { next(e); }
+});
+reLeadsRouter.post("/outreach", requireAuth, async (req, res, next) => {
+  try { const { leadOutreach } = await import("../lib/re-lead-tools.js"); res.json(await leadOutreach(req.user!.id, req.body)); } catch (e) { next(e); }
+});
+
 reLeadsRouter.get("/assignees", requireAuth, async (req, res, next) => {
   try { res.json({ assignees: await assignableUsers(req.user!.id) }); } catch (e) { next(e); }
 });
