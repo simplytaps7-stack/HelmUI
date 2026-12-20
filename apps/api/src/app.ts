@@ -134,7 +134,7 @@ export function createApp() {
       });
     }
 
-    const openai = new OpenAI({ apiKey: aiConfig.apiKey, ...(aiConfig.baseURL ? { baseURL: aiConfig.baseURL } : {}) });
+    const openai = new OpenAI({ fetch: globalThis.fetch as any /* global fetch honors HTTPS_PROXY (NODE_USE_ENV_PROXY); SDK node-fetch does not */, apiKey: aiConfig.apiKey, ...(aiConfig.baseURL ? { baseURL: aiConfig.baseURL } : {}) });
     const serviceAdapter = new OpenAIAdapter({ openai, model: aiConfig.model });
     const runtime = new CopilotRuntime();
     const handler = copilotRuntimeNodeHttpEndpoint({

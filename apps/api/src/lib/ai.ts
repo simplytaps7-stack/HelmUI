@@ -20,7 +20,7 @@ export type AiCallContext = {
 let cached: OpenAI | null = null;
 export function aiClient() {
   if (!aiConfig.apiKey) throw new AppError({ code: "ai_not_configured", message: "No AI provider configured", status: 503, retryable: false });
-  cached ??= new OpenAI({ apiKey: aiConfig.apiKey, ...(aiConfig.baseURL ? { baseURL: aiConfig.baseURL } : {}), timeout: aiLimits.timeoutMs, maxRetries: aiLimits.maxRetries });
+  cached ??= new OpenAI({ fetch: globalThis.fetch as any /* global fetch honors HTTPS_PROXY (NODE_USE_ENV_PROXY); SDK node-fetch does not */, apiKey: aiConfig.apiKey, ...(aiConfig.baseURL ? { baseURL: aiConfig.baseURL } : {}), timeout: aiLimits.timeoutMs, maxRetries: aiLimits.maxRetries });
   return cached;
 }
 
