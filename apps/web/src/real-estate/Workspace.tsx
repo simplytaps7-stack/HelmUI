@@ -708,6 +708,8 @@ export default function Workspace() {
                     <div style={{marginTop:14}}><b style={{fontSize:11}}>Recent lead messages</b>
                       {(leadCfg.recentSends||[]).slice(0,6).map((a:any)=>(<div className="row" key={a.id}><div><b style={{fontSize:11}}>{a.title}</b><small style={{display:'block',color:'#999',fontSize:9,marginTop:4}}>{a.detail}</small></div><span className="pill">{a.send}</span></div>))}
                       {!(leadCfg.recentSends||[]).length && <div className="row"><span style={{fontSize:11,color:'#777'}}>No lead messages yet.</span></div>}</div>
+                    <div className="actions" style={{marginTop:12}}><button className="btn light" onClick={async()=>{ try { const r=await api.post<any>('/v1/re/settings/run-follow-ups',{}); await loadLeadCfg(); await loadAll(); toast(`Follow-ups run: ${r.processed} lead${r.processed===1?'':'s'} due.`); } catch(e:any){ toast(e?.message||'Could not run follow-ups.'); } }}>Run due follow-ups now</button><button className="btn light" onClick={async()=>{ try { setLeadCfg(await api.post<any>('/v1/re/settings/reset',{})); toast('Lead automation reset to defaults.'); } catch(e:any){ toast(e?.message||'Could not reset.'); } }}>Reset to defaults</button></div>
+                    <p style={{fontSize:10,color:'#888',lineHeight:1.7,marginTop:8}}>Follow-ups run automatically every minute: touches on days 1, 3, 7, 14, 30, 60 and 90, then the lead rests as dormant and is re-engaged after 90 days. Lead audit history is kept for a year.</p>
                   </>}
                 </div>
                 <div className="panel"><h2 className="panel-title">Workspace activity</h2>

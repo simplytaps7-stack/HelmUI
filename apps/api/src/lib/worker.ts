@@ -103,8 +103,14 @@ const handlers: Record<string, Handler> = {
   "harness2.playbook": handleHarness2Playbook,
 };
 
+let lastCadenceCheck = 0;
 let lastScheduleCheck = 0;
 export async function runWorkerOnce(workerId = `worker_${process.pid}`) {
+  if (Date.now() - lastCadenceCheck > 60_000) { // lead follow-up/nurture/recycling cadence, at most once a minute
+    lastCadenceCheck = Date.now();
+    const { runLeadCadence } = await import("./re-lead-tools.js");
+    await runLeadCadence().catch((err) => logger.error({ err }, "lead cadence run failed"));
+  }
   if (Date.now() - lastScheduleCheck > 15_000) { // scheduled playbooks: cheap check, at most every 15s
     lastScheduleCheck = Date.now();
     const { runDueSchedules } = await import("./playbook-schedule.js");

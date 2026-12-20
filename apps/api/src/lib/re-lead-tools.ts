@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, eq, gte, inArray, notInArray, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lte, notInArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../db/client.js";
 import { actionAudits, actions, activityEntries, playbooks, playbookVersions, reLeads, reProperties, users } from "../db/schema.js";
@@ -143,7 +143,7 @@ export async function sendGuardrails(lead: typeof reLeads.$inferSelect, channel:
     { check: "kill_switch", pass: !cfg.paused, detail: cfg.paused ? "Lead automation paused by owner" : "Automation active" },
     { check: "consent", pass: lead.consent !== "opted_out" && lead.contactState !== "opted_out", detail: lead.consent === "opted_out" || lead.contactState === "opted_out" ? "Lead opted out" : `Consent ${lead.consent}` },
     { check: "reachable", pass: reachable && lead.contactState !== "invalid", detail: reachable ? `${channel} address present` : `No valid ${channel === "email" ? "email" : "phone"}` },
-    { check: "lead_open", pass: !FINAL.has(lead.stage), detail: `Stage ${lead.stage}` },
+    { check: "lead_open", pass: lead.stage !== "won" && lead.stage !== "lost", detail: `Stage ${lead.stage}` }, // dormant may be re-engaged (recycling); consent is checked separately
     { check: "send_window", pass: hour >= cfg.sendStartHour && hour < cfg.sendEndHour, detail: `${String(hour).padStart(2, "0")}:00 ${cfg.timezone} (allowed ${cfg.sendStartHour}:00-${cfg.sendEndHour}:00)` },
     { check: "frequency_cap", pass: n < cfg.maxSendsPer24h, detail: `${n}/${cfg.maxSendsPer24h} sends in last 24h` },
   ];
@@ -243,7 +243,7 @@ export const LEAD_PLAYBOOKS = [{
     { id: "match", kind: "api", title: "Match available inventory", inputs: { tool: "lead_match_properties", input: { leadId: L, limit: 3 } } },
     { id: "assign", kind: "api", title: "Assign owner", inputs: { tool: "lead_assign", input: { leadId: L } } },
     { id: "respond", kind: "api", title: "First response (guardrailed send)", inputs: { tool: "lead_send_message", input: { leadId: L } } },
-    { id: "next", kind: "api", title: "Set next action", inputs: { tool: "lead_set_next_action", input: { leadId: L, nextAction: "{{steps.qualify.output.output.lead.nextAction}}", dueInHours: 1 } } },
+    { id: "next", kind: "api", title: "Set next action", inputs: { tool: "lead_set_next_action", input: { leadId: L, nextAction: "{{steps.qualify.output.output.lead.nextAction}}", dueInHours: 24 } } },
   ],
 }];
 // shortcut: no unique constraint, two concurrent first uses could install twice; add a unique index on (user_id, leadCatalogCode) if that shows up.
@@ -259,4 +259,63 @@ export async function ensureLeadPlaybooks(userId: string) {
     await getDb().insert(playbookVersions).values({ id: newId("pbv"), playbookId: id, userId, version: 1, name: pb.name, description: pb.description, status: "published", steps: pb.steps, metadata, createdAt: now } as any);
   }
   if (have.size < LEAD_PLAYBOOKS.length) cacheDel(playbookCacheKey(userId));
+}
+
+// ---------- follow-up / nurture / recycling cadence (M5) ----------
+// Touch k is due CADENCE_DAYS[k] days after the cadence started; the first response itself belongs to intake (A1).
+export const CADENCE_DAYS = [1, 3, 7, 14, 30, 60, 90];
+export const RECYCLE_AFTER_DAYS = 90;
+const CADENCE_STAGES = ["new", "contacting", "contacted", "qualified", "nurturing", "viewing", "offer", "closing", "dormant"];
+const STOP_CHECKS = new Set(["consent", "reachable", "lead_open"]);
+const DAY = 86_400_000;
+export function followUpBody(lead: { name: string; interest: string; stage: string }, step: number) {
+  const first = lead.name.split(/\s+/)[0] || "there"; const what = lead.interest ? ` about ${lead.interest}` : "";
+  if (lead.stage === "dormant") return `Hi ${first}, it's been a while since we spoke${what}. Prices and availability have moved; would you like a short update with current options?`;
+  if (lead.stage === "viewing") return `Hi ${first}, following up on your viewing${what}. What did you think, and would you like to see similar options?`;
+  if (lead.stage === "offer" || lead.stage === "closing") return `Hi ${first}, checking in on next steps${what}. Is there anything you need from me to move forward?`;
+  if (step <= 1) return `Hi ${first}, just following up on your enquiry${what}. Are you still looking? I can share options that match.`;
+  return `Hi ${first}, a quick check-in${what}. If your plans have changed just let me know; otherwise I'm happy to send new matches.`;
+}
+// Runs due follow-ups. Paused owners are skipped without touching their schedule. ownerId limits the run to one owner (manual "run now").
+export async function runLeadCadence(now = new Date(), ownerId?: string) {
+  const due = await getDb().select().from(reLeads)
+    .where(and(lte(reLeads.nextFollowUpAt, now), inArray(reLeads.stage, CADENCE_STAGES), ownerId ? eq(reLeads.userId, ownerId) : undefined))
+    .orderBy(asc(reLeads.nextFollowUpAt)).limit(200);
+  const paused = new Map<string, boolean>();
+  const results: { leadId: string; outcome: string; detail: string }[] = [];
+  for (const lead of due) {
+    if (!paused.has(lead.userId)) paused.set(lead.userId, (await getLeadSettings(lead.userId)).paused);
+    if (paused.get(lead.userId)) { results.push({ leadId: lead.id, outcome: "skipped", detail: "automation paused" }); continue; }
+    const actor = await actorFor(lead.userId);
+    const c = lead.cadence ?? {}; const step = c.step ?? 0; const recycled = c.recycled ?? 0;
+    const startedAt = c.startedAt ? new Date(c.startedAt) : lead.firstResponseAt ?? lead.createdAt;
+    const r: any = await leadSendMessage(lead.userId, { leadId: lead.id, subject: `Following up${lead.interest ? `: ${lead.interest}` : ""}`.slice(0, 300), body: followUpBody(lead, step) }, `cadence:${lead.id}:${recycled}:${step}`);
+    const blocked: string[] = r.status === "blocked" ? r.blockedBy ?? [] : [];
+    const stop = blocked.filter((b) => STOP_CHECKS.has(b));
+    let update: Parameters<typeof updateLead>[2]; let cadence = { ...c, startedAt: startedAt.toISOString() }; let outcome: string;
+    if (stop.length) {
+      update = { nextFollowUpAt: null, nextAction: `Follow-up stopped: ${stop.join(", ")}` }; cadence = { ...cadence, stoppedReason: stop.join(",") }; outcome = "stopped";
+    } else if (blocked.length) {
+      const hours = blocked.includes("frequency_cap") ? 24 : 1; // send_window -> retry next hour
+      update = { nextFollowUpAt: new Date(now.getTime() + hours * 3600_000).toISOString() }; outcome = "deferred";
+    } else if (lead.stage === "dormant") {
+      update = { stage: "nurturing", nextAction: "Recycled: re-engagement touch sent; nurture restarted", nextFollowUpAt: new Date(now.getTime() + CADENCE_DAYS[1] * DAY).toISOString() };
+      cadence = { step: 1, startedAt: now.toISOString(), recycled: recycled + 1 }; outcome = "recycled";
+    } else {
+      const next = step + 1; const note = r.status === "sent" ? "" : ` (last touch ${r.status})`;
+      if (next < CADENCE_DAYS.length) {
+        const at = Math.max(startedAt.getTime() + CADENCE_DAYS[next] * DAY, now.getTime() + 3600_000);
+        update = { nextFollowUpAt: new Date(at).toISOString(), nextAction: `Follow-up ${next + 1}/${CADENCE_DAYS.length} scheduled${note}` };
+      } else if (["viewing", "offer", "closing"].includes(lead.stage)) {
+        update = { nextFollowUpAt: null, nextAction: `90-day follow-up complete; review the ${lead.stage} manually${note}` };
+      } else {
+        update = { stage: "dormant", nextFollowUpAt: new Date(now.getTime() + RECYCLE_AFTER_DAYS * DAY).toISOString(), nextAction: `90-day nurture complete; recycle in ${RECYCLE_AFTER_DAYS} days${note}` };
+      }
+      cadence = { ...cadence, step: next }; outcome = `touch ${step + 1}: ${r.status}`;
+    }
+    await updateLead(actor, lead.id, update);
+    await getDb().update(reLeads).set({ cadence }).where(eq(reLeads.id, lead.id));
+    results.push({ leadId: lead.id, outcome, detail: blocked.join(", ") || r.status });
+  }
+  return { processed: results.length, results };
 }

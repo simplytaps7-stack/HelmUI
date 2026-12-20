@@ -320,3 +320,10 @@ UI follow-up (2026-12-08): Node detail panel now includes action/input, executio
 |---|---|---|
 | `GET /v1/re/settings` | `{settings{timezone,sendStartHour,sendEndHour,maxSendsPer24h,assignMode,assignRules[],paused}, assignees[], recentSends[]}` | test_re_settings 18/18 |
 | `PATCH /v1/re/settings` | partial update; `400 invalid_send_window`, `400 invalid_assignee`, zod 400 for bad tz/cap; `assignedUserId:"me"` resolves to caller; pause changes logged to Activity | same |
+
+### RE-M5 - Cadence (2026-12-20)
+| Endpoint | Behaviour | Evidence |
+|---|---|---|
+| `POST /v1/re/settings/run-follow-ups` | Runs caller's due follow-ups now -> `{processed, results[{leadId,outcome,detail}]}` (outcome: touch N: status / deferred / stopped / recycled / skipped). Worker runs all owners every minute | test_re_cadence 10/10 |
+| `POST /v1/re/settings/reset` | Settings back to defaults, automation resumed, logged | same |
+| Lead DTO | adds `cadence {step, startedAt, recycled, stoppedReason}` | same |

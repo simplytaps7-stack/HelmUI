@@ -939,3 +939,12 @@ Scope: `Docs/real estate/helm-agent-workspace-complete.html`, `helm-broker-princ
 | RE-M4-02 | Settings API: defaults, validation (window order, time zone, cap, rule assignee), send-window guardrail follows settings, pause via settings + Activity log, recent sends, keyword routing (member + "me"), owner_only and lowest_load modes, per-owner isolation | PASS | `payload_api/re_leads/test_re_settings.py` 18/18 |
 | RE-M4-03 | UI: pause/resume, cap change, add rule persisted server-side; Chat sessions panel lists threads; no page errors | PASS | `payload_api/re_leads/ui_m4_controls.cjs`; screenshots m4-lead-automation.png, m4-chat-sessions.png |
 | RE-M4-04 | Regression | PASS | test_re_leads 40/40, test_re_lead_tools 20/20 |
+
+## RE-M5 Follow-up / nurture / recycling + reset + retention (2026-12-20)
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| RE-M5-01 | Migration 0031; API + web typecheck/build | PASS | exit 0 |
+| RE-M5-02 | Cadence: touch 1 -> next at day 3 with honest "last touch not_configured"; not-due untouched; 7 touches -> dormant + recycle in 90d; dormant due -> nurturing (recycled 1); opted-out -> stopped; outside window -> deferred 1h; paused -> skipped untouched; other owner's run isolated; reset -> defaults | PASS | `payload_api/re_leads/test_re_cadence.py` 10/10 (first run found the dormant re-engagement bug, fixed) |
+| RE-M5-03 | Retention: generic activity purged after 7d, lead audit kept until 365d, purged after | PASS | `apps/api/scripts/check-lead-retention.ts` |
+| RE-M5-04 | UI: Run due follow-ups now + Reset to defaults buttons work, no page errors | PASS | `payload_api/re_leads/ui_m4_controls.cjs` |
+| RE-M5-05 | Regression | PASS | test_re_leads 40/40, test_re_lead_tools 20/20, test_re_settings 18/18, step14 32/32 |

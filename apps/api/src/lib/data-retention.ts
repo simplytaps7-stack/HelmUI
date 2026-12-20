@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { lt, inArray } from "drizzle-orm";
+import { and, lt, inArray, not, or, sql, type SQL } from "drizzle-orm";
 import { getDb } from "../db/client.js";
 import { logger } from "./logger.js";
 import {
@@ -14,6 +14,13 @@ import {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const DATA_RETENTION_DAYS = Math.max(1, Number(process.env.DATA_RETENTION_DAYS || 7));
+// Lead audit trail (sends, blocks, stage changes, pause) and lead send receipts outlive generic data: Autonomy policy v2 requires full audit.
+export const RE_AUDIT_RETENTION_DAYS = Math.max(DATA_RETENTION_DAYS, Number(process.env.RE_AUDIT_RETENTION_DAYS || 365));
+const LEAD_AUDIT_KEEP: Record<string, () => SQL> = {
+  activity_entries: () => sql`${activityEntries.metadata}->>'kind' like 're_lead%'`,
+  actions: () => sql`${actions.id} like 'action_lead_%'`,
+  action_audits: () => sql`${actionAudits.actionId} like 'action_lead_%'`,
+};
 export const DATA_PURGE_ON_STARTUP = process.env.DATA_PURGE_ON_STARTUP !== "false";
 export const DATA_PURGE_INTERVAL_MS = Math.max(60_000, Number(process.env.DATA_PURGE_INTERVAL_MS || DAY_MS));
 
@@ -84,7 +91,10 @@ export async function purgeExpiredGeneratedData(now = new Date()): Promise<Recor
   const deleted: Record<string, number> = {};
   for (const t of RETENTION_TABLES) {
     try {
-      const rows = await db.delete(t.table).where(lt(t.col, cutoff)).returning({ id: (t.table as any).id });
+      const keep = LEAD_AUDIT_KEEP[t.name];
+      const leadCutoff = new Date(now.getTime() - RE_AUDIT_RETENTION_DAYS * DAY_MS);
+      const where = keep ? and(lt(t.col, cutoff), or(not(keep()), lt(t.col, leadCutoff))) : lt(t.col, cutoff);
+      const rows = await db.delete(t.table).where(where).returning({ id: (t.table as any).id });
       deleted[t.name] = rows.length;
     } catch (err: any) {
       deleted[t.name] = -1;

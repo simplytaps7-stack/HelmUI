@@ -1013,6 +1013,7 @@ export const reLeads = pgTable("re_leads", {
   slaDueAt: timestamp("sla_due_at", { withTimezone: true }),
   firstResponseAt: timestamp("first_response_at", { withTimezone: true }),
   lastContactAt: timestamp("last_contact_at", { withTimezone: true }),
+  cadence: jsonb("cadence").$type<{ step?: number; startedAt?: string; stoppedReason?: string; recycled?: number }>().notNull().default({}),
   lastActivityAt: timestamp("last_activity_at", { withTimezone: true }).notNull().defaultNow(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

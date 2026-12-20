@@ -56,7 +56,7 @@ export function leadDto(r: LeadRow, actorId?: string) {
   return { id: r.id, ownerUserId: r.userId, assignedUserId: r.assignedUserId ?? null, access: actorId && r.userId !== actorId ? "assignee" : "owner",
     name: r.name, email: r.email, phone: r.phone, interest: r.interest, budget: r.budget, source: r.source, stage: r.stage, notes: r.notes,
     priority: r.priority, contactState: r.contactState, consent: r.consent, score: r.score ?? null, scoreReasons: r.scoreReasons, qualification: r.qualification,
-    nextAction: r.nextAction, lostReason: r.lostReason,
+    nextAction: r.nextAction, lostReason: r.lostReason, cadence: r.cadence,
     slaDueAt: r.slaDueAt?.toISOString() ?? null, firstResponseAt: r.firstResponseAt?.toISOString() ?? null, lastContactAt: r.lastContactAt?.toISOString() ?? null,
     nextFollowUpAt: r.nextFollowUpAt?.toISOString() ?? null, lastActivityAt: r.lastActivityAt.toISOString(), createdAt: r.createdAt.toISOString(), updatedAt: r.updatedAt.toISOString() };
 }
@@ -221,6 +221,18 @@ async function settingsPayload(userId: string) {
 }
 reLeadSettingsRouter.get("/", requireAuth, async (req, res, next) => {
   try { res.json(await settingsPayload(req.user!.id)); } catch (e) { next(e); }
+});
+reLeadSettingsRouter.post("/reset", requireAuth, async (req, res, next) => {
+  try {
+    await getOrCreatePreferences(req.user!.id);
+    await getDb().update(userPreferences).set({ leadSettings: {}, leadAutomationPaused: false, updatedAt: new Date() }).where(eq(userPreferences.userId, req.user!.id));
+    await getDb().insert(activityEntries).values({ id: newId("act"), userId: req.user!.id, title: "Lead automation reset to defaults", detail: "", status: "info", taskId: null, actionId: null, metadata: { kind: "re_lead_settings" } } as any);
+    res.json(await settingsPayload(req.user!.id));
+  } catch (e) { next(e); }
+});
+// Run due follow-ups now for the caller's own leads (the worker also runs them every minute).
+reLeadSettingsRouter.post("/run-follow-ups", requireAuth, async (req, res, next) => {
+  try { const { runLeadCadence } = await import("../lib/re-lead-tools.js"); res.json(await runLeadCadence(new Date(), req.user!.id)); } catch (e) { next(e); }
 });
 reLeadSettingsRouter.patch("/", requireAuth, validateBody(settingsSchema), async (req, res, next) => {
   try {
