@@ -142,7 +142,31 @@
 - Docs/search: S3-compatible storage + signed URLs + virus scan; Postgres FTS now, pgvector later.
 - Ops/security: OTel/Sentry/alerts, secrets manager/KMS, RBAC/ABAC, audit export/SIEM, WAF/rate limits, CI/CD+IaC, backups/DR, feature flags.
 
-## 4. Execution order (next)
+## 4. Planned to implement (execution backlog)
+
+| Priority | Planned to implement | Status now | Output/evidence required |
+|---|---|---|---|
+| P0 | RE-L2D-0 Data hardening (owner, consent/opt-out/DNC, dedupe keys, next action+due time, lost reason, SLA/source/assignment/audit fields) | Planned | migration + API validation + tests + docs |
+| P0 | RE-L2D-1 A2 Lead intake vertical slice (capture->dedupe->qualify->draft->approval->send/log->next follow-up) | Planned | durable run + approval pause/resume + UI evidence |
+| P1 | `/workflow` command/picker + real-time stepper in chat (A1-A14/B1-B15 catalog) | Planned | runnable workflow from chat + live step states |
+| P1 | Lead Activity section + attention queue (Needs attention/Approvals/Overdue/Failed/All) + notifications | Planned | lead timeline, queue, links to run/audit IDs |
+| P1 | Assignment/routing (B3/B2), SLA timers/escalation, broker override, agent task tracking | Planned | unassigned queue, reassignment audit, SLA alerts |
+| P1 | WhatsApp Business agent (official API/webhooks/templates/consent) with approval-gated sends | Planned | inbound/outbound flow + opt-out enforcement |
+| P1 | Live Inventory match/shortlist (property_match over `re_properties`) | Partial base | shortlist in chat/lead profile, verified availability |
+| P1 | Follow-up/nurture/recycling (90-day, stage rules, stop conditions) | Planned | scheduler + no-duplicate sends + opt-out stop |
+| P1 | Voice AI speed-to-lead (Twilio/LiveKit/Deepgram/TTS) | Planned | call flow + transcript + approval/handoff rules |
+| P2 | Viewing/meeting/offer/close evidence (Won verified, no auto-close) | Planned | viewing/offer records + close checklist |
+| P2 | AI-vs-human + source/SLA/funnel dashboards | Planned | cohort metrics with definitions/sample size |
+| P2 | Enrichment + cold outreach (approved/compliant only) | Planned | provenance-tagged enrichment + consent/caps |
+| P2 | External CRM sync (HubSpot/Salesforce/Zoho) | Planned | idempotent adapter + field mapping/conflict log |
+| P2 | Broker god's-eye real-time map (broker-only) | Planned | map layers + live events + consent-gated location |
+| P2 | RE-UI-EXEC-1 CopilotKit generative flow + Motion pointer + behind-the-scenes audit panel | Planned | live trace UI + replay/guided pointer + verified evidence |
+| P2 | Memory M1-M5 (structured store, API, retrieval, governance, optional pgvector) | Planned (only `remember` note exists) | `/v1/memory` + governed prompt injection + tests |
+| P2 | Self-improvement expansion (autonomous governed loop for skills/tools/prompts/memory/workflows/evals) | Planned (Harness 2 foundation exists) | improvement_* + memory_* + eval_* tools with draft/approval gates |
+| P2 | Notifications/attention channels (Web Push/Windows toast/email digest/preferences) | Planned | user-enabled channels + rate limits |
+| P3 | Prod hardening (RBAC/ABAC, KMS, OTel/Sentry, CI/CD/IaC, backups/DR, load/security tests) | Planned | production checklist evidence |
+
+## 5. Execution order (next)
 
 1. **RE-L2D-0** data hardening (owner/consent/dedupe/next-action/SLA fields, rules).
 2. **RE-L2D-1 A2 vertical slice** (intake -> dedupe -> qualify -> draft -> approval -> send/log -> next action).
