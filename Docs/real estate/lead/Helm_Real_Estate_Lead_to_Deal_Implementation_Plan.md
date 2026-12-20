@@ -1096,6 +1096,36 @@ tile or every channel.
 
 **Execution order (practical):** 1) Lead system + capture + qualification facts (P0) -> 2) chat workflow slice A2 + follow-up tasks -> 3) Live Inventory match -> 4) WhatsApp/call channel MVP with approval/consent -> 5) Speed-to-lead + 90-day nurture + recycling + stage automation -> 6) enrichment/CRM connectors -> 7) AI-vs-human dashboard.
 
+### 15.4 UI / visual layer execution plan (highest attractiveness, presentation-safe)
+
+**Priority:** highest attractiveness with simple, clean, non-messy flow. Presentation quality is a release gate.
+
+| UI component (visual layer) | Purpose | Tech (planned) |
+|---|---|---|
+| Chat Execution Plan card | Shows command intent, steps, autonomous vs approval before run | CopilotKit Generative UI + existing chat cards |
+| Live workflow flow/stepper | Real-time generative diagram: queued/running/waiting approval/done/failed | CopilotKit Generative UI + SSE/WebSocket trace events |
+| Behind-the-scenes audit panel | Timeline/Tool calls/Model calls/Safety(Hachi)/Approvals/Audit/Self-improvement tabs | React panel + SSE/WebSocket + existing audit/run events |
+| Approval preview card | Preview/edit/approve/decline external action with evidence/risk | Existing action card pattern + CopilotKit card |
+| Lead Activity queue | Needs-attention/Approvals/Overdue/Failed/All with evidence links | React table/cards + filters + activity/notification APIs |
+| Broker god's-eye map (broker-only) | Real-time portfolio map (street/satellite -> area/city) with lead/property/viewing/SLA heat | Mapbox GL JS/MapLibre (+ deck.gl optional) + live events |
+| Agent/Broker dashboards | Role-specific KPI cards, priority queue, pipeline, calendar/decision desk | Existing workspace cards/charts, refined for clarity |
+| Motion pointer/guided replay | Pointer moves/clicks target with ripple/highlight/state change (demo/replay/guidance) | Motion (motion.dev, Motion for React) |
+| Micro-animations (subtle) | Running pulse, active-path flow, approval lock/unlock, success check, error shake, map pin drop; optional small confetti once | Motion/Framer Motion + CSS (respect `prefers-reduced-motion`) |
+
+**Visual rules (must follow):**
+- Simple flow, clear cards, strong spacing/typography, no clutter, no noisy animation.
+- One primary action per card; status colors consistent; evidence always visible.
+- Attractive but calm: motion explains state, never distracts.
+- Mobile/desktop responsive; dark/light compatible if theme exists.
+
+**Rollback plan (mandatory for every visual/UI change):**
+1. **Before change:** record affected files/components, current behavior, and baseline screenshot/preview note.
+2. **Isolate change:** prefer isolated component/feature flag/CSS scope; do not mix visual experiment with backend/data migration.
+3. **Implement smallest attractive version:** one surface at a time (card/stepper/map/pointer).
+4. **Review immediately:** after each visual change, report what changed (files + what user will see) and request review before continuing.
+5. **If not good:** revert immediately to last approved visual state (restore/revert files); keep backend/data-safe logic intact.
+6. **No silent visual drift:** no unrelated UI refactors, no hidden style regressions.
+
 ## 16. Acceptance criteria
 
   -----------------------------------------------------------------------

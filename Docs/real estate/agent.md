@@ -34,7 +34,8 @@
 ### 1. Overview (My Dashboard)
 - **Duty:** Start the day knowing what needs action now (leads, follow-ups, viewings, deals).
 - **Nature of work:** Daily triage and execution planning.
-- **What the view looks like:** Greeting + personal focus line; KPI cards (my active leads, new enquiries, active clients, follow-ups due); portfolio hero (“Match the right client to the right home.”); business momentum chart; today’s briefing/insight; leads requiring attention; executive calendar (upcoming viewings/meetings); my next actions.
+- **What the view looks like:** Greeting + personal focus line; KPI cards (my active leads, new enquiries, active clients, follow-ups due); portfolio hero ("Match the right client to the right home."); business momentum chart; today's briefing/insight; leads requiring attention; executive calendar (upcoming viewings/meetings); my next actions.
+- **Scope:** Personal execution dashboard only. Broker-owner real-time god's-eye portfolio map is broker-only and not implemented for agent.
 - **Bigger picture:** Keeps the agent focused on the few actions that move clients toward a decision.
 
 ### 2. Leads & Clients

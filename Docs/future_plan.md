@@ -469,6 +469,52 @@ Goal: real-estate agent can call/receive calls and speak naturally, while Helm e
 | Documents/OCR | Keep PaddleOCR-VL; add S3-compatible object storage + signed URLs + virus scan | Safe document handling |
 | Search/retrieval | Postgres full-text first; pgvector later only for memory/RAG | Simple first, scalable later |
 | Analytics | Postgres materialized views + Metabase/Grafana (internal) | Source/SLA/conversion dashboards |
+| Broker map (owner-only) | Mapbox GL JS/MapLibre + deck.gl (optional 3D) + SSE/WebSocket live events; geocoded properties/leads/viewings | Real-time god's-eye portfolio map on Broker dashboard; agent live-location only with explicit consent |
 | Observability | OpenTelemetry + structured logs + metrics + alerting (Sentry/Grafana stack) | Production debugging/SLOs |
 | Security | Secrets manager/KMS, RBAC, audit export, WAF/rate-limit, dependency scanning | Production readiness |
 | Feature flags/config | DB/env-backed feature flags per tenant/workspace | Safe rollout of voice/channels/workflows |
+| Broker map (owner-only) | Mapbox GL JS/MapLibre + deck.gl (optional 3D) + SSE/WebSocket live events; geocoded properties/leads/viewings | Real-time god's-eye portfolio map on Broker dashboard; agent live-location only with explicit consent |
+| Live execution visual UI | CopilotKit Generative UI (chat-native stepper/diagram/cards) + Motion (motion.dev, Motion for React) + SSE/WebSocket trace stream | Real-time visual flow of command execution, behind-the-scenes actor/model/audit panel, animated pointer replay/click guidance |
+
+### 13.11 Self-improvement execution (autonomous, governed)
+
+**Adopted now (foundation):** Harness 2 (`apps/api/src/lib/harness2.ts`, `harness2-playbooks.ts`) Propose->Probe->Compose for procedure skills/playbooks. Practice runs read-only tools only; side effects simulated. Adopted improvement = draft version (validated + controlled-tested) requiring human approve + publish. Routes: `/v1/procedure-skills/:id/improve` (+ lessons), `/v1/workflow-runs/:id/improve`, `/v1/workflow-runs/:id/suggest-fix`. Procedure-skill lifecycle + success/failure stats; Safety Sentinel scan/install/enable gate (Step 17/18 implemented, sign-off on hold). No autonomous self-modifying production behavior.
+
+**Execution to add (autonomous loop):** observe run/step/tool/approval-edit outcomes -> diagnose root cause -> propose candidate (skill/tool/prompt/memory/workflow/eval) -> probe in sandbox (read-only; side effects simulated) -> score before/after -> auto-apply draft/internal low-risk candidate OR create approval/publish request for risky/prod changes -> log evidence + monitor -> repeat.
+
+| Improves | Autonomous | Human approval |
+|---|---|---|
+| Skills/procedure skills | propose/edit/practice/score/create draft, add eval case | approve/publish/rollback to prod |
+| Tools/registry | detect schema/description failures, propose schema/examples/tests | prod contract/permission/side-effect policy change |
+| Prompts/routing | sandbox A/B candidate + ranking | activate prod prompt/routing |
+| Memory | extract verified facts, dedupe/conflict, decay stale, provenance/TTL | sensitive delete/export, broad policy change |
+| Workflows/playbooks | suggest-fix draft from failed run, simulate | publish/version activation |
+| Evals/guardrails | auto-create regression case from incident | change approval/safety policy |
+
+**New tools to implement:** `improvement_observe_runs`, `improvement_diagnose`, `improvement_propose`, `improvement_probe`, `improvement_score`, `improvement_apply_draft`, `improvement_publish_request`, `improvement_rollback`, `memory_extract`, `memory_dedupe_conflict`, `memory_upsert_candidate`, `memory_forget`, `eval_case_create`, `eval_run`.
+
+**Boundaries:** no external side effect; no prod publish/permission/policy/destructive action without approval; evidence (run IDs, diff, probe score, actor=`system:self-improve`, timestamp); kill switch + rate limit; memory has provenance/TTL/owner scope/no secrets.
+
+### 13.12 Live execution visual (CopilotKit + Motion) — plan
+
+**Goal:** when user gives an order/command, show real-time visual execution in chat: what Helm/agent/models/Hachi do, and a generative flow diagram that updates live.
+
+| Layer | Tech | Purpose |
+|---|---|---|
+| Generative workflow UI | CopilotKit (React) Generative UI / agentic UI components | Chat-native live stepper/diagram/cards: plan -> running -> waiting approval -> done/failed; per-step evidence |
+| Real-time event stream | SSE (existing pattern) or WebSocket + Redis pubsub | Push run/step/tool/model/approval/audit events to UI |
+| Animated pointer/guidance | Motion (motion.dev, Motion for React) | Pointer moves/clicks/taps over UI targets during guided replay/demo; ripple/highlight on action |
+| State model | Run timeline store (Zustand/React state) fed by event stream | Deterministic render from verified events only |
+| Audit source | existing `agent_runs/tool_runs/workflow_runs/action_audits/activity` + trace events | Evidence-backed "done", replay |
+
+**Behavior**
+- Command received -> CopilotKit renders Execution Plan card.
+- Each event updates node state live (queued/running/approval/done/failed/skipped).
+- Motion pointer animates the target control (e.g., Approve/Run/Open Lead) for guided mode or replay; real side effects still require actual user approval/click unless explicitly automated by policy.
+- Tabs: Flow, Timeline, Tool calls, Model calls, Safety (Hachi), Approvals, Audit, Self-improvement.
+
+**Attractive animation ideas (safe, optional):** step-node pulse while running; edge flow particles for active path; approval gate lock/unlock animation; success check draw + subtle confetti (small, once); error shake/red glow; map pin drop for new high-priority lead (Broker map); "thinking" skeleton only while waiting (no fake progress); reduce-motion mode (`prefers-reduced-motion`) to disable pointer/confetti/particles.
+
+**Safety:** visualization is read-only. Pointer animation must not silently trigger destructive/external actions. "Done" only on verified backend event.
+
+**UI visual rule / rollback (mandatory):** highest attractiveness, simple non-messy cards/flow. Before any visual change record baseline; implement isolated smallest change; after change report affected files + what user sees and request review. If not good, revert immediately to last approved visual state (no silent visual drift, no unrelated refactors). Respect `prefers-reduced-motion`.

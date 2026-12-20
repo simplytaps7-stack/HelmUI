@@ -2,9 +2,11 @@
 
 > **Assistant rule:** On every new session, read `implement.md`, `book-apr.md`, `steps.md`, and `test.md` first. Then report: "I remember everything" and summarize current step/status from these files. Always update `implement.md` and `book-apr.md` when work changes. Mark items ✅ only when completed and verified.
 > **Strict pre-work rule:** Before doing anything, read `implement.md` first and follow its rules/doc roles/step flow. Never jump into implementation by yourself. Do not create code, schema, migrations, routes, tests, or tracker updates for a step before the required step documents are prepared and the work is aligned to the current approved step.
-> **Session-start command:** When user says "read implement.md", read `implement.md`, `book-apr.md`, `test.md`, and `Plan_Backend.md`; follow session-start rule: report "I remember everything", summarize current backend status, and tell the next step from `Plan_Backend.md` to execute, referencing `steps.md` for step-wise implementation details, `test.md` for verification checks, and `implement.md` for what is finished.
+> **Session-start command:** When user says "read implement.md", read `implement.md`, `book-api.md`, `test.md`, and `Plan_Backend.md`; follow session-start rule: report "I remember everything", summarize current backend status, and tell the next step from `Plan_Backend.md` to execute, referencing `steps.md` for step-wise implementation details, `test.md` for verification checks, and `implement.md` for what is finished.
 > **Rules lock:** Treat all rules in `implement.md` as read-only by default. Never change/add/remove/reword rules automatically. Only modify rules when I explicitly ask you to change rules; otherwise follow them exactly as written.
-> **Plan source:** `Plan_Backend.md` (repo root) is the original backend implementation plan/order of execution. **Never change anything inside `Plan_Backend.md` unless the user explicitly says ok.** `implement.md` tracks progress/status/memory; `book-apr.md` tracks API-level status/verification; `steps.md` contains step-wise implementation details; `test.md` contains test/checklist cases for implemented work.
+> **Plan source:** `Plan_Backend.md` (repo root) is the original backend implementation plan/order of execution. **Never change anything inside `Plan_Backend.md` unless the user explicitly says ok.** `implement.md` tracks progress/status/memory; `book-api.md` tracks API-level status/verification (`book-apr.md` renamed; keep name in sync); `steps.md` contains step-wise implementation details; `test.md` contains test/checklist cases for implemented work; `approve.md` records physical/user sign-off evidence.
+> **Future/readiness source:** `Docs/future_plan.md` is planning/readiness (not implementation evidence). Real-estate lead-to-deal roadmap: §13 / §13.8-13.10 (RE-L2D-0..6 + module map + voice/tech).
+> **Real-estate/lead source set (must stay aligned):** `Docs/real estate/realestate_planning.md` (workspace lens) -> `Docs/real estate/agent.md` + `broker.md` (role/sections) -> `Docs/real estate/lead/README.md` (rules/non-negotiables) -> `lead/agent|broker/lead_journey.md` + `lead/agent|broker/workflows.md` (A1-A14/B1-B15 flow/catalog) -> `lead/lead_chat.md` (chat execution UX) -> `lead/Helm_Real_Estate_Lead_to_Deal_Implementation_Plan.md` (+docx) (master execution plan §15.3). Visual refs: `lead/Lead_Visual_Journey_Agent_and_Broker.doc`, `lead/*/lead_visual_journey.html|Lead_Journey_Visual.doc`, `real estate/helm-*-complete.html`.
 > **Workflow correction source (follow):** `Docs/workflow_correctoin.md`. Apply its workflow-architecture corrections only within existing workflow Steps 13-16 (no rebuild, no new steps). Keep React Flow as definition/view only; DB+worker deterministic runner executes; approvals pause/resume same run; no duplicate side effects.
 
 ## Branch development model (Developement)
@@ -142,9 +144,95 @@
 - [ ] PENDING (deferred; do later): Production env hardening: `ALLOW_DEV_SESSION=false`, strong secrets, HTTPS/Secure cookies, real Google OAuth env in target environment.
 - [ ] PENDING (deferred; do later): Optional production upgrades (future): S3 storage adapter, semantic/vector search, metrics/tracing exporter, deeper global policy engine, DB-backed session rotation/CSRF token binding, Temporal/external scheduler for distributed workers.
 
+## Docs map (tracked by implement.md) — complete flow
+
+**Bigger goal:** HelmUI = chat-first AI operations workspace. Real-estate domain (active): Agent/Broker lead-to-deal end-to-end (capture -> dedupe/qualify -> assign -> respond/follow-up -> viewing/offer -> verified close). Same engine, role-aware views; external/bulk/money/commit actions require human approval; no "done" without verified evidence.
+
+**Flow (how files work together):** `Plan_Backend.md` (order) + `future_plan.md` (roadmap/readiness) -> domain plan (`real estate/realestate_planning.md` + lead master plan) -> role/journey/workflow/chat docs -> implementation control (`implement.md`) -> step detail (`steps.md`) -> API status (`book-api.md`) -> tests/evidence (`test.md`) -> user sign-off (`approve.md`).
+
+| Doc | Purpose | Lead-linked | Status |
+|---|---|---|---|
+| `Docs/implement.md` | Implementation control/memory/rules/status | Yes | Active (this file) |
+| `Docs/Plan_Backend.md` | Original backend order (read-only unless user ok) | Indirect | Stable/read-only |
+| `Docs/future_plan.md` | Future/readiness + RE lead-to-deal roadmap §13/13.8-13.10 | Yes | Active planning |
+| `Docs/steps.md` | Step-wise implementation details | Indirect (backend) | Active |
+| `Docs/test.md` | Verification checklist/evidence | Indirect | Active |
+| `Docs/book-api.md` | API status/verification | Partial (no lead API rows yet) | Active |
+| `Docs/approve.md` | Physical/user sign-off evidence | Yes (when signed) | Active log |
+| `Docs/real estate/realestate_planning.md` | RE workspace sections + lead execution pointer | Yes | Active |
+| `Docs/real estate/agent.md` | Agent role/sections + lead activity/chat controls | Yes | Active |
+| `Docs/real estate/broker.md` | Broker role/sections + lead activity/chat controls | Yes | Active |
+| `Docs/real estate/lead/README.md` | Lead index + MVP/non-negotiables | Yes | Active |
+| `Docs/real estate/lead/agent/lead_journey.md` | Agent lead journey (flow) | Yes | Active |
+| `Docs/real estate/lead/agent/workflows.md` | Agent workflows A1-A14 + autonomy/approval | Yes | Active |
+| `Docs/real estate/lead/broker/lead_journey.md` | Broker lead journey (flow) | Yes | Active |
+| `Docs/real estate/lead/broker/workflows.md` | Broker workflows B1-B15 + autonomy/approval | Yes | Active |
+| `Docs/real estate/lead/lead_chat.md` | Chat `/workflow` + real-time stepper/approval/audit UX | Yes | Active |
+| `Docs/real estate/lead/Helm_Real_Estate_Lead_to_Deal_Implementation_Plan.md` | Lead master execution plan (phases/gates/acceptance/module map §15.3) | Yes | Active master plan |
+| `Docs/real estate/lead/Helm_Real_Estate_Lead_to_Deal_Implementation_Plan.docx` | Same plan (docx) | Yes | Keep aligned with .md |
+| `Docs/real estate/lead/Lead_Visual_Journey_Agent_and_Broker.doc` | Combined visual journey | Yes | Visual ref |
+| `Docs/real estate/lead/agent/lead_visual_journey.html` / `Lead_Journey_Visual.doc` | Agent visual refs | Yes | Visual ref |
+| `Docs/real estate/lead/broker/lead_visual_journey.html` / `Lead_Journey_Visual.doc` | Broker visual refs | Yes | Visual ref |
+| `Docs/real estate/helm-agent-workspace-complete.html` | Agent workspace UI ref | Yes | Reference |
+| `Docs/real estate/helm-broker-principal-complete.html` | Broker workspace UI ref | Yes | Reference |
+| `Docs/real estate/helm-landing-and-login.html` | Landing/login UI ref | Yes | Reference |
+| `Docs/real estate/helmui_design_prototype.html` | Design prototype ref | Yes | Reference |
+| `Docs/workflow_correctoin.md` | Workflow architecture correction (Steps 13-16) | Substrate | Active rule |
+| `Docs/workflow_step0_baseline_audit.md` | Workflow baseline | Substrate | Audit ref |
+| `Docs/workflow_step1_reliability_report.md` | Workflow reliability | Substrate | Audit ref |
+| `Docs/workflow_step2_runtime_design.md` | Workflow runtime design | Substrate | Audit ref |
+| `Docs/workflwo_creat.md` | Workflow creation notes | Substrate | Ref |
+| `Docs/document_intelligence_b1_b2_plan.md` | Document intelligence B1/B2 plan | No (separate) | Separate plan |
+| `Docs/app.md` | Legacy/broad app context | No | Legacy ref |
+| `Docs/working_api.md` | Legacy API notes | No | Legacy ref |
+| `Docs/doces-apis-.md` | Legacy API notes | No | Legacy ref |
+
+## Where we stand (percentage, 2026-12-20)
+
+_Engineering-readiness estimate from inspected repo/docs (not production proof)._
+
+| Track | % | What is real now | Missing to reach goal |
+|---|---:|---|---|
+| Backend platform (Steps 4-12, auth/DB/routes/safety base) | 78% | Steps 4-12 signed off/implemented; actions/approvals/audit/worker/AI runtime present | Prod hardening, RBAC, full observability/backups/CI, broader tests |
+| Workflow/agent substrate (Steps 13-20, workflow engine, AEX partial) | 72% | Playbooks/runs/recording/flow, workflow steps 0-7 complete+release gate, AEX S1-S10 done, S11-S13 pending; browser/desktop basics; self-improvement foundation (Harness 2 propose/probe/compose, draft+human publish) exists | AEX S11-13, hardened policy/UI polish, full end-user execution proof, autonomous improvement loop expansion (tools/memory/evals), live CopilotKit+Motion execution view |
+| Real-estate workspace base (UI + RE CRUD) | 70% | Agent/Broker landing+workspace, `/v1/re/leads|properties|deals|team`, role-aware nav, chat/activity/notifications plumbing, smoke/regression evidence noted | Role RBAC enforcement, richer real data flows, production hardening, Broker-owner god's-eye map (not agent) |
+| Lead-to-deal end-to-end (RE-L2D) | 15% | Planning/docs complete (journeys, A1-A14/B1-B15, chat flow, master plan §15.3, future §13). Basic lead/property/deal records exist | RE-L2D-0..6 execution: consent/dedupe/owner/SLA, workflow wiring, WhatsApp/voice/call, matching, nurture/recycling, viewing/offer/close evidence, AI-vs-human analytics |
+| **Overall real-estate lead-to-deal goal** | **28%** | Foundation + complete plan | Implement RE-L2D slices with evidence/sign-off |
+
+### Lead-to-deal module status (execution)
+
+| Module | % | Status | Next execution ref |
+|---|---:|---|---|
+| AI Speed to Lead | 0% | Missing | RE-L2D-1/4 + voice §13.9; lead plan §15.3 |
+| AI Qualification | 20% | Partial (fields only) | RE-L2D-0/1 facts+score |
+| Live Inventory match | 25% | Partial (properties CRUD only) | RE-L2D-1/5 matcher/shortlist |
+| WhatsApp AI Agent | 0% | Missing | RE-L2D-1/4 WhatsApp webhook+approval |
+| 90-Day Follow-up | 5% | Missing (runtime only) | RE-L2D-4 nurture scheduler |
+| Lead Enrichment | 0% | Missing | RE-L2D-0/4 approved adapter |
+| Cold Outreach | 0% | Missing | RE-L2D-4 after consent/caps |
+| Lead Recycling | 0% | Missing | RE-L2D-4 stale-lead workflow |
+| Intelligent Automation (stage rules) | 15% | Partial (stages only) | RE-L2D-1/4/5 rule engine |
+| CRM Integration (external) | 5% | Missing (Gmail/Calendar only) | RE-L2D-0/6 adapter sync |
+| Sales Dashboard (AI vs human) | 15% | Partial (basic counts) | RE-L2D-6 cohort metrics |
+
+### Pending technology (not implemented; plan in future_plan.md §13.9-13.10)
+- **Voice/audio (pending):** Twilio/Telnyx + LiveKit Agents/SIP, Silero VAD, Deepgram STT, Cartesia/ElevenLabs TTS, call recording/consent/handoff.
+- **Channels:** WhatsApp Business official API/webhooks/templates, Telegram Bot API, SMS fallback.
+- **CRM/events:** HubSpot/Salesforce/Zoho adapters (idempotent sync), Redis+BullMQ/SQS + outbox/idempotent consumers.
+- **Notifications:** Web Push + Windows toast service, email digest, notification preferences/attention queue.
+- **Broker-owner map (not agent):** Mapbox GL JS/MapLibre + SSE/WebSocket real-time event layer; geocoded properties/leads/viewings; consent-gated live location.
+- **Data safety:** consent/opt-out/DNC enforcement, deterministic dedupe + fuzzy-merge review queue.
+- **Docs/search:** S3-compatible storage + signed URLs + virus scan; Postgres FTS now, pgvector later.
+- **Ops/security:** OpenTelemetry/Sentry/alerts, secrets manager/KMS, RBAC/ABAC, audit export/SIEM, WAF/rate limits, CI/CD+IaC, backups/DR, feature flags.
+- **Self-improvement (adopted foundation + expand):** Harness 2 (Propose->Probe->Compose) exists for skills/playbooks (draft + human publish). Add autonomous observe/diagnose/propose/probe/score/apply-draft loop for skills/tools/prompts/memory/workflows/evals; auto-apply only internal drafts/low-risk memory/evals, require approval for prod publish/permissions/policy/external/destructive actions. Add improvement tools (`improvement_*`, `memory_extract/dedupe/upsert/forget`, `eval_case_create/eval_run`) and rate-limit/kill switch.
+- **Live execution visual UI (planned, not started):** CopilotKit generative UI for real-time workflow diagram/stepper in chat (plan->running->approval->done) driven by SSE/WebSocket execution trace events; live behind-the-scenes panel (User/Helm/Agent/ChatGPT/Claude/Hachi/Harness2/Audit tabs). Motion (motion.dev / Motion for React) animated pointer for guided/replay task clicks (move->tap ripple->state change). Read-only visualization; no auto external side effects.
+
 ## Future steps (planned / remaining)
 - **Steps 0–12:** ✅ signed off (Step 12 signed off 2026-12-07).
 - **Post-Step 12 improvements (deferred):** richer mail/calendar UI+full provider coverage, S3 adapter, semantic search, metrics/tracing, stronger policy/session rotation, distributed scheduler.
+- **Real-estate lead-to-deal (next domain priority):** RE-L2D-0 data model hardening -> RE-L2D-1 A2 intake vertical slice (per lead master plan section 15.3 / future_plan.md section 13). Track in steps.md/test.md/book-api.md/approve.md; no code before step docs + approved step.
+- **Live execution visual (planned):** CopilotKit generative flow/stepper in chat + SSE/WebSocket trace stream + Motion.dev animated pointer replay/guidance; behind-the-scenes actor/model/safety/audit panel. Track as RE-UI-EXEC-1 (docs/steps first).
+- **Visual/UI safety rule (mandatory):** highest attractiveness, simple non-messy flow/cards. Before any visual change: capture baseline (files/screenshot/note). After each visual change: report affected files + what user sees + ask for review. If not good: revert immediately to last approved visual state. No silent visual drift; no mixed unrelated refactors; prefer isolated component/feature flag. Respect `prefers-reduced-motion`.
 ## Known follow-ups / risks
 - Step 1 Google Sign-In for Helm app access is implemented and was verified working by user (2026-12-06); production still needs correct env/redirect in target deployment.
 - Composio Gmail/Calendar tool/action slugs and v3 execute payloads may vary by tenant/API version; routes include fallbacks but live verification needed when switching accounts/providers.
@@ -427,7 +515,7 @@ AEX is complete only when all three Playbook creation sources can execute throug
 - [x] Loader gate: bundled/local allowlisted source only (MVP). Only Sentinel-approved skills listed/loaded; no ClawHub/git/URL install in MVP.
 - [x] Agent tools/API (owner-scoped): `skills_list` / `skill_view` wired through Step 11 registry (`apps/api/src/routes/agent-tools.ts`). Approved-only, bounded, Zod-validated, no side effects, no Step 3 bypass; content marked untrusted.
 - [x] Audit/provenance: JSON scan report metadata persisted to `apps/api/.data/skill-scans/` (source/hash/files/findings/score/decision/scanner version/time). No secret content logged.
-- [x] Verification: API typecheck/build PASS; web typecheck PASS; `payload_api/step17/test_step17.py` => 17/17 PASS (benign allowed; malicious blocked: injection, exfil, shell/download, base64 obfuscation, traversal, binary; auth/404/validation/no-leak). Evidence in `Docs/test.md`/`Docs/book-apr.md`. Physical sign-off P17-01 pending (on hold).
+- [x] Verification: API typecheck/build PASS; web typecheck PASS; `payload_api/step17/test_step17.py` => 17/17 PASS (benign allowed; malicious blocked: injection, exfil, shell/download, base64 obfuscation, traversal, binary; auth/404/validation/no-leak). Evidence in `Docs/test.md`/`Docs/book-api.md`. Physical sign-off P17-01 pending (on hold).
 
 ### Step 18 - Controlled install/enable + hardening (implemented, sign-off on hold)
 - [x] Gate: Step 17 implemented + Step 18 docs prepared before code (2026-12-09: `Docs/steps.md` Step 18, `Docs/test.md` S18, `Docs/approve.md` A18/P18).

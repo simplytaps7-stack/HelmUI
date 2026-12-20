@@ -16,7 +16,7 @@
 
 | Section | Impact | Lead execution change |
 |---|---|---|
-| 1. Overview (My business at a glance) | High | Command KPIs, unassigned/SLA breach/approval-needed attention summary |
+| 1. Overview (My business at a glance) | High | Command KPIs, unassigned/SLA breach/approval-needed attention summary, real-time portfolio map (god's-eye) |
 | 2. Leads & Clients (Leads & Organisation / contacts) | Primary | Assignment/ownership, consent, dedupe, org-wide lead view |
 | 3. Properties | Medium | Portfolio/inventory readiness for matching and mandates |
 | 4. Deals & Sales | High | Pipeline, won verification, revenue attribution tied to lead |
@@ -34,7 +34,8 @@
 ### 1. Overview (My business at a glance)
 - **Duty:** Review business pulse and decide where leadership attention is needed today.
 - **Nature of work:** Daily/weekly executive scan; prioritise, delegate, unblock.
-- **What the view looks like:** Greeting + executive focus line; KPI cards (enterprise opportunities, managed portfolio, strategic mandates, follow-ups due); portfolio hero (“Build the right relationships. Move the market.”); business momentum chart; principal briefing/insight; relationships requiring attention; executive calendar; principal’s decision desk with approvals.
+- **What the view looks like:** Greeting + executive focus line; KPI cards (enterprise opportunities, managed portfolio, strategic mandates, follow-ups due); portfolio hero ("Build the right relationships. Move the market."); business momentum chart; principal briefing/insight; relationships requiring attention; executive calendar; principal's decision desk with approvals.
+- **God's-eye portfolio map (Broker owner only):** Real-time map on dashboard (street/satellite -> area/city god's-eye). Layers: properties, lead hotspots, viewing appointments, deal/value heat, SLA/attention markers; filters synced with dashboard (status, owner, SLA, date). Live updates from backend events (SSE/WebSocket). Agent live-location only with explicit consent; not shown to agents by default.
 - **Bigger picture:** Confirms the brokerage is moving in the right direction and surfaces only the decisions that need the principal.
 
 ### 2. Leads & Clients (Leads & Organisation / contacts)

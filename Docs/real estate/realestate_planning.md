@@ -33,6 +33,7 @@ Business overview and priorities for your real estate workspace.
 - Active deals
 - AI-generated business insights
 - Tasks requiring your attention
+- Broker/Owner only: real-time portfolio map (street/satellite to god's-eye) for properties/leads/viewings/SLA heat; not for agent workspace
 
 ### Leads & Clients
 Manage buyers, sellers, and prospects in one place.
