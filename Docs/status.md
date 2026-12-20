@@ -149,6 +149,7 @@
 | P0 | RE-L2D-0 Data hardening (owner, consent/opt-out/DNC, dedupe keys, next action+due time, lost reason, SLA/source/assignment/audit fields) | Planned | migration + API validation + tests + docs |
 | P0 | RE-L2D-1 A2 Lead intake vertical slice (capture->dedupe->qualify->draft->approval->send/log->next follow-up) | Planned | durable run + approval pause/resume + UI evidence |
 | P1 | `/workflow` command/picker + real-time stepper in chat (A1-A14/B1-B15 catalog) | Planned | runnable workflow from chat + live step states |
+| P1 | Chat Browser/Computer toggle control + persistent chat session history (session list, reopen/resume, retained messages/history per workspace) | Planned | toggle UI + persisted session history + restore evidence |
 | P1 | Lead Activity section + attention queue (Needs attention/Approvals/Overdue/Failed/All) + notifications | Planned | lead timeline, queue, links to run/audit IDs |
 | P1 | Assignment/routing (B3/B2), SLA timers/escalation, broker override, agent task tracking | Planned | unassigned queue, reassignment audit, SLA alerts |
 | P1 | WhatsApp Business agent (official API/webhooks/templates/consent) with approval-gated sends | Planned | inbound/outbound flow + opt-out enforcement |

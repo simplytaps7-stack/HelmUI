@@ -495,6 +495,13 @@ Goal: real-estate agent can call/receive calls and speak naturally, while Helm e
 
 **Boundaries:** no external side effect; no prod publish/permission/policy/destructive action without approval; evidence (run IDs, diff, probe score, actor=`system:self-improve`, timestamp); kill switch + rate limit; memory has provenance/TTL/owner scope/no secrets.
 
+### 13.12 Chat browser/computer session UX (planned)
+
+- **Chat controls:** add a single Browser/Computer toggle button in chat (clear active mode state) instead of ambiguous separate controls; keep start/stop actions explicit.
+- **Persistent session history:** add session history panel/section for chat sessions (including browser/computer sessions): list past sessions, status, timestamps, last thread/context, reopen/resume where possible, retain messages/run context per workspace/user.
+- **Data/behavior:** persist session metadata + history links in DB (owner-scoped), restore on reload/login, keep audit IDs; do not lose running/completed session context after navigation.
+- **UI rule:** additive, isolated component; no disturbance to existing chat layout; visual rollback rule applies.
+
 ### 13.12 Live execution visual (CopilotKit + Motion) — plan
 
 **Goal:** when user gives an order/command, show real-time visual execution in chat: what Helm/agent/models/Hachi do, and a generative flow diagram that updates live.
