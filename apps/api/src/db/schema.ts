@@ -24,6 +24,7 @@ export const userPreferences = pgTable("user_preferences", {
   theme: varchar("theme", { length: 32 }).notNull().default("paper"),
   autoWorkflowRecording: boolean("auto_workflow_recording").notNull().default(false),
   workspaceRole: varchar("workspace_role", { length: 32 }).notNull().default("agent"),
+  leadAutomationPaused: boolean("lead_automation_paused").notNull().default(false),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

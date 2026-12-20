@@ -15,6 +15,7 @@ export const preferencesPatchSchema = z.object({
   theme: themeSchema.optional(),
   autoWorkflowRecording: z.boolean().optional(),
   workspaceRole: workspaceRoleSchema.optional(),
+  leadAutomationPaused: z.boolean().optional(),
 }).strict();
 
 export const identityPatchSchema = z.object({
@@ -83,7 +84,7 @@ export async function getMePayload(userId: string) {
   ]);
   return {
     user: { id: user.id, email: user.email, name: user.name, avatarUrl: user.avatarUrl },
-    preferences: { theme: preferences.theme, autoWorkflowRecording: (preferences as any).autoWorkflowRecording === true, workspaceRole: ((preferences as any).workspaceRole === "broker" ? "broker" : "agent") },
+    preferences: { theme: preferences.theme, autoWorkflowRecording: (preferences as any).autoWorkflowRecording === true, workspaceRole: ((preferences as any).workspaceRole === "broker" ? "broker" : "agent"), leadAutomationPaused: preferences.leadAutomationPaused === true },
     identity: {
       name: identity.name,
       tone: identity.tone,

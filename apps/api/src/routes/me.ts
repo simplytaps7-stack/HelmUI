@@ -24,16 +24,17 @@ meRouter.patch("/preferences", requireAuth, validateBody(preferencesPatchSchema)
   try {
     const userId = req.user!.id;
     await getOrCreatePreferences(userId);
-    const patch = req.body as { theme?: string; autoWorkflowRecording?: boolean; workspaceRole?: "agent" | "broker" };
+    const patch = req.body as { theme?: string; autoWorkflowRecording?: boolean; workspaceRole?: "agent" | "broker"; leadAutomationPaused?: boolean };
     const next: Record<string, unknown> = { updatedAt: new Date() };
     if (patch.theme) next.theme = patch.theme;
     if (typeof patch.autoWorkflowRecording === "boolean") next.autoWorkflowRecording = patch.autoWorkflowRecording;
     if (patch.workspaceRole === "agent" || patch.workspaceRole === "broker") next.workspaceRole = patch.workspaceRole;
+    if (typeof patch.leadAutomationPaused === "boolean") next.leadAutomationPaused = patch.leadAutomationPaused;
     if (Object.keys(next).length > 1) {
       await getDb().update(userPreferences).set(next).where(eq(userPreferences.userId, userId));
     }
     const preferences = await getOrCreatePreferences(userId);
-    res.json({ preferences: { theme: preferences.theme, autoWorkflowRecording: (preferences as any).autoWorkflowRecording === true, workspaceRole: ((preferences as any).workspaceRole === "broker" ? "broker" : "agent") } });
+    res.json({ preferences: { theme: preferences.theme, autoWorkflowRecording: (preferences as any).autoWorkflowRecording === true, workspaceRole: ((preferences as any).workspaceRole === "broker" ? "broker" : "agent"), leadAutomationPaused: preferences.leadAutomationPaused === true } });
   } catch (err) {
     next(err);
   }

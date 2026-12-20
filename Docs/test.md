@@ -909,3 +909,14 @@ Scope: `Docs/real estate/helm-agent-workspace-complete.html`, `helm-broker-princ
 | RE-M1-04 | Team assignment: non-member 400, assignees list, assignee sees only assigned lead, can update working fields, cannot reassign/rename (403) or delete (404), inactive member loses access | PASS | same run (40/40) |
 | RE-M1-05 | Regression: governance gate | PASS | `payload_api/governance` 10/10 |
 | RE-M1-P01 | Physical UI check of new stage list + lost reason input | PENDING | needs user sign-off |
+
+## RE-M2 Lead tools + guardrails + A1 intake workflow (2026-12-20)
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| RE-M2-01 | API typecheck + build; migration 0029 | PASS | exit 0; "migrations applied" |
+| RE-M2-02 | Lead tools smoke: free-text capture, phone dedupe, qualify 85/high/qualified with budget/timeline/beds extracted, inventory match excludes reserved + over-budget, assign without team, next action | PASS | `python payload_api/re_leads/test_re_lead_tools.py` -> 20/20 |
+| RE-M2-03 | Guardrails: 6 checks evaluated; kill switch blocks; opt-out blocks; blocked sends logged; idempotent re-send returns same result | PASS | same run |
+| RE-M2-04 | Honest delivery: no Gmail connector -> `not_configured` ("no email was sent"); phone-only lead -> WhatsApp `not_configured`; never reports `sent` | PASS | same run |
+| RE-M2-05 | `run A1 for new WhatsApp lead: ...` in chat installs A1 playbook once, durable run executes 6 steps to `succeeded`, lead created qualified/high with next action due | PASS | same run (worker executed run) |
+| RE-M2-06 | Regression | PASS | test_re_leads 40/40, step11 12/12, step14 32/32, harness2 17/17, workflows_h2 18/18 |
+| RE-M2-X1 | Real email/WhatsApp delivery | NOT RUN | needs Composio Gmail auth config + connected account; WhatsApp provider is M8 |

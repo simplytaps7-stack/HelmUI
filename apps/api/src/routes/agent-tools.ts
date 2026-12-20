@@ -13,13 +13,15 @@ import { getProcedureSkillDetail, listProcedureSkills } from "../lib/procedure-s
 import { assertActionKindAllowed, computeActionHash } from "../lib/approval-policy.js";
 import { searchDocumentEvidence } from "../lib/document-search.js";
 
+import { leadAssign, leadCapture, leadMatchProperties, leadQualify, leadSendMessage, leadSetNextAction } from "../lib/re-lead-tools.js";
 export const agentToolsRouter = Router();
 
 type ToolName =
   | "read_email" | "search_email" | "search_document_evidence" | "list_mail" | "draft_email" | "list_drafts" | "get_draft" | "update_draft" | "triage_email" | "create_task"
   | "propose_event" | "send_email" | "create_goal" | "list_goals"
   | "list_tasks" | "open_screen" | "remember" | "track_website"
-  | "skills_list" | "skill_view" | "procedure_skills_list" | "procedure_skill_view";
+  | "skills_list" | "skill_view" | "procedure_skills_list" | "procedure_skill_view"
+  | "lead_capture" | "lead_qualify" | "lead_match_properties" | "lead_send_message" | "lead_assign" | "lead_set_next_action";
 
 type ToolDef = {
   name: ToolName;
@@ -260,6 +262,20 @@ const defs: ToolDef[] = [
       const detail = await getProcedureSkillDetail(userId, body.id);
       return detail;
     } },
+
+  // Real-estate lead tools (Autonomy policy v2: no approval clicks; sends pass automatic guardrails, see lib/re-lead-tools.ts).
+  { name: "lead_capture", description: "Capture a real-estate lead from structured fields or free text; dedupes by email/phone (returns existing lead instead of creating).", risk: "low", requiresApproval: false, inputSchema: { type:"object", properties:{ text:{type:"string"}, name:{type:"string"}, email:{type:"string"}, phone:{type:"string"}, interest:{type:"string"}, budget:{type:"string"}, source:{type:"string"}, message:{type:"string"} } },
+    async execute({ userId, input }) { return leadCapture(userId, input); } },
+  { name: "lead_qualify", description: "Score and qualify a lead (budget, requirement, timeline, contact, source, finance); sets priority, reasons, next action and stage (>=60 qualified, 30-59 nurturing).", risk: "low", requiresApproval: false, inputSchema: { type:"object", properties:{ leadId:{type:"string"}, message:{type:"string"} }, required:["leadId"] },
+    async execute({ userId, input }) { return leadQualify(userId, input); } },
+  { name: "lead_match_properties", description: "Match a lead to available inventory (never reserved/sold) by budget, beds, type and area, with reasons.", risk: "low", requiresApproval: false, inputSchema: { type:"object", properties:{ leadId:{type:"string"}, limit:{type:"number"} }, required:["leadId"] },
+    async execute({ userId, input }) { return leadMatchProperties(userId, input); } },
+  { name: "lead_send_message", description: "Send a message to a lead autonomously after automatic guardrails (kill switch, consent/opt-out, reachability, open lead, send window, frequency cap). Email sends via the Gmail connector; WhatsApp/SMS return not_configured. Never resends on unknown outcome.", risk: "high", requiresApproval: false, inputSchema: { type:"object", properties:{ leadId:{type:"string"}, channel:{type:"string", enum:["email","whatsapp","sms"]}, subject:{type:"string"}, body:{type:"string"} }, required:["leadId"] },
+    async execute({ userId, input, idempotencyKey }) { return leadSendMessage(userId, input, idempotencyKey); } },
+  { name: "lead_assign", description: "Assign a lead to a team member (given, or the active member with the lowest open load).", risk: "medium", requiresApproval: false, inputSchema: { type:"object", properties:{ leadId:{type:"string"}, assignedUserId:{type:"string"} }, required:["leadId"] },
+    async execute({ userId, input }) { return leadAssign(userId, input); } },
+  { name: "lead_set_next_action", description: "Set a lead's next action and due time.", risk: "low", requiresApproval: false, inputSchema: { type:"object", properties:{ leadId:{type:"string"}, nextAction:{type:"string"}, dueInHours:{type:"number"} }, required:["leadId","nextAction"] },
+    async execute({ userId, input }) { return leadSetNextAction(userId, input); } },
 ];
 
 const toolMap = new Map(defs.map((d) => [d.name, d]));

@@ -492,7 +492,10 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
 
     const tryPlaybookFastPath = async (): Promise<{ handled: boolean; text?: string; done?: boolean }> => {
       const raw = body.prompt.trim();
-      const m = raw.match(/^(?:run|execute|playbook|run playbook|execute playbook)\s*[:\-]?\s+(.+)$/i);
+      const m = raw.match(/^(?:run|execute|playbook|run playbook|execute playbook|\/?workflow)\s*[:\-]?\s+(.+)$/i);
+      // Lead catalog codes (A1..A14, B1..B15): "run A1 ...", "/workflow A1 ..." -> install catalog playbooks on first use, match by code.
+      const leadCode = m ? m[1].trim().match(/^([ab]\d{1,2})\b/i)?.[1]?.toUpperCase() : undefined;
+      if (leadCode) { const { ensureLeadPlaybooks } = await import("../lib/re-lead-tools.js"); await ensureLeadPlaybooks(userId); }
       const nameQuery = (m ? m[1] : raw).trim().replace(/^["']|["']$/g, "");
       if (!nameQuery || nameQuery.length > 160) return { handled: false };
       // only fast-path explicit run commands or exact-ish name matches
@@ -506,7 +509,7 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       if (!rows.length) return { handled: false };
       const norm = (v:string)=>v.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
       const q = norm(nameQuery);
-      const match = rows.find((p:any)=>norm(p.name)===q) || (m ? rows.find((p:any)=>norm(p.name).includes(q) || q.includes(norm(p.name))) : null);
+      const match = (leadCode ? rows.find((p:any)=>(p.metadata as any)?.leadCatalogCode === leadCode) : null) || rows.find((p:any)=>norm(p.name)===q) || (m ? rows.find((p:any)=>norm(p.name).includes(q) || q.includes(norm(p.name))) : null);
       if (!match) return { handled: false };
       // prefer published latest version, else latest version
       const verKey = `${cacheKey}:v:${match.id}`;

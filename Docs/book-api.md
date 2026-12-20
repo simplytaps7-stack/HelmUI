@@ -303,3 +303,14 @@ UI follow-up (2026-12-08): Node detail panel now includes action/input, executio
 | `GET /v1/re/leads/assignees` | Active team members with a Helm login the caller can assign to | test_re_leads 40/40 |
 | `POST /v1/re/leads` | Stages: new, contacting, contacted, qualified, nurturing, viewing, offer, closing, won, lost, dormant; `409 duplicate_lead` {existingId} on same email/phone; SLA due = +5 min | test_re_leads 40/40 |
 | `PATCH /v1/re/leads/:id` | `400 lost_reason_required`, `400 won_evidence_required` (needs linked won deal with value + close date), `400 invalid_assignee`, `403 forbidden` for assignee on owner-only fields | test_re_leads 40/40 |
+
+### RE-M2 - Lead agent tools + A1 workflow (2026-12-20)
+| Endpoint / tool | Behaviour | Evidence |
+|---|---|---|
+| `POST /v1/agent/tools/lead_capture/execute` | `{text}` or fields; returns `{duplicate, lead}`; duplicate = same email/phone | test_re_lead_tools 20/20 |
+| `lead_qualify` | `{leadId, message?}` -> `{score, priority, reasons, qualification{budgetAed,beds,propertyType,timeline,finance,missing}, stageChanged}` | same |
+| `lead_match_properties` | `{leadId, limit?}` -> available inventory only, `matchScore` + reasons | same |
+| `lead_send_message` | `{leadId, channel?, subject?, body?}` -> `status` sent / blocked / not_configured / outcome_unknown / failed + `guardrails[]`; email via existing Gmail executor (receipt + no-resend) | same |
+| `lead_assign` / `lead_set_next_action` | lowest-load active member or owner keeps; next action + due | same |
+| `PATCH /v1/me/preferences` | `leadAutomationPaused` boolean (kill switch) | same |
+| Chat `run A1 ...` / `/workflow A1 ...` | installs + runs "A1 New Lead Intake" (6 api steps) | same |
