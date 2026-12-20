@@ -1078,6 +1078,24 @@ tile or every channel.
 -   Gate F: customer pilot, support, security, legal and analytics
     reviewed.
 
+### 15.3 Module execution map (lead focus, where to execute)
+
+| Module | What it does | Where to execute (system) | Phase / gate | Status |
+|---|---|---|---|---|
+| AI Speed to Lead | Calls new leads within 1 minute | Inbound lead event/webhook -> worker queue -> voice/call adapter (Twilio/LiveKit SIP) -> Helm voice agent qualifies -> log to lead timeline/activity; fallback WhatsApp/SMS if call fails | Phase 5 + 6 (voice) + 4; Gate D | Missing (needs telephony/voice stack) |
+| AI Qualification | Identifies budget, location and buying intent | Chat/voice intake + tool `qualification.extract/update/score.explain`; save qualification facts on lead; missing-question prompt in chat | Phase 3 + 7; Gate B/E | Partial (fields exist; no auto extract/score workflow) |
+| Live Inventory | Connects prospects with available properties | `inventory.search/property.match/shortlist.create` over `re_properties`; show shortlist in chat + lead profile; only verified/available inventory | Phase 8; Gate E | Partial (properties CRUD exists; no matching engine) |
+| WhatsApp AI Agent | Handles enquiries 24/7 | Official WhatsApp Business webhook -> consent/opt-out check -> Helm chat agent draft/reply flow -> approval for outbound templates/sends per policy -> activity/audit | Phase 6 + 5 + 10; Gate D | Missing (no WhatsApp provider/webhook) |
+| 90-Day Follow-up | Automatically nurtures prospects | Durable nurture workflow/scheduler (BullMQ/worker) by stage; draft messages in chat; approval before external send; stop on reply/opt-out/booked/closed | Phase 4 + 10; Gate C/D | Missing (runtime exists; no lead nurture wired) |
+| Lead Enrichment | Adds useful information about prospects | Enrichment adapter (approved provider only) -> write provenance-tagged facts to lead; never overwrite verified fields silently | Phase 7 / 13; Gate A | Missing (no provider/integration) |
+| Cold Outreach | Finds buyers and investors | Source/import prospect list (approved/legal only) -> dedupe/consent check -> outreach sequence via approved channel; strict caps + approval | Phase 13 + 10; Gate D | Missing (needs compliant source + consent controls) |
+| Lead Recycling | Re-engages old and inactive leads | Scheduled query for stale/no-response/lost-cold leads -> reactivation workflow -> draft personalized nudge -> approval before send -> track outcome | Phase 10; Gate C/D | Missing (planned RE-L2D-4) |
+| Intelligent Automation | Changes communication based on buyer stage | Stage/rule engine: trigger on `lead.stage.change`/events -> select next action/template/cadence by stage+intent+engagement; safe actions auto, risky actions approval-gated | Phase 4 + 10 + 11; Gate C | Partial (stages exist; no rules engine wired) |
+| CRM Integration | Connects with existing CRM | Adapter sync (HubSpot/Salesforce/Zoho etc.) via webhooks/poll+cursor; idempotent upsert; field mapping; conflict/provenance log | Phase 5 + 13; Gate A/D | Missing (internal RE records only; Composio Gmail/Calendar exists) |
+| Sales Dashboard | Compares AI vs human sales performance | Analytics events + materialized views: AI-first/human-first/AI-assisted/human-only cohorts; response time, conversion, show rate, close rate, revenue | Phase 12 + 2; Gate F | Partial (basic counts only; no AI-vs-human attribution) |
+
+**Execution order (practical):** 1) Lead system + capture + qualification facts (P0) -> 2) chat workflow slice A2 + follow-up tasks -> 3) Live Inventory match -> 4) WhatsApp/call channel MVP with approval/consent -> 5) Speed-to-lead + 90-day nurture + recycling + stage automation -> 6) enrichment/CRM connectors -> 7) AI-vs-human dashboard.
+
 ## 16. Acceptance criteria
 
   -----------------------------------------------------------------------

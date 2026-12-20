@@ -416,6 +416,24 @@ Visual spec: `Docs/real estate/lead/lead_chat.md`.
 | RE-L2D-5 | Viewing/offer/close records (A9-A12/B11-B14) with evidence-based Won | viewing/offer entities + close checklist + verified outcome |
 | RE-L2D-6 | Analytics + AI-vs-human reporting + evals/safety regression | source/agent/SLA dashboards; no-auto-send/approval-bypass tests |
 
+### 13.8.1 Module execution map (add to lead-to-deal plan)
+
+Execution location for requested modules (lead focus): implement in `Docs/real estate/lead/*` flow (lead_chat/workflows/journeys) using existing Helm action/approval/workflow/audit/job systems.
+
+| Module | Status | Where to execute | Plan phase |
+|---|---|---|---|
+| AI Speed to Lead (call <1 min) | Missing | Inbound lead event/webhook -> worker queue -> Twilio/LiveKit SIP voice agent -> qualify + log timeline; fallback WhatsApp/SMS | RE-L2D-1/4 + voice §13.9 |
+| AI Qualification (budget/location/intent) | Partial | Chat/voice intake + `qualification.extract/update/score.explain`; save facts/provenance in `re_leads` | RE-L2D-0/1 |
+| Live Inventory (match properties) | Partial | `inventory.search/property.match/shortlist.create` over `re_properties`; shortlist in chat/lead profile | RE-L2D-1/5 |
+| WhatsApp AI Agent (24/7) | Missing | WhatsApp Business webhook + consent/opt-out check -> draft reply -> approval before external send -> audit | RE-L2D-1/4 |
+| 90-Day Follow-up | Missing | Durable nurture scheduler by stage; drafts autonomous, sends approval-gated; stop on reply/opt-out/booked/closed | RE-L2D-4 |
+| Lead Enrichment | Missing | Approved enrichment adapter -> provenance-tagged facts; no silent overwrite of verified data | RE-L2D-0/4 |
+| Cold Outreach | Missing | Approved sourced list -> dedupe/consent/caps -> outreach workflow; approval-gated sends | RE-L2D-4 (after consent gates) |
+| Lead Recycling | Missing | Stale/no-response/lost-cold query -> reactivation workflow -> draft nudge -> approval -> outcome tracking | RE-L2D-4 |
+| Intelligent Automation (by buyer stage) | Partial | Stage/event rules select next action/cadence; safe auto, risky approval-gated | RE-L2D-1/4/5 |
+| CRM Integration (existing CRM) | Missing | External CRM adapter (HubSpot/Salesforce/Zoho) with webhook/poll cursor + idempotent upsert + field mapping | RE-L2D-0/6 |
+| Sales Dashboard (AI vs human) | Partial | Cohort metrics: AI-first/human-first/AI-assisted/human-only; response/conversion/show/close/revenue | RE-L2D-6 |
+
 **Build order rule:** one vertical slice at a time; reuse existing action/approval/workflow/audit/job systems. No channel expansion before consent/approval/audit gates pass.
 
 ### 13.9 Voice/phone agent (real-person conversation) — tech plan

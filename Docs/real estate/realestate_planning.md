@@ -3,6 +3,25 @@
 ## Purpose
 Manage leads, properties, deals, and daily operations. AI executes work across connected apps with user approvals.
 
+## Lead-to-Deal Execution (where to implement)
+
+Primary execution plan (lead focus): `Docs/real estate/lead/Helm_Real_Estate_Lead_to_Deal_Implementation_Plan.md` (module execution map + phases/gates) and `Docs/real estate/lead/lead_chat.md` (chat workflow/real-time execution).
+Roadmap/status: `Docs/future_plan.md` §13 (RE-L2D-0..6) and §13.9–13.10 (voice/remaining tech).
+
+| Module | Status | Execute in |
+|---|---|---|
+| AI Speed to Lead | Missing | Inbound lead event -> worker -> telephony/LiveKit voice agent -> lead timeline (P5/P6) |
+| AI Qualification | Partial | Chat/voice intake + qualification facts/score in lead profile (P3/P7) |
+| Live Inventory | Partial | Property match/shortlist from `re_properties` in chat + lead profile (P8) |
+| WhatsApp AI Agent | Missing | WhatsApp Business webhook + consent + approval-gated replies (P6) |
+| 90-Day Follow-up | Missing | Durable nurture workflow/scheduler + approved sends (P4/P10) |
+| Lead Enrichment | Missing | Approved enrichment adapter with provenance (P7/P13) |
+| Cold Outreach | Missing | Approved sourced list + dedupe/consent + capped outreach (P13/P10) |
+| Lead Recycling | Missing | Stale-lead query -> reactivation workflow (P10) |
+| Intelligent Automation | Partial | Stage/event rules -> next action/cadence; risky=approval (P4/P10) |
+| CRM Integration | Missing | External CRM adapter sync (idempotent mapping) (P5/P13) |
+| Sales Dashboard (AI vs human) | Partial | Cohort metrics in Reports/Overview (P12) |
+
 ## Workspace Sections
 
 ### Overview
