@@ -148,11 +148,12 @@
 
 **Bigger goal:** HelmUI = chat-first AI operations workspace. Real-estate domain (active): Agent/Broker lead-to-deal end-to-end (capture -> dedupe/qualify -> assign -> respond/follow-up -> viewing/offer -> verified close). Same engine, role-aware views; external/bulk/money/commit actions require human approval; no "done" without verified evidence.
 
-**Flow (how files work together):** `Plan_Backend.md` (order) + `future_plan.md` (roadmap/readiness) -> domain plan (`real estate/realestate_planning.md` + lead master plan) -> role/journey/workflow/chat docs -> implementation control (`implement.md`) -> step detail (`steps.md`) -> API status (`book-api.md`) -> tests/evidence (`test.md`) -> user sign-off (`approve.md`).
+**Flow (how files work together):** `Plan_Backend.md` (order) + `future_plan.md` (roadmap/readiness) -> domain plan (`real estate/realestate_planning.md` + lead master plan) -> role/journey/workflow/chat docs -> implementation control (`implement.md`) -> step detail (`steps.md`) -> API status (`book-api.md`) -> tests/evidence (`test.md`) -> user sign-off (`approve.md`) -> consolidated snapshot (`Docs/status.md`).
 
 | Doc | Purpose | Lead-linked | Status |
 |---|---|---|---|
 | `Docs/implement.md` | Implementation control/memory/rules/status | Yes | Active (this file) |
+| `Docs/status.md` | Consolidated snapshot: implemented/planned/backlog (Hachi/Harness2/Memory/Lead) | Yes | Active snapshot |
 | `Docs/Plan_Backend.md` | Original backend order (read-only unless user ok) | Indirect | Stable/read-only |
 | `Docs/future_plan.md` | Future/readiness + RE lead-to-deal roadmap §13/13.8-13.10 | Yes | Active planning |
 | `Docs/steps.md` | Step-wise implementation details | Indirect (backend) | Active |
