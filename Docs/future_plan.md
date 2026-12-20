@@ -417,3 +417,40 @@ Visual spec: `Docs/real estate/lead/lead_chat.md`.
 | RE-L2D-6 | Analytics + AI-vs-human reporting + evals/safety regression | source/agent/SLA dashboards; no-auto-send/approval-bypass tests |
 
 **Build order rule:** one vertical slice at a time; reuse existing action/approval/workflow/audit/job systems. No channel expansion before consent/approval/audit gates pass.
+
+### 13.9 Voice/phone agent (real-person conversation) — tech plan
+
+Goal: real-estate agent can call/receive calls and speak naturally, while Helm executes lead workflow steps safely.
+
+| Layer | Recommended tech (simple/robust first) | Purpose |
+|---|---|---|
+| Telephony (PSTN/SIP) | Twilio Voice (default) or Telnyx/Vonage; SIP trunk; LiveKit SIP for bridging | Phone numbers, inbound/outbound calls, call control, transfer, recording, status webhooks |
+| Real-time voice runtime | LiveKit Agents (+ LiveKit Cloud/self-host) as primary; Pipecat as fallback option | WebRTC/SIP media transport, streaming audio, session orchestration, barge-in, turn-taking |
+| VAD / turn-taking | Silero VAD + LiveKit/Agents endpointing; interruption handling | Natural pauses, stop speaking when user speaks |
+| STT (streaming) | Deepgram Nova (streaming, low latency) primary; Azure Speech fallback | Real-time transcription, partial/final results |
+| LLM / agent brain | Existing Helm AI orchestration (`aiComplete`/agent tools) with low-latency model route; tool-calling for CRM/calendar/actions | Intent, qualification, next question, tool use; no autonomous risky side effects |
+| TTS (streaming) | Cartesia or ElevenLabs streaming primary; Azure Neural TTS fallback | Natural voice, low first-byte latency; voice configured per brand with consent |
+| Lead/workflow integration | Existing action/approval/workflow/audit systems + re_leads/re_deals/tasks/calendar | Lookup caller, create/update lead, book viewing, draft follow-up, log evidence |
+| Human handoff | Live transfer to agent/broker number/queue; warm handoff context summary | Negotiation, upset caller, legal/complex cases, user request |
+| Compliance/safety | AI disclosure at call start, recording notice/consent, DNC/opt-out, UAE telemarketing/legal review, allowed calling windows | Legal/safe outreach; consent evidence stored |
+| Observability/evals | Call transcripts/recordings (policy-controlled), latency metrics (STT/LLM/TTS), outcome labels, QA evals | Tune quality; detect hallucination/missed intent/tool errors |
+
+**Execution flow (voice):** inbound/outbound call -> identify/consent check -> STT stream -> Helm agent decides next step -> tool lookup/update (safe) -> TTS response -> approval-gated external commits (send/booking/contract) -> transcript+audit+activity -> handoff/summary.
+
+**Guardrails:** disclose AI identity; no invented property/price/legal claims; confirm critical facts; no external commit without approval policy; record only with notice/consent; store transcript/audit; fail safe to human handoff.
+
+### 13.10 Remaining technology suggestions (real estate, simple/robust)
+
+| Area | Suggestion | Why |
+|---|---|---|
+| Messaging channels | WhatsApp Business Platform (official BSP) + Telegram Bot API + SMS fallback | Lead outreach channels; template/status/webhook support |
+| Email/calendar hardening | Keep Composio; add provider webhooks, sync cursors, idempotent event processing | Reliable inbound/outbound state |
+| Event/queue backbone | Redis + BullMQ (or SQS) for durable events/jobs; outbox pattern | Decouple webhooks/workflows; retries/idempotency |
+| Notifications | In-app + Web Push + Windows toast (user-enabled) + email digest; notification preferences table | Attention system without spam |
+| Identity/dedupe | Deterministic dedupe (phone/email normalized) + review queue for fuzzy merges | Prevent duplicate leads; safe merges |
+| Documents/OCR | Keep PaddleOCR-VL; add S3-compatible object storage + signed URLs + virus scan | Safe document handling |
+| Search/retrieval | Postgres full-text first; pgvector later only for memory/RAG | Simple first, scalable later |
+| Analytics | Postgres materialized views + Metabase/Grafana (internal) | Source/SLA/conversion dashboards |
+| Observability | OpenTelemetry + structured logs + metrics + alerting (Sentry/Grafana stack) | Production debugging/SLOs |
+| Security | Secrets manager/KMS, RBAC, audit export, WAF/rate-limit, dependency scanning | Production readiness |
+| Feature flags/config | DB/env-backed feature flags per tenant/workspace | Safe rollout of voice/channels/workflows |
