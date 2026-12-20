@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { aiComplete } from "../lib/ai.js";
+import { aiChain, aiComplete } from "../lib/ai.js";
 import { requireAuth } from "../middleware/auth.js";
 import { z } from "zod";
 import { aiConfig } from "../config/env.js";
@@ -8,7 +8,7 @@ import { validateBody } from "../middleware/errors.js";
 export const chatRouter = Router();
 
 chatRouter.get("/", (_req, res) => {
-  res.json({ configured: !!aiConfig.apiKey, model: aiConfig.model, provider: aiConfig.provider });
+  res.json({ configured: !!aiConfig.apiKey, model: aiConfig.model, provider: aiConfig.provider, fallback: aiChain().fallback });
 });
 
 const ChatSchema = z.object({

@@ -81,6 +81,8 @@ const EnvSchema = z.object({
   AI_TIMEOUT_MS: z.coerce.number().int().positive().optional(),
   AI_MAX_RETRIES: z.coerce.number().int().min(0).max(5).optional(),
   LLM_FALLBACK_MODEL: z.string().optional(),
+  LLM_FALLBACK_API_KEY: z.string().optional(),
+  LLM_FALLBACK_BASE_URL: z.string().optional(),
   AI_TURN_TOKEN_CAP: z.coerce.number().int().min(0).optional(),
   AI_SESSION_TOKEN_CAP: z.coerce.number().int().min(0).optional(),
   AI_DAILY_TOKEN_CAP: z.coerce.number().int().min(0).optional(),
@@ -124,6 +126,9 @@ export const aiLimits = {
   timeoutMs: env.AI_TIMEOUT_MS ?? 45_000,
   maxRetries: env.AI_MAX_RETRIES ?? 2,
   fallbackModel: env.LLM_FALLBACK_MODEL?.trim() || undefined,
+  // Optional second provider: when set, the fallback model is called there instead of on the primary provider.
+  fallbackApiKey: env.LLM_FALLBACK_API_KEY?.trim() || undefined,
+  fallbackBaseURL: env.LLM_FALLBACK_BASE_URL?.trim() || undefined,
   turnTokenCap: env.AI_TURN_TOKEN_CAP ?? 60_000,
   sessionTokenCap: env.AI_SESSION_TOKEN_CAP ?? 400_000,
   dailyTokenCap: env.AI_DAILY_TOKEN_CAP ?? 1_000_000,
