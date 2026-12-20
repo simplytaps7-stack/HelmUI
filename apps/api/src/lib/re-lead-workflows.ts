@@ -42,6 +42,68 @@ export async function leadResolve(userId: string, input: unknown) {
   return { lead: leadDto(lead, userId), leadId: lead.id, rest: low.includes(lead.name.toLowerCase()) ? after : rest.replace(/^[^,:;(]*[,:;(]?\s*/, "") };
 }
 
+// ---------- M29 lead lookup tools + per-lead timed pause ----------
+const searchSchema = z.object({ query: z.string().trim().max(200).optional(), stage: z.string().trim().max(32).optional(), limit: z.number().int().min(1).max(50).optional().default(20) }).strict();
+export async function leadSearch(userId: string, input: unknown) {
+  const b = searchSchema.parse(input ?? {}); const q = (b.query ?? "").toLowerCase(), digits = q.replace(/\D/g, "");
+  const rows = (await listLeads(await actorFor(userId))).filter((l) => (!b.stage || l.stage === b.stage) && (!q || `${l.name} ${l.email} ${l.interest} ${l.notes}`.toLowerCase().includes(q) || (digits.length >= 6 && l.phone.replace(/\D/g, "").includes(digits))));
+  return { count: rows.length, leads: rows.slice(0, b.limit).map((l) => leadDto(l, userId)) };
+}
+export async function leadGet(userId: string, input: unknown) {
+  const b = z.object({ leadId: z.string().trim().min(1) }).strict().parse(input); return { lead: leadDto(await getLead(await actorFor(userId), b.leadId), userId) };
+}
+export async function leadTimeline(userId: string, input: unknown) {
+  const b = z.object({ leadId: z.string().trim().min(1), limit: z.number().int().min(1).max(100).optional().default(30) }).strict().parse(input);
+  const lead = await getLead(await actorFor(userId), b.leadId); // access check
+  const ev = await getDb().select().from(activityEntries).where(and(eq(activityEntries.userId, lead.userId), sql`${activityEntries.metadata}->>'leadId' = ${lead.id}`)).orderBy(desc(activityEntries.createdAt)).limit(b.limit);
+  return { lead: lead.name, events: ev.map((a) => ({ at: a.createdAt.toISOString(), title: a.title, detail: a.detail, status: a.status, by: (a.metadata as any)?.by ?? null })) };
+}
+// "until 9 AM", "until 14:30", "until tomorrow 8am", "for 2 hours", "for 30 minutes" in the owner's time zone. null = not understood.
+// shortcut: local time from Intl at "now"; a DST change between now and the target shifts it by an hour (Dubai has no DST).
+export function pauseUntil(text: string, tz: string, now = new Date()): Date | null {
+  const t = text.toLowerCase();
+  const f = /\bfor\s+(\d{1,3})\s*(minutes?|mins?|hours?|hrs?|h)\b/.exec(t);
+  if (f) return new Date(now.getTime() + Number(f[1]) * (/^h/.test(f[2]) ? 3_600_000 : 60_000));
+  const u = /\buntil\s+(tomorrow\b\s*(?:at\s+)?)?(?:(\d{1,2})(?::(\d{2}))?\s*(am|pm)?)?/.exec(t);
+  if (!u || (!u[1] && !u[2])) return null;
+  let h = u[2] ? Number(u[2]) : 9; const m = Number(u[3] ?? 0);
+  if (u[4] === "pm" && h < 12) h += 12; if (u[4] === "am" && h === 12) h = 0;
+  if (h > 23 || m > 59) return null;
+  const [lh, lm] = new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now).split(":").map(Number);
+  let delta = h * 60 + m - (lh * 60 + lm); if (u[1] || delta <= 0) delta += 1440; if (u[1] && delta > 2880) delta -= 1440;
+  return new Date(Math.floor(now.getTime() / 60_000) * 60_000 + delta * 60_000);
+}
+export async function leadFollowupPause(userId: string, input: unknown) {
+  const b = z.object({ leadId: z.string().trim().min(1), until: z.string().trim().max(80).optional() }).strict().parse(input);
+  const actor = await actorFor(userId); const lead = await getLead(actor, b.leadId);
+  const until = b.until ? pauseUntil(b.until.startsWith("for") || b.until.startsWith("until") ? b.until : `until ${b.until}`, (await getLeadSettings(lead.userId)).timezone) : null;
+  if (b.until && !until) throw new AppError({ code: "invalid_time", message: `Could not read "${b.until}". Try "until 9 AM" or "for 2 hours".`, status: 400, retryable: false });
+  await getDb().update(reLeads).set({ cadence: { ...(lead.cadence as any), aiPaused: true, pausedReason: "paused", pausedUntil: until?.toISOString() }, updatedAt: new Date() } as any).where(eq(reLeads.id, lead.id));
+  await logLead(lead.userId, lead.id, `AI paused · ${lead.name}`, until ? `Until ${until.toISOString()} (resumes automatically)` : "Until resumed", { by: "human", pause: true });
+  return { status: "paused", lead: lead.name, until: until?.toISOString() ?? null };
+}
+export async function leadFollowupResume(userId: string, input: unknown) {
+  const b = z.object({ leadId: z.string().trim().min(1) }).strict().parse(input);
+  const actor = await actorFor(userId); const lead = await getLead(actor, b.leadId);
+  const { pausedUntil: _u, pausedReason: _r, ...rest } = (lead.cadence as any) ?? {};
+  await getDb().update(reLeads).set({ cadence: { ...rest, aiPaused: false }, updatedAt: new Date() }).where(eq(reLeads.id, lead.id));
+  await logLead(lead.userId, lead.id, `AI resumed · ${lead.name}`, "AI messages and follow-ups back on", { by: "human", pause: false });
+  return { status: "resumed", lead: lead.name };
+}
+// Worker: end timed pauses (whole workspace and single leads) once their time has come.
+export async function resumeDuePauses(now = new Date()) {
+  const leads = await getDb().select().from(reLeads).where(sql`${reLeads.cadence}->>'pausedUntil' is not null and (${reLeads.cadence}->>'pausedUntil')::timestamptz <= ${now}`).limit(200);
+  for (const l of leads) {
+    const { pausedUntil: _u, pausedReason: _r, ...rest } = l.cadence as any;
+    await getDb().update(reLeads).set({ cadence: { ...rest, aiPaused: false }, updatedAt: now }).where(eq(reLeads.id, l.id));
+    await logLead(l.userId, l.id, `AI resumed · ${l.name}`, "Timed pause ended", { pause: false });
+  }
+  const owners: any = await getDb().execute(sql`update user_preferences set lead_automation_paused = false, lead_settings = lead_settings - 'pausedUntil', updated_at = now()
+    where lead_settings ? 'pausedUntil' and (lead_settings->>'pausedUntil')::timestamptz <= ${now} returning user_id`);
+  for (const o of ((owners.rows ?? owners) as { user_id: string }[])) await getDb().insert(activityEntries).values({ id: newId("act"), userId: o.user_id, title: "Lead automation resumed", detail: "Timed pause ended", status: "info", taskId: null, actionId: null, metadata: { kind: "re_lead_settings" } } as any);
+  return leads.length + ((owners.rows ?? owners) as any[]).length;
+}
+
 // ---------- A2 qualification checklist ----------
 export async function leadMissingQuestions(userId: string, input: unknown) {
   const b = leadId.parse(input); const actor = await actorFor(userId); const lead = await getLead(actor, b.leadId);
@@ -427,6 +489,11 @@ export { leadCapture };
 type Exec = (userId: string, input: unknown) => Promise<unknown>;
 export const WORKFLOW_TOOLS: { name: string; description: string; risk: "low" | "medium" | "high"; props: Record<string, unknown>; required?: string[]; run: Exec }[] = [
   { name: "lead_call_start", description: "Click-to-call: rings the agent's phone, then connects the lead (Twilio). Same automatic checks as messages; not_configured without a voice provider.", risk: "medium", props: { leadId: { type: "string" }, agentPhone: { type: "string" } }, required: ["leadId", "agentPhone"], run: leadCallStart },
+  { name: "lead_search", description: "Search the user's leads by name, email, phone, interest or notes; optional stage filter.", risk: "low", props: { query: { type: "string" }, stage: { type: "string" }, limit: { type: "number" } }, run: leadSearch },
+  { name: "lead_get", description: "One lead with its current fields (stage, priority, consent, next action, qualification).", risk: "low", props: { leadId: { type: "string" } }, required: ["leadId"], run: leadGet },
+  { name: "lead_timeline", description: "A lead's audit trail, newest first: messages, replies, calls, guardrail blocks, stage changes.", risk: "low", props: { leadId: { type: "string" }, limit: { type: "number" } }, required: ["leadId"], run: leadTimeline },
+  { name: "lead_followup_pause", description: "Pause AI messages and follow-ups for one lead, optionally until a time ('until 9 AM', 'for 2 hours'); resumes automatically.", risk: "low", props: { leadId: { type: "string" }, until: { type: "string" } }, required: ["leadId"], run: leadFollowupPause },
+  { name: "lead_followup_resume", description: "Resume AI messages and follow-ups for one lead.", risk: "low", props: { leadId: { type: "string" } }, required: ["leadId"], run: leadFollowupResume },
   { name: "lead_ai_call_start", description: "AI qualification call (Twilio): the AI calls the lead, discloses itself, asks only the missing questions (type/size, budget, timeline, area), saves the answers and a summary; 'agent' transfers to agentPhone or books a call-back; 'stop' opts out. Same automatic checks as messages.", risk: "medium", props: { leadId: { type: "string" }, agentPhone: { type: "string" } }, required: ["leadId"], run: leadAiCallStart },
   { name: "lead_telegram_link", description: "Telegram opt-in link: for a lead (links their chat when they press Start) or, without leadId, the owner's public link that creates new leads.", risk: "low", props: { leadId: { type: "string" } }, run: leadTelegramLink },
   { name: "lead_resolve", description: "Find the lead named in a chat prompt (exact name wins; ambiguity is reported, never guessed).", risk: "low", props: { text: { type: "string" } }, required: ["text"], run: leadResolve },

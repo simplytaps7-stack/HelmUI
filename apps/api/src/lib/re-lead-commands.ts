@@ -94,14 +94,27 @@ export async function runLeadCommand(actor: Actor, prompt: string): Promise<Lead
     return { text: `Assigned ${found.name} to ${target.name}${task ? ` · next action: ${task}` : ""}. Logged in the lead's activity.` };
   }
 
+  // per-lead pause / resume: "pause AI for <lead> [until 9 AM | for 2 hours]", "resume AI for <lead>"
+  const pl = p.match(/^(pause|resume)\s+(?:the\s+)?(?:ai|follow[- ]?ups?|automation|messages?)\s+for\s+(?!\d)(?:lead\s+)?(.+?)(?:\s+((?:until|for)\s+.+))?$/i);
+  if (pl) {
+    const found = findLead(await listLeads(actor), pl[2]); if (!found || "ambiguous" in found) return leadNotFound(pl[2], found);
+    const { leadFollowupPause, leadFollowupResume } = await import("./re-lead-workflows.js");
+    if (/^resume/i.test(pl[1])) { await leadFollowupResume(actor.id, { leadId: found.id }); return { text: `AI messages and follow-ups are back on for ${found.name}.` }; }
+    try { const r = await leadFollowupPause(actor.id, { leadId: found.id, ...(pl[3] ? { until: pl[3] } : {}) });
+      return { text: r.until ? `Paused AI for ${found.name} until ${fmt(new Date(r.until))}; it resumes automatically.` : `Paused AI for ${found.name}. Say "resume AI for ${found.name}" to turn it back on.` };
+    } catch (e: any) { return { text: e?.message || "Could not read that time." }; }
+  }
+
   // pause / resume automation (kill switch)
   if (/^(?:pause|stop)\b.*\b(?:follow[- ]?ups?|automation|campaigns?|outreach|messages?|sequences?)\b/.test(low) || /^(?:resume|restart|unpause|start)\b.*\b(?:follow[- ]?ups?|automation|campaigns?|outreach|messages?|sequences?)\b/.test(low)) {
     const pause = /^(?:pause|stop)/.test(low);
     await getOrCreatePreferences(actor.id);
-    await getDb().update(userPreferences).set({ leadAutomationPaused: pause, updatedAt: now }).where(eq(userPreferences.userId, actor.id));
+    const { pauseUntil } = await import("./re-lead-workflows.js");
+    const until = pause ? pauseUntil(low, (await getLeadSettings(actor.id)).timezone, now) : null;
+    await getDb().update(userPreferences).set({ leadAutomationPaused: pause, updatedAt: now, leadSettings: until ? sql`${userPreferences.leadSettings} || ${JSON.stringify({ pausedUntil: until.toISOString() })}::jsonb` : sql`${userPreferences.leadSettings} - 'pausedUntil'` } as any).where(eq(userPreferences.userId, actor.id));
     await getDb().insert(activityEntries).values({ id: newId("act"), userId: actor.id, title: pause ? "Lead automation paused" : "Lead automation resumed", detail: `From chat: "${p.slice(0, 200)}"`, status: "info", taskId: null, actionId: null, metadata: { kind: "re_lead_settings", by: "human" } } as any);
-    const timed = pause && /\buntil\b/.test(low);
-    return { text: pause ? `Paused all lead automation (AI messages, follow-ups, outreach, rules).${timed ? " Timed resume isn't supported yet: say \"resume follow-ups\" when you're ready." : ""} Leads keep their schedules.` : "Resumed lead automation. Due follow-ups run within a minute." };
+    const unread = pause && /\b(until|for)\s+\S/.test(low) && !until;
+    return { text: pause ? `Paused all lead automation (AI messages, follow-ups, outreach, rules)${until ? ` until ${fmt(until)}; it resumes automatically` : ""}.${unread ? " I couldn't read the time, so it stays paused until you say \"resume follow-ups\"." : ""} Leads keep their schedules.` : "Resumed lead automation. Due follow-ups run within a minute." };
   }
 
   // blocked / failed actions
@@ -229,6 +242,6 @@ export async function runLeadCommand(actor: Actor, prompt: string): Promise<Lead
     return { text: `Restored ${a.name} and reverted the fields copied into the surviving lead.` };
   }
 
-  if (/^\/?(?:lead commands(?: help)?|leads? help|help with leads)$/.test(low)) return { text: "Lead commands: morning brief · show high-priority leads · route unassigned leads (run B2) · assign <lead> to <agent> for <task> · pause / resume follow-ups · show blocked and failed actions · show audit trail for <lead> · my day · which agent has overdue follow-ups · show leads assigned today · mark <lead> as lost, reason: <why> · take over <lead> / hand <lead> back · /workflow follow-up-due · approve/reject exception <id> · show pending exceptions · merge <lead> into <lead> / unmerge <lead> · telegram link [for <lead>] · ai call <lead> [transfer to <phone>] · run A1..A14 / B1..B15 (e.g. run A2 for <lead>)." };
+  if (/^\/?(?:lead commands(?: help)?|leads? help|help with leads)$/.test(low)) return { text: "Lead commands: morning brief · show high-priority leads · route unassigned leads (run B2) · assign <lead> to <agent> for <task> · pause / resume follow-ups · show blocked and failed actions · show audit trail for <lead> · my day · which agent has overdue follow-ups · show leads assigned today · mark <lead> as lost, reason: <why> · take over <lead> / hand <lead> back · pause AI for <lead> [until 9 AM] / resume AI for <lead> · /workflow follow-up-due · approve/reject exception <id> · show pending exceptions · merge <lead> into <lead> / unmerge <lead> · telegram link [for <lead>] · ai call <lead> [transfer to <phone>] · run A1..A14 / B1..B15 (e.g. run A2 for <lead>)." };
   return null;
 }

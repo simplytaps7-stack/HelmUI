@@ -7,6 +7,7 @@ import { getOrCreatePreferences } from "./shell.js";
 import { newId } from "../lib/ids.js";
 import { requireAuth } from "../middleware/auth.js";
 import { aiConfig, env } from "../config/env.js";
+import { areaPoint } from "../lib/re-areas.js";
 import { AppError, validateBody } from "../middleware/errors.js";
 
 // Real Estate leads. The creating user (broker/agent) owns the lead; the owner can assign it to an
@@ -429,13 +430,13 @@ export async function leadAnalytics(me: Actor, daysIn: number) {
     const areas = [...new Set(props.map((p) => p.area.trim()).filter(Boolean))].map((area) => {
       const ids = new Set(props.filter((p) => p.area.trim() === area).map((p) => p.id)); const key = area.toLowerCase();
       const ds = dealRows.filter((d) => d.propertyId && ids.has(d.propertyId));
-      return { area, listings: ids.size, available: props.filter((p) => ids.has(p.id) && p.status === "available").length,
+      return { area, point: areaPoint(area), listings: ids.size, available: props.filter((p) => ids.has(p.id) && p.status === "available").length,
         activeLeads: openLeads.filter((l) => `${l.interest} ${l.notes}`.toLowerCase().includes(key)).length,
         openDeals: ds.filter((d) => !["won", "lost"].includes(d.stage)).length, wonDeals: ds.filter((d) => d.stage === "won").length };
     }).sort((x, y) => y.activeLeads - x.activeLeads || y.listings - x.listings).slice(0, 12);
     const revenue = { wonDeals: wonDeals.length, wonValueAed: sum(wonDeals), aiTouchedDeals: aiDeals.length, aiTouchedValueAed: sum(aiDeals), aiTouchedShare: wonDeals.length ? aiDeals.length / wonDeals.length : null };
     return { days, leads: { created: recent.length, won, conversionRate: recent.length ? won / recent.length : null, active: all.filter((l) => !["won", "lost", "dormant"].includes(l.stage)).length },
-      funnel, areas,
+      funnel, areas, map: { tileUrl: env.MAP_TILE_URL || null, attribution: env.MAP_TILE_ATTRIBUTION },
       speedToLead: { responded: responses.length, medianMinutes: median(responses), withinSlaRate: responses.length ? responses.filter((m) => m <= LEAD_SLA_MINUTES).length / responses.length : null,
         openBreaches: all.filter((l) => !l.firstResponseAt && l.slaDueAt && l.slaDueAt.getTime() < now && !["won", "lost", "dormant"].includes(l.stage)).length },
       aiVsHuman: { aiActions: by("ai"), humanActions: by("human"), sends },

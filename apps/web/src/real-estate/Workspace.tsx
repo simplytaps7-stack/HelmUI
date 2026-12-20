@@ -64,6 +64,26 @@ function IdentityEditor({store,toast}:{store:any;toast:(m:string)=>void}) {
   </div>;
 }
 
+// M28 broker map: Web Mercator placement of listing areas; tiles only when the server configures MAP_TILE_URL (otherwise a plain backdrop).
+function AreaMap({ areas, map }: { areas: any[]; map?: { tileUrl: string | null; attribution: string } }) {
+  const pts = areas.filter((a: any) => a.point);
+  if (!pts.length) return null;
+  const W = 640, H = 300, merc = (lat: number, lng: number, z: number) => { const s = 256 * 2 ** z, r = lat * Math.PI / 180; return [(lng + 180) / 360 * s, (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * s]; };
+  let z = 14; for (; z > 8; z--) { const xy = pts.map((p: any) => merc(p.point.lat, p.point.lng, z)); const xs = xy.map(v => v[0]), ys = xy.map(v => v[1]); if (Math.max(...xs) - Math.min(...xs) < W - 120 && Math.max(...ys) - Math.min(...ys) < H - 90) break; }
+  const xy = pts.map((p: any) => merc(p.point.lat, p.point.lng, z)); const cx = (Math.max(...xy.map(v => v[0])) + Math.min(...xy.map(v => v[0]))) / 2, cy = (Math.max(...xy.map(v => v[1])) + Math.min(...xy.map(v => v[1]))) / 2;
+  const ox = cx - W / 2, oy = cy - H / 2, max = Math.max(1, ...pts.map((p: any) => p.activeLeads));
+  const tiles: [number, number][] = []; if (map?.tileUrl) for (let tx = Math.floor(ox / 256); tx <= Math.floor((ox + W) / 256); tx++) for (let ty = Math.floor(oy / 256); ty <= Math.floor((oy + H) / 256); ty++) tiles.push([tx, ty]);
+  const off = areas.filter((a: any) => !a.point).map((a: any) => a.area);
+  return <div id="area-map" style={{ margin: '4px 0 10px' }}>
+    <div role="img" aria-label={`Map of ${pts.length} listing areas with lead demand`} style={{ position: 'relative', width: W, maxWidth: '100%', height: H, overflow: 'hidden', borderRadius: 14, border: '1px solid #e3dbe4', background: 'linear-gradient(160deg,#eef3f6,#f6f1f7)' }}>
+      {tiles.map(([tx, ty]) => <img key={`${tx}-${ty}`} alt="" src={map!.tileUrl!.replace('{z}', String(z)).replace('{x}', String(tx)).replace('{y}', String(ty))} style={{ position: 'absolute', left: tx * 256 - ox, top: ty * 256 - oy, width: 256, height: 256 }} />)}
+      {pts.map((p: any, i: number) => { const [x, y] = xy[i], d = 14 + Math.round(26 * p.activeLeads / max); return <div key={p.area} title={`${p.area}: ${p.activeLeads} active leads, ${p.available}/${p.listings} available`} style={{ position: 'absolute', left: x - ox - d / 2, top: y - oy - d / 2, width: d, height: d, borderRadius: '50%', background: 'rgba(120,70,150,.55)', border: '2px solid #fff', boxShadow: '0 1px 4px rgba(0,0,0,.25)' }}><span style={{ position: 'absolute', left: d + 4, top: d / 2 - 8, whiteSpace: 'nowrap', fontSize: 10, fontWeight: 600, background: 'rgba(255,255,255,.85)', padding: '1px 5px', borderRadius: 6 }}>{p.area} · {p.activeLeads} leads · {p.available}/{p.listings}</span></div>; })}
+      {tiles.length > 0 && <small style={{ position: 'absolute', right: 6, bottom: 4, fontSize: 9, background: 'rgba(255,255,255,.8)', padding: '0 4px' }}>{map!.attribution}</small>}
+    </div>
+    {off.length > 0 && <small style={{ fontSize: 10, color: '#777' }}>Not on the map (unknown location): {off.join(', ')}</small>}
+  </div>;
+}
+
 export default function Workspace() {
   const store = useStore() as any;
   const role: Role = store.workspaceRole === 'broker' ? 'broker' : 'agent';
@@ -681,6 +701,7 @@ export default function Workspace() {
                     <b style={{fontSize:11,display:'block',marginTop:12}}>Team</b>{analytics.team.map((m:any)=>(<div className="row" key={m.userId}><span style={{fontSize:11}}>{m.name}</span><small>{m.active} active · {m.won} won · {m.assigned} total</small></div>))}</div>
                 </div>
                 {broker && analytics.areas?.length>0 && (()=>{ const max=Math.max(1,...analytics.areas.map((x:any)=>x.activeLeads)); return <div id="area-view" style={{marginTop:16}}><b style={{fontSize:11}}>Areas · demand vs stock</b><small style={{display:'block',color:'#777',fontSize:10,margin:'4px 0 8px'}}>From your listings' areas; darker = more active leads asking for that area.</small>
+                  <AreaMap areas={analytics.areas} map={analytics.map} />
                   <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(150px,1fr))',gap:8}}>{analytics.areas.map((x:any)=>(<div key={x.area} style={{borderRadius:12,padding:'10px 12px',border:'1px solid #e3dbe4',background:`rgba(150,110,170,${(0.06+0.34*x.activeLeads/max).toFixed(2)})`}}><b style={{fontSize:11,display:'block'}}>{x.area}</b><small style={{fontSize:10,display:'block',marginTop:4,color:'#4f4553'}}>{x.activeLeads} active leads · {x.available}/{x.listings} available</small><small style={{fontSize:10,display:'block',color:'#4f4553'}}>{x.openDeals} open deals · {x.wonDeals} won</small></div>))}</div></div>; })()}
               </div>}
               <div className="grid stats">
