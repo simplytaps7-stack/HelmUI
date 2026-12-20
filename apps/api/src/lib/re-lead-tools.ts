@@ -181,7 +181,7 @@ export async function leadSendMessage(userId: string, input: unknown, idempotenc
   const actor = await actorFor(userId);
   const lead = await getLead(actor, b.leadId);
   if (!b.channel) b.channel = lead.telegramChatId && telegramConfigured() ? "telegram" : lead.email ? "email" : !whatsappConfigured() && twilioConfigured() ? "sms" : "whatsapp"; // a lead who opted in on Telegram is answered there; phone-only leads use WhatsApp, or SMS when only SMS is set up
-  const body = `${(b.body?.trim() || composeFirstResponse(lead, actor.name))}\n\n-- ${AI_DISCLOSURE.replace("{agent}", actor.name)}`;
+  const body = `${(b.body?.trim() || composeFirstResponse(lead, actor.name)).replace(/\*\*/g, b.channel === "telegram" ? "**" : "")}\n\n-- ${AI_DISCLOSURE.replace("{agent}", actor.name)}`;
   const subject = b.subject || `Your property enquiry${lead.interest ? `: ${lead.interest}` : ""}`.slice(0, 300);
   // Same idempotency key -> same action id -> the executor's receipt/claim logic prevents any resend.
   const key = idempotencyKey || `lead-send:${lead.id}:${createHash("sha256").update(`${b.channel}:${subject}:${body}`).digest("hex").slice(0, 16)}`;
@@ -486,9 +486,12 @@ function readTelegramPayload(p: string) {
   const want = Buffer.from(tgSig(m[1] + m[2])), got = Buffer.from(m[3]);
   return want.length === got.length && timingSafeEqual(want, got) ? { kind: m[1] as "l" | "o", id: m[2] } : null;
 }
+const esc = (t: string) => t.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
+// Chat look: escaped text, **bold** markers become <b>, the "-- disclosure" tail becomes a small italic footer.
+export const telegramHtml = (text: string) => { const [main, foot] = text.split(/\n\n-- (?=Sent by Helm)/); return esc(main).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>") + (foot ? `\n\n<i>🤖 ${esc(foot)}</i>` : ""); };
 export async function sendTelegram(chatId: string, text: string): Promise<{ status: "succeeded" | "failed" | "outcome_unknown"; result: string }> {
   let r: Response;
-  try { r = await fetch(`${env.TELEGRAM_API_BASE}/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, { method: "POST", signal: AbortSignal.timeout(15_000), headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: chatId, text: text.slice(0, 4096) }) }); }
+  try { r = await fetch(`${env.TELEGRAM_API_BASE}/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, { method: "POST", signal: AbortSignal.timeout(15_000), headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: chatId, text: telegramHtml(text).slice(0, 4096), parse_mode: "HTML", link_preview_options: { is_disabled: true } }) }); }
   catch (err: any) { return { status: "outcome_unknown", result: `Telegram request outcome unknown: ${String(err?.message || err).replaceAll(env.TELEGRAM_BOT_TOKEN ?? "\u0000", "***")}` }; } // may have been sent: never retried
   const j: any = await r.json().catch(() => ({}));
   if (r.ok && j?.ok && j.result?.message_id) return { status: "succeeded", result: `Telegram accepted: ${chatId}:${j.result.message_id}` };
@@ -525,7 +528,7 @@ export async function handleTelegramUpdate(u: any): Promise<{ leadId?: string; o
   await getDb().update(reLeads).set({ telegramChatId: chatId, ...(lead.consent === "unknown" ? { consent: "granted" } : {}), updatedAt: new Date() }).where(eq(reLeads.id, lead.id));
   await logLead(lead.userId, lead.id, `Telegram linked · ${lead.name}`, "Lead opened the opt-in link and started the bot", { inboundRef: ref, channel: "telegram", inbound: "opt_in" }, "done");
   const actor = await actorFor(lead.userId);
-  const r: any = await leadSendMessage(lead.userId, { leadId: lead.id, channel: "telegram", body: `Hi ${firstName(lead.name) || "there"}, you're connected with ${actor.name} on Telegram. ${lead.interest ? `I'll share options for ${lead.interest} here.` : "What kind of property are you looking for, and what's your budget?"} Reply STOP any time to opt out.` }, `tg-welcome:${ref}`, { reply: true });
+  const r: any = await leadSendMessage(lead.userId, { leadId: lead.id, channel: "telegram", body: `👋 Hi ${firstName(lead.name) || "there"}, welcome!\nYou're now connected with **${actor.name}** 🏡\n\n${lead.interest ? `I'll share the best options for **${lead.interest}** right here.` : "To find your perfect home, tell me:\n📍 Area or community\n🛏 Bedrooms\n💰 Budget"}\n\nAsk me for prices, photos or a viewing any time.` }, `tg-welcome:${ref}`, { reply: true });
   return [{ leadId: lead.id, outcome: created ? "lead_created" : "linked", reply: r.status } as any];
 }
 export async function leadTelegramLink(userId: string, input: any) {
@@ -610,14 +613,14 @@ async function respondToInbound(actor: { id: string; email: string; name: string
   const top = intent === "viewing" || intent === "info" ? (await leadMatchProperties(lead.userId, { leadId: lead.id, limit: 3 })).matches : [];
   const price = (m: any) => m.priceLabel || (m.priceAed ? `AED ${Number(m.priceAed).toLocaleString("en-US")}` : "price on request");
   let body: string; let update: Parameters<typeof updateLead>[2]; let pause = false;
-  if (intent === "handoff") { body = `Of course, ${first}. ${actor.name} will call you shortly.`; update = { ...toHuman, ...early, nextAction: `Call ${lead.name}: asked for a person ("${q}")` }; pause = true; }
-  else if (intent === "bought_elsewhere") { body = `Thanks for letting us know, ${first}, and congratulations! If you ever need anything, just message us.`; update = { contactState: "connected", stage: "lost", lostReason: "Bought or rented elsewhere (lead reply)", nextFollowUpAt: null, nextAction: "Closed: lead bought elsewhere" }; }
-  else if (intent === "not_interested") { body = `Understood, ${first}. I'll pause the updates and check in again in a couple of months.`; update = { contactState: "connected", ...(LATE.includes(lead.stage) ? {} : { stage: "nurturing" as const }), nextFollowUpAt: new Date(Date.now() + 60 * DAY).toISOString(), nextAction: "Not interested for now; AI check-in in 60 days" }; }
-  else if (intent === "viewing") { body = `Great, ${first}! I'll arrange a viewing${top[0] ? ` of ${top[0].title} (${top[0].area})` : ""}. Which day and time suit you best?`; update = { contactState: "connected", ...early, nextAction: `Book viewing: lead asked ("${q}")`, nextFollowUpAt: soon }; }
+  if (intent === "handoff") { body = `Of course, ${first}! 📞 **${actor.name}** will call you shortly.`; update = { ...toHuman, ...early, nextAction: `Call ${lead.name}: asked for a person ("${q}")` }; pause = true; }
+  else if (intent === "bought_elsewhere") { body = `Thanks for letting us know, ${first}, and congratulations! 🎉 If you ever need anything, just message us.`; update = { contactState: "connected", stage: "lost", lostReason: "Bought or rented elsewhere (lead reply)", nextFollowUpAt: null, nextAction: "Closed: lead bought elsewhere" }; }
+  else if (intent === "not_interested") { body = `Understood, ${first} 👍 I'll pause the updates and check in again in a couple of months.`; update = { contactState: "connected", ...(LATE.includes(lead.stage) ? {} : { stage: "nurturing" as const }), nextFollowUpAt: new Date(Date.now() + 60 * DAY).toISOString(), nextAction: "Not interested for now; AI check-in in 60 days" }; }
+  else if (intent === "viewing") { body = `Great, ${first}! 📅 I'll arrange a viewing${top[0] ? ` of **${top[0].title}** (${top[0].area})` : ""}.\nWhich day and time suit you best?`; update = { contactState: "connected", ...early, nextAction: `Book viewing: lead asked ("${q}")`, nextFollowUpAt: soon }; }
   else if (intent === "info") {
-    body = top.length ? `Here are current options for you, ${first}:\n${top.map((m: any) => `- ${m.title}, ${m.area}: ${price(m)}`).join("\n")}\nWould you like to view any of these?` : `Thanks, ${first}. I'm checking what's available that fits and will send options shortly.`;
+    body = top.length ? `🏡 Homes that match, ${first}:\n\n${top.map((m: any) => `• **${m.title}** · ${m.area}\n   💰 ${price(m)}`).join("\n\n")}\n\nWould you like to view any of these? 📅` : `Thanks, ${first}! 🔎 I'm checking what's available that fits and will send options shortly.`;
     update = { contactState: "connected", ...early, nextAction: top.length ? `Sent ${top.length} options; follow up on viewing` : "No stock matched; send options manually", nextFollowUpAt: top.length ? new Date(Date.now() + DAY).toISOString() : soon };
-  } else { body = `Thanks, ${first}, noted. ${actor.name} will get back to you shortly.`; update = { ...toHuman, ...early }; }
+  } else { body = lead.interest || lead.budget ? `Thanks, ${first}! 🙌 I've passed this to **${actor.name}**, who'll get back to you shortly.\nMeanwhile, ask me for prices, photos or a viewing.` : `Thanks, ${first}! 🙌 To find your perfect home, tell me:\n📍 Area or community\n🛏 Bedrooms\n💰 Budget`; update = { ...toHuman, ...early }; }
   // Reply first (guardrails see the lead as it was, e.g. still open), then apply the stage change.
   const r: any = await leadSendMessage(lead.userId, { leadId: lead.id, channel, body, ...(channel === "email" ? { subject: `Re: ${lead.interest ? `Your property enquiry: ${lead.interest}` : "Your property enquiry"}`.slice(0, 300) } : {}) }, `reply:${ref}`, { reply: true });
   await updateLead(actor, lead.id, update, "ai");

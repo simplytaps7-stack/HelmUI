@@ -114,7 +114,7 @@ own = b0 = None; s, st = a("GET", "/v1/re/settings"); opay = st["telegramLink"].
 s, b = hook(msg(nc, "/start " + opay, "Noura", "Haddad")); r3 = b["results"][0]
 nl = lead(r3["leadId"]) if r3.get("leadId") else {}
 ok("public link creates a Telegram lead", r3.get("outcome") == "lead_created" and nl.get("name") == "Noura Haddad" and nl.get("source") == "telegram" and nl.get("telegramLinked"), json.dumps(r3))
-ok("new lead gets the welcome + budget question", to(nc) and "budget" in to(nc)[-1]["body"]["text"])
+ok("new lead gets the welcome + budget question", to(nc) and "budget" in to(nc)[-1]["body"]["text"].lower())
 s, b = hook(msg(nc, "/start " + opay, "Noura", "Haddad"))
 ok("pressing Start again does not duplicate the lead", b["results"][0].get("outcome") == "linked" and b["results"][0].get("leadId") == r3.get("leadId"))
 
