@@ -365,3 +365,12 @@ UI follow-up (2026-12-08): Node detail panel now includes action/input, executio
 | `POST /v1/re/leads/import` | `{csv}` -> `{created, duplicates[{row, existingId}], errors[{row, message}]}` | Header names: name (required), email, phone, source, interest, budget, notes, consent, stage, lostReason; ≤1000 rows; 400 invalid_csv / too_many_rows |
 | `POST /v1/re/leads/outreach`, tool `lead_outreach` | `{leadIds[]? , stage?, message (≥10, {first}), subject?, channel?}` -> `{campaignId, targeted, sent, skipped, blocked, results[]}` | Consent granted only; 30-day skip; idempotent per campaign |
 | tool `lead_enrich` | `{leadId}` -> `{lead, changes[{field, from, to}], enrichment{phoneCountry, emailType, companyDomain, company, possibleDuplicateOf, source, enrichedAt}}` | Also runs on `lead_capture` and import |
+
+### RE-M12..M14 (2026-12-20)
+| Endpoint | Shape | Notes |
+|---|---|---|
+| `PATCH /v1/re/settings` | adds `whatsappTemplate: {name, language} | null`, `automationRules: [{id?, event, match{source?, keyword?, stage?, intent?}, action, value}]` | 400 on invalid template/rule; 400 invalid_assignee |
+| `POST /v1/re/webhooks/whatsapp` | `statuses[]` -> results `{outcome: sent|delivered|read|failed|duplicate|unknown_message|ignored}` | Same signature rules as messages |
+| WhatsApp guardrail | `whatsapp_window` (proactive only, when configured) | Template used outside 24h; blocked without one |
+| `GET /v1/re/analytics` | adds `delivery{delivered, read, failed}`, `trends[{week, leads, won, aiActions, humanActions, sent}]`, `revenue{...}` | Weeks start Monday UTC |
+| Webhook reply results | add `rules` (count fired) | |

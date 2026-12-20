@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { Router } from "express";
 import { env } from "../config/env.js";
-import { recordInbound } from "../lib/re-lead-tools.js";
+import { recordInbound, recordWhatsappStatus } from "../lib/re-lead-tools.js";
 
 // M8: WhatsApp Cloud API webhook (Meta). Unauthenticated by design; trust comes from the app-secret signature on every POST.
 export const reWebhooksRouter = Router();
@@ -23,6 +23,8 @@ reWebhooksRouter.post("/whatsapp", async (req: any, res, next) => {
     if (!env.WHATSAPP_APP_SECRET) return res.status(503).json({ error: { code: "not_configured", message: "WhatsApp webhook is not configured" } });
     if (!validSignature(req.rawBody, req.get("x-hub-signature-256"), env.WHATSAPP_APP_SECRET)) return res.status(401).json({ error: { code: "invalid_signature", message: "Invalid webhook signature" } });
     const results: unknown[] = [];
+    for (const entry of req.body?.entry ?? []) for (const ch of entry?.changes ?? []) for (const st of ch?.value?.statuses ?? [])
+      if (typeof st?.id === "string" && typeof st?.status === "string") results.push(await recordWhatsappStatus(st.id, st.status, st.errors?.[0]?.title ?? st.errors?.[0]?.message));
     for (const entry of req.body?.entry ?? []) for (const ch of entry?.changes ?? []) for (const m of ch?.value?.messages ?? []) {
       // shortcut: text messages only (and button replies); media/location are ignored until a human-handoff inbox exists.
       const text = m?.text?.body ?? m?.button?.text ?? m?.interactive?.button_reply?.title;

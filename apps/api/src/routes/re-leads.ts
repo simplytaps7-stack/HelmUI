@@ -121,7 +121,12 @@ function contactSideEffects(set: Record<string, unknown>, prev: LeadRow | null, 
   if (contactState === "opted_out") set.consent = "opted_out";
 }
 
-export async function createLead(actor: Actor, b: LeadCreate, by: By = "human") {
+async function fireRules(ownerId: string, leadId: string, event: (typeof RULE_EVENTS)[number], ctx: Record<string, unknown> = {}) {
+  const { runAutomationRules } = await import("../lib/re-lead-tools.js"); // lazy: re-lead-tools imports this module
+  return runAutomationRules(ownerId, leadId, event, ctx);
+}
+const reread = async (id: string) => (await getDb().select().from(reLeads).where(eq(reLeads.id, id)).limit(1))[0];
+export async function createLead(actor: Actor, b: LeadCreate, by: By = "human", opts: { rules?: boolean } = {}) {
   const dup = await findDuplicate(actor.id, b.email, b.phone);
   if (dup) throw new AppError({ code: "duplicate_lead", message: `Lead already exists: ${dup.name}`, status: 409, retryable: false, details: { existingId: dup.id } });
   await checkAssignee(actor.id, b.assignedUserId);
@@ -135,11 +140,12 @@ export async function createLead(actor: Actor, b: LeadCreate, by: By = "human") 
     scoreReasons: b.scoreReasons ?? [], qualification: b.qualification ?? {}, nextAction: b.nextAction ?? "", lostReason: b.lostReason ?? "",
     slaDueAt: new Date(now.getTime() + LEAD_SLA_MINUTES * 60_000), ...set }).returning();
   await logActivity(actor.id, `New lead · ${row.name}`, row.interest || "Lead added", row.id, by);
+  if (opts.rules !== false && (await fireRules(actor.id, row.id, "lead_created"))) return reread(row.id);
   return row;
 }
 
 const ASSIGNEE_FIELDS = new Set(["stage", "notes", "nextFollowUpAt", "contactState", "consent", "score", "scoreReasons", "qualification", "nextAction", "lostReason", "interest", "budget"]);
-export async function updateLead(actor: Actor, id: string, b: LeadUpdate, by: By = "human") {
+export async function updateLead(actor: Actor, id: string, b: LeadUpdate, by: By = "human", opts: { rules?: boolean } = {}) {
   const prev = await getLead(actor, id);
   if (prev.userId !== actor.id) {
     const blocked = Object.keys(b).filter((k) => !ASSIGNEE_FIELDS.has(k));
@@ -160,6 +166,7 @@ export async function updateLead(actor: Actor, id: string, b: LeadUpdate, by: By
   const [row] = await getDb().update(reLeads).set(set).where(eq(reLeads.id, prev.id)).returning();
   if (b.stage && b.stage !== prev.stage) await logActivity(prev.userId, `Lead stage · ${row.name}`, `${prev.stage} → ${row.stage}${row.stage === "lost" ? ` (${row.lostReason})` : ""}`, row.id, by);
   if (b.assignedUserId !== undefined && b.assignedUserId !== prev.assignedUserId) await logActivity(prev.userId, `Lead assigned · ${row.name}`, b.assignedUserId ? `to ${b.assignedUserId}` : "unassigned", row.id, by);
+  if (opts.rules !== false && b.stage && b.stage !== prev.stage && (await fireRules(prev.userId, row.id, "stage_changed", { stage: row.stage }))) return reread(row.id);
   return row;
 }
 
@@ -255,8 +262,28 @@ reLeadsRouter.delete("/:id", requireAuth, async (req, res, next) => {
 });
 
 // ---------- Lead automation settings (M4 broker controls; read by guardrails + auto-assign) ----------
-export const DEFAULT_LEAD_SETTINGS = { timezone: "Asia/Dubai", sendStartHour: 8, sendEndHour: 21, maxSendsPer24h: 3, assignMode: "lowest_load" as "lowest_load" | "owner_only", assignRules: [] as { keyword: string; assignedUserId: string }[] };
+export const DEFAULT_LEAD_SETTINGS = { timezone: "Asia/Dubai", sendStartHour: 8, sendEndHour: 21, maxSendsPer24h: 3, assignMode: "lowest_load" as "lowest_load" | "owner_only", assignRules: [] as { keyword: string; assignedUserId: string }[], whatsappTemplate: null as { name: string; language: string } | null, automationRules: [] as AutomationRule[] };
 export type LeadSettings = typeof DEFAULT_LEAD_SETTINGS;
+// M13 owner-defined rules: when <event> [matching] then <action>. Run by Helm (by "ai"), in order, after the built-in logic; rule actions never trigger further rules.
+export const RULE_EVENTS = ["lead_created", "stage_changed", "reply_intent"] as const;
+export const RULE_ACTIONS = ["assign", "set_stage", "set_next_action", "take_over", "send_message"] as const;
+const ruleSchema = z.object({
+  id: z.string().trim().min(1).max(40).optional(),
+  event: z.enum(RULE_EVENTS),
+  match: z.object({ source: z.string().trim().min(1).max(80).optional(), keyword: z.string().trim().min(2).max(60).optional(), stage: z.enum(LEAD_STAGES).optional(),
+    intent: z.enum(["handoff", "bought_elsewhere", "not_interested", "viewing", "info", "other"]).optional() }).strict().default({}),
+  action: z.enum(RULE_ACTIONS),
+  value: z.string().trim().max(500).default(""),
+}).strict().superRefine((r, ctx) => {
+  const bad = (message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, message, path: ["value"] });
+  if (r.action === "set_stage" && !(LEAD_STAGES as readonly string[]).filter((x) => x !== "won" && x !== "lost").includes(r.value)) bad("set_stage needs an open stage (won/lost need evidence/reason)");
+  if (r.action === "set_next_action" && r.value.length < 3) bad("set_next_action needs text");
+  if (r.action === "send_message" && r.value.length < 10) bad("send_message needs a message of 10+ characters");
+  if (r.action === "assign" && !r.value) bad("assign needs a user (or me)");
+  if (r.event === "stage_changed" && !r.match.stage) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "stage_changed needs match.stage", path: ["match", "stage"] });
+  if (r.event === "reply_intent" && !r.match.intent) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "reply_intent needs match.intent", path: ["match", "intent"] });
+});
+export type AutomationRule = z.infer<typeof ruleSchema> & { id: string };
 const validTz = (tz: string) => { try { new Intl.DateTimeFormat("en-GB", { timeZone: tz }); return true; } catch { return false; } };
 const settingsSchema = z.object({
   paused: z.boolean().optional(),
@@ -266,6 +293,9 @@ const settingsSchema = z.object({
   maxSendsPer24h: z.number().int().min(1).max(20).optional(),
   assignMode: z.enum(["lowest_load", "owner_only"]).optional(),
   assignRules: z.array(z.object({ keyword: z.string().trim().min(2).max(60), assignedUserId: z.string().trim().min(1).max(64) }).strict()).max(20).optional(),
+  // Meta-approved template for WhatsApp outside the 24h window; {{1}} = lead first name. The template text must carry the AI disclosure + STOP line (Meta review).
+  automationRules: z.array(ruleSchema).max(20).optional(),
+  whatsappTemplate: z.object({ name: z.string().regex(/^[a-z0-9_]{1,512}$/, "lower-case letters, digits, _"), language: z.string().regex(/^[a-z]{2,3}(_[A-Z]{2})?$/, "e.g. en or en_US") }).strict().nullable().optional(),
 }).strict();
 export async function getLeadSettings(ownerId: string): Promise<LeadSettings & { paused: boolean }> {
   const p = await getOrCreatePreferences(ownerId);
@@ -300,6 +330,12 @@ reLeadSettingsRouter.patch("/", requireAuth, validateBody(settingsSchema), async
   try {
     const userId = req.user!.id; const { paused, ...b } = req.body as z.infer<typeof settingsSchema>;
     if (b.assignRules) b.assignRules = b.assignRules.map((r) => (r.assignedUserId === "me" ? { ...r, assignedUserId: userId } : r));
+    if (b.automationRules) {
+      b.automationRules = b.automationRules.map((r) => ({ ...r, id: r.id || newId("rule"), value: r.action === "assign" && r.value === "me" ? userId : r.value }));
+      const ok = new Set([userId, ...(await assignableUsers(userId)).map((u) => u.userId)]);
+      const bad = b.automationRules.filter((r) => r.action === "assign" && !ok.has(r.value));
+      if (bad.length) throw rule("invalid_assignee", "Rule assignee must be you or an active team member with a Helm login", { bad });
+    }
     const cur = await getLeadSettings(userId);
     const { paused: _p, ...curStored } = cur;
     const merged = { ...curStored, ...b };
@@ -326,7 +362,7 @@ reAnalyticsRouter.get("/", requireAuth, async (req, res, next) => {
     const funnel = Object.fromEntries(LEAD_STAGES.map((st) => [st, all.filter((l) => l.stage === st).length]));
     const won = recent.filter((l) => l.stage === "won").length;
     const responses = recent.filter((l) => l.firstResponseAt).map((l) => (l.firstResponseAt!.getTime() - l.createdAt.getTime()) / 60_000);
-    const acts = await getDb().select({ metadata: activityEntries.metadata }).from(activityEntries)
+    const acts = await getDb().select({ metadata: activityEntries.metadata, createdAt: activityEntries.createdAt }).from(activityEntries)
       .where(and(eq(activityEntries.userId, me.id), sql`${activityEntries.metadata}->>'kind' = 're_lead'`, sql`${activityEntries.createdAt} >= ${since}`));
     const by = (who: string) => acts.filter((a) => ((a.metadata as any).by ?? "human") === who).length;
     const sends: Record<string, number> = {};
@@ -336,12 +372,29 @@ reAnalyticsRouter.get("/", requireAuth, async (req, res, next) => {
     const team = members.map((m) => { const mine = all.filter((l) => l.userId === me.id && (l.assignedUserId ?? me.id) === m.userId); return { ...m, assigned: mine.length, active: mine.filter((l) => !["won", "lost", "dormant"].includes(l.stage)).length, won: mine.filter((l) => l.stage === "won").length }; });
     const runs = await getDb().select({ status: workflowRuns.status }).from(workflowRuns).innerJoin(playbooks, eq(playbooks.id, workflowRuns.playbookId))
       .where(and(eq(workflowRuns.userId, me.id), sql`${playbooks.metadata}->>'leadCatalogCode' is not null`, sql`${workflowRuns.createdAt} >= ${since}`));
+    // M12 receipts: Meta delivered/read/failed callbacks for messages sent in the period.
+    const rcpt = await getDb().execute(sql`select a.event, count(*)::int as n from action_audits a join actions x on x.id = a.action_id where x.user_id = ${me.id} and a.event like 'provider.%' and a.created_at >= ${since} group by a.event`);
+    const delivery = Object.fromEntries(((rcpt as any).rows ?? rcpt).map((r: any) => [String(r.event).replace("provider.", ""), r.n]));
+    // M14 trends: weekly buckets (Monday UTC) across the period, max 26.
+    const weekOf = (d: Date) => { const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())); x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 6) % 7)); return x.toISOString().slice(0, 10); };
+    const weeks: string[] = []; for (let t = new Date(Math.max(since.getTime(), now - 26 * 7 * 86_400_000)); weekOf(t) <= weekOf(new Date(now)); t = new Date(t.getTime() + 7 * 86_400_000)) if (!weeks.includes(weekOf(t))) weeks.push(weekOf(t));
+    const wonDeals = await getDb().select().from(reDeals).where(and(eq(reDeals.userId, me.id), eq(reDeals.stage, "won"), sql`${reDeals.closedAt} >= ${since}`));
+    const trends = weeks.map((w) => ({ week: w, leads: recent.filter((l) => weekOf(l.createdAt) === w).length, won: wonDeals.filter((d) => d.closedAt && weekOf(d.closedAt) === w).length,
+      aiActions: acts.filter((a) => weekOf(a.createdAt) === w && ((a.metadata as any).by ?? "human") === "ai").length, humanActions: acts.filter((a) => weekOf(a.createdAt) === w && ((a.metadata as any).by ?? "human") === "human").length,
+      sent: acts.filter((a) => weekOf(a.createdAt) === w && (a.metadata as any).send === "sent").length }));
+    // Revenue: won deals closed in the period; "AI-touched" = the deal's lead had any Helm (by ai) action, ever.
+    const leadIds = wonDeals.map((d) => d.leadId).filter(Boolean) as string[];
+    const touched = new Set(leadIds.length ? (await getDb().select({ leadId: sql<string>`${activityEntries.metadata}->>'leadId'` }).from(activityEntries)
+      .where(and(eq(activityEntries.userId, me.id), sql`${activityEntries.metadata}->>'by' = 'ai'`, sql`${activityEntries.metadata}->>'leadId' in (${sql.join(leadIds.map((id) => sql`${id}`), sql`, `)})`))).map((r) => r.leadId) : []);
+    const sum = (ds: typeof wonDeals) => ds.reduce((t, d) => t + (d.valueAed ?? 0), 0);
+    const aiDeals = wonDeals.filter((d) => d.leadId && touched.has(d.leadId));
+    const revenue = { wonDeals: wonDeals.length, wonValueAed: sum(wonDeals), aiTouchedDeals: aiDeals.length, aiTouchedValueAed: sum(aiDeals), aiTouchedShare: wonDeals.length ? aiDeals.length / wonDeals.length : null };
     res.json({ days, leads: { created: recent.length, won, conversionRate: recent.length ? won / recent.length : null, active: all.filter((l) => !["won", "lost", "dormant"].includes(l.stage)).length },
       funnel,
       speedToLead: { responded: responses.length, medianMinutes: median(responses), withinSlaRate: responses.length ? responses.filter((m) => m <= LEAD_SLA_MINUTES).length / responses.length : null,
         openBreaches: all.filter((l) => !l.firstResponseAt && l.slaDueAt && l.slaDueAt.getTime() < now && !["won", "lost", "dormant"].includes(l.stage)).length },
       aiVsHuman: { aiActions: by("ai"), humanActions: by("human"), sends },
       workflows: { runs: runs.length, succeeded: runs.filter((r) => r.status === "succeeded").length, failed: runs.filter((r) => r.status === "failed").length },
-      sources, team });
+      sources, team, delivery, trends, revenue });
   } catch (e) { next(e); }
 });

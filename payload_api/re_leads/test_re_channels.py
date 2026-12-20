@@ -72,10 +72,16 @@ ok("wrong-secret signature -> 401", hook("/v1/re/webhooks/whatsapp", wa_msg(ph, 
 
 # Outbound WhatsApp through the adapter.
 L = a("POST", "/v1/re/leads", {"name": "Wafa WhatsApp", "phone": "+" + ph[:3] + " " + ph[3:], "stage": "qualified"})[1]["lead"]
+n = len(SENT); s, o = tool(a, "lead_send_message", {"leadId": L["id"], "body": "Two Marina 2BRs match your budget."})
+ok("cold WhatsApp, no template -> blocked by 24h window, no provider call", o.get("status") == "blocked" and "whatsapp_window" in o.get("blockedBy", []) and len(SENT) == n, o.get("blockedBy"))
+s, o = a("PATCH", "/v1/re/settings", {"whatsappTemplate": {"name": "Bad Name!", "language": "en"}}); ok("invalid template name -> 400", s == 400, s)
+a("PATCH", "/v1/re/settings", {"whatsappTemplate": {"name": "lead_followup", "language": "en"}})
 s, o = tool(a, "lead_send_message", {"leadId": L["id"], "body": "Two Marina 2BRs match your budget."})
-m = SENT[-1] if SENT else {}
-ok("WhatsApp sent via Cloud API (provider accepted)", o.get("status") == "sent" and o.get("channel") == "whatsapp" and "wamid." in (o.get("result") or ""), o)
-ok("request: bearer token, phone digits, AI disclosure in body", m.get("path") == "/PNID/messages" and m.get("auth") == "Bearer test-token" and m["body"]["to"] == ph and "AI assistant" in m["body"]["text"]["body"] and "STOP" in m["body"]["text"]["body"], m)
+m = SENT[-1] if SENT else {}; WAMID = (o.get("result") or "").replace("WhatsApp accepted: ", "")
+ok("cold WhatsApp with template -> sent via Cloud API (provider accepted)", o.get("status") == "sent" and o.get("channel") == "whatsapp" and WAMID.startswith("wamid."), o)
+tp = m.get("body", {}).get("template", {})
+ok("request: bearer token, phone digits, template name/lang, {{1}} = first name", m.get("path") == "/PNID/messages" and m.get("auth") == "Bearer test-token" and m["body"]["to"] == ph and m["body"]["type"] == "template" and tp.get("name") == "lead_followup" and tp["language"]["code"] == "en" and tp["components"][0]["parameters"][0]["text"] == "Wafa", m)
+ok("stored action records the template (no fake free-text body)", sql(f"select data->'template'->>'name' from actions where id = '{o.get('actionId')}'") == "lead_followup")
 n = len(SENT); s, o = tool(a, "lead_send_message", {"leadId": L["id"], "body": "Two Marina 2BRs match your budget."})
 ok("same message again -> duplicate prevented, no second request", o.get("duplicatePrevented") and len(SENT) == n, (o.get("status"), len(SENT), n))
 ok("action stored succeeded (whatsapp.send)", sql(f"select kind || ':' || status from actions where id = '{o.get('actionId')}'") == "whatsapp.send:succeeded")
@@ -83,10 +89,25 @@ x = next(l for l in a("GET", "/v1/re/leads")[1]["leads"] if l["id"] == L["id"]);
 B = a("POST", "/v1/re/leads", {"name": "Bad Number", "phone": "+97150000" + "0000", "stage": "qualified"})[1]["lead"]
 s, o = tool(a, "lead_send_message", {"leadId": B["id"], "body": "hello"}); ok("provider rejection -> failed (honest)", o.get("status") == "failed" and "not on WhatsApp" in (o.get("result") or ""), o.get("result"))
 
+# M12 delivery receipts.
+def status(wamid, st, err=None): return {"entry": [{"changes": [{"value": {"statuses": [{"id": wamid, "status": st, "recipient_id": ph, **({"errors": [{"code": 131026, "title": err}]} if err else {})}]}}]}]}
+s, o = hook("/v1/re/webhooks/whatsapp", status(WAMID, "delivered")); ok("receipt delivered -> audited", s == 200 and o["results"][0]["outcome"] == "delivered", o)
+s, o = hook("/v1/re/webhooks/whatsapp", status(WAMID, "delivered")); ok("same receipt again -> duplicate", o["results"][0]["outcome"] == "duplicate", o)
+hook("/v1/re/webhooks/whatsapp", status(WAMID, "read"))
+ok("delivered + read audits stored once each", sql(f"select string_agg(event, ',' order by event) from action_audits where action_id = (select id from actions where result = 'WhatsApp accepted: {WAMID}') and event like 'provider.%'") == "provider.delivered,provider.read")
+s, o = hook("/v1/re/webhooks/whatsapp", status("wamid.unknown." + ts, "read")); ok("receipt for unknown message -> ignored safely", o["results"][0]["outcome"] == "unknown_message", o)
+F = a("POST", "/v1/re/leads", {"name": "Fadi Failed", "phone": "+9715" + ts[-7:] + "7", "stage": "qualified"})[1]["lead"]
+s, o = tool(a, "lead_send_message", {"leadId": F["id"], "body": "hello"}); FW = (o.get("result") or "").replace("WhatsApp accepted: ", "")
+s, o = hook("/v1/re/webhooks/whatsapp", status(FW, "failed", "Message undeliverable")); x = next(l for l in a("GET", "/v1/re/leads")[1]["leads"] if l["id"] == F["id"])
+ok("receipt failed -> lead next action asks for another channel", o["results"][0]["outcome"] == "failed" and x["nextAction"].startswith("WhatsApp not delivered (Message undeliverable)"), x["nextAction"])
+s, o = a("GET", "/v1/re/analytics"); ok("dashboard counts receipts", o["delivery"].get("delivered") == 1 and o["delivery"].get("read") == 1 and o["delivery"].get("failed") == 1, o.get("delivery"))
+
 # Inbound reply, retry dedupe, STOP.
 mid = f"wamid.in.{uuid.uuid4().hex}"
 s, o = hook("/v1/re/webhooks/whatsapp", wa_msg(ph, "Yes, can I view Saturday?", mid)); x = next(l for l in a("GET", "/v1/re/leads")[1]["leads"] if l["id"] == L["id"])
 ok("inbound reply -> connected + next action quotes message", s == 200 and x["contactState"] == "connected" and "Saturday" in x["nextAction"], (s, x["contactState"], x["nextAction"]))
+s, o = tool(a, "lead_send_message", {"leadId": L["id"], "body": "Saturday 11am works for the viewing."}); m = SENT[-1]
+ok("inside 24h window -> free text with AI disclosure + STOP", o.get("status") == "sent" and m["body"]["type"] == "text" and "AI assistant" in m["body"]["text"]["body"] and "STOP" in m["body"]["text"]["body"], (o.get("status"), m["body"].get("type")))
 s, o = hook("/v1/re/webhooks/whatsapp", wa_msg(ph, "Yes, can I view Saturday?", mid)); ok("provider retry -> duplicate, logged once", o["results"][0]["outcome"] == "duplicate" and sql(f"select count(*) from activity_entries where metadata->>'inboundRef' = 'wa:{mid}'") == "1", o)
 s, o = hook("/v1/re/webhooks/whatsapp", wa_msg(ph, "STOP please")); x = next(l for l in a("GET", "/v1/re/leads")[1]["leads"] if l["id"] == L["id"])
 ok("STOP -> opted out, consent opted_out, cadence cleared", x["contactState"] == "opted_out" and x["consent"] == "opted_out" and x["nextFollowUpAt"] is None, (x["contactState"], x["consent"], x["nextFollowUpAt"]))

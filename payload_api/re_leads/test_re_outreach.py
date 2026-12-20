@@ -79,11 +79,14 @@ s2, o = a("POST", "/v1/re/leads/import", {"csv": exp if isinstance(exp, str) els
 R = a("POST", "/v1/re/leads", {"name": "Recent Contact", "phone": "+9715" + ts[-7:] + "9", "consent": "granted", "contactState": "attempted"})[1]["lead"]
 ids = [leads["Khan, Ahmed"]["id"], leads["Layla Granted"]["id"], leads["Unknown Consent"]["id"], leads["Opted Person"]["id"], R["id"]]
 msg = "Hi {first}, two new Marina listings fit your search. Want details?"
+s, o = a("POST", "/v1/re/leads/outreach", {"leadIds": ids[:1], "message": msg}); ok("cold WhatsApp outreach without template -> blocked (24h window), nothing sent", o["sent"] == 0 and o["blocked"] == 1 and "whatsapp_window" in o["results"][0]["detail"], o)
+a("PATCH", "/v1/re/settings", {"whatsappTemplate": {"name": "new_listings", "language": "en"}})
+msg = msg + " "  # new campaign id (the blocked attempt above is recorded per campaign)
 n0 = len(SENT); s, o = a("POST", "/v1/re/leads/outreach", {"leadIds": ids, "message": msg})
 by = {x["name"]: x for x in o.get("results", [])}
 ok("outreach: 2 consented sent, unknown/opted-out skipped (consent), recent contact skipped", s == 200 and o["sent"] == 2 and by["Unknown Consent"]["detail"] == "consent not granted" and by["Opted Person"]["detail"] == "consent not granted" and by["Recent Contact"]["detail"] == "contacted in last 30 days", o)
-bodies = [m["body"]["text"]["body"] for m in SENT[n0:]]
-ok("outreach: {first} filled, disclosure present, 2 provider calls", len(bodies) == 2 and any(x.startswith("Hi Khan,") for x in bodies) and any(x.startswith("Hi Layla,") for x in bodies) and all("AI assistant" in x for x in bodies), [x[:30] for x in bodies])
+firsts = sorted(m["body"]["template"]["components"][0]["parameters"][0]["text"] for m in SENT[n0:] if m["body"]["type"] == "template")
+ok("outreach outside 24h uses the approved template, {{1}} = first name, 2 provider calls", len(SENT) - n0 == 2 and firsts == ["Khan", "Layla"], firsts)
 L = next(l for l in a("GET", "/v1/re/leads")[1]["leads"] if l["id"] == leads["Layla Granted"]["id"])
 days = (datetime.datetime.fromisoformat(L["nextFollowUpAt"].replace("Z", "+00:00")) - datetime.datetime.now(datetime.timezone.utc)).total_seconds() / 86400
 ok("outreach: sent lead -> contacting, cadence step 1, next touch ~3 days", L["stage"] == "contacting" and L["cadence"].get("step") == 1 and 2.9 < days < 3.1, (L["stage"], L["cadence"], round(days, 2)))

@@ -16,6 +16,7 @@ import { env } from "../config/env.js";
 
 const AI_DISCLOSURE = "Sent by Helm, an AI assistant, on behalf of {agent}. Reply STOP to opt out.";
 const FINAL = new Set(["won", "lost", "dormant"]);
+const firstName = (name: string) => name.trim().split(/[\s,]+/)[0] || ""; // "Khan, Ahmed" -> "Khan"
 
 async function actorFor(userId: string) {
   const [u] = await getDb().select({ id: users.id, email: users.email, name: users.name }).from(users).where(eq(users.id, userId)).limit(1);
@@ -154,13 +155,22 @@ export async function sendGuardrails(lead: typeof reLeads.$inferSelect, channel:
     { check: "ai_active", pass: !aiPaused, detail: aiPaused ? "A person has taken over this lead" : "AI handling" },
   ];
   if (mode === "reply") return [...base, { check: "reply_cap", pass: n < REPLY_CAP, detail: `${n}/${REPLY_CAP} AI replies in last 24h` }];
+  if (channel === "whatsapp" && whatsappConfigured()) { // without a provider the send reports not_configured instead. Meta only accepts free text inside 24h of the lead's last message; outside it an approved template is required
+    const open = await waWindowOpen(lead, now);
+    base.push({ check: "whatsapp_window", pass: open || Boolean(cfg.whatsappTemplate), detail: open ? "Lead messaged in last 24h: free text allowed" : cfg.whatsappTemplate ? `Outside 24h window: template ${cfg.whatsappTemplate.name}` : "Outside 24h window and no approved WhatsApp template configured" });
+  }
   return [...base,
     { check: "send_window", pass: hour >= cfg.sendStartHour && hour < cfg.sendEndHour, detail: `${String(hour).padStart(2, "0")}:00 ${cfg.timezone} (allowed ${cfg.sendStartHour}:00-${cfg.sendEndHour}:00)` },
     { check: "frequency_cap", pass: n < cfg.maxSendsPer24h, detail: `${n}/${cfg.maxSendsPer24h} sends in last 24h` },
   ];
 }
+export async function waWindowOpen(lead: typeof reLeads.$inferSelect, now = new Date()) {
+  const [row] = await getDb().select({ id: activityEntries.id }).from(activityEntries).where(and(eq(activityEntries.userId, lead.userId), gte(activityEntries.createdAt, new Date(now.getTime() - 24 * 3600_000)),
+    sql`${activityEntries.metadata}->>'leadId' = ${lead.id}`, sql`${activityEntries.metadata}->>'inbound' = 'message'`, sql`${activityEntries.metadata}->>'channel' = 'whatsapp'`)).limit(1);
+  return Boolean(row);
+}
 function composeFirstResponse(lead: typeof reLeads.$inferSelect, agent: string) {
-  const first = lead.name.split(/\s+/)[0] || "there";
+  const first = firstName(lead.name) || "there";
   return `Hi ${first},\n\nThanks for your enquiry${lead.interest ? ` about ${lead.interest}` : ""}. I'd love to help you find the right property. When is a good time for a quick call today?\n\n${agent}`;
 }
 const sendSchema = z.object({ leadId: z.string().trim().min(1), channel: z.enum(["email", "whatsapp", "sms"]).optional(), subject: z.string().trim().max(300).optional(), body: z.string().max(10000).optional() }).strict();
@@ -188,7 +198,9 @@ export async function leadSendMessage(userId: string, input: unknown, idempotenc
     return { status: "not_configured", channel: b.channel, guardrails, note: `${b.channel} provider is not configured; nothing was sent.` };
   }
   const kind = wa ? "whatsapp.send" : "email.send"; const label = wa ? "WhatsApp" : "email";
-  const data = wa ? { to: [(lead.phone || "").replace(/\D/g, "")], body, source: "re_lead.autonomous_send", leadId: lead.id, policy: "lead.autonomy.v2", guardrails }
+  const tpl = wa && !opts.reply && !(await waWindowOpen(lead)) ? (await getLeadSettings(lead.userId)).whatsappTemplate : null; // guardrail already ensured one exists
+  const first = firstName(lead.name) || "there";
+  const data = wa ? { to: [(lead.phone || "").replace(/\D/g, "")], ...(tpl ? { body: `[WhatsApp template ${tpl.name} (${tpl.language}), {{1}}=${first}]`, template: { ...tpl, params: [first] } } : { body }), source: "re_lead.autonomous_send", leadId: lead.id, policy: "lead.autonomy.v2", guardrails }
     : { to: [lead.email], cc: [], bcc: [], subject, body, source: "re_lead.autonomous_send", leadId: lead.id, policy: "lead.autonomy.v2", guardrails };
   const now = new Date();
   if (!prior) {
@@ -196,7 +208,7 @@ export async function leadSendMessage(userId: string, input: unknown, idempotenc
     await getDb().insert(actionAudits).values({ id: newId("aa"), actionId, userId, event: "autonomous.guardrails_passed", idempotencyKey: `${key}:guardrails`, requestHash: null, detail: { policy: "lead.autonomy.v2", guardrails } } as any).onConflictDoNothing();
   }
   let out;
-  try { out = wa ? await sendWhatsapp(data.to[0], body) : await executeApprovedAction({ id: actionId, kind: "email.send", data, title: `Lead email: ${lead.name}` }, userId, { idempotencyKey: `action:${actionId}:execute` }); }
+  try { out = wa ? await sendWhatsapp(data.to[0], body, tpl ? { ...tpl, params: [first] } : undefined) : await executeApprovedAction({ id: actionId, kind: "email.send", data, title: `Lead email: ${lead.name}` }, userId, { idempotencyKey: `action:${actionId}:execute` }); }
   catch (err: any) { out = { status: "outcome_unknown" as const, result: err?.message || `${label} send outcome unknown`, metadata: { outcome: "outcome_unknown" } }; }
   await getDb().update(actions).set({ status: out.status, result: out.result, error: out.status === "failed" ? out.result : null, updatedAt: new Date() }).where(and(eq(actions.id, actionId), eq(actions.status, "executing")));
   const status = mapActionStatus(out.status, out.result);
@@ -280,10 +292,10 @@ export async function ensureLeadPlaybooks(userId: string) {
 export const CADENCE_DAYS = [1, 3, 7, 14, 30, 60, 90];
 export const RECYCLE_AFTER_DAYS = 90;
 const CADENCE_STAGES = ["new", "contacting", "contacted", "qualified", "nurturing", "viewing", "offer", "closing", "dormant"];
-const STOP_CHECKS = new Set(["consent", "reachable", "lead_open"]);
+const STOP_CHECKS = new Set(["consent", "reachable", "lead_open", "whatsapp_window"]); // whatsapp_window: no template, waiting would never help
 const DAY = 86_400_000;
 export function followUpBody(lead: { name: string; interest: string; stage: string }, step: number) {
-  const first = lead.name.split(/\s+/)[0] || "there"; const what = lead.interest ? ` about ${lead.interest}` : "";
+  const first = firstName(lead.name) || "there"; const what = lead.interest ? ` about ${lead.interest}` : "";
   if (lead.stage === "dormant") return `Hi ${first}, it's been a while since we spoke${what}. Prices and availability have moved; would you like a short update with current options?`;
   if (lead.stage === "viewing") return `Hi ${first}, following up on your viewing${what}. What did you think, and would you like to see similar options?`;
   if (lead.stage === "offer" || lead.stage === "closing") return `Hi ${first}, checking in on next steps${what}. Is there anything you need from me to move forward?`;
@@ -356,7 +368,7 @@ export async function leadBookViewing(userId: string, input: unknown) {
   const [ev] = await getDb().insert(calendarEventsCache).values({ id, userId, provider: "helm", providerEventId: null, calendarId: "helm", title: `Viewing: ${prop.title} · ${lead.name}`, description: lead.interest, location: prop.area, startAt: start, endAt: end, allDay: false, timezone: cfg.timezone, attendees: [lead.email].filter(Boolean), raw: { kind: "re_viewing", leadId: lead.id, propertyId: prop.id, outcome: null } } as any).returning();
   const row = await updateLead(actor, lead.id, { ...(EARLY.includes(lead.stage) ? { stage: "viewing" as const } : {}), nextAction: `Viewing ${fmtWhen(start, cfg.timezone)}: confirm attendance, then record the outcome`, nextFollowUpAt: new Date(end.getTime() + 2 * 3600_000).toISOString() }, "ai");
   await logLead(lead.userId, lead.id, `Viewing booked · ${lead.name}`, `${prop.title} · ${fmtWhen(start, cfg.timezone)}`, { viewingId: id });
-  const send = b.notify ? await leadSendMessage(userId, { leadId: lead.id, subject: `Viewing confirmed: ${prop.title}`, body: `Hi ${lead.name.split(/\s+/)[0]},\n\nYour viewing of ${prop.title}${prop.area ? ` (${prop.area})` : ""} is booked for ${fmtWhen(start, cfg.timezone)}. Reply here if you need to change the time.` }, `viewing:${id}:confirm`) : null;
+  const send = b.notify ? await leadSendMessage(userId, { leadId: lead.id, subject: `Viewing confirmed: ${prop.title}`, body: `Hi ${firstName(lead.name)},\n\nYour viewing of ${prop.title}${prop.area ? ` (${prop.area})` : ""} is booked for ${fmtWhen(start, cfg.timezone)}. Reply here if you need to change the time.` }, `viewing:${id}:confirm`) : null;
   return { viewing: { id: ev.id, title: ev.title, startAt: start.toISOString(), endAt: end.toISOString(), propertyId: prop.id, leadId: lead.id }, lead: leadDto(row, userId), confirmation: send ? { status: send.status, blockedBy: (send as any).blockedBy } : null };
 }
 const outcomeSchema = z.object({ viewingId: z.string().trim().min(1), outcome: z.enum(["attended", "no_show", "cancelled"]), feedback: z.string().trim().max(2000).optional() }).strict();
@@ -413,13 +425,13 @@ export async function leadCloseWon(userId: string, input: unknown) {
 
 // ---------- M8 channels: WhatsApp Cloud API + inbound replies / STOP opt-out ----------
 export const whatsappConfigured = () => Boolean(env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID);
-// shortcut: free-text message; Meta only delivers it inside the lead's 24h customer-service window. Upgrade to approved templates for first contact / cold outreach.
-export async function sendWhatsapp(to: string, body: string): Promise<{ status: "succeeded" | "failed" | "outcome_unknown"; result: string }> {
+export async function sendWhatsapp(to: string, body: string, template?: { name: string; language: string; params: string[] }): Promise<{ status: "succeeded" | "failed" | "outcome_unknown"; result: string }> {
   let r: Response;
   try {
     r = await fetch(`${env.WHATSAPP_API_BASE}/${env.WHATSAPP_PHONE_NUMBER_ID}/messages`, { method: "POST", signal: AbortSignal.timeout(15_000),
       headers: { Authorization: `Bearer ${env.WHATSAPP_TOKEN}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ messaging_product: "whatsapp", to, type: "text", text: { body: body.slice(0, 4096) } }) });
+      body: JSON.stringify(template ? { messaging_product: "whatsapp", to, type: "template", template: { name: template.name, language: { code: template.language }, components: [{ type: "body", parameters: template.params.map((text) => ({ type: "text", text })) }] } }
+        : { messaging_product: "whatsapp", to, type: "text", text: { body: body.slice(0, 4096) } }) });
   } catch (err: any) { return { status: "outcome_unknown", result: `WhatsApp request outcome unknown: ${err?.message || err}` }; } // may have been sent: never retried
   const j: any = await r.json().catch(() => ({}));
   if (r.ok && j?.messages?.[0]?.id) return { status: "succeeded", result: `WhatsApp accepted: ${j.messages[0].id}` };
@@ -465,7 +477,7 @@ async function respondToInbound(actor: { id: string; email: string; name: string
   const q = text.replace(/\s+/g, " ").trim().slice(0, 120);
   const toHuman = { contactState: "connected" as const, nextAction: `Reply to ${channel} message: "${q}"`, nextFollowUpAt: new Date().toISOString() };
   if ((lead.cadence as any)?.aiPaused) { await updateLead(actor, lead.id, toHuman, "ai"); return { intent: "human_owned", reply: null }; } // a person owns the conversation
-  const intent = classifyReply(text); const first = lead.name.split(/\s+/)[0] || "there"; const soon = new Date().toISOString();
+  const intent = classifyReply(text); const first = firstName(lead.name) || "there"; const soon = new Date().toISOString();
   const early = ["new", "contacting"].includes(lead.stage) ? { stage: "contacted" as const } : {};
   const top = intent === "viewing" || intent === "info" ? (await leadMatchProperties(lead.userId, { leadId: lead.id, limit: 3 })).matches : [];
   const price = (m: any) => m.priceLabel || (m.priceAed ? `AED ${Number(m.priceAed).toLocaleString("en-US")}` : "price on request");
@@ -482,7 +494,8 @@ async function respondToInbound(actor: { id: string; email: string; name: string
   const r: any = await leadSendMessage(lead.userId, { leadId: lead.id, channel, body, ...(channel === "email" ? { subject: `Re: ${lead.interest ? `Your property enquiry: ${lead.interest}` : "Your property enquiry"}`.slice(0, 300) } : {}) }, `reply:${ref}`, { reply: true });
   await updateLead(actor, lead.id, update, "ai");
   if (pause) await getDb().update(reLeads).set({ cadence: { ...(lead.cadence as any), aiPaused: true, pausedReason: "lead asked for a person" } }).where(eq(reLeads.id, lead.id));
-  return { intent, reply: r.status as string };
+  const rules = await runAutomationRules(lead.userId, lead.id, "reply_intent", { intent, ref });
+  return { intent, reply: r.status as string, rules };
 }
 
 // Email replies (incl. STOP): synced Gmail messages from lead addresses, each processed once (inboundRef), only the last 2 days so old mail never triggers replies.
@@ -516,7 +529,7 @@ export async function leadOutreach(userId: string, input: unknown) {
   for (const lead of targets) {
     if (lead.consent !== "granted") { results.push({ leadId: lead.id, name: lead.name, outcome: "skipped", detail: "consent not granted" }); continue; }
     if (lead.lastContactAt && now - lead.lastContactAt.getTime() < 30 * DAY) { results.push({ leadId: lead.id, name: lead.name, outcome: "skipped", detail: "contacted in last 30 days" }); continue; }
-    const first = lead.name.split(/\s+/)[0] || "there";
+    const first = firstName(lead.name) || "there";
     const r: any = await leadSendMessage(userId, { leadId: lead.id, body: b.message.replace(/\{first\}/g, first), ...(b.subject ? { subject: b.subject } : {}), ...(b.channel ? { channel: b.channel } : {}) }, `${campaignId}:${lead.id}`);
     if (r.status === "sent" && !r.duplicatePrevented) await updateLead(actor, lead.id, { ...(lead.stage === "new" ? { stage: "contacting" as const } : {}), nextFollowUpAt: new Date(now + CADENCE_DAYS[1] * DAY).toISOString(), nextAction: "Outreach sent; follow-up 2/7 scheduled" }, "ai").then(() =>
       getDb().update(reLeads).set({ cadence: { ...(lead.cadence as any), step: 1, startedAt: new Date(now).toISOString() } }).where(eq(reLeads.id, lead.id)));
@@ -564,4 +577,52 @@ export async function leadEnrich(userId: string, input: unknown) {
   if (changes.length || possibleDuplicateOf) await logLead(lead.userId, lead.id, `Lead enriched · ${row.name}`,
     [...changes.map((c) => `${c.field}: "${c.from}" -> "${c.to}"`), possibleDuplicateOf ? `possible duplicate of ${possibleDuplicateOf} (phone not changed)` : ""].filter(Boolean).join("; "), { tool: "lead_enrich", changes, possibleDuplicateOf });
   return { lead: leadDto(row, userId), changes, enrichment };
+}
+
+// ---------- M12 WhatsApp delivery receipts ----------
+// Meta status callbacks (sent/delivered/read/failed) for messages we sent. Audited once per status; a failure is surfaced on the lead.
+export async function recordWhatsappStatus(wamid: string, status: string, error?: string) {
+  if (!["sent", "delivered", "read", "failed"].includes(status)) return { outcome: "ignored" };
+  const [a] = await getDb().select().from(actions).where(and(eq(actions.kind, "whatsapp.send"), eq(actions.result, `WhatsApp accepted: ${wamid}`))).limit(1);
+  if (!a) return { outcome: "unknown_message" };
+  const [ins] = await getDb().insert(actionAudits).values({ id: newId("aa"), actionId: a.id, userId: a.userId, event: `provider.${status}`, idempotencyKey: `wa-status:${status}`, requestHash: null, detail: { wamid, error: error ?? null } } as any).onConflictDoNothing().returning();
+  if (!ins) return { outcome: "duplicate" };
+  const leadId = (a.data as any)?.leadId as string | undefined;
+  if (status === "failed" && leadId) {
+    const [lead] = await getDb().select().from(reLeads).where(eq(reLeads.id, leadId)).limit(1);
+    if (lead) {
+      await updateLead(await actorFor(lead.userId), lead.id, { nextAction: `WhatsApp not delivered (${(error || "provider failure").slice(0, 120)}); try email or a call`, nextFollowUpAt: new Date().toISOString() }, "ai");
+      await logLead(lead.userId, lead.id, `WhatsApp not delivered · ${lead.name}`, error || "Provider reported failure", { actionId: a.id, delivery: "failed", channel: "whatsapp" }, "blocked");
+    }
+  }
+  return { outcome: status, actionId: a.id };
+}
+
+// ---------- M13 automation rules ----------
+// Returns how many rules fired. Each action is isolated: a failing action is logged and the rest still run.
+export async function runAutomationRules(ownerId: string, leadId: string, event: string, ctx: { stage?: string; intent?: string; ref?: string } = {}) {
+  const { automationRules = [], paused } = await getLeadSettings(ownerId);
+  const rules = (automationRules as any[]).filter((r) => r.event === event);
+  if (!rules.length || paused) return 0;
+  const owner = await actorFor(ownerId); let fired = 0;
+  for (const r of rules) {
+    const lead = (await getDb().select().from(reLeads).where(eq(reLeads.id, leadId)).limit(1))[0]; if (!lead) return fired;
+    const m = r.match ?? {}; const hay = `${lead.interest} ${lead.notes} ${lead.budget}`.toLowerCase();
+    if (m.source && lead.source.toLowerCase() !== String(m.source).toLowerCase()) continue;
+    if (m.keyword && !hay.includes(String(m.keyword).toLowerCase())) continue;
+    if (m.stage && ctx.stage !== m.stage) continue;
+    if (m.intent && ctx.intent !== m.intent) continue;
+    let result = "done";
+    try {
+      const noRules = { rules: false };
+      if (r.action === "assign") await updateLead(owner, lead.id, { assignedUserId: r.value }, "ai", noRules);
+      else if (r.action === "set_stage") await updateLead(owner, lead.id, { stage: r.value }, "ai", noRules);
+      else if (r.action === "set_next_action") await updateLead(owner, lead.id, { nextAction: r.value.slice(0, 300), nextFollowUpAt: new Date().toISOString() }, "ai", noRules);
+      else if (r.action === "take_over") await getDb().update(reLeads).set({ cadence: { ...(lead.cadence as any), aiPaused: true, pausedReason: `rule: ${event}` } }).where(eq(reLeads.id, lead.id));
+      else if (r.action === "send_message") result = ((await leadSendMessage(ownerId, { leadId: lead.id, body: r.value.replace(/\{first\}/g, firstName(lead.name) || "there") }, `rule:${r.id}:${lead.id}:${event}:${ctx.ref ?? ctx.stage ?? ""}`, { reply: event === "reply_intent" })) as any).status;
+    } catch (e: any) { result = `failed: ${e?.message || e}`; }
+    fired++;
+    await logLead(ownerId, lead.id, `Rule ${result.startsWith("failed") ? "failed" : "applied"} · ${lead.name}`, `When ${event.replace("_", " ")}${m.source ? ` from ${m.source}` : ""}${m.keyword ? ` mentioning "${m.keyword}"` : ""}${m.stage ? ` to ${m.stage}` : ""}${m.intent ? ` (${m.intent})` : ""} -> ${r.action.replace(/_/g, " ")}${r.value ? ` ${r.value.slice(0, 80)}` : ""}: ${result}`, { ruleId: r.id }, result.startsWith("failed") ? "blocked" : "done");
+  }
+  return fired;
 }

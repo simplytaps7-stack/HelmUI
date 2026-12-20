@@ -41,4 +41,17 @@ me = o["team"][0]; ok("team row for owner", me["name"] == "Me" and me["assigned"
 ok("workflow stats present", set(o["workflows"]) >= {"runs", "succeeded", "failed"}, o["workflows"])
 s, o = b("GET", "/v1/re/analytics"); ok("other owner sees none of A's data", s == 200 and o["leads"]["created"] == 0 and o["aiVsHuman"]["aiActions"] == 0, o["leads"])
 s, o = a("GET", "/v1/re/analytics?days=abc"); ok("bad days -> 400 or default", s in (200, 400))
+# M14 trends + revenue
+s, o = a("GET", "/v1/re/analytics?days=30")
+ok("trends: weekly buckets cover the period, sums match created leads", 4 <= len(o["trends"]) <= 6 and sum(w["leads"] for w in o["trends"]) == o["leads"]["created"] and o["trends"][-1]["leads"] == 3, [(w["week"], w["leads"]) for w in o["trends"]])
+ok("trends: AI and human actions per week add up", sum(w["aiActions"] for w in o["trends"]) == o["aiVsHuman"]["aiActions"] and sum(w["humanActions"] for w in o["trends"]) == o["aiVsHuman"]["humanActions"])
+ok("revenue: no wins yet -> zero, share null", o["revenue"]["wonDeals"] == 0 and o["revenue"]["wonValueAed"] == 0 and o["revenue"]["aiTouchedShare"] is None, o["revenue"])
+P = a("POST", "/v1/re/properties", {"title": f"Rev unit {ts}", "area": "JVC", "priceAed": 900000, "status": "available"})[1]["property"]
+tool(a, "lead_record_offer", {"leadId": AI["id"], "propertyId": P["id"], "amountAed": 880000, "status": "accepted"})
+s, w = tool(a, "lead_close_won", {"leadId": AI["id"], "valueAed": 880000, "evidence": "SPA ref TEST-1", "propertyId": P["id"]})
+s, o = a("GET", "/v1/re/analytics?days=30")
+ok("revenue: AI-touched won deal counted with value", o["revenue"]["wonDeals"] == 1 and o["revenue"]["wonValueAed"] == 880000 and o["revenue"]["aiTouchedDeals"] == 1 and o["revenue"]["aiTouchedShare"] == 1, (s, o["revenue"]))
+ok("trends: win lands in this week", o["trends"][-1]["won"] == 1, o["trends"][-1])
+s, o = a("GET", "/v1/re/analytics?days=7"); ok("days=7 -> 1-2 weekly buckets", 1 <= len(o["trends"]) <= 2, len(o["trends"]))
+s, o = b("GET", "/v1/re/analytics"); ok("other owner: no revenue", o["revenue"]["wonDeals"] == 0)
 print(f"SUMMARY  {sum(results)}/{len(results)} PASS"); sys.exit(0 if all(results) else 1)

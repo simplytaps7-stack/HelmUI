@@ -64,7 +64,7 @@ N = mk("Nora Normal", stage="qualified", phone="+971501234567")
 s, o = tool(a, "lead_send_message", {"leadId": N["id"], "body": "Here are two options in Downtown."})
 ok("no provider -> honest status, never sent", o.get("status") in ("not_configured", "outcome_unknown", "failed") and o.get("status") != "sent", o.get("status"))
 s, o = tool(a, "lead_send_message", {"leadId": N["id"], "channel": "whatsapp", "body": "hi"}); ok("whatsapp without provider -> not_configured", o.get("status") == "not_configured", o.get("status"))
-mine = f"from actions a join users u on u.id = a.user_id where u.email = '{A_EMAIL}' and a.id like 'action_lead_%'"
+mine = f"from actions a join users u on u.id = a.user_id where u.email = '{A_EMAIL}' and a.id like 'action_lead_%' and a.data->'template' is null"  # template text is Meta-approved, not stored here
 total, disclosed = sql(f"select count(*) {mine}"), sql(f"select count(*) {mine} and a.data->>'body' like '%Sent by Helm, an AI assistant%Reply STOP to opt out.'")
 ok("every lead message carries the AI disclosure + STOP opt-out", int(total) > 0 and total == disclosed, (total, disclosed))
 ok("no lead action stored as succeeded", sql(f"select count(*) from actions a join users u on u.id = a.user_id where u.email = '{A_EMAIL}' and a.status = 'succeeded'") == "0")

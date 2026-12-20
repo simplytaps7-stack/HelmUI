@@ -1010,3 +1010,28 @@ Run against the WhatsApp-configured API on :8788 + local mock Graph server (as R
 | RE-M11-02 | 00 prefix -> +44 UK, ALL-CAPS name tidied, business email -> company + domain, changes returned and logged in Activity | PASS | same |
 | RE-M11-03 | Gmail personal, mixed-case name and unknown phone untouched; normalising into an existing lead's number -> flagged, not changed; import normalises + enriches + dedupes across formats; London owner 07 -> +44; other owner 404 | PASS | same |
 | RE-M11-04 | Full regression | PASS | agent_replies 18/18, analytics 11/11, cadence 10/10, channels 22/22, deal_flow 17/17, enrichment 11/11, lead_tools 20/20, leads 40/40, outreach 12/12, safety_evals 16/16, settings 18/18, retention PASS, step14 32/32, step11 12/12, harness2 17/17, workflows_h2 18/18, governance 10/10; api/web build exit 0 |
+
+## RE-M12 WhatsApp receipts + 24h window/templates (2026-12-20)
+Mock Graph server only (no Meta credentials).
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| RE-M12-01 | Cold WhatsApp without template blocked (whatsapp_window), no provider call; invalid template name 400; with template -> template payload (name, language, {{1}} = first name), action stores template not a body; inside 24h -> free text with disclosure + STOP | PASS | `payload_api/re_leads/test_re_channels.py` 32/32 |
+| RE-M12-02 | Receipts: delivered audited, repeat = duplicate, read stored, unknown message ignored, failed -> lead next action + Activity, dashboard delivered/read/failed counts | PASS | same |
+| RE-M12-03 | Cold outreach on WhatsApp: no template -> blocked; with template -> template sends with first names (incl. "Khan, Ahmed" -> Khan) | PASS | `test_re_outreach.py` 13/13 |
+| RE-M12-04 | Unconfigured WhatsApp still reports not_configured (window check only applies when configured) | PASS | `test_re_safety_evals.py` 16/16 |
+
+## RE-M13 Automation rules (2026-12-20)
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| RE-M13-01 | Validation: rule to won 400, stage_changed without stage 400, unknown assignee 400, short message 400; 6 rules saved with ids, "me" resolved | PASS | `payload_api/re_leads/test_re_rules.py` 15/15 |
+| RE-M13-02 | lead_created(portal) assigns + sets next action, visible in create response, logged; non-matching untouched; keyword rule moves stage without cascading into stage_changed rule; human stage change fires stage_changed rule; send_message result honest (not_configured) | PASS | same |
+| RE-M13-03 | reply_intent(viewing): AI replies then rule hands lead to a person; kill switch stops rules; removed rules stop firing | PASS | same |
+| RE-M13-04 | UI: template saved; rule builder adds "When a lead is created from portal → set next action…", rule fires on a new lead; no page errors | PASS | `payload_api/re_leads/ui_m12_m14.cjs`; m13-rules.png |
+
+## RE-M14 Dashboard trends + revenue (2026-12-20)
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| RE-M14-01 | Weekly buckets cover the period, sums match created leads and AI/human actions; days=7 -> 1-2 buckets | PASS | `payload_api/re_leads/test_re_analytics.py` 18/18 |
+| RE-M14-02 | Revenue zero/null with no wins; AI-touched won deal (offer accepted + close won with evidence) counted with value and share 1.0; win in this week's bucket; other owner sees none | PASS | same |
+| RE-M14-03 | UI: Won revenue tile, weekly bar chart with week labels, hover detail and table view | PASS | `ui_m12_m14.cjs`; m14-dashboard-trends.png |
+| RE-M14-04 | Full regression | PASS | agent_replies 18/18, analytics 18/18, cadence 10/10, channels 32/32, deal_flow 17/17, enrichment 11/11, lead_tools 20/20, leads 40/40, outreach 13/13, rules 15/15, safety_evals 16/16, settings 18/18, retention PASS, step14 32/32, step11 12/12, harness2 17/17, workflows_h2 18/18, governance 10/10; api/web build exit 0 |
