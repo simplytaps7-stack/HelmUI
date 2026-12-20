@@ -102,6 +102,7 @@ const handlers: Record<string, Handler> = {
   "harness2.improve": handleHarness2Improve,
   "harness2.playbook": handleHarness2Playbook,
   "re.crm_sync": async (job: any) => (await import("./re-crm-sync.js")).handleCrmSync(job),
+  "re.crm_native": async (job: any) => (await import("./re-crm-sync.js")).handleCrmNative(job),
 };
 
 let lastCadenceCheck = 0;

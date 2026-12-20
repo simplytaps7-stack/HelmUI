@@ -593,6 +593,14 @@ let tgOffset = 0, tgLastPoll = 0;
 export async function pollTelegram() {
   if (!telegramConfigured() || env.TELEGRAM_WEBHOOK_SECRET || Date.now() - tgLastPoll < 5_000) return [];
   tgLastPoll = Date.now();
+  // Telegram allows one getUpdates consumer per bot (else 409). API inline workers and the worker all tick, so a Postgres lock picks one.
+  return getDb().transaction(async (tx) => {
+    const got: any = await tx.execute(sql`select pg_try_advisory_xact_lock(7262001) as ok`);
+    if (!((got.rows ?? got)[0]?.ok)) return [] as string[];
+    return pollTelegramLocked();
+  });
+}
+async function pollTelegramLocked() {
   const r = await fetch(`${env.TELEGRAM_API_BASE}/bot${env.TELEGRAM_BOT_TOKEN}/getUpdates?timeout=0&offset=${tgOffset}&allowed_updates=${encodeURIComponent('["message","edited_message"]')}`, { signal: AbortSignal.timeout(15_000) });
   const j: any = await r.json().catch(() => ({}));
   if (!j?.ok) throw new Error(`Telegram getUpdates ${r.status}: ${j?.description || "failed"}`);

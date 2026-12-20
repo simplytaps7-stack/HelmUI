@@ -25,6 +25,7 @@ export function crmUrlProblem(raw: string): string | null {
 export async function queueCrmSync(ownerId: string, leadId: string, event: "lead.created" | "lead.updated" | "lead.deleted", version: Date) {
   const { getLeadSettings } = await import("../routes/re-leads.js"); // lazy: re-leads calls this module
   const cfg = await getLeadSettings(ownerId) as any;
+  if (cfg.crmProvider && crmProviderReady(cfg.crmProvider)) await enqueueJob({ userId: ownerId, kind: "re.crm_native", payload: { leadId, event, provider: cfg.crmProvider }, idempotencyKey: `crmn:${cfg.crmProvider}:${leadId}:${event}:${version.getTime()}`, maxAttempts: 5 });
   if (!cfg.crmWebhookUrl) return null;
   return enqueueJob({ userId: ownerId, kind: "re.crm_sync", payload: { leadId, event }, idempotencyKey: `crm:${leadId}:${event}:${version.getTime()}`, maxAttempts: 5 });
 }
@@ -47,4 +48,45 @@ export async function handleCrmSync(job: any): Promise<Record<string, unknown>> 
   if (r.status >= 500 || r.status === 429) throw Object.assign(new Error(`CRM ${r.status}`), { retryable: true });
   await getDb().insert(activityEntries).values({ id: newId("act"), userId: ownerId, title: "CRM sync rejected", detail: `CRM answered ${r.status} for lead ${leadId}; not retried`, status: "blocked", taskId: null, actionId: null, metadata: { kind: "re_lead", leadId, crmSync: "rejected" } } as any);
   return { delivered: false, status: r.status };
+}
+
+// ---------- M26 native CRM adapters: upsert the lead as a HubSpot contact / Salesforce Lead / Zoho Lead ----------
+// Helm deletes never delete CRM records (the CRM is the system of record); they are logged instead.
+type Provider = "hubspot" | "salesforce" | "zoho";
+export const crmProviderReady = (p: Provider) => p === "hubspot" ? Boolean(env.HUBSPOT_TOKEN) : p === "salesforce" ? Boolean(env.SALESFORCE_TOKEN && env.SALESFORCE_INSTANCE_URL) : Boolean(env.ZOHO_TOKEN);
+const HS_STATUS: Record<string, string> = { new: "NEW", contacting: "ATTEMPTED_TO_CONTACT", contacted: "CONNECTED", qualified: "OPEN", nurturing: "OPEN", viewing: "IN_PROGRESS", offer: "IN_PROGRESS", closing: "OPEN_DEAL", won: "OPEN_DEAL", lost: "UNQUALIFIED" };
+export function crmRequest(p: Provider, lead: typeof reLeads.$inferSelect): { url: string; method: string; headers: Record<string, string>; body: unknown } | { skip: string } {
+  const [first, ...rest] = lead.name.trim().split(/\s+/); const last = rest.join(" ") || first;
+  const about = [lead.interest && `Interest: ${lead.interest}`, lead.budget && `Budget: ${lead.budget}`, `Stage: ${lead.stage}`, `Helm lead ${lead.id}`].filter(Boolean).join(" · ");
+  if (p === "hubspot") {
+    if (!lead.email) return { skip: "HubSpot contacts are matched by email and this lead has none" };
+    return { url: `${env.HUBSPOT_API_BASE}/crm/v3/objects/contacts/batch/upsert`, method: "POST", headers: { Authorization: `Bearer ${env.HUBSPOT_TOKEN}` },
+      body: { inputs: [{ idProperty: "email", id: lead.email, properties: { email: lead.email, firstname: first, lastname: rest.join(" "), phone: lead.phone, hs_lead_status: HS_STATUS[lead.stage] ?? "OPEN" } }] } };
+  }
+  if (p === "salesforce") // upsert by an external id field the admin adds once: Lead.Helm_Lead_Id__c (text, unique, external id)
+    return { url: `${env.SALESFORCE_INSTANCE_URL!.replace(/\/$/, "")}/services/data/v60.0/sobjects/Lead/Helm_Lead_Id__c/${encodeURIComponent(lead.id)}`, method: "PATCH", headers: { Authorization: `Bearer ${env.SALESFORCE_TOKEN}` },
+      body: { FirstName: rest.length ? first : null, LastName: last, Company: "Individual", Email: lead.email || null, Phone: lead.phone || null, LeadSource: lead.source, Description: about } };
+  if (!lead.email && !lead.phone) return { skip: "Zoho duplicate check needs an email or phone" };
+  return { url: `${env.ZOHO_API_BASE}/crm/v6/Leads/upsert`, method: "POST", headers: { Authorization: `Zoho-oauthtoken ${env.ZOHO_TOKEN}` },
+    body: { data: [{ First_Name: rest.length ? first : undefined, Last_Name: last, Email: lead.email || undefined, Phone: lead.phone || undefined, Lead_Source: lead.source, Description: about }], duplicate_check_fields: lead.email ? ["Email"] : ["Phone"] } };
+}
+const crmLog = (ownerId: string, leadId: string, title: string, detail: string, status: string, extra: Record<string, unknown> = {}) =>
+  getDb().insert(activityEntries).values({ id: newId("act"), userId: ownerId, title, detail, status, taskId: null, actionId: null, metadata: { kind: "re_lead", leadId, ...extra } } as any);
+export async function handleCrmNative(job: any): Promise<Record<string, unknown>> {
+  const ownerId = String(job.userId || ""); const { leadId, event, provider } = job.payload ?? {};
+  const name = { hubspot: "HubSpot", salesforce: "Salesforce", zoho: "Zoho" }[provider as Provider];
+  if (!name || !crmProviderReady(provider)) return { skipped: true, reason: "crm_provider_not_configured" };
+  const [lead] = await getDb().select().from(reLeads).where(eq(reLeads.id, String(leadId))).limit(1);
+  if (!lead || lead.userId !== ownerId || event === "lead.deleted") { await crmLog(ownerId, String(leadId), `${name}: lead removed in Helm`, `The ${name} record is kept (Helm never deletes CRM records).`, "info", { crmSync: "delete_kept" }); return { skipped: true, reason: "delete_kept" }; }
+  const req = crmRequest(provider, lead);
+  if ("skip" in req) { await crmLog(ownerId, lead.id, `${name} sync skipped · ${lead.name}`, req.skip, "info", { crmSync: "skipped" }); return { skipped: true, reason: req.skip }; }
+  let r: Response;
+  try { r = await fetch(req.url, { method: req.method, redirect: "manual", signal: AbortSignal.timeout(15_000), headers: { "Content-Type": "application/json", ...req.headers }, body: JSON.stringify(req.body) }); }
+  catch (err: any) { throw Object.assign(new Error(`${name} unreachable: ${err?.message || err}`), { retryable: true }); }
+  const j: any = await r.json().catch(() => ({}));
+  if (r.status >= 500 || r.status === 429) throw Object.assign(new Error(`${name} ${r.status}`), { retryable: true });
+  const recordErr = provider === "zoho" ? (j?.data?.[0]?.status === "error" ? j.data[0].message || "record rejected" : null) : r.status === 207 ? j?.errors?.[0]?.message || "partial failure" : null;
+  if (!r.ok || recordErr) { await crmLog(ownerId, lead.id, `${name} sync rejected · ${lead.name}`, `${name} answered ${r.status}: ${recordErr || j?.message || j?.[0]?.message || "rejected"}; not retried`, "blocked", { crmSync: "rejected", provider }); return { delivered: false, status: r.status }; }
+  const id = provider === "zoho" ? j?.data?.[0]?.details?.id : provider === "hubspot" ? j?.results?.[0]?.id : j?.id;
+  return { delivered: true, status: r.status, crmId: id ?? null };
 }

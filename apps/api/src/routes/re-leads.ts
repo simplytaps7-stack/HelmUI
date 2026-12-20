@@ -284,7 +284,7 @@ reLeadsRouter.delete("/:id", requireAuth, async (req, res, next) => {
 });
 
 // ---------- Lead automation settings (M4 broker controls; read by guardrails + auto-assign) ----------
-export const DEFAULT_LEAD_SETTINGS = { timezone: "Asia/Dubai", sendStartHour: 8, sendEndHour: 21, workDays: [0, 1, 2, 3, 4, 5, 6] as number[] /* 0=Sun; business hours = send window on these days */, crmWebhookUrl: null as string | null, crmWebhookSecret: null as string | null, maxSendsPer24h: 3, assignMode: "lowest_load" as "lowest_load" | "owner_only", assignRules: [] as { keyword: string; assignedUserId: string }[], whatsappTemplate: null as { name: string; language: string } | null, automationRules: [] as AutomationRule[] };
+export const DEFAULT_LEAD_SETTINGS = { timezone: "Asia/Dubai", sendStartHour: 8, sendEndHour: 21, workDays: [0, 1, 2, 3, 4, 5, 6] as number[] /* 0=Sun; business hours = send window on these days */, crmWebhookUrl: null as string | null, crmWebhookSecret: null as string | null, crmProvider: null as null | "hubspot" | "salesforce" | "zoho", maxSendsPer24h: 3, assignMode: "lowest_load" as "lowest_load" | "owner_only", assignRules: [] as { keyword: string; assignedUserId: string }[], whatsappTemplate: null as { name: string; language: string } | null, automationRules: [] as AutomationRule[] };
 export type LeadSettings = typeof DEFAULT_LEAD_SETTINGS;
 // M13 owner-defined rules: when <event> [matching] then <action>. Run by Helm (by "ai"), in order, after the built-in logic; rule actions never trigger further rules.
 export const RULE_EVENTS = ["lead_created", "stage_changed", "reply_intent"] as const;
@@ -314,6 +314,7 @@ const settingsSchema = z.object({
   sendEndHour: z.number().int().min(1).max(24).optional(),
   workDays: z.array(z.number().int().min(0).max(6)).min(1).max(7).optional(),
   crmWebhookUrl: z.string().trim().max(500).nullable().optional(),
+  crmProvider: z.enum(["hubspot", "salesforce", "zoho"]).nullable().optional(),
   maxSendsPer24h: z.number().int().min(1).max(20).optional(),
   assignMode: z.enum(["lowest_load", "owner_only"]).optional(),
   assignRules: z.array(z.object({ keyword: z.string().trim().min(2).max(60), assignedUserId: z.string().trim().min(1).max(64) }).strict()).max(20).optional(),
@@ -333,7 +334,8 @@ async function settingsPayload(userId: string) {
   // What can really deliver right now (email still needs the user's own Gmail connection; voice has no provider yet).
   const channels = { email: env.COMPOSIO_API_KEY ? "gmail_connector" : "not_configured", whatsapp: env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID ? "configured" : "not_configured", inboundWhatsapp: env.WHATSAPP_APP_SECRET ? "configured" : "not_configured", voice: env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN && env.TWILIO_FROM_NUMBER ? "configured" : "not_configured", sms: env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN && env.TWILIO_FROM_NUMBER ? "configured" : "not_configured",
     telegram: env.TELEGRAM_BOT_TOKEN ? "configured" : "not_configured", inboundTelegram: !env.TELEGRAM_BOT_TOKEN ? "not_configured" : env.TELEGRAM_WEBHOOK_SECRET ? "webhook" : "polling",
-    voiceNotes: env.STT_API_KEY ? "configured" : "not_configured", aiCalls: env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN && env.TWILIO_FROM_NUMBER && env.API_PUBLIC_URL ? "configured" : "not_configured", aiReplies: aiConfig.apiKey ? "configured" : "not_configured" };
+    voiceNotes: env.STT_API_KEY ? "configured" : "not_configured", aiCalls: env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN && env.TWILIO_FROM_NUMBER && env.API_PUBLIC_URL ? "configured" : "not_configured", aiReplies: aiConfig.apiKey ? "configured" : "not_configured",
+    crm: { hubspot: env.HUBSPOT_TOKEN ? "configured" : "not_configured", salesforce: env.SALESFORCE_TOKEN && env.SALESFORCE_INSTANCE_URL ? "configured" : "not_configured", zoho: env.ZOHO_TOKEN ? "configured" : "not_configured" } };
   const { telegramLink } = await import("../lib/re-lead-tools.js"); // lazy: re-lead-tools imports this module
   return { settings: await getLeadSettings(userId), assignees: await assignableUsers(userId), channels, telegramLink: telegramLink("o", userId),
     recentSends: sends.map((a) => ({ id: a.id, title: a.title, detail: a.detail, send: (a.metadata as any).send, channel: (a.metadata as any).channel ?? null, leadId: (a.metadata as any).leadId, createdAt: a.createdAt.toISOString() })) };

@@ -44,6 +44,13 @@ const EnvSchema = z.object({
   STT_API_KEY: z.string().optional(),
   STT_BASE_URL: z.string().default("https://api.openai.com/v1"),
   STT_MODEL: z.string().default("whisper-1"),
+  // Native CRM adapters (M26). shortcut: one set of credentials per deployment, not per workspace; move to the connections table for multi-tenant.
+  HUBSPOT_TOKEN: z.string().optional(),
+  HUBSPOT_API_BASE: z.string().default("https://api.hubapi.com"),
+  SALESFORCE_INSTANCE_URL: z.string().optional(),
+  SALESFORCE_TOKEN: z.string().optional(),
+  ZOHO_TOKEN: z.string().optional(),
+  ZOHO_API_BASE: z.string().default("https://www.zohoapis.com"),
   APP_WEB_URL: z.string().default("http://localhost:5173"),
   API_PUBLIC_URL: z.string().optional(),
   GOOGLE_CLIENT_ID: z.string().optional(),
