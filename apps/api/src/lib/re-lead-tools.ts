@@ -9,7 +9,8 @@ import { assignableUsers, managedOwners, createLead, findDuplicate, getLead, get
 import { computeActionHash } from "./approval-policy.js";
 import { executeApprovedAction } from "./executors.js";
 import { newId } from "./ids.js";
-import { env } from "../config/env.js";
+import { aiConfig, env } from "../config/env.js";
+import { aiComplete } from "./ai.js";
 
 // Lead agent tools (M2). Autonomy policy v2: no approval clicks; every external send passes automatic guardrails first.
 // Canonical rules: Docs/real estate/lead/lead_chat.md §1 and §1.1.
@@ -645,6 +646,22 @@ const INTENTS: [string, RegExp][] = [
 ];
 export const classifyReply = (text: string) => INTENTS.find(([, re]) => re.test(text))?.[0] ?? "other";
 const LATE = ["viewing", "offer", "closing"];
+// M25: the model only words open-ended replies; what happens to the lead stays deterministic. Anything it says must come from the data we give it.
+const REPLY_SYS = "You write ONE short chat reply (max 3 sentences, max 2 emoji) from a real-estate assistant to a property lead. Use only facts in the JSON. Never invent prices, properties, availability, discounts, fees or promises. Mention properties only from `properties`, with their exact title in **bold** and exact price. If something needs a person's decision, say the agent will confirm. No links, no sign-off, no mention of being an AI (a disclosure is added automatically). Reply in the lead's language. `fallback` shows the intent of the reply; keep that intent. Return only the reply text.";
+export function replyGuard(out: string, allowedNumbers: string[]) {
+  if (!out || out.length > 700 || /https?:\/\/|www\.|@\w+\.\w|Sent by Helm/i.test(out)) return false;
+  const nums = (t: string) => (t.match(/\d[\d,.]*\d|\d/g) ?? []).map((x) => x.replace(/,/g, "")).filter((x) => x.replace(/\D/g, "").length >= 4);
+  const ok = new Set(allowedNumbers.flatMap(nums)); return nums(out).every((x) => ok.has(x)); // every long number (prices, phones) must come from our data
+}
+async function aiWordReply(lead: typeof reLeads.$inferSelect, actor: { name: string }, channel: string, intent: string, text: string, top: any[], price: (m: any) => string, fallback: string) {
+  if (!aiConfig.apiKey) return fallback;
+  const properties = top.map((m: any) => ({ title: m.title, area: m.area, beds: m.beds ?? null, price: price(m) }));
+  try {
+    const r: any = await aiComplete({ temperature: 0.4, max_tokens: 220, messages: [{ role: "system", content: REPLY_SYS }, { role: "user", content: JSON.stringify({ channel, agent: actor.name, lead: { firstName: firstName(lead.name) || "there", interest: lead.interest, budget: lead.budget }, intent, message: text.slice(0, 1000), properties, fallback }) }] }, { userId: lead.userId, purpose: "re_lead_reply", timeoutMs: 20_000 });
+    const out = String(r.choices?.[0]?.message?.content ?? "").trim().replace(/^"|"$/g, "");
+    return replyGuard(out, [...properties.map((p) => `${p.price} ${p.title}`), lead.budget, lead.interest, text]) ? out : fallback;
+  } catch { return fallback; } // budget cap, provider down: the template still answers
+}
 async function respondToInbound(actor: { id: string; email: string; name: string }, lead: typeof reLeads.$inferSelect, channel: "whatsapp" | "email" | "telegram" | "sms", text: string, ref: string) {
   const q = text.replace(/\s+/g, " ").trim().slice(0, 120);
   const toHuman = { contactState: "connected" as const, nextAction: `Reply to ${channel} message: "${q}"`, nextFollowUpAt: new Date().toISOString() };
@@ -669,6 +686,7 @@ async function respondToInbound(actor: { id: string; email: string; name: string
     body = top.length ? `🏡 Homes that match, ${first}:\n\n${top.map((m: any) => `• **${m.title}** · ${m.area}\n   💰 ${price(m)}`).join("\n\n")}\n\nWould you like to view any of these? 📅` : `Thanks, ${first}! 🔎 I'm checking what's available that fits and will send options shortly.`;
     update = { contactState: "connected", ...early, nextAction: top.length ? `Sent ${top.length} options; follow up on viewing` : "No stock matched; send options manually", nextFollowUpAt: top.length ? new Date(Date.now() + DAY).toISOString() : soon };
   } else { body = lead.interest || lead.budget ? `Thanks, ${first}! 🙌 I've passed this to **${actor.name}**, who'll get back to you shortly.\nMeanwhile, ask me for prices, photos or a viewing.` : `Thanks, ${first}! 🙌 To find your perfect home, tell me:\n📍 Area or community\n🛏 Bedrooms\n💰 Budget`; update = { ...toHuman, ...early }; }
+  if (intent === "info" || intent === "viewing" || intent === "other") body = await aiWordReply(lead, actor, channel, intent, text, top, price, body);
   // Reply first (guardrails see the lead as it was, e.g. still open), then apply the stage change.
   const r: any = await leadSendMessage(lead.userId, { leadId: lead.id, channel, body, ...(channel === "email" ? { subject: `Re: ${lead.interest ? `Your property enquiry: ${lead.interest}` : "Your property enquiry"}`.slice(0, 300) } : {}) }, `reply:${ref}`, { reply: true });
   await updateLead(actor, lead.id, update, "ai");
