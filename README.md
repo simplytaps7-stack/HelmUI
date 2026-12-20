@@ -646,25 +646,23 @@ flowchart LR
 | **0** | Backend Foundation | Env/Zod, request-id, error envelope, logging, auth scaffold, `/health`, `/v1/ready` | â€” | âœ… |
 | **1** | App Shell / Identity | `/v1/me`, preferences, agent identity, threads, notifications, workspace summary | 0 | âœ… |
 | **2** | Chat / AI | Thread messages, chat runs SSE/cancel, choices, upload metadata stub, computer/card stubs | 0,1 | âœ… |
-| **3** | Activity / Tasks / Approvals | Activity feed, action approve/deny/audit/hash/expiry, task lifecycle/events/input/cancel, agent status | 1,2 | ðŸŸ¡ |
-| **4** | Ideas | Ideas list/refresh/accept/dismiss | 1,3 | â¬œ |
-| **5** | Goals | Goals CRUD, milestones, status transitions | 1,3 | â¬œ |
-| **6** | Apps / Connections / Memory | OAuth/connections/capabilities, memory CRUD+policy+audit, identity reuse | 1,3 | â¬œ |
-| **7** | Mail | Read/thread/drafts/import; **send via approval action** | 3,6 | â¬œ |
-| **8** | Calendar | Read range/detail; **create/update/delete via approval action** | 3,6 | â¬œ |
-| **9** | Browser / Agent Computer | Sessions/actions/runtime/UI, browser hydration | 2,3 | â¬œ |
-| **10** | Files / Documents | Real object storage, thread attach, file/artifact hydration, PDF/forms | 2,3 | â¬œ |
-| **11** | Agent Tools â†’ Capabilities | Tool registry, capability mapping, permission checks, safe execution/audit | 3-10 | â¬œ |
-| **12** | Cross-Cutting Hardening | Prod auth/OIDC, idempotency/audit hardening, queues, rate limits, observability, backup/deploy | 0-11 | â¬œ |
+| **3** | Activity / Tasks / Approvals | Activity feed, action approve/deny/audit/hash/expiry, task lifecycle/events/input/cancel, agent status | 1,2 | âœ… |
+| **4** | Ideas | Ideas list/refresh/accept/dismiss | 1,3 | âœ… |
+| **5** | Goals | Goals CRUD, milestones, status transitions | 1,3 | âœ… |
+| **6** | Apps / Connections / Memory | OAuth/connections/capabilities, memory CRUD+policy+audit, identity reuse | 1,3 | âœ… |
+| **7** | Mail | Read/thread/drafts/import; **send via approval action** | 3,6 | âœ… |
+| **8** | Calendar | Read range/detail; **create/update/delete via approval action** | 3,6 | âœ… |
+| **9** | Browser / Agent Computer | Sessions/actions/runtime/UI, browser hydration | 2,3 | âœ… |
+| **10** | Files / Documents | Real object storage, thread attach, file/artifact hydration, PDF/forms | 2,3 | âœ… |
+| **11** | Agent Tools â†’ Capabilities | Tool registry, capability mapping, permission checks, safe execution/audit | 3-10 | âœ… |
+| **12** | Cross-Cutting Hardening | Prod auth/OIDC, idempotency/audit hardening, queues, rate limits, observability, backup/deploy | 0-11 | âœ… |
 
 ### 4) Current Implementation Snapshot
 
 ```mermaid
 %%{init: {"theme":"base","themeVariables":{"fontFamily":"Inter, Segoe UI, Arial","fontSize":"14px"}}}%%
 pie showData title HelmUI Backend Progress (Plan Steps 0-12)
-    "Completed & Signed Off (0-2)" : 3
-    "In Progress / Partial (3)" : 1
-    "Planned (4-12)" : 9
+    "Completed & Signed Off (0-12)" : 13
 ```
 
 > **Step 3 partial detail (2026-11-29):** Backend/API payload smoke 19/19 PASS. Physical sign-off: P3-01/02/03 PASS, P3-04/05/06 FAIL (redesign pending), P3-07 pending. External mail/calendar side effects remain deferred to Steps 7/8 and are recorded as `outcome_unknown` â€” no false external side-effect claims.

@@ -183,7 +183,7 @@ Execution rule: work all 3 tracks in parallel where safe; after each step, run v
 
 - **Overall: 100% (Browser signed off, Desktop live flow verified, CopilotKit bridged to main persisted chat/SSE backend path)**
 - **Current phase:** P6 Verify/sign-off - parallel Track A/B/C execution
-- **Next:** execute Track A step 1 (chat-v1 browser error propagation), verify, report; then continue A/B/C in parallel per plan
+- **Next:** none for this track (complete; Step 20 signed off 2026-12-20). Follow-ups tracked in Docs/implement.md.
 
 ## 13. Progress log
 

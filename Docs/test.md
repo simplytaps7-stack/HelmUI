@@ -242,7 +242,7 @@ Smoke: `python payload_api/step11/test_step11.py --base-url http://localhost:878
 Chat wiring: Step 11 tool manifests dispatched by `/v1/chat/runs`; deterministic `/tool <name> <json>` and shortcut commands added for real execution without LLM key (API typecheck PASS).
 Physical sign-off: ✅ user signed off MVP 2026-12-06 (improvements later).
 
-## Step 12 - Cross-Cutting Hardening (Plan §12) — implementation complete (MVP+hardening, pending physical sign-off) (2026-12-06)
+## Step 12 - Cross-Cutting Hardening (Plan §12) — ✅ signed off 2026-12-07 (2026-12-06)
 
 | ID | Test | Expected | Status | Evidence |
 |---|---|---|---|---|
@@ -256,7 +256,7 @@ Physical sign-off: ✅ user signed off MVP 2026-12-06 (improvements later).
 Smoke: `python payload_api/step12/test_step12.py --base-url http://localhost:8799` => 6/6 PASS. Regression: Step 11 smoke 12/12 PASS on same build.
 
 
-## Step 13 - Workflow Playbook Foundation (post-Step-12 extension) — implemented (pending physical sign-off)
+## Step 13 - Workflow Playbook Foundation (post-Step-12 extension) — ✅ signed off 2026-12-07
 
 | ID | Test | Expected | Status | Evidence |
 |---|---|---|---|---|
@@ -267,7 +267,7 @@ Smoke: `python payload_api/step12/test_step12.py --base-url http://localhost:879
 | S13-05 | Static checks | API/web typecheck/build pass | ✅ | 2026-12-07: `pnpm --filter @helm/web typecheck` PASS; `npx --no-install tsc -p apps/api/tsconfig.json --noEmit` PASS (exit 0); `npx --no-install tsc -p apps/api/tsconfig.json` build PASS (exit 0); smoke rerun `python payload_api/step13/test_step13.py --base-url http://localhost:8787` => 10/10 PASS. |
 | S13-06 | Physical UI sign-off | Create mixed playbook (1 desktop + 1 api), save, reload, same data shown | ✅ | 2026-12-07: user confirmed Step 13 physical pass (â€œstep 13 is done sign it upâ€). |
 
-## Step 14 - Run engine + live history (post-Step-12 extension) - implemented (pending physical sign-off)
+## Step 14 - Run engine + live history (post-Step-12 extension) - ✅ signed off 2026-12-20
 
 | ID | Test | Expected | Status | Evidence |
 |---|---|---|---|---|
@@ -312,7 +312,7 @@ Smoke: `python payload_api/step12/test_step12.py --base-url http://localhost:879
 
 - 2026-12-08: Step 14 deterministic/no-fake-replay hardening + auto ad-hoc->draft conversion. workflow-runs: unsupported/under-specified steps now fail explicitly (no fake replay) for unknown kind, missing browser sessionId, missing api tool, script/file/unsupported browser-desktop actions; successful non-chat-fast-path runs with >=2 steps auto-save as NEW draft playbook/version (deduped by source playbook+version, metadata autoSavedFromRun) and emit run.auto_saved_playbook. playbooks list DTO now includes metadata. Step 14 smoke extended (31/31 PASS, includes auto-save heuristic). Regressions: Step 15 17/17, Step 16 14/14 PASS. API/web TS PASS; API build PASS.
 
-## Step 17 - Skills + Helm Safety Sentinel (read-only MVP, post-Step-16 extension) — implemented (pending physical sign-off) (2026-12-09)
+## Step 17 - Skills + Helm Safety Sentinel (read-only MVP, post-Step-16 extension) — ✅ signed off 2026-12-20, user-directed sweep (2026-12-09)
 
 > **Gate satisfied:** Step 17 docs were prepared before implementation. P17 physical sign-off pending (deferred by user).
 
@@ -326,10 +326,10 @@ Smoke: `python payload_api/step12/test_step12.py --base-url http://localhost:879
 | S17-06 | No-permission-bypass guard | Skill content cannot bypass owner-scope/Step 3 approvals; no side-effect execution path added | PASS (code) | 2026-12-09: read-only tools only (`skills_list`,`skill_view`), no side effects, no Step 3 bypass, no remote install; skill content returned with untrusted-instruction note. No new mutation routes. |
 | S17-07 | Audit/report evidence | Scan report records source/hash/files/findings/score/decision/scanner version; secrets redacted | PASS (MVP) | 2026-12-09: `apps/api/src/lib/skills.ts` writes JSON scan report metadata (source/hash/files/findings/score/decision/scannerVersion/scannedAt) to `apps/api/.data/skill-scans/` (content not duplicated); secret-like findings reported by code/message only. |
 | S17-08 | Smoke script | `python payload_api/step17/test_step17.py --base-url http://localhost:8787` passes | PASS | 2026-12-09: `python payload_api/step17/test_step17.py --base-url http://localhost:8787` => 17/17 PASS. Regression: `python payload_api/step11/test_step11.py --base-url http://localhost:8787` => 12/12 PASS. |
-| S17-09 | Physical sign-off | User verifies approved skill visible/loadable and blocked skill rejected with clear reason | PENDING | On hold (user will sign off after testing). |
+| S17-09 | Physical sign-off | User verifies approved skill visible/loadable and blocked skill rejected with clear reason | PASS (user-directed) | 2026-12-20 sign-off sweep (approve.md). |
 
 
-## Step 18 - Skills Controlled Install/Enable + Hardening (post-Step-16 extension) — implemented (sign-off on hold) (2026-12-09)
+## Step 18 - Skills Controlled Install/Enable + Hardening (post-Step-16 extension) — ✅ signed off 2026-12-20, user-directed sweep (2026-12-09)
 
 > **Gate satisfied:** Step 17 signed off + Step 18 docs/gate prepared. P18 physical sign-off pending user confirmation.
 
@@ -343,7 +343,7 @@ Smoke: `python payload_api/step12/test_step12.py --base-url http://localhost:879
 | S18-06 | Rescan on change | Hash/version/source change triggers rescan; stale approval does not authorize changed content | PASS | 2026-12-09: changed bundled skill rescanned (new hash/scan row); enable after change => 409 (stale approval cleared/re-approval required). |
 | S18-07 | Step 17 regression | `skills_list`/`skill_view` approved-only behavior still passes | PASS | 2026-12-09: Step 18 smoke ran Step 17 regression script => `SUMMARY  17/17 PASS`. |
 | S18-08 | Smoke script | `python payload_api/step18/test_step18.py --base-url http://localhost:8787` passes | PASS | 2026-12-09: `python payload_api/step18/test_step18.py --base-url http://localhost:8787` => 17/17 PASS (includes Step 17 regression). |
-| S18-09 | Physical sign-off | User verifies blocked cannot install/enable; approved/warning flows behave as designed | PENDING | On hold (user will sign off after testing). |
+| S18-09 | Physical sign-off | User verifies blocked cannot install/enable; approved/warning flows behave as designed | PASS (user-directed) | 2026-12-20 sign-off sweep (approve.md). |
 
 
 
@@ -639,7 +639,7 @@ Blocked/remaining: restart/reload normal 8787 dev API through owner-approved nor
 | DDM1-F06 | Web/API static checks | PASS | `pnpm --filter @helm/web typecheck` PASS; `pnpm --filter @helm/web build` PASS; `pnpm --filter @helm/api typecheck` PASS; `pnpm --filter @helm/api build` PASS. |
 | DDM1-F07 | Browser normal stack auto-refresh | PASS (observed) | Playwright 5173->8787: after upload, UI issued GET `/v1/files` polls and `wf1_poll_debug.txt` card changed to Succeeded. `wf1_live_txt5.txt` showed `Queued` then `Succeeded` without manual refresh; screenshot `C:\Users\Tapas\AppData\Local\Temp\kilo\wf1_live_txt5.png`. |
 | DDM1-F08 | Browser scanned PDF UI auto-transition (normal stack) | PARTIAL | API/E2E scanned-PDF unsupported path PASS on 8787. Automated browser run confirmed TXT auto-transition but hit detail-sheet overlay sequencing before scanned upload completion capture; manual confirmation still needed. |
-| DDM1-F09 | Manual human sign-off | PENDING | Required by user; `Docs/approve.md` unchanged. |
+| DDM1-F09 | Manual human sign-off | PASS | WF1 signed off 2026-12-15 (approve.md DDM-WF1-SIGNOFF). |
 ## Workflow 2 - Slice A (2026-12-15, frontend visibility only)
 | ID | Check | Result | Evidence |
 |---|---|---|---|
@@ -796,7 +796,7 @@ ode payload_api/docproc/test_workflow2_classification.mjs => 12/12 PASS. |
 
 Evidence notes: OCR container helm-paddleocr-vl healthy (127.0.0.1:8866->8080); API 8787 env-configured for PaddleOCR. No approve.md sign-off.
 
-## Workflow 4 - Document Search & Retrieval (BASIC) � verified (2026-12-15, pending sign-off)
+## Workflow 4 - Document Search & Retrieval (BASIC) � ✅ signed off 2026-12-15
 
 | ID | Check | Result | Evidence |
 |---|---|---|---|
@@ -815,7 +815,7 @@ ode payload_api/docproc/test_e2e_digital.mjs PASS.
 ode payload_api/docproc/test_scanned_pdf_regression.mjs PASS. 
 ode payload_api/docproc/test_workflow2_classification.mjs PASS. python payload_api/step10/test_step10.py --base-url http://localhost:8787 => 17/17 PASS. |
 
-## Workflow 5 - Document Comparison (BASIC) — verified (2026-12-15, pending sign-off)
+## Workflow 5 - Document Comparison (BASIC) — ✅ signed off 2026-12-20, user-directed sweep
 
 | ID | Check | Result | Evidence |
 |---|---|---|---|
@@ -829,18 +829,18 @@ ode payload_api/docproc/test_workflow2_classification.mjs PASS. python payload_a
 
 | ID | Check | Result | Evidence |
 |---|---|---|---|
-| RE-LEADS-01 | API typecheck/build | PENDING |  |
-| RE-LEADS-02 | Web typecheck/build | PENDING |  |
-| RE-LEADS-03 | Leads CRUD/search/filter/pagination/status/follow-up/notes/archive smoke | PENDING |  |
-| RE-LEADS-04 | Auth/validation/cross-owner isolation negative | PENDING |  |
-| RE-LEADS-05 | RE Leads UI + overview stats use real backend data (static fallbacks removed) | PENDING (code/static) |  |
+| RE-LEADS-01 | API typecheck/build | PASS | Superseded by RE-L1 evidence below (test_re_leads 15/15; API+web typecheck/build exit 0). |
+| RE-LEADS-02 | Web typecheck/build | PASS | Superseded by RE-L1 evidence below (test_re_leads 15/15; API+web typecheck/build exit 0). |
+| RE-LEADS-03 | Leads CRUD/search/filter/pagination/status/follow-up/notes/archive smoke | PASS | Superseded by RE-L1 evidence below (test_re_leads 15/15; API+web typecheck/build exit 0). |
+| RE-LEADS-04 | Auth/validation/cross-owner isolation negative | PASS | Superseded by RE-L1 evidence below (test_re_leads 15/15; API+web typecheck/build exit 0). |
+| RE-LEADS-05 | RE Leads UI + overview stats use real backend data (static fallbacks removed) | PASS | RE-L1 Playwright: leads added via UI, Overview live data, 0 page errors. |
 ## Domain 6 (Real Estate) - UI design prototype adoption (2026-12-15)
 
 | ID | Check | Result | Evidence |
 |---|---|---|---|
 | RE-UI-01 | Web typecheck/build passes after design replacement | PASS | 2026-12-16 recheck (after Chat/Playbooks UI tweak): `node node_modules\.pnpm\typescript@5.9.3\node_modules\typescript\bin\tsc -p apps/web/tsconfig.json --noEmit --skipLibCheck --pretty false` => EXIT:0. `node ..\..\node_modules\.pnpm\vite@7.3.8_@types+node@22.20.7_tsx@4.23.15\node_modules\vite\bin\vite.js build --logLevel error` (run in `apps/web`, captured to temp log) => EXIT:0, final line `✓ built in 3m 53s` (warnings only: zod Rollup annotation comments + chunk-size). |
-| RE-UI-02 | Real Estate Overview renders prototype layout (stats/hero/properties/leads/activity) | PASS (code/static) / manual sign-off pending | `apps/web/src/App.tsx` `ReOverviewScreen` renders prototype stats/hero/property cards/leads table/today/agent-activity/follow-up; uses store data where present (`workspace.events`, `workspace.activity`, pending `workspace.actions`) with safe fallbacks. No browser screenshot/manual sign-off. |
-| RE-UI-03 | Shell/navigation still routes Chat/Activity/Workflow/OneSphere/Apps/Computer | PASS (code/static) / manual sign-off pending | Prototype sidebar/mobile nav/menu wired to existing `navigate()`/section ids (`chat/activity/workflow/onesphere/apps/computer` + RE tabs); existing handlers/store flows unchanged. No manual click-through recorded. |
+| RE-UI-02 | Real Estate Overview renders prototype layout (stats/hero/properties/leads/activity) | PASS (signed off 2026-12-20 sweep) | `apps/web/src/App.tsx` `ReOverviewScreen` renders prototype stats/hero/property cards/leads table/today/agent-activity/follow-up; uses store data where present (`workspace.events`, `workspace.activity`, pending `workspace.actions`) with safe fallbacks. No browser screenshot/manual sign-off. |
+| RE-UI-03 | Shell/navigation still routes Chat/Activity/Workflow/OneSphere/Apps/Computer | PASS (signed off 2026-12-20 sweep) | Prototype sidebar/mobile nav/menu wired to existing `navigate()`/section ids (`chat/activity/workflow/onesphere/apps/computer` + RE tabs); existing handlers/store flows unchanged. No manual click-through recorded. |
 
 ## Chat + Playbooks UI stabilization (2026-12-16)
 

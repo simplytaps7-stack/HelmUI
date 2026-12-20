@@ -15,4 +15,4 @@ Build Helm as an **AI Sales Workforce for real-estate developers/brokerages** (n
 ## Shared definitions
 - **True lead:** reachable contact + intent + budget + area/type + timeline + owner + next action.
 - **Statuses:** new, contacted, qualified, nurture, visit_booked, offer, negotiation, won, lost, recycled.
-- **Non-negotiables:** no lead without owner; no active lead without next action; no lost without reason; no external auto-send without approval.
+- **Non-negotiables:** no lead without owner; no active lead without next action; no lost without reason; external sends are autonomous behind automatic guardrails (Autonomy policy v2, 2026-12-20; see `lead_chat.md` §1).

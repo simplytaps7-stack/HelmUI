@@ -66,7 +66,7 @@
 - **Duty:** Decide which repeatable processes the business standardises and where approvals are required.
 - **Nature of work:** Configure/approve workflow templates and controls; monitor approval desk.
 - **What the view looks like:** “Let the details take care of themselves.” Workflow cards (new lead handling, buyer-property matching, listing prep, follow-up automation, etc.) with status; approval desk showing pending actions requiring review.
-- **Bigger picture:** Scales operations safely—AI executes routine work, but sensitive actions stay approval-gated.
+- **Bigger picture:** Scales operations safely—AI executes the work autonomously behind automatic guardrails; leadership monitors and overrides.
 
 ### 7. Lead Activity (new — lead-to-deal oversight)
 - **Placement:** New nav item after `Workflows` and before `Calendar & Visits` (`◷ Lead Activity`). Keep existing `Chat activity` for chat/action history; Lead Activity is the lead execution/attention system. Overview also shows a needs-attention summary.
@@ -74,7 +74,7 @@
 - **Nature of work:** Oversight, unblock, reassign, approve/escalate.
 - **What the view looks like:** Org-wide real-time lead timeline + attention queue. Filters: `Needs attention`, `Approvals`, `Overdue`, `Unassigned`, `Failed`, `All`; scope by agent/team/lead/source/stage/date.
 - **Events shown:** captured/deduped/assigned/reassigned, qualification/score change, draft created, approval needed/approved/declined, external send sent/failed (provider evidence), follow-up overdue/completed, viewing/offer/stage changes, won/lost with reason.
-- **Controls:** `Open lead`, `Assign/Reassign`, `Review/Approve`, `Pause workflow`, `Escalate`, `Snooze`, `Mark done` (only with backend evidence). Bulk/risky actions require preview + explicit approval.
+- **Controls:** `Open lead`, `Assign/Reassign`, `Pause workflow`, `Escalate`, `Snooze`, `Mark done` (only with backend evidence). Bulk actions run within caps and opt-out rules; broker can pause or undo.
 - **Bigger picture:** Gives leadership real-time control and auditability without micromanaging every step.
 
 ### 8. Calendar & Visits
@@ -109,4 +109,4 @@
 
 ### 13. Workspace Tools (shared, broker use)
 - **AI workspace / Chat activity / Browser & research / Connectors & apps / Workspace management:** Broker uses these for research, drafting, approvals, connected-app actions, and operating controls; sensitive actions remain approval-gated. Day-to-day execution is delegated where possible.
-- **Chat (lead execution control):** Broker uses chat to run/inspect lead workflows (`/workflow` picker or natural language). Chat shows Execution Plan and real-time step timeline with evidence. Broker can: run B1-B15 workflows, assign/reassign, approve/decline external or bulk actions, pause/resume automations, request pipeline/SLA/source summaries, drill into a lead's audit trail. Commands: "show unassigned leads", "run B3 routing", "pause follow-up automation for X", "approve selected drafts", "what needs my attention?". Internal analysis is autonomous; external/bulk/commit actions require explicit approval.
+- **Chat (lead execution control):** Broker uses chat to run/inspect lead workflows (`/workflow` picker or natural language). Chat shows Execution Plan and real-time step timeline with evidence. Broker can: run B1-B15 workflows, assign/reassign, edit templates/caps/rules, pause/resume automations, request pipeline/SLA/source summaries, drill into a lead's audit trail. Commands: "show unassigned leads", "run B3 routing", "pause follow-up automation for X", "pause all outreach until 9 AM", "what needs my attention?". Everything runs autonomously (Autonomy policy v2); external actions pass automatic guardrails; broker holds the kill switch.

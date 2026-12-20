@@ -4,9 +4,9 @@
 - **Total workflows designed:** 14 (agent view).
 - **Prebuilt (ready templates):** 8
 - **Autonomous nature (auto-run, low-risk/internal):** 9 workflows have autonomous steps/modes
-- **Permission/approval required before execution:** 7 workflows require approval for side-effect actions (send/message/external/share)
+- **Permission/approval required before execution:** 0 (Autonomy policy v2). Previously 7 workflows required approval for side-effect actions (send/message/external/share)
 
-> Agent workflows are execution-focused. The system can auto-prepare, remind, and organize; the agent reviews and approves any external client-facing action.
+> Agent workflows are execution-focused. Helm prepares, sends, reminds and organizes on its own; the agent monitors and can pause, edit or take over.
 
 ## Execution modes
 
@@ -14,36 +14,36 @@
 |---|---|---|
 | Prebuilt | Template available in workspace; agent can enable/use | Use/configure |
 | Autonomous | Runs automatically for internal/safe steps | Monitor |
-| Approval-required | External side effect waits for confirmation | Approve / Edit / Reject |
+| Guardrailed | External actions auto-checked (consent, hours, caps, dedupe) | Pause / edit / take over (optional) |
 
-**Safety default:** internal notes/tasks/status/routing suggestions = autonomous. Any external send (WhatsApp/email/SMS), calendar invite to client, or bulk action = approval-required.
+**Safety default:** everything autonomous; external sends/invites/bulk actions pass automatic guardrails first.
 
 ## Workflow catalog
 
 | # | Workflow | Type | Nature | Permission |
 |---|---|---|---|---|
-| A1 | New Lead Instant Response Pack | Prebuilt | Semi-autonomous | Approval required before external send |
+| A1 | New Lead Instant Response Pack | Prebuilt | Autonomous | Autonomous (guardrailed) |
 | A2 | Lead Qualification Checklist | Prebuilt | Autonomous | No (internal) |
 | A3 | True-Lead Gate & Status Update | Prebuilt | Autonomous | No (internal) |
 | A4 | Property Match Suggestion | Prebuilt | Autonomous | No (internal suggestion) |
-| A5 | Visit Booking Workflow | Prebuilt | Semi-autonomous | Approval required before client confirmation send |
-| A6 | Post-Visit Follow-up | Prebuilt | Semi-autonomous | Approval required before external send |
-| A7 | No-Response Follow-up Sequence | Prebuilt | Semi-autonomous | Approval required before external send |
-| A8 | Offer/Negotiation Follow-up | Prebuilt | Semi-autonomous | Approval required before external send |
-| A9 | Lead Nurture (Not Ready Now) | Prebuilt | Semi-autonomous | Approval required before external send |
-| A10 | Lead Recycling Re-engagement | Prebuilt | Semi-autonomous | Approval required before external send |
+| A5 | Visit Booking Workflow | Prebuilt | Autonomous | Autonomous (guardrailed) |
+| A6 | Post-Visit Follow-up | Prebuilt | Autonomous | Autonomous (guardrailed) |
+| A7 | No-Response Follow-up Sequence | Prebuilt | Autonomous | Autonomous (guardrailed) |
+| A8 | Offer/Negotiation Follow-up | Prebuilt | Autonomous | Autonomous (guardrailed) |
+| A9 | Lead Nurture (Not Ready Now) | Prebuilt | Autonomous | Autonomous (guardrailed) |
+| A10 | Lead Recycling Re-engagement | Prebuilt | Autonomous | Autonomous (guardrailed) |
 | A11 | Daily "My Next Actions" Planner | Prebuilt | Autonomous | No (in-app) |
 | A12 | Stuck Deal Reminder | Prebuilt | Autonomous reminder | No (internal reminder) |
-| A13 | Appointment Reminder & Prep | Prebuilt | Semi-autonomous | Approval required before external send |
+| A13 | Appointment Reminder & Prep | Prebuilt | Autonomous | Autonomous (guardrailed) |
 | A14 | Lost-Lead Close & Reason Capture | Prebuilt | Autonomous | No (internal record) |
 
 ---
 
 ## A1. New Lead Instant Response Pack
-- **Type:** Prebuilt | **Nature:** Semi-autonomous | **Permission:** External send requires approval
+- **Type:** Prebuilt | **Nature:** Autonomous | **Permission:** None (autonomous, guardrailed)
 - **Trigger:** New lead assigned to agent.
-- **Steps:** pull lead context -> generate first-response draft + qualification questions -> create SLA task -> agent reviews/edits -> **approve to send** -> log touch.
-- **Auto:** context, draft, task. **Approval:** send message.
+- **Steps:** pull lead context -> generate first-response draft + qualification questions -> create SLA task -> **send (guardrail check)** -> log touch.
+- **Auto:** context, draft, task. **Guardrailed:** send message.
 - **Output:** First response sent/logged, timer started.
 - **Dashboard:** Needs response queue.
 
@@ -69,47 +69,47 @@
 - **Dashboard:** Leads ready for matching/visit.
 
 ## A5. Visit Booking Workflow
-- **Type:** Prebuilt | **Nature:** Semi-autonomous | **Permission:** External confirmation requires approval
+- **Type:** Prebuilt | **Nature:** Autonomous | **Permission:** None (autonomous, guardrailed)
 - **Trigger:** Agent selects "Book visit".
-- **Steps:** propose slots -> create calendar appointment -> draft confirmation message -> **approve to send** -> set reminder tasks.
-- **Auto:** slot suggestion, calendar draft/task. **Approval:** client confirmation send.
+- **Steps:** propose slots -> create calendar appointment -> draft confirmation message -> **send (guardrail check)** -> set reminder tasks.
+- **Auto:** slot suggestion, calendar draft/task. **Guardrailed:** client confirmation send.
 - **Output:** Visit booked + reminders.
 - **Dashboard:** Upcoming visits.
 
 ## A6. Post-Visit Follow-up
-- **Type:** Prebuilt | **Nature:** Semi-autonomous | **Permission:** External send requires approval
+- **Type:** Prebuilt | **Nature:** Autonomous | **Permission:** None (autonomous, guardrailed)
 - **Trigger:** Visit completed.
-- **Steps:** capture visit outcome -> draft follow-up (feedback/next options/offer) -> **approve to send** -> create next task.
-- **Auto:** outcome form, draft, task. **Approval:** send.
+- **Steps:** capture visit outcome -> draft follow-up (feedback/next options/offer) -> **send (guardrail check)** -> create next task.
+- **Auto:** outcome form, draft, task. **Guardrailed:** send.
 - **Output:** Follow-up logged, next action set.
 
 ## A7. No-Response Follow-up Sequence
-- **Type:** Prebuilt | **Nature:** Semi-autonomous | **Permission:** External send requires approval
+- **Type:** Prebuilt | **Nature:** Autonomous | **Permission:** None (autonomous, guardrailed)
 - **Trigger:** No response after contact/visit/offer.
-- **Steps:** schedule day-1/day-3/day-7/day-14 reminders -> draft message per step -> **approve each send** -> pause on reply/opt-out.
-- **Auto:** schedule/reminders/drafts. **Approval:** each external send.
+- **Steps:** schedule day-1/day-3/day-7/day-14 reminders -> draft message per step -> **send (guardrail check)** -> pause on reply/opt-out.
+- **Auto:** schedule/reminders/drafts. **Guardrailed:** each external send.
 - **Output:** Follow-up sequence progress.
 - **Dashboard:** Overdue follow-ups.
 
 ## A8. Offer/Negotiation Follow-up
-- **Type:** Prebuilt | **Nature:** Semi-autonomous | **Permission:** External send requires approval
+- **Type:** Prebuilt | **Nature:** Autonomous | **Permission:** None (autonomous, guardrailed)
 - **Trigger:** Deal stage = offer/negotiation or no activity.
-- **Steps:** summarize deal status -> suggest next nudge -> draft message -> **approve send** -> update deal next action.
-- **Auto:** summary/task. **Approval:** client-facing message.
+- **Steps:** summarize deal status -> suggest next nudge -> draft message -> **send (guardrail check)** -> update deal next action.
+- **Auto:** summary/task. **Guardrailed:** client-facing message.
 - **Output:** Deal moved forward or next step scheduled.
 
 ## A9. Lead Nurture (Not Ready Now)
-- **Type:** Prebuilt | **Nature:** Semi-autonomous | **Permission:** External send requires approval
+- **Type:** Prebuilt | **Nature:** Autonomous | **Permission:** None (autonomous, guardrailed)
 - **Trigger:** Status = nurture or timeline > 30/90 days.
-- **Steps:** set nurture cadence -> create periodic check-in tasks -> draft helpful check-in -> **approve send** -> reactivate when ready.
-- **Auto:** cadence/tasks. **Approval:** send.
+- **Steps:** set nurture cadence -> create periodic check-in tasks -> draft helpful check-in -> **send (guardrail check)** -> reactivate when ready.
+- **Auto:** cadence/tasks. **Guardrailed:** send.
 - **Output:** Warm lead maintained.
 
 ## A10. Lead Recycling Re-engagement
-- **Type:** Prebuilt | **Nature:** Semi-autonomous | **Permission:** External send requires approval
+- **Type:** Prebuilt | **Nature:** Autonomous | **Permission:** None (autonomous, guardrailed)
 - **Trigger:** Lead marked recycled by broker rule or manual recycle.
-- **Steps:** show context/history -> draft re-engagement message -> **approve send** -> update status to contacted/recycled.
-- **Auto:** context/draft. **Approval:** send.
+- **Steps:** show context/history -> draft re-engagement message -> **send (guardrail check)** -> update status to contacted/recycled.
+- **Auto:** context/draft. **Guardrailed:** send.
 - **Output:** Recycled lead reactivated or closed.
 
 ## A11. Daily "My Next Actions" Planner
@@ -127,10 +127,10 @@
 - **Dashboard:** Stuck deals.
 
 ## A13. Appointment Reminder & Prep
-- **Type:** Prebuilt | **Nature:** Semi-autonomous | **Permission:** External send requires approval
+- **Type:** Prebuilt | **Nature:** Autonomous | **Permission:** None (autonomous, guardrailed)
 - **Trigger:** Upcoming visit/meeting.
-- **Steps:** create prep checklist -> gather lead/property summary -> draft reminder message -> **approve send** -> post-meeting outcome task.
-- **Auto:** prep/checklist/task. **Approval:** client reminder send.
+- **Steps:** create prep checklist -> gather lead/property summary -> draft reminder message -> **send (guardrail check)** -> post-meeting outcome task.
+- **Auto:** prep/checklist/task. **Guardrailed:** client reminder send.
 - **Output:** Prepared visit.
 
 ## A14. Lost-Lead Close & Reason Capture
@@ -145,7 +145,7 @@
 3. **Phase 3:** A9, A10, A12, A14.
 
 ## Audit & safety (applies to all)
-- No external send without agent approval.
+- External sends run autonomously behind guardrails; agent can pause/edit/take over.
 - Every action/message/status change is logged.
 - Every active lead must have next action + due date.
-- AI drafts are editable; agent owns final response.
+- Templates and next messages are editable; agent can take over any conversation.

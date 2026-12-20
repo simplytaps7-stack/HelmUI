@@ -1,43 +1,45 @@
 # Lead Chat — Real-Time Execution (Broker + Agent)
 
-Purpose: show how Broker and Agent run lead-to-deal from chat, what they type, what they see in real time, what runs autonomously in background, what needs approval, and how assignment/tracking works. Planning/proof-of-concept (not a claim every UI element exists now).
+Purpose: show how Broker and Agent run lead-to-deal from chat, what they type, what they see in real time, what runs autonomously (everything, per Autonomy policy v2 2026-12-20), and how assignment/tracking works. Planning/proof-of-concept (not a claim every UI element exists now).
 
 Sources: `Docs/real estate/lead/README.md`, `agent/lead_journey.md`, `agent/workflows.md`, `broker/lead_journey.md`, `broker/workflows.md`, `Lead_Visual_Journey_Agent_and_Broker.doc`, `Helm_Real_Estate_Lead_to_Deal_Implementation_Plan.md`, `Docs/future_plan.md` §13.
 
 ## 1. Shared rules (apply to both)
 
-- **No external auto-send.** AI prepares; human approves external sends/actions (WhatsApp/Telegram/email/SMS/call-outreach, bulk campaigns).
-- **Autonomous (background, no approval):** capture/log, dedupe check, qualification extraction/scoring suggestion, CRM field updates, draft replies/briefs, next-action/reminder creation, routing suggestion, priority ranking, SLA timers, internal notes, audit/activity logging.
+- **Autonomy policy v2 (user decision 2026-12-20, supersedes all earlier "approval required" rules in lead docs):** Helm executes lead work end-to-end without approval buttons, including external sends (WhatsApp/Telegram/email/SMS/call), assignment, follow-up/nurture/recycling campaigns, bookings and deal stage updates. Humans watch, edit, pause or override; they are never a required click.
+- **Automatic guardrails (checks, not approvals) before every external action:** consent/opt-out/DNC check (blocked if fails); quiet hours + business hours; per-lead and per-day frequency caps; dedupe/idempotency (no duplicate send); `outcome_unknown` => no auto-resend; AI identity disclosure; human handoff on request/angry/legal/negotiation; kill switch (broker "pause all automation"); every action audited with evidence.
+- **Autonomous (background):** capture/log, dedupe check, qualification extraction/scoring suggestion, CRM field updates, draft replies/briefs, next-action/reminder creation, routing suggestion, priority ranking, SLA timers, internal notes, audit/activity logging.
 - **Self-improvement (autonomous, governed):** observe runs/failures/edits, diagnose, propose, probe in sandbox (read-only), score, auto-apply draft/candidate (skills/tools/prompts/memory/evals/workflows). No external side effect. Prod publish/permission/policy/destructive changes require human approval.
-- **Approval required (human clicks before execution):** any external send, bulk send, assignment apply (when policy requires), meeting/calendar commit to external attendees, price/discount/offer/contract/legal commitment, Won/Closed without evidence, merge/delete destructive action, pause/resume automation with business impact.
+- **No approval clicks in lead workflows.** Data rules still block bad states automatically: Won needs close evidence (value + date + property/lead link), lost needs reason, merges are soft (reversible) with audit, price/contract/legal commitments are not made by AI (AI hands off to the human owner instead of asking approval).
+- **Only remaining human gate (system, not product):** publishing a self-improvement change (Harness 2 draft) to production stays human-published, so an untested change cannot silently alter every workflow.
 - **Non-negotiables:** lead owner required; active lead needs next action + due time; lost lead needs reason; every step has evidence (IDs, timestamps, actor, run_id).
 - **UI truth rule:** "Done" appears only after verified backend result (not model text).
 
 ## 2. Chat surface (where)
 
 - Real-estate workspace chat (embedded chat + "Ask AI" dock). Broker/Agent sees same engine, role-aware data/actions.
-- Existing now: sessions, Browser/Computer mode, attachments, send/stop, slash menu (`/help /status /whoami /name /avatar /new /clear /reset /stop`), action cards (`Approve/Review/Decline`).
-- Planned: `/workflow` picker, lead command shortcuts, real-time stepper timeline, per-step approval preview, lead-activity deep links, audit replay.
+- Existing now: sessions, Browser/Computer mode, attachments, send/stop, slash menu (`/help /status /whoami /name /avatar /new /clear /reset /stop`), action cards (`Approve/Review/Decline`) — platform cards; lead workflows do not use them.
+- Planned: `/workflow` picker, lead command shortcuts, real-time stepper timeline, per-step live preview with Pause/Edit/Override, lead-activity deep links, audit replay.
 
 ## 3. Real-time execution view (how it looks)
 
 ```mermaid
 flowchart TD
     A[Login -> open chat] --> B[Type command / /workflow]
-    B --> C[Helm shows plan: autonomous vs approval]
+    B --> C[Helm shows plan + guardrails]
     C --> D[Run]
     D --> E[Live timeline updates in place]
     E --> F{Step type}
     F -->|Autonomous| G[Runs in background -> evidence logged]
-    F -->|Approval needed| H[WAIT card: preview + Approve/Edit/Decline]
-    H -->|Approve| I[Execute + verify]
-    H -->|Decline/Edit| J[Paused/edited - no side effect]
+    F -->|External action| H[Guardrail check: consent/caps/hours/dedupe]
+    H -->|Pass| I[Execute + verify provider ID]
+    H -->|Blocked| J[Skipped with reason - no side effect]
     G --> K[Next step]
     I --> K
     K --> L[Result + audit + activity + next action]
 ```
 
-Status: `[ ] queued` `[..] running` `[WAIT] approval` `[OK] done` `[!] failed` `[SKIP] skipped` `[STOP] cancelled`.
+Status: `[ ] queued` `[..] running` `[GUARD] blocked by guardrail` `[OK] done` `[!] failed` `[SKIP] skipped` `[STOP] cancelled`.
 
 ---
 
@@ -46,23 +48,23 @@ Status: `[ ] queued` `[..] running` `[WAIT] approval` `[OK] done` `[!] failed` `
 ### 4.1 Login to first command
 
 1. Broker logs in (Google/dev session) -> lands in Broker workspace (Overview dashboard).
-2. Broker opens chat. Helm can show morning context (planned): unassigned count, SLA breaches, approvals waiting, high-priority leads.
+2. Broker opens chat. Helm can show morning context (planned): unassigned count, SLA breaches, guardrail blocks, high-priority leads.
 3. Broker types a command (examples below).
 
 ### 4.2 Broker commands (paste in chat)
 
 ```text
 /workflow morning-brief
-Show my lead dashboard: unassigned, SLA breached, high-priority, approvals pending.
+Show my lead dashboard: unassigned, SLA breached, high-priority, blocked/failed actions.
 Show high-priority leads right now and why they are high priority.
 /workflow unassigned-queue
 Assign lead Ahmed Khan to Agent Sara for follow-up today 11:00 AM; tell Sara to call first.
 /workflow assign-reassign
-Approve routing for all 4 unassigned leads.
+Route all 4 unassigned leads now.
 Pause all external follow-up campaigns until 9:00 AM tomorrow.
-Show approval queue.
-Approve WhatsApp draft for lead Omar (run wr_4821 step 5).
-Reject bulk re-engagement campaign and keep leads in nurture.
+Show blocked and failed actions.
+Change the WhatsApp message for Omar before the next follow-up.
+Stop the re-engagement campaign and keep leads in nurture.
 Show audit trail for lead Ahmed Khan.
 Open god's-eye portfolio map and show hot leads + today's viewings. (broker dashboard view; owner only)
 ```
@@ -78,7 +80,7 @@ Helm (plan):
   2. Check SLA breaches + unassigned                       [autonomous]
   3. Rank high-priority leads                              [autonomous]
   4. Build broker briefing + action queue                  [autonomous]
-  5. Send/publish briefing notification                    [approval if external]
+  5. Send/publish briefing notification                    [autonomous]
 
 Broker: Run
 
@@ -95,9 +97,9 @@ LIVE TIMELINE (updates in place)
 |      HIGH: Omar Ali (score 88, investor, cash, this week)       |
 |      MEDIUM: 7 leads   LOW: 7 leads   JUNK: 2 (duplicates/spam) |
 | [..] 4. Build action queue                      running...      |
-| [ ]  5. Publish briefing                        approval if sent |
+| [ ]  5. Publish briefing                        autonomous      |
 +------------------------------------------------------------------+
-| Attention: 2 SLA breaches, 4 unassigned, 3 approvals pending     |
+| Attention: 2 SLA breaches, 4 unassigned, 1 guardrail block       |
 | Audit: run_id=wr_9001 actor=broker_owner policy=lead.read.v1     |
 +------------------------------------------------------------------+
 ```
@@ -113,20 +115,19 @@ LIVE TIMELINE (updates in place)
 - Activity/audit logging, dashboard counters refresh.
 - God's-eye map data refresh (broker dashboard): property/lead/viewing/heat markers from verified records.
 
-### 4.5 Broker approval required (must click)
+### 4.5 Broker controls (optional, never required)
 
-- Approve/decline external send (WhatsApp/email/SMS/call script dispatch).
-- Approve routing/assignment apply (bulk or policy-controlled).
-- Approve bulk re-engagement/recycling campaign.
-- Approve merge of duplicate leads (destructive/data-risk).
-- Approve deal exception/commission override/close verification.
-- Approve pause/resume automation that affects live outreach.
+- Pause/resume any automation (kill switch), per lead, per agent or org-wide.
+- Edit templates, cadences, caps, quiet hours and routing rules (applies to next actions).
+- Override assignment, priority, stage or a sent sequence; undo soft merges.
+- Review deal exceptions/commission overrides and confirm close evidence (data rule, not a click gate).
+- Inspect any action's evidence (provider IDs, guardrail results).
 
 ### 4.6 What is under broker control
 
 - Assignment rules and final owner decision (assign/reassign/override).
 - Which workflows/automations are active, paused, or limited.
-- Approval queue decisions (approve/edit/decline).
+- Blocked/failed action queue (fix data, retry, or dismiss).
 - Lead priority override (mark VIP/high/hold).
 - Agent workload limits and escalation rules.
 - Broker-only god's-eye map and org-wide dashboard.
@@ -148,13 +149,13 @@ Priority signals (simple): budget/value, intent timeline (ready now), fit to inv
 ### 4.8 Broker assigns lead to agent (tracking)
 
 ```text
-Broker: Assign lead Ahmed Khan to Agent Sara. Task: call in 15 min, send approved WhatsApp intro, book viewing this week. Priority high.
+Broker: Assign lead Ahmed Khan to Agent Sara. Task: call in 15 min, send WhatsApp intro, book viewing this week. Priority high.
 
 Helm plan (A/B3 assign task):
   1. Validate lead owner/fields                     [autonomous]
   2. Create assignment + tasks for Sara             [autonomous]
   3. Notify Sara (in-app)                           [autonomous]
-  4. Send WhatsApp assignment notice to Sara        [approval required if external]
+  4. Send WhatsApp assignment notice to Sara        [autonomous]
   5. Start SLA timer + tracking                     [autonomous]
   [Run]
 
@@ -162,8 +163,8 @@ LIVE
 [OK] 1. Lead validated (owner none -> Sara pending)
 [OK] 2. Tasks created: "Call Ahmed (15 min)" + "Book viewing this week" (due today 11:15)
 [OK] 3. In-app notification sent to Sara
-[WAIT] 4. External WhatsApp to Sara: "New high-priority lead..." [Approve] [Edit] [Decline]
-[ ] 5. SLA/tracking starts after assignment confirmed
+[OK] 4. WhatsApp to Sara sent: "New high-priority lead..." (provider id wamid.…) [Edit next] [Pause]
+[OK] 5. SLA/tracking started
 
 Tracking (broker sees):
 Lead Ahmed -> Owner Sara | Priority HIGH | Next: Call in 15 min | SLA 15:00 | Status: Waiting first response
@@ -184,7 +185,7 @@ Reassign Omar from Agent A to Agent B (reason: overload).
 ### 5.1 Login to first command
 
 1. Agent logs in -> lands in Agent workspace (My Dashboard / My leads).
-2. Agent opens chat. Helm shows personal queue (planned): my overdue follow-ups, new assigned leads, approvals waiting.
+2. Agent opens chat. Helm shows personal queue (planned): my overdue follow-ups, new assigned leads, blocked actions.
 3. Agent runs workflow/command.
 
 ### 5.2 Agent commands (paste in chat)
@@ -195,10 +196,10 @@ Show my leads due today and overdue.
 Run A2 for new WhatsApp lead: Ahmed Khan, +9715..., wants 2BR Marina, budget 2.5M, ready this month.
 /workflow follow-up-due
 Draft follow-up for Sara, polite WhatsApp, ask if she wants Saturday viewing.
-Approve WhatsApp reply for Ahmed.
+Show what Helm sent to Ahmed and his reply.
 Book viewing for Ahmed on Saturday 3:00 PM, Marina Gate (draft invite).
 Mark lead Sara as lost reason: bought with another agency.
-Show my lead activity and approvals pending.
+Show my lead activity and blocked actions.
 ```
 
 ### 5.3 What agent sees in real time (A2 intake)
@@ -216,26 +217,26 @@ Agent: /workflow A2 new lead intake (Ahmed Khan, WhatsApp, 2BR Marina 2.5M)
 | [OK] 3. Extract/qualify                         autonomous       |
 |      Evidence: buyer, Marina, 2BR, 2.5M, ready this month, 72/100|
 | [..] 4. Draft first response                    autonomous       |
-| [WAIT] 5. Send WhatsApp reply                   APPROVAL REQUIRED|
-|      Preview: "Hi Ahmed, thanks for contacting Helm..." [Approve][Edit][Decline]
+| [..] 5. Send WhatsApp reply                     autonomous       |
+|      Guardrails OK (consent, hours, cap). "Hi Ahmed, thanks..." [Pause]
 | [ ] 6. Create next action + reminder            autonomous       |
 +------------------------------------------------------------------+
-| After approve: send -> verify message id -> log -> next task     |
+| Send -> verify message id -> log -> next task (no click needed)  |
 +------------------------------------------------------------------+
 ```
 
-### 5.4 Agent autonomous vs approval/control
+### 5.4 Agent: autonomous vs control
 
-| Autonomous (background) | Agent approval | Agent control |
-|---|---|---|
-| Capture, dedupe, extract, score, draft, create tasks/reminders, activity logs, next-action suggestions | Send WhatsApp/email/SMS, book external meeting, submit offer/commitment, mark Won with evidence confirmation | Edit drafts, choose channel, set next action/time, mark lost reason, ask broker reassign/help, pause own follow-up sequence |
+| Autonomous (background) | Agent control (optional) |
+|---|---|
+| Capture, dedupe, extract, score, reply/send on WhatsApp/email/SMS, book viewings, follow-ups, tasks/reminders, activity logs, next actions | Edit templates/next message, choose channel, set next action/time, mark lost reason, ask broker reassign/help, pause own sequences, take over a conversation (AI stops) |
 
 ### 5.5 Agent priority view (personal)
 
 ```text
 My priority now:
 1. HIGH Ahmed Khan (new, SLA 8 min left) - first response draft ready [Review]
-2. OVERDUE Sara (2 days) - follow-up draft ready [Approve send]
+2. OVERDUE Sara (2 days) - follow-up sent 09:02, no reply yet [Open]
 3. TODAY Viewing prep - Omar 4:00 PM [Open checklist]
 ```
 
@@ -251,12 +252,12 @@ Agent sees only assigned/permitted leads (not broker org-wide command view).
 | Broker | `/workflow unassigned-queue` / `run B3` | Route/assign leads |
 | Broker | `Assign <lead> to <agent> ...` | Direct assignment + task |
 | Broker | `Show high-priority leads` | Priority queue + reasons |
-| Broker | `Show SLA breaches / approval queue` | Attention/approvals |
+| Broker | `Show SLA breaches / blocked actions` | Attention |
 | Broker | `Pause/resume automation ...` | Control automations |
 | Agent | `/workflow my-day` / `show my due follow-ups` | Personal queue |
 | Agent | `/workflow A2 ...` | New lead intake |
 | Agent | `/workflow follow-up-due` | Draft follow-ups |
-| Agent | `Approve/Edit/Decline ...` | Control external actions |
+| Agent | `Pause/Edit/Take over ...` | Control automation |
 | Agent | `Mark lost reason ...` | Close with required reason |
 
 ## 7. Missing points to include in implementation (important)
@@ -264,7 +265,7 @@ Agent sees only assigned/permitted leads (not broker org-wide command view).
 - **Consent/opt-out/DNC:** check before every outreach; stop sequence on opt-out.
 - **Identity/dedupe merge:** fuzzy merge needs review; avoid wrong merge.
 - **SLA clock:** start/stop rules (business hours, after-hours, first qualified response).
-- **Channel fallback rules:** if WhatsApp fails, do not auto-send SMS/email without approval/policy.
+- **Channel fallback rules:** if WhatsApp fails, fall back only per configured channel policy (consent per channel), never blindly.
 - **Lead owner required:** no active lead without owner (or explicit unassigned queue with SLA).
 - **Next action + due time:** required for active leads; system blocks/flags missing.
 - **Lost reason required:** no silent close.
@@ -286,7 +287,7 @@ Agent sees only assigned/permitted leads (not broker org-wide command view).
 | Notifications/attention | Basic routes/store | Attention queue, Windows/push, SLA breach popups |
 | Broker god's-eye map | Not implemented | Broker-owner real-time map overlay on dashboard |
 
-Build first vertical slice: **A2 lead intake** (capture -> dedupe -> qualify -> draft -> approval -> send/log -> next follow-up), then B3 assignment queue.
+Build first vertical slice: **A2 lead intake** (capture -> dedupe -> qualify -> reply -> guardrail check -> send/log -> next follow-up), then B3 assignment queue.
 
 ## 9. Skills & tools to implement (lead execution)
 
@@ -295,18 +296,18 @@ Build first vertical slice: **A2 lead intake** (capture -> dedupe -> qualify -> 
 - **Systems:** action approvals/audit (`/v1/actions`), workflow/playbook runs (`/v1/workflow-runs`, `/v1/playbooks`), agent runs, activity/notifications, RE CRUD (`/v1/re/leads|properties|deals|team`), browser/computer sessions.
 - **Self-improvement foundation (exists, governed):** Harness 2 (`harness2.ts`, `harness2-playbooks.ts`) Propose->Probe->Compose. Practice uses read-only tools only; side effects simulated. Adopted result = **draft version** (validated + controlled-tested) requiring human approve + publish. Procedure-skill lifecycle: draft/from-run/validate/test/approve/publish/rollback/disable + success/failure stats. Safety Sentinel scan/install/enable gate exists (Step 17/18; sign-off on hold).
 
-### B. Lead tools to implement (new, same registry + approval/audit model)
-| Area | Tools to implement | Auto / approval |
+### B. Lead tools to implement (new, same registry + audit model; autonomous with guardrails)
+| Area | Tools to implement | Mode |
 |---|---|---|
-| Lead core | `lead_search`, `lead_get`, `lead_create`, `lead_update`, `lead_assign`, `lead_reassign`, `lead_dedupe_check`, `lead_merge_review`, `lead_merge_apply`, `lead_set_next_action`, `lead_mark_lost`, `lead_timeline_get` | internal auto; merge/apply/destructive = approval |
+| Lead core | `lead_search`, `lead_get`, `lead_create`, `lead_update`, `lead_assign`, `lead_reassign`, `lead_dedupe_check`, `lead_merge_review`, `lead_merge_apply`, `lead_set_next_action`, `lead_mark_lost`, `lead_timeline_get` | autonomous; merge is soft/reversible with audit |
 | Qualification | `lead_extract_requirements`, `lead_score_explain`, `lead_qualification_update`, `lead_missing_questions` | autonomous |
 | Inventory | `property_search`, `property_match`, `property_shortlist_create`, `property_availability_check` | autonomous/read |
-| Messaging | `whatsapp_draft`, `whatsapp_send`, `telegram_draft`, `telegram_send`, `sms_draft`, `sms_send`, `template_render` (+ existing email tools) | draft auto; **external send = approval** |
-| Voice/call | `call_start`, `call_schedule`, `call_status_get`, `call_transcript_get`, `voice_qualification_extract`, `call_handoff_create` | outreach/call start = approval/policy; read auto |
-| Follow-up/nurture | `followup_schedule`, `followup_pause`, `followup_resume`, `followup_cancel`, `nurture_enroll`, `nurture_stop`, `reminder_create`, `next_action_recommend` | schedule internal auto; external send step = approval |
-| Calendar/viewing | `calendar_availability`, `meeting_create`, `meeting_update`, `meeting_cancel`, `viewing_schedule`, `viewing_outcome_log` | draft auto; external invite/commit = approval by policy |
-| Deals/offers | `offer_create`, `offer_update`, `deal_stage_update`, `deal_close_verify`, `commission_calc` | draft auto; price/commit/close/Won without evidence = approval/blocked |
-| Ops/attention | `sla_breach_list`, `attention_queue_list`, `assignment_suggest`, `assignment_apply`, `audit_search`, `approval_request_list`, `notification_send_internal` | list/suggest auto; apply/external = controlled |
+| Messaging | `whatsapp_draft`, `whatsapp_send`, `telegram_draft`, `telegram_send`, `sms_draft`, `sms_send`, `template_render` (+ existing email tools) | autonomous; guardrails (consent/caps/hours/dedupe) |
+| Voice/call | `call_start`, `call_schedule`, `call_status_get`, `call_transcript_get`, `voice_qualification_extract`, `call_handoff_create` | autonomous; guardrails (consent, calling hours, AI disclosure, handoff) |
+| Follow-up/nurture | `followup_schedule`, `followup_pause`, `followup_resume`, `followup_cancel`, `nurture_enroll`, `nurture_stop`, `reminder_create`, `next_action_recommend` | autonomous; stops on reply/opt-out/booked/closed |
+| Calendar/viewing | `calendar_availability`, `meeting_create`, `meeting_update`, `meeting_cancel`, `viewing_schedule`, `viewing_outcome_log` | autonomous; only real availability |
+| Deals/offers | `offer_create`, `offer_update`, `deal_stage_update`, `deal_close_verify`, `commission_calc` | autonomous records; Won blocked without close evidence; AI makes no price/legal commitment |
+| Ops/attention | `sla_breach_list`, `attention_queue_list`, `assignment_suggest`, `assignment_apply`, `audit_search`, `approval_request_list`, `notification_send_internal` | autonomous |
 | Analytics | `lead_metrics`, `source_performance`, `agent_performance`, `ai_vs_human_report`, `funnel_report` | read-only |
 | Enrichment/CRM (later) | `lead_enrich`, `crm_sync_push`, `crm_sync_pull`, `crm_field_map_validate` | approved provider only; provenance; no silent overwrite |
 
@@ -316,7 +317,7 @@ Build first vertical slice: **A2 lead intake** (capture -> dedupe -> qualify -> 
 | `lead-intake-qualification` (A2) | Agent | Capture -> dedupe -> extract/score -> next action |
 | `lead-first-response-draft` | Agent | Draft channel-safe first response from lead context |
 | `lead-followup-due` (A4) | Agent | Prioritize due/overdue leads and draft follow-ups |
-| `lead-nurture-90day` (A5) | Agent/system | Stage-aware nurture steps (approval-gated sends) |
+| `lead-nurture-90day` (A5) | Agent/system | Stage-aware nurture steps (autonomous sends, guardrailed) |
 | `lead-viewing-booking` (A9) | Agent | Propose slots, prepare confirmation, log outcome |
 | `lead-offer-negotiation-prep` (A11/A12) | Agent | Offer checklist, draft, evidence collection |
 | `lead-whatsapp-triage` | Agent | Inbound WhatsApp classify/reply draft/escalate |
@@ -324,11 +325,11 @@ Build first vertical slice: **A2 lead intake** (capture -> dedupe -> qualify -> 
 | `lead-morning-brief` (B1) | Broker | Overnight summary, SLA/unassigned/priority queue |
 | `lead-assignment-routing` (B3) | Broker | Suggest owner by rule/load/fit; prepare assignment |
 | `lead-sla-breach-escalation` (B2/B5) | Broker | Detect breach, propose escalate/reassign |
-| `lead-bulk-reengagement` (B8) | Broker | Segment stale leads, draft campaign (approval) |
+| `lead-bulk-reengagement` (B8) | Broker | Segment stale leads, run campaign (caps + opt-out guardrails) |
 | `lead-dedupe-merge-review` | Broker | Merge suggestions with evidence/review |
 | `lead-pipeline-risk-review` (B11) | Broker | Stalled deals, missing next action, risk actions |
 
-All skills: Safety Sentinel scanned, owner-scoped, versioned, no permission bypass, no external side effect without approval.
+All skills: Safety Sentinel scanned, owner-scoped, versioned, no permission bypass, external actions only through guardrailed tools.
 
 ## 10. Self-improvement execution (autonomous, governed)
 
@@ -407,8 +408,7 @@ User command: "Run A2 for new WhatsApp lead Ahmed, Marina 2BR, 2.5M"
 | 09:14:14 Model: ChatGPT    aiComplete(gpt-4o-mini) extract/qualify   OK 1.2s 820tok  |
 | 09:14:16 Model: Claude     fallback/alt model (only if configured)    fallback used   |
 | 09:14:17 Agent (Helm)      Draft reply generated                      OK draft_id=... |
-| 09:14:17 Helm orchestrator Approval gate: external WhatsApp send      WAIT approval   |
-| 09:14:25 User              Approved send                              approved        |
+| 09:14:17 Hachi safety      Guardrails: consent/hours/cap/dedupe       OK              |
 | 09:14:26 Agent (Helm)      Send via WhatsApp tool/provider            running         |
 | 09:14:27 Audit             action_id=act_77 hash/idem verified        OK              |
 | 09:14:27 Activity/Notify   Lead Activity + notification written       OK              |
@@ -461,4 +461,4 @@ No external side effect. Read-only observability only.
 
 ## 12. Safe implementation note
 
-Build as a vertical slice: one lead workflow end-to-end (A2 lead intake -> draft -> approval -> send/log -> next follow-up) before catalog-wide rollout. Do not auto-send external messages; keep approval gate and audit evidence. Self-improvement runs in practice/draft mode until human publishes.
+Build as a vertical slice: one lead workflow end-to-end (A2 lead intake -> reply -> guardrail check -> send/log -> next follow-up) before catalog-wide rollout. External sends run autonomously behind automatic guardrails (consent, caps, hours, dedupe, kill switch) with audit evidence. Self-improvement runs in practice/draft mode until human publishes.

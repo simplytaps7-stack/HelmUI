@@ -4,7 +4,7 @@
 - **Total workflows designed:** 15 (broker view).
 - **Prebuilt (ready templates):** 8
 - **Autonomous nature (auto-run, low-risk/internal):** 9 workflows have autonomous steps/modes
-- **Permission/approval required before execution:** 8 workflows require approval for side-effect actions (send/message/delete/bulk/external)
+- **Permission/approval required before execution:** 0 (Autonomy policy v2); B14 remains a broker business decision record. Previously 8 workflows required approval for side-effect actions (send/message/delete/bulk/external)
 
 > A workflow can be **prebuilt** and still have an **autonomous** mode for internal steps, with **approval gates** for external side effects. This keeps it simple and robust.
 
@@ -13,8 +13,8 @@
 | Mode | Meaning | Example | Human action |
 |---|---|---|---|
 | Prebuilt | Template shipped in Helm; broker enables/configures | "Speed-to-lead SLA" template | Configure once |
-| Autonomous | Runs automatically; only internal/safe actions | Score lead, create task, tag, route, notify in-app | None (monitor) |
-| Approval-required | Draft/prepared, waits for approval before side effect | Send WhatsApp/email, bulk outreach, calendar invite, delete | Approve / Edit / Reject |
+| Autonomous | Runs automatically, including external sends (guardrailed) | Score lead, create task, tag, route, notify in-app | None (monitor) |
+| Guardrailed | Every external action passes consent/opt-out, hours, caps, dedupe checks; blocked actions are logged, not sent | WhatsApp/email/SMS, outreach, invites | Pause / edit / take over (optional) |
 
 **Safety default:** internal updates = autonomous. External communication / destructive / bulk / money-impact actions = approval-required.
 
@@ -26,17 +26,17 @@
 | B2 | Lead Assignment & Routing | Prebuilt | Autonomous | No, unless manual override is required |
 | B3 | Speed-to-Lead SLA Escalation | Prebuilt | Autonomous | No (internal alerts/tasks) |
 | B4 | Lead Qualification & True-Lead Gate | Prebuilt | Autonomous | No (internal scoring/status) |
-| B5 | High-Value Lead Escalation | Prebuilt | Semi-autonomous | Approval required to send external message / reassign with client-facing action |
-| B6 | Follow-up Sequence Engine | Prebuilt | Semi-autonomous | Approval required before any external send |
-| B7 | Visit No-Show Recovery | Prebuilt | Semi-autonomous | Approval required before external send |
-| B8 | Lead Recycling (90-day / inactive) | Prebuilt | Semi-autonomous | Approval required before re-engagement send |
-| B9 | Stale Deal Rescue | Prebuilt | Semi-autonomous | Approval required before external send / major deal change |
+| B5 | High-Value Lead Escalation | Prebuilt | Autonomous | Autonomous (guardrailed) |
+| B6 | Follow-up Sequence Engine | Prebuilt | Autonomous | Autonomous (guardrailed) |
+| B7 | Visit No-Show Recovery | Prebuilt | Autonomous | Autonomous (guardrailed) |
+| B8 | Lead Recycling (90-day / inactive) | Prebuilt | Autonomous | Autonomous (guardrailed) |
+| B9 | Stale Deal Rescue | Prebuilt | Autonomous | Autonomous (guardrailed) |
 | B10 | Daily Broker Lead Digest | Prebuilt | Autonomous | No (in-app/report) |
 | B11 | AI vs Human Performance Report | Prebuilt | Autonomous | No (report only) |
 | B12 | Lead Source ROI Report | Prebuilt | Autonomous | No (report only) |
-| B13 | Bulk Re-engagement Campaign | Prebuilt | Approval-required | Yes (approve audience + message + schedule) |
+| B13 | Bulk Re-engagement Campaign | Prebuilt | Autonomous | Caps + opt-out guardrails; broker can pause |
 | B14 | Deal/Commission Exception Approval | Prebuilt | Approval-required | Yes (broker/owner approval) |
-| B15 | Lead Data Cleanup & Merge | Prebuilt | Approval-required for destructive merge | Yes when merge/delete affects records |
+| B15 | Lead Data Cleanup & Merge | Prebuilt | Autonomous | Soft merge (reversible) + audit |
 
 ---
 
@@ -70,38 +70,38 @@
 - **Dashboard:** Qualified rate, junk rate, missing-info leads.
 
 ## B5. High-Value Lead Escalation
-- **Type:** Prebuilt | **Nature:** Semi-autonomous | **Permission:** Required for external action
+- **Type:** Prebuilt | **Nature:** Autonomous | **Permission:** None (autonomous, guardrailed)
 - **Trigger:** Budget/intent score above threshold or strategic account detected.
 - **Steps:** tag high-value -> notify broker -> prepare briefing summary -> suggest owner (senior agent/broker) -> draft intro message.
-- **Auto:** tagging, summary, in-app alert. **Approval required:** send intro message, client-facing reassignment.
+- **Auto:** tagging, summary, in-app alert. **Guardrailed autonomous:** send intro message, client-facing reassignment.
 - **Dashboard:** High-value queue, response time, conversion.
 
 ## B6. Follow-up Sequence Engine
-- **Type:** Prebuilt | **Nature:** Semi-autonomous | **Permission:** Required before external send
+- **Type:** Prebuilt | **Nature:** Autonomous | **Permission:** None (autonomous, guardrailed)
 - **Trigger:** Lead qualified/nurture/visit done/no response/offer sent.
-- **Steps:** pick sequence by stage -> schedule next action -> create tasks/reminders -> draft message -> wait approval -> send/log -> pause on reply/opt-out.
-- **Auto:** scheduling, task creation, drafting. **Approval required:** email/WhatsApp/SMS send.
+- **Steps:** pick sequence by stage -> schedule next action -> create tasks/reminders -> draft message -> guardrail check -> send/log -> pause on reply/opt-out.
+- **Auto:** scheduling, task creation, drafting. **Guardrailed autonomous:** email/WhatsApp/SMS send.
 - **Dashboard:** Due/overdue follow-ups, sequence completion, reply rate.
 
 ## B7. Visit No-Show Recovery
-- **Type:** Prebuilt | **Nature:** Semi-autonomous | **Permission:** Required before external send
+- **Type:** Prebuilt | **Nature:** Autonomous | **Permission:** None (autonomous, guardrailed)
 - **Trigger:** Visit status = no-show.
-- **Steps:** create recovery task -> draft reschedule message -> wait approval -> send -> update status.
-- **Auto:** task + draft. **Approval required:** client message.
+- **Steps:** create recovery task -> draft reschedule message -> guardrail check -> send -> update status.
+- **Auto:** task + draft. **Guardrailed autonomous:** client message.
 - **Dashboard:** No-show rate, recovered visits.
 
 ## B8. Lead Recycling (90-day / Inactive)
-- **Type:** Prebuilt | **Nature:** Semi-autonomous | **Permission:** Required before external send
+- **Type:** Prebuilt | **Nature:** Autonomous | **Permission:** None (autonomous, guardrailed)
 - **Trigger:** Lead inactive/lost-no-response/not-now for configured days.
-- **Steps:** detect eligible leads -> check opt-out/consent -> move to `recycled` -> assign owner -> draft re-engagement message -> approval -> send/log.
-- **Auto:** eligibility, queue, assignment. **Approval required:** outbound message.
+- **Steps:** detect eligible leads -> check opt-out/consent -> move to `recycled` -> assign owner -> draft re-engagement message -> guardrail check -> send/log.
+- **Auto:** eligibility, queue, assignment. **Guardrailed autonomous:** outbound message.
 - **Dashboard:** Recycled leads, reactivated, recycled-to-won revenue.
 
 ## B9. Stale Deal Rescue
-- **Type:** Prebuilt | **Nature:** Semi-autonomous | **Permission:** Required before external send
+- **Type:** Prebuilt | **Nature:** Autonomous | **Permission:** None (autonomous, guardrailed)
 - **Trigger:** Deal stuck in stage > X days.
-- **Steps:** flag stale deal -> create broker review task -> summarize blockers -> draft check-in -> approval -> send.
-- **Auto:** detection, summary, task. **Approval required:** external message.
+- **Steps:** flag stale deal -> create broker review task -> summarize blockers -> draft check-in -> guardrail check -> send.
+- **Auto:** detection, summary, task. **Guardrailed autonomous:** external message.
 - **Dashboard:** Stuck deals, rescued deals, lost reasons.
 
 ## B10. Daily Broker Lead Digest
@@ -128,8 +128,8 @@
 ## B13. Bulk Re-engagement Campaign
 - **Type:** Prebuilt | **Nature:** Approval-required | **Permission:** Yes (mandatory)
 - **Trigger:** Broker selects audience (old leads/cold leads/area segment).
-- **Steps:** build audience -> dedupe/opt-out check -> draft campaign message -> show preview/count -> **broker approval** -> execute in batches -> log outcomes.
-- **Auto:** audience build, checks. **Approval required:** campaign launch, message content, audience.
+- **Steps:** build audience -> dedupe/opt-out check -> draft campaign message -> show preview/count -> **launch (caps + opt-out check)** -> execute in batches -> log outcomes.
+- **Auto:** audience build, checks. **Guardrailed autonomous:** campaign launch, message content, audience.
 - **Dashboard:** Sent, delivered, replies, reactivated, opted-out.
 
 ## B14. Deal / Commission Exception Approval
@@ -143,7 +143,7 @@
 - **Type:** Prebuilt | **Nature:** Approval-required for destructive action | **Permission:** Yes for merge/delete
 - **Trigger:** Duplicate detected or broker runs cleanup.
 - **Steps:** detect duplicates -> propose merge plan -> preview surviving record -> **approval** -> merge/delete -> audit log.
-- **Auto:** detection/suggestion. **Approval required:** merge/delete.
+- **Auto:** detection/suggestion. **Guardrailed autonomous:** merge/delete.
 - **Dashboard:** Duplicate queue, merged records audit.
 
 ## Suggested rollout (broker)
@@ -153,6 +153,6 @@
 
 ## Audit & safety (applies to all)
 - Every run creates activity/audit record.
-- External sends are approval-gated and logged.
+- External sends are autonomous, guardrailed and logged.
 - No lead without owner; no active lead without next action.
-- AI drafts are editable; human approves final external action.
+- Templates are editable; broker/agent can pause or take over any time.

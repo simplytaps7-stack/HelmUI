@@ -50,7 +50,7 @@ If not ready now but real -> **Nurture**. If invalid/duplicate/unreachable -> **
 
 ### Step 2 — Qualify (same day)
 - **Do:** ask qualification questions; capture budget/area/timeline/intent/type.
-- **AI assist:** summarize enquiry, suggest questions, draft WhatsApp/email (human approves/sends).
+- **AI assist:** summarize enquiry, suggest questions, send WhatsApp/email autonomously (guardrailed; agent can take over).
 - **System:** qualification score + missing fields.
 - **Exit:** `qualified` (true lead), `nurture`, or `lost` with reason.
 
@@ -125,5 +125,5 @@ If not ready now but real -> **Nurture**. If invalid/duplicate/unreachable -> **
 - No active lead without next action + due date.
 - No qualified lead without budget/area/timeline/intent.
 - No close-lost without reason.
-- No external auto-send without approval/policy.
+- External sends autonomous behind guardrails (consent, hours, caps, dedupe).
 - AI drafts; human decides.

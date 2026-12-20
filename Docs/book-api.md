@@ -188,7 +188,7 @@ px tsc --noEmit --project apps/api/tsconfig.json PASS; pnpm --filter @helm/api b
 - Physical sign-off: ✅ user confirmed "ok 12 is sign off" (2026-12-07). Google sign-in verified working (2026-12-06). Remaining production ops (deferred): S3 production credentials/adapter selection if needed; prod env hardening (`ALLOW_DEV_SESSION=false`, HTTPS/secrets).
 
 
-## Step 13 - Workflow Playbook Foundation (implemented, pending physical sign-off)
+## Step 13 - Workflow Playbook Foundation (✅ signed off 2026-12-07)
 
 | Method | Path | Status | Evidence | Notes |
 |---|---|---|---|---|
@@ -197,7 +197,7 @@ px tsc --noEmit --project apps/api/tsconfig.json PASS; pnpm --filter @helm/api b
 | GET/POST | `/v1/playbooks/:id/versions` | ✅ | 2026-12-07: smoke PASS | Draft versions, immutable per version number. |
 | GET | `/v1/playbooks/:id/versions/:version` | ✅ | 2026-12-07: smoke PASS | Version detail; missing 404. |
 
-## Step 14 - Run engine + live history (implemented, pending physical sign-off)
+## Step 14 - Run engine + live history (✅ signed off 2026-12-20)
 
 | Method | Path | Status | Evidence | Notes |
 |---|---|---|---|---|
@@ -213,7 +213,7 @@ Follow-up (2026-12-08): fast-path now also polls workflow run status and emits c
 Follow-up (2026-12-08): deterministic runner expanded for common browser/desktop recorded actions (browser navigate/read/screenshot/input; desktop observe/open_url/wait/wait_for/click/type/key/scroll/move/drag/screenshot); unsupported actions return explicit no-fake-replay note. Playbooks list endpoint now uses in-memory cache read/set (TTL 30s) with existing invalidation. API typecheck/build PASS; Step 13/14/15/16 smokes PASS (10/10,21/21,17/17,14/14).
 Follow-up (2026-12-08): added manual "Save as playbook" from succeeded workflow run (POST /v1/workflow-runs/:id/save-playbook, owner-scoped, draft only) + Workflows UI button. Manual API smoke PASS (201 success, 404 owner-scope, 409 failed run).
 
-## Step 15 - Record demo -> draft playbook (implemented, pending physical sign-off)
+## Step 15 - Record demo -> draft playbook (✅ signed off 2026-12-20)
 
 | Method | Path | Status | Evidence | Notes |
 |---|---|---|---|---|
@@ -225,7 +225,7 @@ Follow-up (2026-12-08): added manual "Save as playbook" from succeeded workflow 
 
 Evidence (2026-12-08): migration  015_step15_workflow_recordings.sql applied; API/web typecheck PASS; API build PASS; python payload_api/step15/test_step15.py --base-url http://localhost:8787 => 17/17 PASS. Regressions: Step 11 12/12, Step 12 12/12, Step 13 10/10, Step 14 21/21 PASS. Physical sign-off pending (user deferred).
 
-## Step 16 - Visual flow + safe manual improvement (implemented, pending physical sign-off)
+## Step 16 - Visual flow + safe manual improvement (✅ signed off 2026-12-20)
 
 | Method | Path | Status | Evidence | Notes |
 |---|---|---|---|---|
@@ -246,7 +246,7 @@ UI follow-up (2026-12-08): Node detail panel now includes action/input, executio
 | POST | Step 11 tool `skill_view` (`/v1/agent/tools/skill_view/execute`) | Working (read-only) | 2026-12-09: smoke PASS | Approved skill content returned with untrusted-instructions note; unknown/non-approved => 404 (no content leak); invalid name => 400. |
 | GET | `/v1/agent/tools` (manifest) | Working | 2026-12-09: smoke PASS | Includes `skills_list` and `skill_view` manifests. |
 
-## Step 18 — Skills Controlled Install/Enable + Hardening (post-Step-16 extension) — implemented (pending physical sign-off) (2026-12-09)
+## Step 18 — Skills Controlled Install/Enable + Hardening (post-Step-16 extension) — ✅ signed off 2026-12-20, user-directed sweep (2026-12-09)
 
 | Method | Path | Status | Evidence | Notes |
 |---|---|---|---|---|
@@ -260,14 +260,14 @@ UI follow-up (2026-12-08): Node detail panel now includes action/input, executio
 
 
 
-## Step 19 — Agent Identity Customization (name/avatar/POV/chat commands) — implemented (sign-off on hold) (2026-12-09)
+## Step 19 — Agent Identity Customization (name/avatar/POV/chat commands) — ✅ signed off 2026-12-20 (2026-12-09)
 
 | Method | Path | Status | Evidence | Notes |
 |---|---|---|---|---|
 | GET/PATCH | `/v1/agent/identity` | Working | 2026-12-09: Step 19 smoke 8/8 PASS | Persists `name,tone,avatar,pov,showChatUpdates`; avatar accepts preset or safe `http(s)`/`data:image` URL; invalid avatar rejected. |
 | GET | `/v1/me` | Working | 2026-12-09: smoke PASS | Returns identity including `pov`. |
 
-## Step 20 — Live Interactive Browser (Playwright + CDP + SSE, MVP) — implemented, smoke PASS, physical sign-off pending (2026-12-10)
+## Step 20 — Live Interactive Browser (Playwright + CDP + SSE, MVP) — ✅ signed off 2026-12-20 (2026-12-10)
 
 | Method | Path | Status | Evidence | Notes |
 |---|---|---|---|---|

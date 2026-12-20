@@ -61,7 +61,7 @@ A record becomes a **true lead** only when minimum truth is captured and verifie
 - **Goal:** first meaningful response within 1–5 minutes during business hours.
 - **System:** create “first response” task/SLA timer on new lead; notify assigned agent; escalate to broker if breached.
 - **AI role (safe):** draft first response / qualification questions; auto-send only for approved templates/channels.
-- **Human-in-loop:** external messaging send requires approval policy where applicable; start with human send + AI draft.
+- **Human-in-loop:** AI sends autonomously behind guardrails (Autonomy policy v2); humans monitor/take over. Former note: start with human send + AI draft.
 - **Dashboard:** median/95p response time, SLA breached count, after-hours queue.
 - **Both sides:** lead gets quick acknowledgement; agent gets clear next step; broker sees misses.
 
@@ -146,7 +146,7 @@ A record becomes a **true lead** only when minimum truth is captured and verifie
 | Communication | Composio Gmail/Calendar, actions/approvals | AI drafts; human/approved send; log touchpoints |
 | Pipeline | `re_deals` + kanban | link lead->deal; won/lost reasons |
 | Dashboard | reports + real-estate workspace | lead funnel cards/charts from real data |
-| Audit/safety | action approvals/audit, net-guard, untrusted rules | keep all external sends approval-gated |
+| Audit/safety | action approvals/audit, net-guard, untrusted rules | keep all external sends guardrailed (consent/caps/hours/dedupe) and audit-logged |
 | AI | `aiComplete`, agent tools/runs, worker | use for summarise/score suggestion/draft next action, not blind auto-send |
 
 ## Safety & trust (broker)

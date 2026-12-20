@@ -21,13 +21,13 @@
 | 3. Properties | Medium | Match qualified lead requirements to verified inventory |
 | 4. Deals & Sales (My Deals) | High | Offer/negotiation/close evidence tied to lead; no Won without verification |
 | 5. Marketing (Listing Marketing) | Medium | Lead-source campaigns; draft/approval before publish/send |
-| 6. Workflows (Follow-ups & Tasks) | Primary | Runnable A1-A14 lead workflows, approval desk, durable runs |
+| 6. Workflows (Follow-ups & Tasks) | Primary | Runnable A1-A14 lead workflows (autonomous, guardrailed), blocked-action desk, durable runs |
 | 7. Lead Activity (new) | Primary | Real-time execution timeline, attention/approvals/overdue/failed queue, audit evidence |
 | 8. Calendar & Visits | High | Viewing/meeting booking outcomes, reminders, no-show/reschedule |
 | 9. Team & Support | Low | Handoffs/escalation visibility |
 | 10. Documents | Medium | Offer/close/ID docs, evidence attachments |
 | 11. Reports & Finance (My Performance) | High | Response time, conversion, follow-up compliance, AI-vs-human |
-| 12. Identity | Low | Agent voice used in drafts; approvals still required |
+| 12. Identity | Low | Agent voice used in all AI messages |
 | 13. Workspace Tools | High | Chat runs workflows, shows live step states, controls approvals/activity |
 ## Section-by-Section Plan
 
@@ -73,7 +73,7 @@
 - **Duty:** See every lead-moving action in real time and act on what needs attention.
 - **Nature of work:** Monitor execution, review approvals, clear blockers, confirm outcomes.
 - **What the view looks like:** Real-time lead timeline + attention queue. Filters: `Needs attention`, `Approvals`, `Overdue`, `Failed`, `All`; scope by lead/owner/stage/date. Each item shows actor, step, status, timestamp, run/audit ID, evidence.
-- **Events shown:** lead captured/deduped/assigned, qualification/score change, draft created, approval needed/approved/declined, message sent/failed (provider evidence), follow-up due/overdue/completed, viewing/offer/stage changes, won/lost with reason.
+- **Events shown:** lead captured/deduped/assigned, qualification/score change, draft created, guardrail blocked/passed, message sent/failed (provider evidence), follow-up due/overdue/completed, viewing/offer/stage changes, won/lost with reason.
 - **Controls:** `Open lead`, `Review/Approve`, `Edit draft`, `Snooze`, `Mark done` (only when backend evidence exists), `Retry` (safe/internal only). External sends never auto-execute.
 - **Bigger picture:** Makes lead execution visible and provable; nothing is "done" without evidence.
 
@@ -108,5 +108,5 @@
 - **Bigger picture:** Makes AI drafts/follow-ups sound like the agent and stay consistent.
 
 ### 13. Workspace Tools (shared, agent use)
-- **AI workspace / Chat activity / Browser & research / Connectors & apps / Workspace management:** Agent uses these to draft messages, research listings/market info, run workflows, and manage connected tools/files; approvals required before sensitive external actions.
-- **Chat (lead execution control):** Agent runs lead workflows from chat (`/workflow` picker or natural language). Chat shows Execution Plan (autonomous vs approval-required steps), then a real-time step timeline (`queued/running/waiting approval/done/failed/skipped`). Agent can: start workflow, provide inputs, approve/edit/decline external-send steps, pause/cancel, retry safe step, open linked lead/audit evidence. Chat commands control activity: "show my due follow-ups", "run A2 intake for this lead", "prepare replies", "what needs approval?", "snooze follow-up 2 days", "mark step done" (only with verified evidence). Internal prep is autonomous; external sends/bulk/commit actions require explicit approval.
+- **AI workspace / Chat activity / Browser & research / Connectors & apps / Workspace management:** Agent uses these to draft messages, research listings/market info, run workflows, and manage connected tools/files; lead actions run autonomously behind guardrails.
+- **Chat (lead execution control):** Agent runs lead workflows from chat (`/workflow` picker or natural language). Chat shows Execution Plan (steps + guardrails), then a real-time step timeline (`queued/running/blocked/done/failed/skipped`). Agent can: start workflow, provide inputs, edit next message, take over a conversation, pause/cancel, retry safe step, open linked lead/audit evidence. Chat commands control activity: "show my due follow-ups", "run A2 intake for this lead", "prepare replies", "what got blocked?", "snooze follow-up 2 days", "mark step done" (only with verified evidence). Everything runs autonomously (Autonomy policy v2); external actions pass automatic guardrails.

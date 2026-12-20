@@ -362,11 +362,11 @@ Use **structured memory first**, vector search second.
 **Single flow (same engine, role-aware views):** Capture -> Dedupe/merge -> Qualify/score (transparent) -> Assign owner -> First response (draft) -> Approval (if external) -> Send/log -> Follow-up/nurture -> Match property -> Viewing/meeting -> Offer/negotiation -> Close (verified) -> Post-close/reporting.
 
 **Non-negotiables (carry into implementation):**
-- No external auto-send without approval (`AI prepares; human approves external sends/actions`).
+- Autonomous execution including external sends, behind automatic guardrails (Autonomy policy v2, 2026-12-20; `lead_chat.md` §1).
 - Lead owner required; active lead requires next action + due time; lost requires reason.
 - Every step emits evidence (record IDs, message/provider IDs, timestamps, actor, policy, run_id/step_id).
 - UI shows done only from verified backend state (never model text alone).
-- Internal/safe steps may run autonomously; external/destructive/bulk/money-impact/commit steps require explicit approval.
+- All steps run autonomously; external steps pass guardrails (consent/opt-out/DNC, hours, caps, dedupe, no resend on unknown outcome, kill switch). AI makes no price/contract/legal commitment; it hands off to the human owner.
 
 ### 13.4 Chat-menu workflow execution (how it works)
 
@@ -377,17 +377,17 @@ Visual spec: `Docs/real estate/lead/lead_chat.md`.
 3. User selects workflow + inputs (lead/filters). Helm shows Execution Plan (steps, autonomous vs approval).
 4. User clicks Run. Backend creates durable workflow run + step records/events.
 5. Chat renders real-time step timeline from backend events: `[ ] queued`, `[..] running`, `[WAIT] approval`, `[OK] done`, `[!] failed`, `[SKIP] skipped`, `[STOP] cancelled`.
-6. Approval step pauses run (no side effect yet), shows preview/edit/approve/decline; approve resumes same run.
+6. External steps pass automatic guardrails, then execute; blocked steps are logged with reason (no approval pause).
 7. Completion posts result card + evidence + audit IDs; creates activity entries and notifications; schedules next action.
 
 **Proof-of-concept acceptance:** one vertical slice (A2 "New lead intake and first response") runs end-to-end in chat with real persisted run/step states, approval pause/resume, and visible audit trail.
 
-### 13.5 Autonomy / approval matrix (lead workflows)
+### 13.5 Autonomy / guardrail matrix (lead workflows, policy v2 2026-12-20)
 
 | Action class | Default | Examples |
 |---|---|---|
 | Autonomous/internal | Auto | read/search, dedupe check, extract requirements, score/explain, draft reply/brief, CRM field update, create task/reminder, routing suggestion, internal note/log |
-| Approval required | Human before execute | WhatsApp/Telegram/email/SMS/call outreach send, bulk campaign/broadcast, destructive delete/overwrite, offer/contract/legal commitment, price/discount/money-impact change, external calendar invite/booking commit (policy-controlled), stage change to Won/Closed without evidence |
+| Guardrailed autonomous | Auto after guardrail check (blocked => logged, not sent) | WhatsApp/Telegram/email/SMS/call outreach send, bulk campaign/broadcast, destructive delete/overwrite, offer/contract/legal commitment, price/discount/money-impact change, external calendar invite/booking commit (policy-controlled), stage change to Won/Closed without evidence |
 
 ### 13.6 Activity / notification / attention system (required)
 

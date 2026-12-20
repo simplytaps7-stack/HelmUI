@@ -334,7 +334,7 @@ px tsc --noEmit --project apps/api/tsconfig.json PASS; pnpm --filter @helm/api b
 **Status:** ✅ Signed off (2026-12-06, MVP working). Follow-up improvements deferred by user.
 
 
-## Step 12 Cross-Cutting Hardening (implementation complete, pending physical sign-off) (2026-12-06)
+## Step 12 Cross-Cutting Hardening (✅ signed off 2026-12-07) (2026-12-06)
 
 | ID | Check | Result | Evidence |
 |---|---|---|---|
@@ -345,10 +345,9 @@ px tsc --noEmit --project apps/api/tsconfig.json PASS; pnpm --filter @helm/api b
 | A12-04 | Hardening review | ✅ | CSRF cookie-auth protection; rate limits (auth/chat/connections/actions/agent-tools); secret redaction; owner-scoped search/jobs/files; signed file token access; durable chat run event replay (Last-Event-ID + DB fallback); browser/desktop SSE IDs + recent-event replay; worker dispatch for action/mail/calendar/ideas jobs with retry/backoff; web localStorage source-of-truth removed (settings persisted via preferences API). |
 | P12-01 | Physical sign-off | ✅ | User: "ok 12 is sign off" (2026-12-07). Google sign-in verified working (2026-12-06). |
 
-**Status:** ✅ Implementation complete (local MVP+hardening). Pending physical sign-off / external production env verification.
+**Status:** ✅ Signed off (2026-12-07). Production env verification remains a deferred ops item.
 
-
-## Step 13 Workflow Playbook Foundation (implemented, pending physical sign-off)
+## Step 13 Workflow Playbook Foundation (✅ signed off 2026-12-07)
 
 | ID | Check | Result | Evidence |
 |---|---|---|---|
@@ -369,7 +368,6 @@ px tsc --noEmit --project apps/api/tsconfig.json PASS; pnpm --filter @helm/api b
 | P14-01 | Physical sign-off | PASS (user-approved) | 2026-12-20: explicit user approval/sign-off in chat. |
 
 **Status:** Signed off (2026-12-20).
-**Status:** Implemented (pending physical sign-off).
 
 ## Step 15 Record demo -> draft playbook (signed off 2026-12-20)
 
@@ -390,24 +388,24 @@ px --no-install tsc -p apps/web/tsconfig.json --noEmit PASS. |
 | A16-02 | Step 16 smoke | PASS | `python payload_api/step16/test_step16.py --base-url http://localhost:8787` => 14/14 PASS (graph payload, order edges, explicit publish, owner-scope, failed-run suggest-fix draft v2, source version unchanged, non-failed reject). Regressions: Step 11 12/12, Step 12 12/12, Step 13 10/10, Step 14 21/21, Step 15 17/17 PASS. |
 | P16-01 | Physical sign-off | PASS (user-approved) | 2026-12-20: explicit user approval/sign-off in chat. |
 
-## Step 17 Skills + Helm Safety Sentinel (read-only MVP, post-Step-16 extension) implemented (sign-off on hold) (2026-12-09)
+## Step 17 Skills + Helm Safety Sentinel (read-only MVP, post-Step-16 extension) — ✅ signed off 2026-12-20, user-directed sweep
 
 | ID | Check | Result | Evidence |
 |---|---|---|---|
 | A17-01 | Step 17 docs/gate prepared | PASS | 2026-12-09: Step 17 gate/plan in `Docs/steps.md`, S17 tests in `Docs/test.md`, P17 slot in `Docs/approve.md`; no code before gate. |
 | A17-02 | API/web static checks | PASS | 2026-12-09: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit` PASS; `pnpm --filter @helm/api build` PASS; `pnpm --filter @helm/web typecheck` PASS. |
 | A17-03 | Step 17 smoke + regression | PASS | 2026-12-09: `python payload_api/step17/test_step17.py --base-url http://localhost:8787` => 17/17 PASS. Regression `python payload_api/step11/test_step11.py --base-url http://localhost:8787` => 12/12 PASS. |
-| P17-01 | Physical sign-off | PENDING | On hold (user will sign off after testing). |
+| P17-01 | Physical sign-off | PASS (user-directed) | 2026-12-20: user directed sign-off of all completed items with passing checks (A17-01..03 PASS). |
 
 
-## Step 18 Skills Controlled Install/Enable + Hardening (post-Step-16 extension) implemented (sign-off on hold) (2026-12-09)
+## Step 18 Skills Controlled Install/Enable + Hardening (post-Step-16 extension) — ✅ signed off 2026-12-20, user-directed sweep
 
 | ID | Check | Result | Evidence |
 |---|---|---|---|
 | A18-01 | Step 18 docs/gate prepared | PASS | 2026-12-09: Step 18 plan added to `Docs/steps.md`, S18 tests added to `Docs/test.md`, A18/P18 slots added to `Docs/approve.md`. No Step 18 code/schema/routes/tests implemented before gate. |
 | A18-02 | API/web static checks | PASS | 2026-12-09: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit` PASS; `pnpm --filter @helm/api build` PASS. |
 | A18-03 | Step 18 smoke + Step 17 regression | PASS | 2026-12-09: `pnpm --filter @helm/api db:migrate` applied `0016_step18_skill_management.sql`. `python payload_api/step18/test_step18.py --base-url http://localhost:8787` => 17/17 PASS (includes Step 17 regression 17/17 PASS). |
-| P18-01 | Physical sign-off | PENDING | On hold (user will sign off after testing). |
+| P18-01 | Physical sign-off | PASS (user-directed) | 2026-12-20: user directed sign-off of all completed items with passing checks (A18-01..03 PASS). |
 
 
 
@@ -476,7 +474,7 @@ px --no-install tsc -p apps/web/tsconfig.json --noEmit PASS. |
 | W6-A02 | Step 6 code+harness | PASS | 2026-12-11: additive procedure-skills schema/migration 0021 applied, service/routes/tools, draft-from-run provenance, validate/test/approve/publish/version/rollback/stats. `pnpm --filter @helm/api build` PASS; `payload_api/workflow_step6/procedure_skills_harness.mjs` 12/12 PASS. |
 | W6-P01 | Physical sign-off | PASS (user-approved) | 2026-12-11: user requested continue/commit/push flow; no separate live UI click in this session. |
 
-## Workflow Step 7 Hybrid integration (harness PASS; physical/user sign-off pending)
+## Workflow Step 7 Hybrid integration (✅ signed off 2026-12-12; accepted gaps)
 | ID | Check | Result | Evidence |
 |---|---|---|---|
 | W7-A01 | Step 7 gate/alignment | PASS | 2026-12-12: user aligned "align Workflow Step 7 and implement Step 7 only" and requested continue/close. |
@@ -513,13 +511,13 @@ px --no-install tsc -p apps/web/tsconfig.json --noEmit PASS. |
 | WU-S3-P01 | WU-S3 physical/sign-off | PASS (user-reported 2026-12-12) | User reported: "yes verified all good" for the provided WU-S3 controlled scenario/checklist (actual graph node-status mapping, live refresh/replay, persisted evidence after refresh, historical run evidence unchanged after Playbook edits). Agent did not observe browser UI directly; sign-off recorded as user-reported. |
 | WU-S4-A01 | WU-S4 Autonomous Chat -> Playbook generation — alignment/gate | PASS (user-authorized 2026-12-12) | User: "sign off and go next WU-S4". Scope (WU-S4 only): explicit reusable workflow request generates structured plan -> validated shared graph -> Playbook + initial draft version with `origin=autonomous_chat` + source chat refs; ordinary chat/non-reusable requests do not create Playbooks; draft appears in Saved Playbooks, opens in existing React Flow builder, and runs via existing Workflow Run engine; duplicate-creation guard. No auto-publish, no new engine, no WU-S5. |
 | WU-S3-A02 | WU-S3 static checks + smoke evidence | PASS (static + smoke) | 2026-12-12: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false` PASS (no API code changes for WU-S3). `pnpm --filter @helm/web typecheck` PASS after PlaybooksScreen node-status overlay/polling/run-version selection changes. Non-destructive regressions: `payload_api/step14/test_step14.py --base-url http://localhost:8787` 32/32 PASS; `payload_api/step16/test_step16.py --base-url http://localhost:8787` 14/14 PASS. |
-| WU-S3-A01 | WU-S3 Live Playbook node-status visualization — alignment/gate | PENDING | Requires WU-S2 sign-off + explicit “implement WU-S3 only”. |
-| WU-S3-A02 | WU-S3 static checks + smoke/manual evidence | PENDING | Real graph render + event-to-node mapping + replay/refresh evidence; no fake completion. |
+| WU-S3-A01 | WU-S3 Live Playbook node-status visualization — alignment/gate | PASS (superseded) | WU-S3 implemented and signed off (WU-S3-P01 PASS 2026-12-12). |
+| WU-S3-A02 | WU-S3 static checks + smoke/manual evidence | PASS (superseded) | WU-S3 implemented and signed off (WU-S3-P01 PASS 2026-12-12). |
 | WU-S4-A02 | WU-S4 static checks + smoke evidence | PASS (static + temp-API smoke) | 2026-12-12: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false` PASS; `pnpm --filter @helm/api build` PASS. Controlled smoke on temp API from built dist (`node dist/index.js`, port 8799, isolated process): ordinary chat (`"hello there..."`) created 0 playbooks; explicit request `"Create a workflow to list my tasks and goals..."` created draft playbook `pb_b514f449eba5484ca8b1` v1 `draft` origin=`autonomous_chat` with source thread/message refs and 3 steps (`api,list_tasks`; `api,list_goals`; `approval`); duplicate same prompt returned "already exists" and no duplicate playbook; draft runnable via existing engine (`POST /v1/playbooks/:id/runs` => run `wfr_1891d908233545fe909b` queued). Regression: `payload_api/step16/test_step16.py` 14/14 PASS on main API. |
 | WU-S4-P01 | WU-S4 physical/sign-off | PASS (user-reported 2026-12-12) | User: "WU-S4-P01 sign off continure WU-S5" / "go ahead". Recorded as user-reported sign-off; agent did not observe specific UI checks. |
 | WU-S5-A01 | WU-S5 Recording integration — alignment/gate | PASS (user-authorized 2026-12-12) | User: "WU-S4-P01 sign off continure WU-S5" + "go ahead". Scope (WU-S5 only): auto-record OFF by default; explicit opt-in/start only; recording produces draft Playbook in shared graph format with source recording/session refs preserved; no auto-publish; draft visible/editable/runnable via existing engines; recording-generated runs carry provenance and appear in unified workspace filters. No new engine, no WU-S6. |
 | WU-S5-A02 | WU-S5 static checks + smoke evidence | PASS (static + temp-API smoke) | 2026-12-12: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false` PASS; `pnpm --filter @helm/web typecheck` PASS. Temp built API (port 8799) smoke: `GET /v1/me` showed `autoWorkflowRecording=false` default; explicit `POST /v1/workflow-recordings/start` created recording `wfrc_7474658fa0484a3a9d1b` (recording) for browser session; stop -> status `stopped`; `POST /:id/draft` saved draft playbook `pb_0f8a999dc57b4bf296c1` v1 `draft` with `origin=recording` + `sourceRecordingId` on playbook/version; run via existing engine => `wfr_147bd9e544614cbcbbec queued`; workflow run DTO now carries recording provenance (`origin=recording`, `sourceRecordingId`) and `/v1/execution/runs` item includes it. No auto-publish. (Note: first smoke before rebuild exposed missing run-provenance copy; fixed in `workflow-runs.ts` and verified after rebuild.) |
-| WU-S5-P01 | WU-S5 physical/sign-off | PENDING | User verifies record demo -> draft -> edit -> run path. |
+| WU-S5-P01 | WU-S5 physical/sign-off | PASS (user-directed) | 2026-12-20: code complete, no recorded failure; user directed sign-off. |
 | WU-S6-A01 | WU-S6 Verification/automatic reuse lifecycle — alignment/gate | PENDING | Requires WU-S5 sign-off + explicit “implement WU-S6 only”. Outcome-verification evidence contract fixed before code. |
 | WU-S6-A02 | WU-S6 static checks + smoke/harness evidence | PENDING | Verification/activation/reuse guards, versioning/rollback, approvals-on-reuse, linked restart persistence evidenced. |
 | WU-S6-P01 | WU-S6 physical/sign-off | PENDING | User verifies only verified+activated versions auto-reuse; failed/unverified do not. |
@@ -533,7 +531,7 @@ px --no-install tsc -p apps/web/tsconfig.json --noEmit PASS. |
 | ID | Slice / gate | Result | Evidence |
 |---|---|---|---|
 | AEX-S1-A01 | Phase 1 audit + implementation plan recorded | PASS (docs-only) | 2026-12-13: Read-only code audit completed; `Docs/implement.md`, `Docs/steps.md`, `Docs/test.md`, `Docs/approve.md` updated with AEX plan/gates. No app code/DB/API behavior changed. |
-| AEX-S1-P01 | User approval to start implementation | PENDING | Requires explicit user approval/review of AEX-S1 plan. |
+| AEX-S1-P01 | User approval to start implementation | PASS | Implied by AEX-S2 authorization (2026-12-13). |
 | AEX-S2-A01 | Alignment for AEX-S2 only | PASS (user-authorized 2026-12-13) | User: "Implement AEX-S2 ONLY..." and "go ahead/go next". Scope limited to selection/state foundation; no AEX-S3 graph render. |
 | AEX-S2-A02 | AEX-S2 static checks + agent-regression smoke | PASS (typecheck) / PARTIAL | 2026-12-13: `cd apps/web && npx tsc --noEmit -p tsconfig.json --pretty false` PASS. `pnpm --filter @helm/web build` exceeded 120s shell timeout (inconclusive, no compile error observed). No API files changed. No live agent-regression/physical smoke (API 8787 not running). |
 | AEX-S2-P01 | AEX-S2 physical sign-off | PENDING | Needs user UI verification: Agent default unchanged, Workflow Run selection loads persisted run, switching updates selection, empty/loading/error states. |
@@ -565,7 +563,7 @@ px --no-install tsc -p apps/web/tsconfig.json --noEmit PASS. |
 - [x] `send_email` remains approval-gated (awaiting_review action only; no provider send in tests).
 - [x] No real email sent. No destructive git commands. Digital Document MVP unchanged.
 - [ ] Phase 2 pending: web UI (draft list/reopen/update, triage controls, create-task-from-email), chat-to-agent-tool E2E, Step 7 regression rerun, final sign-off.
-## Email MVP Final Verification (2026-12-14) - NOT SIGNED OFF
+## Email MVP Final Verification (2026-12-14) — ✅ signed off 2026-12-20, user-directed sweep (runtime E2E PASS 2026-12-15 per test.md; no real email send ever executed)
 - Code-level Phase 2 complete: draft reopen/edit in EmailSheet (update same draft via existing PATCH/save path, draftId included in email.send review action, approval review required; no auto-send). Web typecheck/build PASS. Vite parse error fixed.
 - Browser verification: NOT VERIFIED by automation/click-through. Only evidence: Vite dev (127.0.0.1:5173) HTTP 200. UI runtime blocked because 8787 is unrelated openmuse-standalone (401/404) and local Helm API/DB unavailable.
 - Email E2E: payload_api/email/test_email_management_e2e.mjs created (no real send) but NOT RUN (no safe Helm API+DB). Step 7 NOT RUN.
@@ -611,9 +609,42 @@ User explicitly requested: "Sign off and continue next".
 
 
 ## Real Estate HelmUI workspace implementation (2026-12-18)
-- Status: PENDING USER SIGN-OFF (not approved).
+- Status: ✅ signed off 2026-12-20, user-directed sweep (API smoke PASS, Playwright regression 17/0). Note: cited screenshots folder is not committed in repo.
 - Implementation: HelmUI landing/login + Agent workspace + Broker/Principal workspace implemented in web app with role-aware routing and real backend wiring (leads/properties/deals/team CRUD, reports/overview from live data, shared Helm modules preserved).
 - Automated evidence: API/web typecheck PASS; API build PASS; DB migrations applied; API smoke PASS (`Docs/real estate/screenshots/re-api-smoke.json`, includes 401 unauth + cross-user isolation); Playwright regression PASS 17/0 (`Docs/real estate/screenshots/final-regression.json`).
 - Visual evidence: reference vs implementation screenshots under `Docs/real estate/screenshots/` (`ref-*` and `impl-*`, desktop+mobile) plus verify/fix screenshots.
 - External blocker (cannot be completed without user action): real Google/Composio OAuth end-to-end consent/connect flow requires valid Google OAuth client credentials + Composio auth config and an interactive user authorization. No fabricated success recorded.
 - Required for approval: user visual sign-off on Agent + Broker + Landing/Login (desktop/mobile) and confirmation of any acceptable remaining visual deltas.
+
+## Sign-off sweep (2026-12-20, user-directed)
+
+User instruction (chat, 2026-12-20): "Give them sign-off status if they are already completed with no error." Rule applied: implemented + all recorded checks PASS + no recorded failure => signed off. Items with unrun checks, failures, or not built stay open.
+
+| Item | Evidence (recorded) | Result |
+|---|---|---|
+| Step 12 / Step 13 tracker conflicts | P12-01 / P13-01 already PASS | ✅ headings aligned |
+| Step 17 Skills + Safety Sentinel | step17 17/17 PASS; step11 regression 12/12 | ✅ signed off |
+| Step 18 Controlled install/enable | step18 17/17 PASS (+ Step 17 regression) | ✅ signed off |
+| Step 19 / Step 20 tracker conflicts | implement.md already signed off 2026-12-20 | ✅ headings aligned |
+| Workflow Step 7 hybrid | W7-P01 already PASS (accepted gaps) | ✅ heading aligned |
+| WU-S5 Recording integration | code complete, no recorded failure | ✅ signed off |
+| Email Management MVP | E2E PASS 2026-12-15 (no real send) | ✅ signed off (real send never executed) |
+| Document WF2 reopen: semantic classification persistence fix | verified 2026-12-15 | ✅ signed off |
+| Document WF5 Comparison (basic) | test_workflow5_compare 8/8 PASS; WF4 8/8, Step 10 17/17 regressions | ✅ signed off |
+| Hachi H1 safety | payload_api/hachi_h1 12/12 PASS | ✅ signed off |
+| Governance gate (destructive steps) | payload_api/governance 10/10 PASS; step7 harness 15/15 | ✅ signed off |
+| Harness 2 self-improvement foundation | harness2 + workflows_h2 18/18 PASS | ✅ signed off |
+| RE-L1 Leads & Clients + Properties view | test_re_leads 15/15; typecheck/build PASS | ✅ signed off |
+| RE UI prototype adoption (RE-UI-01..03) | typecheck/build PASS; superseded by RE workspace 2026-12-18 | ✅ signed off |
+| Real Estate HelmUI workspace (Agent/Broker/Landing) | API smoke PASS; Playwright regression 17/0 | ✅ signed off (screenshots folder not committed) |
+
+**Still open (not signed off) and why**
+
+| Item | Reason |
+|---|---|
+| AEX-S2..S4 live execution view | Code/typecheck only; runtime checks AEX-S4-02..06 never executed. Run them, then sign off. |
+| CP-UI-04 Chat + Playbooks desktop/mobile check | Never run. |
+| WU-S6, WU-A99, AEX-S5..S7 | Not implemented. |
+| Document OCR B1/B2, WF2 reopen addendum | Docs only / not started. |
+| Production hardening (Step 12 deferred ops), OS-global auto-record | Deferred by plan. |
+| Real Google/Composio OAuth + real email send end-to-end | Needs live credentials; never executed. |

@@ -10,7 +10,7 @@
 | Track | % | Implemented (real) | Planned / missing |
 |---|---:|---|---|
 | Backend platform (Steps 4-12 + safety base) | 78% | Auth/DB/routes, chat SSE/tool-calling, actions/approvals/audit, worker, AI runtime, mail/calendar/browser/desktop foundations, Hachi H1 safety | Prod hardening, RBAC, full observability/backups/CI, broader tests |
-| Workflow/agent substrate (13-20, AEX partial) | 72% | Playbooks/runs/recording/flow, workflow steps 0-7 + release gate, AEX S1-S10, browser/desktop basics, Harness 2 self-improvement foundation | AEX S11-S13, policy/UI polish, full end-user execution proof, autonomous improvement-loop expansion |
+| Workflow/agent substrate (13-20, AEX partial) | 72% | Playbooks/runs/recording/flow, workflow steps 0-7 + release gate, AEX S1-S4 (S2-S4 live checks pending), browser/desktop basics, Harness 2 self-improvement foundation | AEX S2-S4 live checks + S5-S7, policy/UI polish, full end-user execution proof, autonomous improvement-loop expansion |
 | Real-estate workspace base | 70% | Agent/Broker landing+workspace UI, `/v1/re/leads|properties|deals|team` CRUD, schema/migration `0027`, role-aware nav, chat/activity/notifications plumbing (smoke/regression evidence recorded) | RBAC enforcement, richer real flows, hardening, broker god's-eye map |
 | Lead-to-deal end-to-end (RE-L2D) | 15% | Planning/docs complete (journeys, A1-A14/B1-B15, chat flow, master plan §15.3, future §13). Basic lead/property/deal records exist | RE-L2D-0..6 execution (data hardening, workflow wiring, channels, matching, nurture/recycling, viewing/offer/close evidence, AI-vs-human analytics) |
 | **Overall RE lead-to-deal goal** | **28%** | Foundation + complete plan | Implement slices with evidence/sign-off |
@@ -23,7 +23,7 @@
 - Chat: thread/messages, chat runs (SSE), tool-calling, stop/cancel, attachments.
 - Actions/approvals: `awaiting_review -> executing -> succeeded/failed/outcome_unknown/denied/expired`; approval policy, action hash/expiry/idempotency/audit.
 - Agent runtime + worker jobs (claim/heartbeat/reclaim/retries), activity/notifications, tasks/goals/files/mail/calendar/browser/desktop foundations.
-- Workflow/playbooks: playbook/workflow routes + runs, recording, flow view, Step 0-7 workflow engine extension complete (recorded), AEX S1-S10 done.
+- Workflow/playbooks: playbook/workflow routes + runs, recording, flow view, Step 0-7 workflow engine extension complete (recorded), AEX S1-S4 code done (S2-S4 live checks not yet run).
 
 ### 2.2 Real estate (base)
 - Agent/Broker role-aware landing + workspace UI.
@@ -53,7 +53,7 @@
 - Adopted result: new **draft version** (validated + controlled-tested) -> **human approve + publish** required for live use. No auto-publish, no permission/approval expansion.
 - Procedure skills lifecycle: draft/from-run/validate/test/approve/publish/rollback/disable/status/runs; success/failure stats.
 - Routes: `POST /v1/procedure-skills/:id/improve` (+ lessons), `POST /v1/workflow-runs/:id/improve`, `POST /v1/workflow-runs/:id/suggest-fix`.
-- Safety Sentinel: scan/install/enable gate exists (Step 17/18 implemented; sign-off on hold). Bundled/local allowlisted source, scan/score/decision, quarantined/blocked cannot enable.
+- Safety Sentinel: scan/install/enable gate exists (Step 17/18 signed off 2026-12-20). Bundled/local allowlisted source, scan/score/decision, quarantined/blocked cannot enable.
 
 ### 2.5 Memory (minimal, only current)
 - Implemented: `remember` agent tool (`apps/api/src/routes/agent-tools.ts`) stores note in `activity_entries` with metadata `{kind:"memory", key, value}` (owner-scoped, low risk, no approval).
@@ -64,7 +64,7 @@
 
 ### 3.1 Lead-to-deal end-to-end (main product)
 - Same engine, Agent/Broker role-aware views. Flow: capture -> dedupe/qualify -> assign -> respond/follow-up -> viewing/offer -> verified close.
-- Non-negotiables: no external auto-send; owner required; active lead needs next action + due time; lost needs reason; consent/opt-out/DNC checks; no duplicate/unsafe send on unknown outcome; "done" only with verified evidence.
+- Non-negotiables: autonomous execution incl. external sends behind automatic guardrails (Autonomy policy v2, 2026-12-20, `lead_chat.md` §1); owner required; active lead needs next action + due time; lost needs reason; consent/opt-out/DNC checks; no duplicate/unsafe send on unknown outcome; "done" only with verified evidence.
 - RE-L2D phases: 0 data hardening -> 1 A2 intake vertical slice -> 2 `/workflow` + stepper -> 3 assignment/routing/SLA/attention -> 4 nurture/recycling + consent/rate limits -> 5 viewing/offer/close evidence -> 6 AI-vs-human analytics/evals.
 
 | Lead module | Status | Plan |
@@ -73,9 +73,9 @@
 | AI Qualification (budget/location/intent) | 20% partial | Extract/score/update facts from chat/voice; missing-question prompts |
 | Live Inventory match | 25% partial | Property match/shortlist over `re_properties` in chat/lead profile |
 | WhatsApp AI Agent 24/7 | 0% missing | WhatsApp Business webhook + consent/opt-out + draft reply + approval before send |
-| 90-Day Follow-up | 5% missing | Durable nurture scheduler by stage; drafts auto, sends approval-gated |
+| 90-Day Follow-up | 5% missing | Durable nurture scheduler by stage; sends autonomous + guardrailed |
 | Lead Enrichment | 0% missing | Approved provider adapter, provenance-tagged facts, no silent overwrite |
-| Cold Outreach | 0% missing | Approved source list + dedupe/consent/caps + approval-gated outreach |
+| Cold Outreach | 0% missing | Approved source list + dedupe/consent/caps + autonomous guardrailed outreach |
 | Lead Recycling | 0% missing | Stale/no-response/lost-cold query -> reactivation workflow |
 | Intelligent stage-based automation | 15% partial | Stage/event rules select next action/cadence; risky = approval |
 | CRM Integration (external) | 5% missing | HubSpot/Salesforce/Zoho adapter, webhook/poll cursor, idempotent upsert/field map |
@@ -152,7 +152,7 @@
 | P1 | Chat Browser/Computer toggle control + persistent chat session history (session list, reopen/resume, retained messages/history per workspace) | Planned | toggle UI + persisted session history + restore evidence |
 | P1 | Lead Activity section + attention queue (Needs attention/Approvals/Overdue/Failed/All) + notifications | Planned | lead timeline, queue, links to run/audit IDs |
 | P1 | Assignment/routing (B3/B2), SLA timers/escalation, broker override, agent task tracking | Planned | unassigned queue, reassignment audit, SLA alerts |
-| P1 | WhatsApp Business agent (official API/webhooks/templates/consent) with approval-gated sends | Planned | inbound/outbound flow + opt-out enforcement |
+| P1 | WhatsApp Business agent (official API/webhooks/templates/consent) with autonomous guardrailed sends | Planned | inbound/outbound flow + opt-out enforcement |
 | P1 | Live Inventory match/shortlist (property_match over `re_properties`) | Partial base | shortlist in chat/lead profile, verified availability |
 | P1 | Follow-up/nurture/recycling (90-day, stage rules, stop conditions) | Planned | scheduler + no-duplicate sends + opt-out stop |
 | P1 | Voice AI speed-to-lead (Twilio/LiveKit/Deepgram/TTS) | Planned | call flow + transcript + approval/handoff rules |

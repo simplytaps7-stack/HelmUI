@@ -13,7 +13,7 @@ Roadmap/status: `Docs/future_plan.md` §13 (RE-L2D-0..6) and §13.9–13.10 (voi
 | AI Speed to Lead | Missing | Inbound lead event -> worker -> telephony/LiveKit voice agent -> lead timeline (P5/P6) |
 | AI Qualification | Partial | Chat/voice intake + qualification facts/score in lead profile (P3/P7) |
 | Live Inventory | Partial | Property match/shortlist from `re_properties` in chat + lead profile (P8) |
-| WhatsApp AI Agent | Missing | WhatsApp Business webhook + consent + approval-gated replies (P6) |
+| WhatsApp AI Agent | Missing | WhatsApp Business webhook + consent + autonomous guardrailed replies (P6) |
 | 90-Day Follow-up | Missing | Durable nurture workflow/scheduler + approved sends (P4/P10) |
 | Lead Enrichment | Missing | Approved enrichment adapter with provenance (P7/P13) |
 | Cold Outreach | Missing | Approved sourced list + dedupe/consent + capped outreach (P13/P10) |

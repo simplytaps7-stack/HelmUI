@@ -5,7 +5,7 @@
 - `Docs/implement.md` rules are locked: do not add/change/remove/reword them unless the user explicitly asks to change rules.
 - `Docs/Plan_Backend.md` is read-only unless the user explicitly says ok.
 - Before implementation for a plan step: prepare required step docs and align to the current approved step. Do not create code/schema/migrations/routes/tests/tracker updates for a step before that.
-- Mark items complete only when implemented and verified with evidence. Record evidence in `Docs/test.md`/`Docs/book-apr.md` and status in `Docs/implement.md`; physical sign-off in `Docs/approve.md`.
+- Mark items complete only when implemented and verified with evidence. Record evidence in `Docs/test.md`/`Docs/book-api.md` and status in `Docs/implement.md`; physical sign-off in `Docs/approve.md`.
 - Never claim external side effects completed unless actually executed/verified.
 - Never commit secrets (`.env`, keys, tokens).
 

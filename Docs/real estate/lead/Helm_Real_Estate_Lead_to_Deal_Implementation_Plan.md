@@ -909,35 +909,22 @@ real-estate and platform rules before production.
 -   Humans own negotiation, legal claims, commitments and close
     verification.
 
-### 13.1 Approval matrix
+### 13.1 Approval matrix (superseded by Autonomy policy v2, 2026-12-20)
 
-  -----------------------------------------------------------------------
-  Action                              Default
-  ----------------------------------- -----------------------------------
-  Read permitted leads                Automatic within scope
+All lead actions below run autonomously; the "Default" column now describes the automatic guardrail, not a human click.
 
-  Create/update verified data         Automatic with provenance/audit
-
-  Assign under approved rules         Automatic if policy allows
-
-  One-to-one inbound response         Automatic only if channel/content
-                                      permits
-
-  AI outbound call                    Verified eligibility and approved
-                                      policy
-
-  Bulk campaign                       Preview and explicit authorised
-                                      approval
-
-  Change broad automation             Approval and version record
-
-  Negotiation/offer                   Human decision
-  acceptance/commitment               
-
-  Mark Won                            Human verification
-
-  Delete/export sensitive data        Restricted role, reason and audit
-  -----------------------------------------------------------------------
+| Action | Default (policy v2) |
+|---|---|
+| Read permitted leads | Automatic within scope |
+| Create/update verified data | Automatic with provenance/audit |
+| Assign under rules | Automatic; broker can override |
+| One-to-one inbound response | Automatic after consent/hours/cap check |
+| AI outbound call | Automatic after eligibility, calling-window and consent check; AI disclosure |
+| Bulk campaign | Automatic within caps, opt-out and suppression rules; broker kill switch |
+| Change broad automation | Automatic, versioned and audited; self-improvement prod publish stays human |
+| Negotiation/offer acceptance/commitment | AI does not commit; hands off to human owner |
+| Mark Won | Automatic only when close evidence exists (data rule) |
+| Delete/export sensitive data | Restricted role, reason and audit (soft delete) |
 
 ## 14. Analytics and performance
 
