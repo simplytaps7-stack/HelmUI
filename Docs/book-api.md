@@ -374,3 +374,4 @@ UI follow-up (2026-12-08): Node detail panel now includes action/input, executio
 | WhatsApp guardrail | `whatsapp_window` (proactive only, when configured) | Template used outside 24h; blocked without one |
 | `GET /v1/re/analytics` | adds `delivery{delivered, read, failed}`, `trends[{week, leads, won, aiActions, humanActions, sent}]`, `revenue{...}` | Weeks start Monday UTC |
 | Webhook reply results | add `rules` (count fired) | |
+| `POST /v1/chat/runs` (lead commands) | Prompts like "/workflow morning-brief", "run B2", "assign lead X to agent Y for Z (reason: R)", "mark lead X as lost reason: R", "take over X", "pause/resume follow-ups", "show audit trail for lead X", "/workflow my-day", "/workflow follow-up-due", "lead commands help" | `message.text` + `cards[{type:'ui', card:{kind:'table', title, columns, rows}}]`; not-matched prompts go to the LLM path |

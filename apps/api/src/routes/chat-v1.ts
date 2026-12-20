@@ -584,6 +584,26 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       return { handled: true, done: true, text: full };
     };
 
+    // Lead chat commands (lead_chat.md §6): answered from real data, no model needed. Headers go out before any card (stream rule).
+    const leadCmd = await (async () => { const { runLeadCommand } = await import("../lib/re-lead-commands.js"); try { return await runLeadCommand(req.user!, body.prompt); } catch (e: any) { return { text: `Could not do that: ${e?.message || e}` }; } })();
+    if (leadCmd) {
+      full = leadCmd.text;
+      if (wantsStream) {
+        res.setHeader("Content-Type", "text/event-stream"); res.setHeader("Cache-Control", "no-cache"); res.setHeader("Connection", "keep-alive");
+        emit("run.started", { runId, threadId: body.threadId, assistantMessageId });
+      }
+      if (leadCmd.card) await pushCard({ type: "ui", card: leadCmd.card });
+      if (wantsStream) {
+        emit("message.delta", { runId, assistantMessageId, delta: full });
+        await finalize("succeeded", full);
+        emit("message.completed", { runId, assistantMessageId, text: full, cards });
+        emit("run.completed", { runId, status: "succeeded" });
+        return res.end();
+      }
+      await finalize("succeeded", full);
+      return res.status(201).json({ run: { id: runId, status: "succeeded", threadId: body.threadId, assistantMessageId }, message: { id: assistantMessageId, role: "assistant", text: full, cards } });
+    }
+
     const fast = await tryPlaybookFastPath();
     if (fast.handled) {
       if ((fast as any).done) return;

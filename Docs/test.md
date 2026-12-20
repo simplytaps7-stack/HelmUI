@@ -1035,3 +1035,11 @@ Mock Graph server only (no Meta credentials).
 | RE-M14-02 | Revenue zero/null with no wins; AI-touched won deal (offer accepted + close won with evidence) counted with value and share 1.0; win in this week's bucket; other owner sees none | PASS | same |
 | RE-M14-03 | UI: Won revenue tile, weekly bar chart with week labels, hover detail and table view | PASS | `ui_m12_m14.cjs`; m14-dashboard-trends.png |
 | RE-M14-04 | Full regression | PASS | agent_replies 18/18, analytics 18/18, cadence 10/10, channels 32/32, deal_flow 17/17, enrichment 11/11, lead_tools 20/20, leads 40/40, outreach 13/13, rules 15/15, safety_evals 16/16, settings 18/18, retention PASS, step14 32/32, step11 12/12, harness2 17/17, workflows_h2 18/18, governance 10/10; api/web build exit 0 |
+
+## RE-M15 Chat lead commands (2026-12-20)
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| RE-M15-01 | All 12 lead_chat.md commands run live in `/v1/chat/runs` with text + table card (no LLM) | PASS | live chat audit, 12/12 executed |
+| RE-M15-02 | Brief counts, high-priority, assign to member, assign to non-member refused, ambiguous name not guessed, unknown lead reported, lost needs reason, lead name containing "Lost" parsed, take over / hand back, pause (kill switch, brief shows PAUSED) / resume, blocked/failed, my day, follow-up-due, B2, help, free text falls through | PASS | `payload_api/re_leads/test_re_chat_commands.py` 20/20 |
+| RE-M15-03 | Full regression (COMPOSIO_API_KEY blank for the regression API: tests assert the "no email provider" path) | PASS | agent_replies 18/18, analytics 18/18, cadence 10/10, channels 32/32, deal_flow 17/17, enrichment 11/11, lead_tools 20/20, leads 40/40, outreach 13/13, rules 15/15, safety_evals 16/16, settings 18/18, step14 32/32, step11 12/12, harness2 17/17, workflows_h2 18/18, governance 10/10; api typecheck/build + web typecheck/build exit 0 |
+| RE-M15-04 | With Composio key set but host blocked by sandbox network, email send records `outcome_unknown` ("fetch failed"), never "sent" | PASS (honest) | test_re_lead_tools run with key set |

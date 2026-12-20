@@ -1,0 +1,181 @@
+import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import { getDb } from "../db/client.js";
+import { actions, activityEntries, reLeads, userPreferences } from "../db/schema.js";
+import { assignableUsers, getLeadSettings, listLeads, updateLead } from "../routes/re-leads.js";
+import { getOrCreatePreferences } from "../routes/shell.js";
+import { newId } from "./ids.js";
+import { leadAssign, runLeadCadence } from "./re-lead-tools.js";
+
+// Lead chat commands from lead_chat.md §4.2/§5.2/§6, answered from real data without an AI model.
+// Returns null when the prompt is not a lead command (chat falls through to playbooks / the model).
+
+type Actor = { id: string; email: string; name?: string | null };
+type Lead = typeof reLeads.$inferSelect;
+export type LeadCommandResult = { text: string; card?: { kind: "table"; title: string; columns: string[]; rows: string[][] } };
+
+const OPEN = (l: Lead) => !["won", "lost", "dormant"].includes(l.stage);
+const fmt = (d: Date | null) => (d ? d.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Dubai" }) : "-");
+const table = (title: string, columns: string[], rows: string[][]): LeadCommandResult["card"] => ({ kind: "table", title, columns, rows: rows.length ? rows : [columns.map((_, i) => (i ? "" : "None"))] });
+
+// Name lookup: exact (case-insensitive) beats contains; ambiguity is reported, never guessed.
+function findLead(leads: Lead[], q: string): Lead | { ambiguous: Lead[] } | null {
+  const n = q.trim().toLowerCase().replace(/^lead\s+/, "");
+  const exact = leads.filter((l) => l.name.toLowerCase() === n);
+  if (exact.length === 1) return exact[0];
+  const part = exact.length ? exact : leads.filter((l) => l.name.toLowerCase().includes(n));
+  return part.length === 1 ? part[0] : part.length ? { ambiguous: part } : null;
+}
+const leadNotFound = (q: string, r: ReturnType<typeof findLead>): LeadCommandResult =>
+  r && "ambiguous" in r ? { text: `More than one lead matches "${q}": ${r.ambiguous.slice(0, 6).map((l) => l.name).join(", ")}. Use the full name.` } : { text: `No lead named "${q}" in your leads.` };
+
+async function teamNames(ownerId: string) { return new Map((await assignableUsers(ownerId)).map((u) => [u.userId, u.name])); }
+
+export async function runLeadCommand(actor: Actor, prompt: string): Promise<LeadCommandResult | null> {
+  const p = prompt.trim().replace(/[.!]+$/, "");
+  const low = p.toLowerCase();
+  const now = new Date();
+
+  // morning brief (B10)
+  if (/^\/?(?:workflow\s+|run\s+)?(?:morning[- ]brief|b10)\b/.test(low) || /\b(lead dashboard|morning brief)\b/.test(low)) {
+    const leads = (await listLeads(actor)).filter(OPEN);
+    const since = new Date(now.getTime() - 24 * 3600_000);
+    const blocked = await getDb().select({ id: activityEntries.id }).from(activityEntries).where(and(eq(activityEntries.userId, actor.id), eq(activityEntries.status, "blocked"), gte(activityEntries.createdAt, since)));
+    const unassigned = leads.filter((l) => !l.assignedUserId);
+    const breached = leads.filter((l) => !l.firstResponseAt && l.slaDueAt && l.slaDueAt < now);
+    const high = leads.filter((l) => l.priority === "high");
+    const due = leads.filter((l) => l.nextFollowUpAt && l.nextFollowUpAt <= now);
+    const { paused } = await getLeadSettings(actor.id);
+    return { text: `Morning brief: ${leads.length} open leads, ${unassigned.length} unassigned, ${breached.length} past the 5-minute first-response SLA, ${high.length} high priority, ${due.length} follow-ups due, ${blocked.length} blocked sends in the last 24h. Automation is ${paused ? "PAUSED" : "active"}.`,
+      card: table("Morning brief", ["Item", "Count", "Leads"], [
+        ["Unassigned", String(unassigned.length), unassigned.slice(0, 5).map((l) => l.name).join(", ")],
+        ["SLA breached (no first response)", String(breached.length), breached.slice(0, 5).map((l) => l.name).join(", ")],
+        ["High priority", String(high.length), high.slice(0, 5).map((l) => l.name).join(", ")],
+        ["Follow-ups due now", String(due.length), due.slice(0, 5).map((l) => l.name).join(", ")],
+        ["Blocked sends (24h)", String(blocked.length), "Say: show blocked and failed actions"],
+      ]) };
+  }
+
+  // high-priority leads + why
+  if (/\bhigh[- ]priority\b/.test(low) && /\b(show|list|which|leads?)\b/.test(low)) {
+    const high = (await listLeads(actor)).filter((l) => OPEN(l) && l.priority === "high").sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+    return { text: high.length ? `${high.length} high-priority lead${high.length > 1 ? "s" : ""} (score 60+).` : "No high-priority leads right now (high = score 60+).",
+      card: table("High-priority leads", ["Lead", "Score", "Why", "Stage", "Next action"], high.slice(0, 20).map((l) => [l.name, String(l.score ?? "-"), (l.scoreReasons ?? []).slice(0, 3).join("; "), l.stage, l.nextAction || "-"])) };
+  }
+
+  // route unassigned (B2)
+  if (/^\/?(?:workflow\s+)?(?:unassigned[- ]queue|assign[- ]reassign)\b/.test(low) || /^run\s+b2\b/.test(low) || /\broute (?:all )?(?:\d+ )?unassigned\b/.test(low)) {
+    const unassigned = (await listLeads(actor)).filter((l) => OPEN(l) && !l.assignedUserId && l.userId === actor.id);
+    const names = await teamNames(actor.id); const rows: string[][] = [];
+    for (const l of unassigned.slice(0, 50)) {
+      try { const r: any = await leadAssign(actor.id, { leadId: l.id }); const to = r.assignedUserId; rows.push([l.name, !to || to === actor.id ? "Me (owner)" : names.get(to) ?? to, r.reason ?? "auto"]); }
+      catch (e: any) { rows.push([l.name, "not assigned", e?.message ?? "error"]); }
+    }
+    const moved = rows.filter((r) => !["not assigned", "Me (owner)"].includes(r[1])).length;
+    return { text: unassigned.length ? `Routed ${moved} of ${unassigned.length} unassigned leads to agents${moved < unassigned.length ? "; the rest stay with you (see why)" : ""}.` : "No unassigned open leads.", card: table("Unassigned queue routed", ["Lead", "Assigned to", "Why"], rows) };
+  }
+
+  // assign / reassign <lead> to <agent> [for <task>] [(reason: ...)]
+  const asg = p.match(/^(?:re)?assign\s+(?:lead\s+)?(.+?)(?:\s+from\s+(?:agent\s+)?.+?)?\s+to\s+(?:agent\s+)?([^,;.(]+?)(?:\s+(?:for|task:?)\s+([^(]+?))?\s*(?:[;,.].*?)?(?:\(reason:\s*(.+?)\))?$/i);
+  if (asg) {
+    const leads = await listLeads(actor); const found = findLead(leads, asg[1]);
+    if (!found || "ambiguous" in found) return leadNotFound(asg[1], found);
+    const who = asg[2].trim().toLowerCase();
+    const team = await assignableUsers(actor.id);
+    const target = ["me", "myself"].includes(who) ? { userId: actor.id, name: "you" } : team.find((u) => u.name.toLowerCase() === who) ?? team.find((u) => u.name.toLowerCase().includes(who));
+    if (!target) return { text: `"${asg[2].trim()}" is not an active team member with a Helm login, so the lead can't be assigned to them. Add them under Team (with their login email) first.` };
+    await leadAssign(actor.id, { leadId: found.id, assignedUserId: target.userId });
+    const task = [asg[3]?.trim(), asg[4] ? `reason: ${asg[4].trim()}` : ""].filter(Boolean).join(" · ");
+    if (task) await updateLead(actor, found.id, { nextAction: task.slice(0, 300), nextFollowUpAt: now.toISOString() }, "human");
+    return { text: `Assigned ${found.name} to ${target.name}${task ? ` · next action: ${task}` : ""}. Logged in the lead's activity.` };
+  }
+
+  // pause / resume automation (kill switch)
+  if (/^(?:pause|stop)\b.*\b(?:follow[- ]?ups?|automation|campaigns?|outreach|messages?|sequences?)\b/.test(low) || /^(?:resume|restart|unpause|start)\b.*\b(?:follow[- ]?ups?|automation|campaigns?|outreach|messages?|sequences?)\b/.test(low)) {
+    const pause = /^(?:pause|stop)/.test(low);
+    await getOrCreatePreferences(actor.id);
+    await getDb().update(userPreferences).set({ leadAutomationPaused: pause, updatedAt: now }).where(eq(userPreferences.userId, actor.id));
+    await getDb().insert(activityEntries).values({ id: newId("act"), userId: actor.id, title: pause ? "Lead automation paused" : "Lead automation resumed", detail: `From chat: "${p.slice(0, 200)}"`, status: "info", taskId: null, actionId: null, metadata: { kind: "re_lead_settings", by: "human" } } as any);
+    const timed = pause && /\buntil\b/.test(low);
+    return { text: pause ? `Paused all lead automation (AI messages, follow-ups, outreach, rules).${timed ? " Timed resume isn't supported yet: say \"resume follow-ups\" when you're ready." : ""} Leads keep their schedules.` : "Resumed lead automation. Due follow-ups run within a minute." };
+  }
+
+  // blocked / failed actions
+  if (/\b(?:blocked|failed)\b.*\bactions?\b|\bactions?\b.*\b(?:blocked|failed)\b/.test(low)) {
+    const since = new Date(now.getTime() - 7 * 86400_000);
+    const blocked = await getDb().select().from(activityEntries).where(and(eq(activityEntries.userId, actor.id), eq(activityEntries.status, "blocked"), gte(activityEntries.createdAt, since))).orderBy(desc(activityEntries.createdAt)).limit(15);
+    const failed = await getDb().select().from(actions).where(and(eq(actions.userId, actor.id), inArray(actions.status, ["failed", "outcome_unknown"]), gte(actions.createdAt, since))).orderBy(desc(actions.createdAt)).limit(15);
+    const rows = [...blocked.map((a) => [fmt(a.createdAt), "blocked", a.title, a.detail.slice(0, 120)]), ...failed.map((a) => [fmt(a.createdAt), a.status, a.title, (a.result ?? "").slice(0, 120)])];
+    return { text: `${blocked.length} blocked and ${failed.length} failed/unknown-outcome actions in the last 7 days. Unknown outcomes are never resent automatically.`, card: table("Blocked and failed (7 days)", ["When", "Status", "What", "Why"], rows) };
+  }
+
+  // audit trail / timeline / what was sent + replies
+  const aud = p.match(/(?:audit(?: trail)?|timeline|history)\s+(?:for\s+)?(?:lead\s+)?(.+)$/i) ?? p.match(/^show\s+(.+?)\s+(?:timeline|audit(?: trail)?|history)(?:\s+and\s+audit)?$/i) ?? p.match(/what\s+(?:helm|you|the ai)\s+sent\s+to\s+(.+?)(?:\s+and\s+(?:his|her|their)\s+repl(?:y|ies))?$/i);
+  if (aud) {
+    const leads = await listLeads(actor); const found = findLead(leads, aud[1]);
+    if (!found || "ambiguous" in found) return leadNotFound(aud[1], found);
+    const ev = await getDb().select().from(activityEntries).where(and(eq(activityEntries.userId, found.userId), sql`${activityEntries.metadata}->>'leadId' = ${found.id}`)).orderBy(desc(activityEntries.createdAt)).limit(30);
+    return { text: `${found.name}: stage ${found.stage}, ${found.priority ?? "no"} priority, consent ${found.consent}${(found.cadence as any)?.aiPaused ? ", a person has taken over" : ""}. Last ${ev.length} events below (newest first).`,
+      card: table(`Timeline · ${found.name}`, ["When", "Who", "Event", "Detail"], ev.map((a) => [fmt(a.createdAt), (a.metadata as any)?.by === "ai" ? "Helm" : "Human", a.title, a.detail.slice(0, 140)])) };
+  }
+
+  // which agent has overdue follow-ups (broker)
+  if (/which agents?\b.*\boverdue\b/.test(low)) {
+    const leads = (await listLeads(actor)).filter((l) => OPEN(l) && l.userId === actor.id && l.nextFollowUpAt && l.nextFollowUpAt < now);
+    const names = await teamNames(actor.id); const by = new Map<string, Lead[]>();
+    for (const l of leads) { const k = l.assignedUserId ?? actor.id; by.set(k, [...(by.get(k) ?? []), l]); }
+    return { text: leads.length ? `${leads.length} overdue follow-ups across ${by.size} owner${by.size > 1 ? "s" : ""}.` : "No overdue follow-ups.",
+      card: table("Overdue follow-ups by agent", ["Agent", "Overdue", "Leads"], [...by].map(([k, ls]) => [k === actor.id ? "Me" : names.get(k) ?? k, String(ls.length), ls.slice(0, 5).map((l) => l.name).join(", ")])) };
+  }
+
+  // leads assigned today
+  if (/\bassigned today\b/.test(low)) {
+    const start = new Date(now); start.setUTCHours(0, 0, 0, 0);
+    const ev = await getDb().select().from(activityEntries).where(and(eq(activityEntries.userId, actor.id), gte(activityEntries.createdAt, start), sql`${activityEntries.title} like 'Lead assigned%'`)).orderBy(desc(activityEntries.createdAt));
+    const ids = [...new Set(ev.map((a) => (a.metadata as any)?.leadId).filter(Boolean))] as string[];
+    const leads = (await listLeads(actor)).filter((l) => ids.includes(l.id)); const names = await teamNames(actor.id);
+    return { text: `${leads.length} lead${leads.length === 1 ? "" : "s"} assigned today.`, card: table("Assigned today", ["Lead", "Owner", "Stage", "Next action", "First response"], leads.map((l) => [l.name, !l.assignedUserId || l.assignedUserId === actor.id ? "Me" : names.get(l.assignedUserId) ?? l.assignedUserId, l.stage, l.nextAction || "-", l.firstResponseAt ? fmt(l.firstResponseAt) : "waiting"])) };
+  }
+
+  // my day / due today + overdue (agent)
+  if (/^\/?(?:workflow\s+)?my[- ]day\b/.test(low) || /\b(?:due today|my (?:due )?follow[- ]?ups|leads due|overdue)\b/.test(low)) {
+    const end = new Date(now); end.setUTCHours(23, 59, 59, 999);
+    const mine = (await listLeads(actor)).filter((l) => OPEN(l) && (l.assignedUserId ?? l.userId) === actor.id && l.nextFollowUpAt && l.nextFollowUpAt <= end)
+      .sort((a, b) => a.nextFollowUpAt!.getTime() - b.nextFollowUpAt!.getTime());
+    const overdue = mine.filter((l) => l.nextFollowUpAt! < now).length;
+    return { text: mine.length ? `${mine.length} lead${mine.length > 1 ? "s" : ""} due today, ${overdue} overdue.` : "Nothing due today.",
+      card: table("My day", ["Lead", "Due", "Status", "Priority", "Next action"], mine.map((l) => [l.name, fmt(l.nextFollowUpAt), l.nextFollowUpAt! < now ? "OVERDUE" : "today", l.priority ?? "-", l.nextAction || "-"])) };
+  }
+
+  // mark <lead> as lost, reason: ...
+  const lost = p.match(/^mark\s+(?:lead\s+)?(.+?)\s+as\s+lost\b[\s,:-]*(?:reason\s*[:\-]?\s*)?(.*)$/i) ?? p.match(/^mark\s+(?:lead\s+)?(.+?)\s+lost\b[\s,:-]*(?:reason\s*[:\-]?\s*)?(.*)$/i);
+  if (lost) {
+    const leads = await listLeads(actor); const found = findLead(leads, lost[1]);
+    if (!found || "ambiguous" in found) return leadNotFound(lost[1], found);
+    const reason = lost[2].trim();
+    if (reason.length < 3) return { text: `A lost reason is required. Say: mark ${found.name} as lost, reason: <why>.` };
+    await updateLead(actor, found.id, { stage: "lost", lostReason: reason.slice(0, 300), nextFollowUpAt: null }, "human");
+    return { text: `Marked ${found.name} as lost (${reason}). Automated messages to this lead have stopped.` };
+  }
+
+  // take over / hand back
+  const tk = p.match(/^(?:take over|takeover)\s+(?:lead\s+)?(.+)$/i) ?? p.match(/^hand\s+(?:lead\s+)?(.+?)\s+back(?:\s+to\s+(?:the\s+)?ai)?$/i);
+  if (tk) {
+    const leads = await listLeads(actor); const found = findLead(leads, tk[1]);
+    if (!found || "ambiguous" in found) return leadNotFound(tk[1], found);
+    const aiPaused = /^take/i.test(p);
+    await getDb().update(reLeads).set({ cadence: { ...(found.cadence as any), aiPaused, pausedReason: aiPaused ? "taken over from chat" : undefined }, updatedAt: now }).where(eq(reLeads.id, found.id));
+    await getDb().insert(activityEntries).values({ id: newId("act"), userId: found.userId, title: aiPaused ? `Lead taken over · ${found.name}` : `Lead handed back to AI · ${found.name}`, detail: "From chat", status: "info", taskId: null, actionId: null, metadata: { kind: "re_lead", leadId: found.id, by: "human" } } as any);
+    return { text: aiPaused ? `You now own the conversation with ${found.name}; the AI will not message them until you hand back.` : `${found.name} is back with the AI.` };
+  }
+
+  // follow-up-due (A7): run due follow-ups now
+  if (/^\/?(?:workflow\s+)?follow[- ]?ups?[- ]due\b/.test(low) || /^run\s+(?:a7|due follow[- ]?ups?)\b/.test(low)) {
+    const r = await runLeadCadence(now, actor.id);
+    const leads = new Map((await listLeads(actor)).map((l) => [l.id, l.name]));
+    return { text: r.processed ? `Ran ${r.processed} due follow-up${r.processed > 1 ? "s" : ""}. Every send went through the guardrails; statuses below are what the provider reported.` : "No follow-ups are due right now.",
+      card: table("Due follow-ups", ["Lead", "Outcome", "Detail"], r.results.map((x) => [leads.get(x.leadId) ?? x.leadId, x.outcome, x.detail])) };
+  }
+
+  if (/^\/?(?:lead commands(?: help)?|leads? help|help with leads)$/.test(low)) return { text: "Lead commands: morning brief · show high-priority leads · route unassigned leads (run B2) · assign <lead> to <agent> for <task> · pause / resume follow-ups · show blocked and failed actions · show audit trail for <lead> · my day · which agent has overdue follow-ups · show leads assigned today · mark <lead> as lost, reason: <why> · take over <lead> / hand <lead> back · /workflow follow-up-due · run A1 for new lead: <details>." };
+  return null;
+}
