@@ -67,6 +67,7 @@ export interface AgentWorkspace { tasks: AgentTask[]; goals: Goal[]; monitors: M
 export interface ChatMessage { id: string; role: 'user' | 'assistant'; text: string; cards?: ChatCard[]; }
 export type UiCard =
   | { kind: 'text'; text: string }
+  | { kind: 'workflow_run'; runId: string; title: string; created?: boolean }
   | { kind: 'choice'; title: string; options: { id: string; label: string; description?: string }[]; selectedId?: string }
   | { kind: 'form'; title: string; submitLabel?: string; fields: { name: string; label: string; type?: 'text' | 'email' | 'number' | 'textarea'; placeholder?: string; required?: boolean }[]; values?: Record<string,string> }
   | { kind: 'buttons'; title?: string; buttons: { id: string; label: string; variant?: 'primary' | 'secondary' | 'danger'; prompt?: string; openSection?: Section }[] }

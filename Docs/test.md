@@ -920,3 +920,14 @@ Scope: `Docs/real estate/helm-agent-workspace-complete.html`, `helm-broker-princ
 | RE-M2-05 | `run A1 for new WhatsApp lead: ...` in chat installs A1 playbook once, durable run executes 6 steps to `succeeded`, lead created qualified/high with next action due | PASS | same run (worker executed run) |
 | RE-M2-06 | Regression | PASS | test_re_leads 40/40, step11 12/12, step14 32/32, harness2 17/17, workflows_h2 18/18 |
 | RE-M2-X1 | Real email/WhatsApp delivery | NOT RUN | needs Composio Gmail auth config + connected account; WhatsApp provider is M8 |
+
+## RE-M3 Live workflow card in chat + RE dock mode toggle (2026-12-20)
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| RE-M3-01 | API + web typecheck and build | PASS | all exit 0 |
+| RE-M3-02 | Streaming chat `run A1 ...` no longer crashes (was ERR_HTTP_HEADERS_SENT; text stayed empty) | PASS | Playwright run: assistant text streamed "Status: succeeded (6/6)" |
+| RE-M3-03 | Live card in RE dock shows 6 steps with backend results (new lead, score 75 high new->qualified, 1 match, owner keeps, whatsapp not_configured, next action) | PASS | `payload_api/re_leads/ui_m3_workflow_card.cjs`; screenshot `Docs/real estate/screenshots/m3-dock-workflow-card.png` |
+| RE-M3-04 | Browser/Computer toggle in RE dock (aria-pressed switches, sets thread compute mode) | PASS | same script; `m3-dock-mode-toggle.png` |
+| RE-M3-05 | Dashboard reloads after reply (My active leads 0 -> 1 without refresh); no page errors | PASS | same script |
+| RE-M3-06 | Regression | PASS | test_re_lead_tools 20/20, step14 32/32. step9 14/28: browser-worker/desktop services not running in this container (503), unrelated |
+| RE-M3-P01 | Physical UI sign-off of dock card + toggle | PENDING | needs user sign-off |

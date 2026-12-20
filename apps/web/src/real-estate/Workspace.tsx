@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../store';
 import { api } from '../api';
 import ChatScreen from '../Chat';
+import { UiCardView } from '../GenerativeCards';
 
 type Role = 'agent' | 'broker';
 type PageId = 'overview'|'leads'|'properties'|'deals'|'marketing'|'workflows'|'calendar'|'team'|'documents'|'reports'|'identity'|'aiworkspace'|'chatactivity'|'browser'|'apps'|'management';
@@ -81,7 +82,7 @@ export default function Workspace({ notify }:{ notify:(m:string)=>void }) {
   }, [userMenuOpen]);
   const [aiQ, setAiQ] = useState('');
   const thread = (store.threads || []).find((t:any)=>t.id === store.threadId) || (store.threads || [])[0];
-  const chatMsgs = (thread?.messages || []).filter((m:any)=> (m.role==='user'||m.role==='assistant') && (m.text || m.role==='user')).slice(-12);
+  const chatMsgs = (thread?.messages || []).filter((m:any)=> (m.role==='user'||m.role==='assistant') && (m.text || m.role==='user' || m.cards?.length)).slice(-12);
   const aiBusy = !!store.aiBusy;
   const askAi = async (q?: string) => {
     const text = String(q ?? aiQ ?? '').trim();
@@ -119,7 +120,9 @@ export default function Workspace({ notify }:{ notify:(m:string)=>void }) {
     } catch {}
   };
   const loadWorkflows = async () => { try { const r = await api.get<any>('/v1/playbooks'); setWorkflows(r.playbooks||r.items||r.workflows||[]); } catch { setWorkflows([]); } };
-  useEffect(()=>{ void loadAll(); void loadWorkflows(); },[]);
+  // Reload after each assistant reply so leads created by chat workflows show up without a page refresh.
+  useEffect(()=>{ if (!aiBusy) void loadAll(); },[aiBusy]);
+  useEffect(()=>{ void loadWorkflows(); },[]);
 
   const toast = (m:string) => { notify(m); setToastMsg(m); window.setTimeout(()=>setToastMsg(''), 1800); };
   const go = (p:PageId) => { setPage(p); setSideOpen(false); window.scrollTo({top:0,behavior:'smooth'}); };
@@ -699,6 +702,7 @@ export default function Workspace({ notify }:{ notify:(m:string)=>void }) {
               <div><b>HelmUI Assistant</b><small>{broker ? 'Briefings, decisions, execution' : 'Follow-ups, listings, next steps'}</small></div>
             </div>
             <div className="ai-dock-actions">
+              {(['browser','desktop'] as const).map(mode=>(<button key={mode} className="ai-dock-mini" style={{width:'auto',padding:'0 8px',fontWeight:store.computeMode===mode?700:400,opacity:store.computeMode===mode?1:0.6}} aria-pressed={store.computeMode===mode} onClick={()=>store.setComputeMode?.(mode)} title={`Run agent actions in ${mode==='browser'?'a browser':'the computer'} session`}>{mode==='browser'?'Browser':'Computer'}</button>))}
               <button className="ai-dock-mini" onClick={()=>go('aiworkspace')} title="Open full AI workspace">↗</button>
               <button className="ai-dock-mini" onClick={()=>setChatOpen(false)} title="Close">×</button>
             </div>
@@ -706,7 +710,7 @@ export default function Workspace({ notify }:{ notify:(m:string)=>void }) {
           <div className="ai-dock-body">
             <div className="ai-dock-msgs">
               {!chatMsgs.length && <div className="ai-dock-msg ai">{broker ? 'Ready to help. Ask me to brief a major account, review a strategic decision, or summarise delegated execution.' : 'Ready to help. Ask me to draft a follow-up, prepare a viewing message, or suggest the next best action for a lead.'}</div>}
-              {chatMsgs.map((m:any,i:number)=>(<div key={m.id||i} className={"ai-dock-msg "+(m.role==='user'?'me':'ai')}>{String(m.text||'').trim() || (m.role==='assistant' && aiBusy ? 'Thinking…' : '')}</div>))}
+              {chatMsgs.map((m:any,i:number)=>(<div key={m.id||i}><div className={"ai-dock-msg "+(m.role==='user'?'me':'ai')}>{String(m.text||'').trim() || (m.role==='assistant' && aiBusy ? 'Thinking…' : '')}</div>{(m.cards||[]).filter((c:any)=>c?.type==='ui' && c.card?.kind==='workflow_run').map((c:any)=><UiCardView key={c.card.runId} card={c.card} messageId={m.id} />)}</div>))}
               {aiBusy && <div className="ai-dock-msg ai">Thinking…</div>}
             </div>
             <div className="ai-dock-suggest">

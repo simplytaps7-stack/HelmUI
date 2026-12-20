@@ -521,17 +521,21 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       }
       if (!ver) return { handled: true, text: `Playbook "${match.name}" has no saved version to run.` };
       const { run, created } = await startWorkflowRun({ userId, playbookId: match.id, version: ver.version, input: { source: 'chat-fast-path', prompt: raw }, idempotencyKey: `chat:${runId}:${match.id}:${ver.version}` });
-      await pushCard({ type: 'ui', card: { kind: 'table', title: `Workflow run ${created ? 'started' : 'reused'}`, columns: ['Field', 'Value'], rows: [['Playbook', match.name], ['Version', `v${ver.version} (${ver.status})`], ['Run', String(run.id)], ['Status', String((run as any).status)], ['Mode', 'deterministic fast path']] } });
+      // Open the stream before pushCard writes card events, otherwise headers are already sent.
+      if (wantsStream) {
+        res.setHeader("Content-Type", "text/event-stream");
+        res.setHeader("Cache-Control", "no-cache");
+        res.setHeader("Connection", "keep-alive");
+        emit("run.started", { runId, threadId: body.threadId, assistantMessageId });
+      }
+      // Live card: the client subscribes to /v1/workflow-runs/:id/events and re-reads the run on every event.
+      await pushCard({ type: 'ui', card: { kind: 'workflow_run', runId: String(run.id), title: `${match.name} · v${ver.version}`, created } });
       await pushCard({ type: 'ui', card: { kind: 'buttons', title: 'Workflow actions', buttons: [{ id: 'open-workflows', label: 'Open Workflows', variant: 'primary', openSection: 'workflow' }, { id: 'run-again', label: 'Run again', prompt: `run ${match.name}` }] } });
 
       const terminal = new Set(['succeeded','failed','cancelled']);
       const base = `${created ? 'Started' : 'Reused'} playbook "${match.name}" v${ver.version} (${ver.status}) directly (deterministic fast path, no LLM planning).\nRun: ${(run as any).id}\nOpen Workflows to watch live timeline/evidence.`;
       full = base + `\nStatus: ${(run as any).status}`;
       if (wantsStream) {
-        res.setHeader("Content-Type", "text/event-stream");
-        res.setHeader("Cache-Control", "no-cache");
-        res.setHeader("Connection", "keep-alive");
-        emit("run.started", { runId, threadId: body.threadId, assistantMessageId });
         emit("message.delta", { runId, assistantMessageId, delta: full });
         await getDb().update(threadMessages).set({ text: full, cards, updatedAt: new Date() }).where(eq(threadMessages.id, assistantMessageId));
       }

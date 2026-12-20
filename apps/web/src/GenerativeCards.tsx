@@ -1,5 +1,6 @@
 // @ts-nocheck
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { api } from './api';
 import { useStore } from './store';
 import { Btn, Card, Field } from './ui';
 import type { UiCard } from './types';
@@ -11,6 +12,7 @@ export function UiCardView({ card, messageId }: { card: UiCard; messageId: strin
   const [values, setValues] = useState<Record<string,string>>(card.kind==='form' ? (card.values||{}) : {});
   const [submitted, setSubmitted] = useState(false);
 
+  if (card.kind === 'workflow_run') return <WorkflowRunCard runId={card.runId} title={card.title} />;
   if (card.kind === 'text') return <Card style={{padding:16}}><div style={{whiteSpace:'pre-wrap'}}>{card.text}</div></Card>;
 
   if (card.kind === 'choice') {
@@ -118,4 +120,43 @@ export function UiCardView({ card, messageId }: { card: UiCard; messageId: strin
   }
 
   return null;
+}
+
+const RUN_EVENTS = ['run.started','run.resumed','run.succeeded','run.failed','run.waiting_approval','step.started','step.resumed_after_restart','step.succeeded','step.failed','step.retry_scheduled','step.waiting_approval'];
+const STEP_ICON: Record<string,string> = { succeeded:'✓', failed:'✕', running:'●', waiting_approval:'⏸', skipped:'–', cancelled:'–' };
+// One-line result per step from the tool output (backend truth, never model text).
+function stepSummary(st:any): string {
+  if (st?.error) return String(st.error).slice(0,140);
+  const o = st?.output?.output; if (!o || typeof o !== 'object') return '';
+  if (o.lead && 'duplicate' in o) return o.duplicate ? `Existing lead: ${o.lead.name}` : `New lead: ${o.lead.name}`;
+  if (typeof o.score === 'number') return `Score ${o.score} · ${o.priority}${o.stageChanged ? ` · ${o.stageChanged}` : ''}`;
+  if (Array.isArray(o.matches)) return o.matches.length ? `${o.matches.length} match${o.matches.length>1?'es':''}: ${o.matches.map((m:any)=>m.title).join(', ')}` : 'No available match';
+  if (o.status && Array.isArray(o.guardrails)) return `${o.channel || ''} ${o.status}${o.blockedBy?.length ? ` (${o.blockedBy.join(', ')})` : ''}`.trim();
+  if (o.reason) return String(o.reason);
+  if (o.nextAction) return `Next: ${o.nextAction}`;
+  return '';
+}
+function WorkflowRunCard({ runId, title }: { runId: string; title: string }) {
+  const [run, setRun] = useState<any>(null);
+  useEffect(() => {
+    let alive = true;
+    const load = () => { api.get<any>(`/v1/workflow-runs/${runId}`).then((r)=>{ if (alive) setRun(r.run); }).catch(()=>{}); };
+    load();
+    const es = new EventSource(`/v1/workflow-runs/${runId}/events`);
+    RUN_EVENTS.forEach((e)=>es.addEventListener(e, load));
+    es.addEventListener('done', () => { load(); es.close(); });
+    return () => { alive = false; es.close(); };
+  }, [runId]);
+  const steps = Array.isArray(run?.stepStates) ? run.stepStates : [];
+  const done = steps.filter((s:any)=>['succeeded','skipped'].includes(s.status)).length;
+  return <div data-testid="workflow-run-card"><Card style={{padding:14,display:'flex',flexDirection:'column',gap:8}}>
+    <div className="between"><div style={{fontWeight:600}}>{title}</div><span className="chip">{run ? `${run.status} ${done}/${steps.length}` : 'loading'}</span></div>
+    <ol aria-live="polite" style={{listStyle:'none',margin:0,padding:0,display:'flex',flexDirection:'column',gap:6}}>
+      {steps.map((st:any)=>{ const sum = stepSummary(st); return <li key={st.id} style={{display:'flex',gap:8,alignItems:'baseline',fontSize:12}}>
+        <span aria-hidden style={{width:14,textAlign:'center',color: st.status==='failed' ? 'var(--danger, #c33)' : st.status==='succeeded' ? 'var(--accent)' : 'var(--muted)'}}>{STEP_ICON[st.status] || '○'}</span>
+        <span><b style={{fontWeight:600}}>{st.title || st.id}</b> <span className="muted">· {st.status}</span>{sum && <span style={{display:'block'}} className="small muted">{sum}</span>}</span>
+      </li>; })}
+    </ol>
+    {run?.error && <div className="small" style={{color:'var(--danger, #c33)'}}>{run.error}</div>}
+  </Card></div>;
 }
