@@ -219,6 +219,19 @@ _Implemented + verified locally (test.md RE-M1..M11); real external delivery not
 | CRM Integration (external) | 40% | CSV export + import with dedupe | Live HubSpot/Salesforce/Zoho sync (no CRM chosen) |
 | Sales Dashboard (AI vs human) | 95% | Funnel, conversion, speed-to-lead, AI vs human, receipts, weekly trends, won revenue + AI-touched share, sources, team | Source cohorts over time |
 
+### Audit vs `lead_chat.md` (2026-12-20, checked against code + live chat API)
+The module table above measures the lead engine only (~78%). Against the whole `lead_chat.md` spec, coding is **not complete (~40%)**:
+| Spec area | Status | Evidence |
+|---|---|---|
+| §1/§1.1 rules + data model, guardrails, failure handling (no resend), lost reason, consent/STOP | Done | RE-M1..M14 tests |
+| §4.2/§5.2/§6 chat commands (12 listed) | **1/12** — only `Run A1 …` executes; the other 11 (morning-brief, high-priority, unassigned-queue, assign, pause, blocked actions, audit trail, my-day, mark lost, run B2, follow-up-due) return the scripted "AI provider is not configured" reply. Most have UI/API equivalents, not chat | live `/v1/chat/runs` check 2026-12-20 |
+| Workflow catalog A1-A14 / B1-B15 runnable from chat | **1/29** (A1) | `LEAD_PLAYBOOKS` |
+| §9B named lead tools (~70) | ~14 registered (capture, qualify, match, send, assign, next action, viewing x2, offer, close, outreach, enrich); none of lead_search/get/timeline, merge review, missing questions, shortlist, follow-up pause/resume, SLA/attention lists, assignment_suggest, analytics tools, telegram/sms/voice, CRM sync | grep of tool registry |
+| §9C lead skill packs (14) | **0** | no SKILL.md for lead skills |
+| §10 self-improvement tools (improvement_*, memory_*, eval_*) | **0 new** (Harness 2 foundation pre-exists) | grep |
+| §11 live behind-the-scenes panel (tabs, model/tool/Hachi logs, CopilotKit flow, Motion pointer) | Partial: live workflow_run card with step results over SSE; no tabs/model logs/Motion | M3 |
+| §7 missing points | Done: consent/STOP, no-duplicate send, lost reason, takeover. Partial: dedupe (exact + flag, no fuzzy merge review), SLA (fixed 5 min, no business hours), handoff (keyword "call me" only, no angry/legal detection), RBAC (owner/assignee only). Not done: channel fallback, owner/next-action enforcement, notifications (push/Windows), god's-eye map | code review |
+
 ### Pending technology (not implemented; plan in future_plan.md §13.9-13.10)
 - **Voice/audio (pending):** Twilio/Telnyx + LiveKit Agents/SIP, Silero VAD, Deepgram STT, Cartesia/ElevenLabs TTS, call recording/consent/handoff.
 - **Channels:** WhatsApp Business official API/webhooks/templates, Telegram Bot API, SMS fallback.
