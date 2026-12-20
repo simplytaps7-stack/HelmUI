@@ -2,7 +2,7 @@ import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
 import { getDb } from "../db/client.js";
-import { activityEntries, reDeals, reLeads, reTeamMembers, userPreferences, users } from "../db/schema.js";
+import { activityEntries, playbooks, reDeals, reLeads, reTeamMembers, userPreferences, users, workflowRuns } from "../db/schema.js";
 import { getOrCreatePreferences } from "./shell.js";
 import { newId } from "../lib/ids.js";
 import { requireAuth } from "../middleware/auth.js";
@@ -60,8 +60,9 @@ export function leadDto(r: LeadRow, actorId?: string) {
     slaDueAt: r.slaDueAt?.toISOString() ?? null, firstResponseAt: r.firstResponseAt?.toISOString() ?? null, lastContactAt: r.lastContactAt?.toISOString() ?? null,
     nextFollowUpAt: r.nextFollowUpAt?.toISOString() ?? null, lastActivityAt: r.lastActivityAt.toISOString(), createdAt: r.createdAt.toISOString(), updatedAt: r.updatedAt.toISOString() };
 }
-async function logActivity(userId: string, title: string, detail: string, leadId: string) {
-  await getDb().insert(activityEntries).values({ id: newId("act"), userId, title, detail, status: "info", taskId: null, actionId: null, metadata: { kind: "re_lead", leadId } });
+export type By = "human" | "ai"; // who made the change: a person (UI/API) or Helm (tools, workflows, cadence)
+async function logActivity(userId: string, title: string, detail: string, leadId: string, by: By = "human") {
+  await getDb().insert(activityEntries).values({ id: newId("act"), userId, title, detail, status: "info", taskId: null, actionId: null, metadata: { kind: "re_lead", leadId, by } });
 }
 const notFound = () => new AppError({ code: "not_found", message: "Lead not found", status: 404, retryable: false });
 const rule = (code: string, message: string, details?: unknown) => new AppError({ code, message, status: 400, retryable: false, details });
@@ -119,7 +120,7 @@ function contactSideEffects(set: Record<string, unknown>, prev: LeadRow | null, 
   if (contactState === "opted_out") set.consent = "opted_out";
 }
 
-export async function createLead(actor: Actor, b: LeadCreate) {
+export async function createLead(actor: Actor, b: LeadCreate, by: By = "human") {
   const dup = await findDuplicate(actor.id, b.email, b.phone);
   if (dup) throw new AppError({ code: "duplicate_lead", message: `Lead already exists: ${dup.name}`, status: 409, retryable: false, details: { existingId: dup.id } });
   await checkAssignee(actor.id, b.assignedUserId);
@@ -132,12 +133,12 @@ export async function createLead(actor: Actor, b: LeadCreate) {
     assignedUserId: b.assignedUserId ?? null, contactState: b.contactState ?? "not_attempted", consent: b.consent ?? "unknown", score: b.score ?? null, priority: priorityForScore(b.score),
     scoreReasons: b.scoreReasons ?? [], qualification: b.qualification ?? {}, nextAction: b.nextAction ?? "", lostReason: b.lostReason ?? "",
     slaDueAt: new Date(now.getTime() + LEAD_SLA_MINUTES * 60_000), ...set }).returning();
-  await logActivity(actor.id, `New lead · ${row.name}`, row.interest || "Lead added", row.id);
+  await logActivity(actor.id, `New lead · ${row.name}`, row.interest || "Lead added", row.id, by);
   return row;
 }
 
 const ASSIGNEE_FIELDS = new Set(["stage", "notes", "nextFollowUpAt", "contactState", "consent", "score", "scoreReasons", "qualification", "nextAction", "lostReason", "interest", "budget"]);
-export async function updateLead(actor: Actor, id: string, b: LeadUpdate) {
+export async function updateLead(actor: Actor, id: string, b: LeadUpdate, by: By = "human") {
   const prev = await getLead(actor, id);
   if (prev.userId !== actor.id) {
     const blocked = Object.keys(b).filter((k) => !ASSIGNEE_FIELDS.has(k));
@@ -156,8 +157,8 @@ export async function updateLead(actor: Actor, id: string, b: LeadUpdate) {
   if (b.score !== undefined) set.priority = priorityForScore(b.score);
   contactSideEffects(set, prev, b.contactState, now);
   const [row] = await getDb().update(reLeads).set(set).where(eq(reLeads.id, prev.id)).returning();
-  if (b.stage && b.stage !== prev.stage) await logActivity(prev.userId, `Lead stage · ${row.name}`, `${prev.stage} → ${row.stage}${row.stage === "lost" ? ` (${row.lostReason})` : ""}`, row.id);
-  if (b.assignedUserId !== undefined && b.assignedUserId !== prev.assignedUserId) await logActivity(prev.userId, `Lead assigned · ${row.name}`, b.assignedUserId ? `to ${b.assignedUserId}` : "unassigned", row.id);
+  if (b.stage && b.stage !== prev.stage) await logActivity(prev.userId, `Lead stage · ${row.name}`, `${prev.stage} → ${row.stage}${row.stage === "lost" ? ` (${row.lostReason})` : ""}`, row.id, by);
+  if (b.assignedUserId !== undefined && b.assignedUserId !== prev.assignedUserId) await logActivity(prev.userId, `Lead assigned · ${row.name}`, b.assignedUserId ? `to ${b.assignedUserId}` : "unassigned", row.id, by);
   return row;
 }
 
@@ -250,5 +251,36 @@ reLeadSettingsRouter.patch("/", requireAuth, validateBody(settingsSchema), async
     await getDb().update(userPreferences).set({ leadSettings: merged, ...(paused !== undefined ? { leadAutomationPaused: paused } : {}), updatedAt: new Date() }).where(eq(userPreferences.userId, userId));
     if (paused !== undefined && paused !== cur.paused) await getDb().insert(activityEntries).values({ id: newId("act"), userId, title: paused ? "Lead automation paused" : "Lead automation resumed", detail: "Kill switch", status: "info", taskId: null, actionId: null, metadata: { kind: "re_lead_settings" } } as any);
     res.json(await settingsPayload(userId));
+  } catch (e) { next(e); }
+});
+
+// ---------- Sales dashboard (M7): funnel, speed-to-lead, AI vs human, sources, team, lead workflow runs ----------
+export const reAnalyticsRouter = Router();
+const median = (xs: number[]) => { if (!xs.length) return null; const v = [...xs].sort((a, b) => a - b); const m = Math.floor(v.length / 2); return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2; };
+reAnalyticsRouter.get("/", requireAuth, async (req, res, next) => {
+  try {
+    const me = req.user!; const days = Math.min(365, Math.max(1, Number(req.query.days) || 30));
+    const since = new Date(Date.now() - days * 86_400_000); const now = Date.now();
+    const all = await listLeads(me); const recent = all.filter((l) => l.createdAt >= since);
+    const funnel = Object.fromEntries(LEAD_STAGES.map((st) => [st, all.filter((l) => l.stage === st).length]));
+    const won = recent.filter((l) => l.stage === "won").length;
+    const responses = recent.filter((l) => l.firstResponseAt).map((l) => (l.firstResponseAt!.getTime() - l.createdAt.getTime()) / 60_000);
+    const acts = await getDb().select({ metadata: activityEntries.metadata }).from(activityEntries)
+      .where(and(eq(activityEntries.userId, me.id), sql`${activityEntries.metadata}->>'kind' = 're_lead'`, sql`${activityEntries.createdAt} >= ${since}`));
+    const by = (who: string) => acts.filter((a) => ((a.metadata as any).by ?? "human") === who).length;
+    const sends: Record<string, number> = {};
+    for (const a of acts) { const st = (a.metadata as any).send; if (st) sends[st] = (sends[st] ?? 0) + 1; }
+    const sources = [...new Set(recent.map((l) => l.source || "unknown"))].map((src) => ({ source: src, leads: recent.filter((l) => (l.source || "unknown") === src).length, won: recent.filter((l) => (l.source || "unknown") === src && l.stage === "won").length })).sort((a, b) => b.leads - a.leads);
+    const members = [{ userId: me.id, name: "Me" }, ...(await assignableUsers(me.id)).map((u) => ({ userId: u.userId, name: u.name }))];
+    const team = members.map((m) => { const mine = all.filter((l) => l.userId === me.id && (l.assignedUserId ?? me.id) === m.userId); return { ...m, assigned: mine.length, active: mine.filter((l) => !["won", "lost", "dormant"].includes(l.stage)).length, won: mine.filter((l) => l.stage === "won").length }; });
+    const runs = await getDb().select({ status: workflowRuns.status }).from(workflowRuns).innerJoin(playbooks, eq(playbooks.id, workflowRuns.playbookId))
+      .where(and(eq(workflowRuns.userId, me.id), sql`${playbooks.metadata}->>'leadCatalogCode' is not null`, sql`${workflowRuns.createdAt} >= ${since}`));
+    res.json({ days, leads: { created: recent.length, won, conversionRate: recent.length ? won / recent.length : null, active: all.filter((l) => !["won", "lost", "dormant"].includes(l.stage)).length },
+      funnel,
+      speedToLead: { responded: responses.length, medianMinutes: median(responses), withinSlaRate: responses.length ? responses.filter((m) => m <= LEAD_SLA_MINUTES).length / responses.length : null,
+        openBreaches: all.filter((l) => !l.firstResponseAt && l.slaDueAt && l.slaDueAt.getTime() < now && !["won", "lost", "dormant"].includes(l.stage)).length },
+      aiVsHuman: { aiActions: by("ai"), humanActions: by("human"), sends },
+      workflows: { runs: runs.length, succeeded: runs.filter((r) => r.status === "succeeded").length, failed: runs.filter((r) => r.status === "failed").length },
+      sources, team });
   } catch (e) { next(e); }
 });

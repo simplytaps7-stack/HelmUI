@@ -335,3 +335,8 @@ UI follow-up (2026-12-08): Node detail panel now includes action/input, executio
 | `lead_viewing_outcome` | `{viewingId, outcome: attended|no_show|cancelled, feedback?}` -> `{viewingId, outcome, lead}` | 400 viewing_not_started, 404 |
 | `lead_record_offer` | `{leadId, propertyId?, amountAed, status: made|countered|accepted|rejected, note?}` -> `{deal, lead}` | zod 400 |
 | `lead_close_won` | `{leadId, valueAed, evidence, closedAt?, propertyId?}` -> `{deal, lead}` | 400 close_in_future, zod 400 without evidence |
+
+### RE-M7 - Sales analytics (2026-12-20)
+| Endpoint | Shape | Notes |
+|---|---|---|
+| `GET /v1/re/analytics?days=30` | `{days, leads{created,won,conversionRate,active}, funnel{stage:n}, speedToLead{responded,medianMinutes,withinSlaRate,openBreaches}, aiVsHuman{aiActions,humanActions,sends{status:n}}, workflows{runs,succeeded,failed}, sources[{source,leads,won}], team[{userId,name,assigned,active,won}]}` | Owner-scoped; rates are `null` when there is no data; attribution from activity metadata `by` (`ai` = lead tools/cadence, `human` = UI/API edits) |

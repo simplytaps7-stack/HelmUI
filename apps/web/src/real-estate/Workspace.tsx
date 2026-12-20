@@ -131,6 +131,10 @@ export default function Workspace() {
   const loadLeadCfg = async () => { try { setLeadCfg(await api.get<any>('/v1/re/settings')); } catch {} };
   const saveLeadCfg = async (patch:any, msg='Lead automation updated.') => { try { setLeadCfg(await api.patch<any>('/v1/re/settings', patch)); toast(msg); } catch(e:any){ toast(e?.message||'Could not update lead automation.'); } };
   useEffect(()=>{ if (page==='management') void loadLeadCfg(); },[page]);
+  // M7 sales dashboard: funnel, speed-to-lead, AI vs human, sources, team (server-computed).
+  const [analytics,setAnalytics]=useState<any>(null);
+  const [anDays,setAnDays]=useState(30);
+  useEffect(()=>{ if (page==='reports') api.get<any>(`/v1/re/analytics?days=${anDays}`).then(setAnalytics).catch(()=>setAnalytics(null)); },[page,anDays]);
   const go = (p:PageId) => { setPage(p); setSideOpen(false); window.scrollTo({top:0,behavior:'smooth'}); };
 
   const newLeadsWeek = leads.filter((l:any)=> (Date.now()-new Date(l.createdAt||l.updatedAt||Date.now()).getTime()) < 7*86400000).length;
@@ -572,6 +576,20 @@ export default function Workspace() {
 
             {page === 'reports' && <section id="reports" className="page">
               <div className="pagehead"><div><div className="eyebrow">{broker?'A CLEARER PICTURE OF THE BUSINESS':'MY PERFORMANCE'}</div><h1 className="heading">{broker?<>Numbers with<br />a bigger story.</>:<>Know where you stand.<br />Then go further.</>}</h1><p className="sub">All figures below are computed from real records in this workspace (no hardcoded metrics).</p></div></div>
+              {analytics && <div className="panel" id="sales-dashboard" style={{marginBottom:18}}>
+                <div className="panel-top"><h2 className="panel-title">Sales dashboard · AI vs human</h2><select className="search" style={{width:'auto',minWidth:0,flex:'none'}} aria-label="Dashboard period" value={anDays} onChange={e=>setAnDays(Number(e.target.value))}>{[7,30,90,365].map(d=><option key={d} value={d}>Last {d} days</option>)}</select></div>
+                <div className="grid stats" style={{margin:'0 0 14px'}}>
+                  <div className="stat"><span className="cap">New leads</span><strong>{analytics.leads.created}</strong><small>{analytics.leads.won} won · {analytics.leads.conversionRate==null?'—':`${Math.round(analytics.leads.conversionRate*100)}%`} conversion</small></div>
+                  <div className="stat"><span className="cap">Speed to lead</span><strong>{analytics.speedToLead.medianMinutes==null?'—':`${analytics.speedToLead.medianMinutes<1?'<1':Math.round(analytics.speedToLead.medianMinutes)} min`}</strong><small>{analytics.speedToLead.withinSlaRate==null?'No responses yet':`${Math.round(analytics.speedToLead.withinSlaRate*100)}% within 5 min`} · {analytics.speedToLead.openBreaches} overdue</small></div>
+                  <div className="stat"><span className="cap">Actions · AI / human</span><strong>{analytics.aiVsHuman.aiActions} / {analytics.aiVsHuman.humanActions}</strong><small>{Object.entries(analytics.aiVsHuman.sends||{}).map(([k,v])=>`${v} ${String(k).replace('_',' ')}`).join(' · ') || 'No messages yet'}</small></div>
+                  <div className="stat"><span className="cap">Lead workflows</span><strong>{analytics.workflows.runs}</strong><small>{analytics.workflows.succeeded} succeeded · {analytics.workflows.failed} failed</small></div>
+                </div>
+                <div className="grid two">
+                  <div><b style={{fontSize:11}}>Pipeline</b>{Object.entries(analytics.funnel).filter(([,n]:any)=>n>0).map(([st,n]:any)=>(<div className="row" key={st}><span style={{fontSize:11,textTransform:'capitalize'}}>{st}</span><b style={{fontSize:12}}>{n}</b></div>))}{!Object.values(analytics.funnel).some((n:any)=>n>0) && <div className="row"><span style={{fontSize:11,color:'#777'}}>No leads yet.</span></div>}</div>
+                  <div><b style={{fontSize:11}}>Sources</b>{analytics.sources.map((x:any)=>(<div className="row" key={x.source}><span style={{fontSize:11,textTransform:'capitalize'}}>{x.source}</span><small>{x.leads} leads · {x.won} won</small></div>))}
+                    <b style={{fontSize:11,display:'block',marginTop:12}}>Team</b>{analytics.team.map((m:any)=>(<div className="row" key={m.userId}><span style={{fontSize:11}}>{m.name}</span><small>{m.active} active · {m.won} won · {m.assigned} total</small></div>))}</div>
+                </div>
+              </div>}
               <div className="grid stats">
                 <div className="stat"><span className="cap">Leads</span><strong>{leads.length}</strong><small>{activeLeads} active</small></div>
                 <div className="stat"><span className="cap">Properties</span><strong>{properties.length}</strong><small>{properties.filter((p:any)=>String(p.status)==='available').length} available</small></div>

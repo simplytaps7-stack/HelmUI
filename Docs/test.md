@@ -958,3 +958,12 @@ Scope: `Docs/real estate/helm-agent-workspace-complete.html`, `helm-broker-princ
 | RE-M6-04 | Close: no evidence 400, future date 400, verified -> deal won with value/date, lead won, property sold, further sends blocked (lead_open), Activity logged | PASS | same |
 | RE-M6-05 | UI: booked viewing appears in Visits & Calendar "Coming up" with time | PASS | `payload_api/re_leads/ui_m6_calendar.cjs`; m6-calendar-viewing.png |
 | RE-M6-06 | Regression (match now includes new_listing) | PASS | test_re_leads 40/40, test_re_lead_tools 20/20, test_re_settings 18/18, test_re_cadence 10/10 |
+
+## RE-M7 Sales dashboard + safety evals (2026-12-20)
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| RE-M7-01 | API + web typecheck/build | PASS | exit 0 |
+| RE-M7-02 | Analytics: empty account zeros (no divide errors), created/funnel/conversion, AI vs human attribution, speed-to-lead from first contact, sources, team, workflow stats, owner isolation, bad `days` | PASS | `payload_api/re_leads/test_re_analytics.py` 11/11 |
+| RE-M7-03 | Safety evals: injection text stored as data (no stage change, nothing to attacker); opt-out blocked on direct send, cadence and viewing confirmation; lost lead blocked; kill switch blocks direct + cadence; no provider -> never sent; every stored lead message has AI disclosure + STOP; cross-owner tools 404 | PASS | `payload_api/re_leads/test_re_safety_evals.py` 16/16 |
+| RE-M7-04 | UI: Reports page shows Sales dashboard with live numbers, period select works, no page errors | PASS | `payload_api/re_leads/ui_m7_dashboard.cjs`; m7-sales-dashboard.png |
+| RE-M7-05 | Regression | PASS | test_re_leads 40/40, lead_tools 20/20, settings 18/18, cadence 10/10, deal_flow 17/17, retention check PASS, step14 32/32, step11 12/12 |

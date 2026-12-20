@@ -22,7 +22,7 @@ async function actorFor(userId: string) {
   return u;
 }
 async function logLead(userId: string, leadId: string, title: string, detail: string, extra: Record<string, unknown> = {}, status = "info") {
-  await getDb().insert(activityEntries).values({ id: newId("act"), userId, title, detail, status, taskId: null, actionId: (extra.actionId as string) ?? null, metadata: { kind: "re_lead", leadId, ...extra } } as any);
+  await getDb().insert(activityEntries).values({ id: newId("act"), userId, title, detail, status, taskId: null, actionId: (extra.actionId as string) ?? null, metadata: { kind: "re_lead", leadId, by: "ai", ...extra } } as any);
 }
 
 // ---------- capture ----------
@@ -58,7 +58,7 @@ export async function leadCapture(userId: string, input: unknown) {
   }
   const interest = b.interest ?? parsed?.interest ?? "";
   const row = await createLead(actor, { name: b.name || parsed?.name || "Unknown lead", email: validEmail, phone, interest, budget: b.budget ?? "", source: b.source ?? parsed?.source ?? "chat",
-    notes: (b.message ?? parsed?.message ?? "").slice(0, 5000) });
+    notes: (b.message ?? parsed?.message ?? "").slice(0, 5000) }, "ai");
   return { duplicate: false, lead: leadDto(row, userId), slaMinutes: LEAD_SLA_MINUTES };
 }
 
@@ -104,7 +104,7 @@ export async function leadQualify(userId: string, input: unknown) {
   const early = ["new", "contacting", "contacted"].includes(lead.stage);
   const stage = !early ? undefined : q.score >= 60 ? "qualified" as const : q.score >= 30 ? "nurturing" as const : undefined;
   const nextAction = q.score >= 60 ? "Call now and share matching properties" : q.score >= 30 ? `Nurture: ask for ${q.qualification.missing.join(", ") || "timeline"}` : "Review low-score lead (possible junk); a lost reason is needed to close it";
-  const row = await updateLead(actor, lead.id, { score: q.score, scoreReasons: q.reasons, qualification: q.qualification, nextAction, ...(stage ? { stage } : {}) });
+  const row = await updateLead(actor, lead.id, { score: q.score, scoreReasons: q.reasons, qualification: q.qualification, nextAction, ...(stage ? { stage } : {}) }, "ai");
   return { lead: leadDto(row, userId), score: q.score, priority: q.priority, reasons: q.reasons, qualification: q.qualification, stageChanged: stage ? `${lead.stage} -> ${stage}` : null };
 }
 
@@ -187,7 +187,7 @@ export async function leadSendMessage(userId: string, input: unknown, idempotenc
   catch (err: any) { out = { status: "outcome_unknown" as const, result: err?.message || "Email send outcome unknown", metadata: { outcome: "outcome_unknown" } }; }
   await getDb().update(actions).set({ status: out.status, result: out.result, error: out.status === "failed" ? out.result : null, updatedAt: new Date() }).where(and(eq(actions.id, actionId), eq(actions.status, "executing")));
   const status = mapActionStatus(out.status, out.result);
-  if (status === "sent") await updateLead(actor, lead.id, { contactState: lead.contactState === "not_attempted" ? "attempted" : lead.contactState === "connected" ? "connected" : "attempted", ...(lead.stage === "new" ? { stage: "contacting" as const } : {}) });
+  if (status === "sent") await updateLead(actor, lead.id, { contactState: lead.contactState === "not_attempted" ? "attempted" : lead.contactState === "connected" ? "connected" : "attempted", ...(lead.stage === "new" ? { stage: "contacting" as const } : {}) }, "ai");
   await logLead(lead.userId, lead.id, status === "sent" ? `Lead email accepted by provider · ${lead.name}` : `Lead email ${status} · ${lead.name}`, out.result, { send: status, channel: "email", actionId }, status === "sent" ? "done" : "info");
   return { status, channel: "email", actionId, result: out.result, delivery: "unconfirmed", guardrails };
 }
@@ -211,7 +211,7 @@ export async function leadAssign(userId: string, input: unknown) {
     const text = `${lead.interest} ${lead.notes}`.toLowerCase();
     const rule = cfg.assignRules.find((r) => text.includes(r.keyword.toLowerCase()) && (r.assignedUserId === userId || team.some((t) => t.userId === r.assignedUserId)));
     if (rule) {
-      const row = await updateLead(actor, lead.id, { assignedUserId: rule.assignedUserId === userId ? null : rule.assignedUserId });
+      const row = await updateLead(actor, lead.id, { assignedUserId: rule.assignedUserId === userId ? null : rule.assignedUserId }, "ai");
       return { lead: leadDto(row, userId), assignedUserId: row.assignedUserId, reason: `Routing rule: "${rule.keyword}"` };
     }
     if (cfg.assignMode === "owner_only") return { lead: leadDto(lead, userId), assignedUserId: null, reason: "Assignment mode owner_only; owner keeps the lead" };
@@ -222,14 +222,14 @@ export async function leadAssign(userId: string, input: unknown) {
     const pick = [...team].sort((x, y) => load(x.userId) - load(y.userId) || x.name.localeCompare(y.name))[0];
     target = pick.userId; reason = `Lowest open load (${load(pick.userId)} active leads): ${pick.name}`;
   }
-  const row = await updateLead(actor, lead.id, { assignedUserId: target });
+  const row = await updateLead(actor, lead.id, { assignedUserId: target }, "ai");
   return { lead: leadDto(row, userId), assignedUserId: target, reason };
 }
 const nextSchema = z.object({ leadId: z.string().trim().min(1), nextAction: z.string().trim().min(1).max(300), dueInHours: z.number().min(0).max(24 * 120).optional().default(24) }).strict();
 export async function leadSetNextAction(userId: string, input: unknown) {
   const b = nextSchema.parse(input);
   const actor = await actorFor(userId);
-  const row = await updateLead(actor, b.leadId, { nextAction: b.nextAction, nextFollowUpAt: new Date(Date.now() + b.dueInHours * 3600_000).toISOString() });
+  const row = await updateLead(actor, b.leadId, { nextAction: b.nextAction, nextFollowUpAt: new Date(Date.now() + b.dueInHours * 3600_000).toISOString() }, "ai");
   return { lead: leadDto(row, userId), nextAction: row.nextAction, dueAt: row.nextFollowUpAt?.toISOString() ?? null };
 }
 
@@ -314,7 +314,7 @@ export async function runLeadCadence(now = new Date(), ownerId?: string) {
       }
       cadence = { ...cadence, step: next }; outcome = `touch ${step + 1}: ${r.status}`;
     }
-    await updateLead(actor, lead.id, update);
+    await updateLead(actor, lead.id, update, "ai");
     await getDb().update(reLeads).set({ cadence }).where(eq(reLeads.id, lead.id));
     results.push({ leadId: lead.id, outcome, detail: blocked.join(", ") || r.status });
   }
@@ -340,7 +340,7 @@ export async function leadBookViewing(userId: string, input: unknown) {
   const cfg = await getLeadSettings(lead.userId);
   const id = newId("evt");
   const [ev] = await getDb().insert(calendarEventsCache).values({ id, userId, provider: "helm", providerEventId: null, calendarId: "helm", title: `Viewing: ${prop.title} · ${lead.name}`, description: lead.interest, location: prop.area, startAt: start, endAt: end, allDay: false, timezone: cfg.timezone, attendees: [lead.email].filter(Boolean), raw: { kind: "re_viewing", leadId: lead.id, propertyId: prop.id, outcome: null } } as any).returning();
-  const row = await updateLead(actor, lead.id, { ...(EARLY.includes(lead.stage) ? { stage: "viewing" as const } : {}), nextAction: `Viewing ${fmtWhen(start, cfg.timezone)}: confirm attendance, then record the outcome`, nextFollowUpAt: new Date(end.getTime() + 2 * 3600_000).toISOString() });
+  const row = await updateLead(actor, lead.id, { ...(EARLY.includes(lead.stage) ? { stage: "viewing" as const } : {}), nextAction: `Viewing ${fmtWhen(start, cfg.timezone)}: confirm attendance, then record the outcome`, nextFollowUpAt: new Date(end.getTime() + 2 * 3600_000).toISOString() }, "ai");
   await logLead(lead.userId, lead.id, `Viewing booked · ${lead.name}`, `${prop.title} · ${fmtWhen(start, cfg.timezone)}`, { viewingId: id });
   const send = b.notify ? await leadSendMessage(userId, { leadId: lead.id, subject: `Viewing confirmed: ${prop.title}`, body: `Hi ${lead.name.split(/\s+/)[0]},\n\nYour viewing of ${prop.title}${prop.area ? ` (${prop.area})` : ""} is booked for ${fmtWhen(start, cfg.timezone)}. Reply here if you need to change the time.` }, `viewing:${id}:confirm`) : null;
   return { viewing: { id: ev.id, title: ev.title, startAt: start.toISOString(), endAt: end.toISOString(), propertyId: prop.id, leadId: lead.id }, lead: leadDto(row, userId), confirmation: send ? { status: send.status, blockedBy: (send as any).blockedBy } : null };
@@ -358,7 +358,7 @@ export async function leadViewingOutcome(userId: string, input: unknown) {
   const next = b.outcome === "attended" ? { nextAction: `Viewing done${b.feedback ? ` (${b.feedback.slice(0, 120)})` : ""}: follow up on feedback or prepare an offer`, nextFollowUpAt: in24 }
     : b.outcome === "no_show" ? { nextAction: "No-show: reach out and rebook the viewing", nextFollowUpAt: in24 }
     : { nextAction: "Viewing cancelled: rebook when the client is ready", nextFollowUpAt: in24 };
-  const row = await updateLead(actor, lead.id, next);
+  const row = await updateLead(actor, lead.id, next, "ai");
   await logLead(lead.userId, lead.id, `Viewing ${b.outcome.replace("_", "-")} · ${lead.name}`, b.feedback ?? ev.title, { viewingId: ev.id });
   return { viewingId: ev.id, outcome: b.outcome, lead: leadDto(row, userId) };
 }
@@ -378,7 +378,7 @@ export async function leadRecordOffer(userId: string, input: unknown) {
   const line = `${new Date().toISOString().slice(0, 10)} offer ${b.status}: AED ${b.amountAed.toLocaleString("en-US")}${b.note ? ` (${b.note})` : ""}`;
   const [d] = await getDb().update(reDeals).set({ stage: DEAL_STAGE_FOR[b.status], valueAed: b.amountAed, ...(b.propertyId ? { propertyId: b.propertyId } : {}), notes: `${deal.notes ? `${deal.notes}\n` : ""}${line}`, updatedAt: new Date() }).where(eq(reDeals.id, deal.id)).returning();
   const stage = b.status === "accepted" ? "closing" as const : "offer" as const;
-  const row = await updateLead(actor, lead.id, { stage, nextAction: b.status === "accepted" ? "Offer accepted: coordinate closing and collect close evidence" : b.status === "rejected" ? "Offer rejected: discuss next move with the client" : "Offer in play: follow up on the response", nextFollowUpAt: new Date(Date.now() + 24 * 3600_000).toISOString() });
+  const row = await updateLead(actor, lead.id, { stage, nextAction: b.status === "accepted" ? "Offer accepted: coordinate closing and collect close evidence" : b.status === "rejected" ? "Offer rejected: discuss next move with the client" : "Offer in play: follow up on the response", nextFollowUpAt: new Date(Date.now() + 24 * 3600_000).toISOString() }, "ai");
   await logLead(lead.userId, lead.id, `Offer ${b.status} · ${lead.name}`, line, { dealId: d.id });
   return { deal: { id: d.id, stage: d.stage, valueAed: d.valueAed, notes: d.notes }, lead: leadDto(row, userId) };
 }
@@ -392,7 +392,7 @@ export async function leadCloseWon(userId: string, input: unknown) {
   const deal = await dealForLead(lead.userId, lead, b.propertyId);
   const [d] = await getDb().update(reDeals).set({ stage: "won", valueAed: b.valueAed, closedAt, ...(b.propertyId ? { propertyId: b.propertyId } : {}), notes: `${deal.notes ? `${deal.notes}\n` : ""}Closed ${closedAt.toISOString().slice(0, 10)} · AED ${b.valueAed.toLocaleString("en-US")} · evidence: ${b.evidence}`, updatedAt: new Date() }).where(eq(reDeals.id, deal.id)).returning();
   if (d.propertyId) await getDb().update(reProperties).set({ status: "sold", updatedAt: new Date() }).where(and(eq(reProperties.id, d.propertyId), eq(reProperties.userId, lead.userId)));
-  const row = await updateLead(actor, lead.id, { stage: "won", nextAction: "Won: post-close care (handover, referral ask)", nextFollowUpAt: null });
+  const row = await updateLead(actor, lead.id, { stage: "won", nextAction: "Won: post-close care (handover, referral ask)", nextFollowUpAt: null }, "ai");
   await logLead(lead.userId, lead.id, `Deal won · ${lead.name}`, `AED ${b.valueAed.toLocaleString("en-US")} · evidence: ${b.evidence}`, { dealId: d.id });
   return { deal: { id: d.id, stage: d.stage, valueAed: d.valueAed, closedAt: d.closedAt?.toISOString() ?? null, propertyId: d.propertyId }, lead: leadDto(row, userId) };
 }

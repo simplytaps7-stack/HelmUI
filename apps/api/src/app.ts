@@ -41,7 +41,7 @@ import { filesRouter } from "./routes/files.js";
 import { registerHealthRoutes } from "./routes/health.js";
 import { hydrationRouter } from "./routes/hydration.js";
 import { ideasRouter } from "./routes/ideas.js";
-import { reLeadSettingsRouter, reLeadsRouter } from "./routes/re-leads.js";
+import { reAnalyticsRouter, reLeadSettingsRouter, reLeadsRouter } from "./routes/re-leads.js";
 import { rePropertiesRouter } from "./routes/re-properties.js";
 import { reDealsRouter } from "./routes/re-deals.js";
 import { reTeamRouter } from "./routes/re-team.js";
@@ -96,6 +96,7 @@ export function createApp() {
   app.use("/v1/ideas", ideasRouter);
   app.use("/v1/re/leads", reLeadsRouter);
   app.use("/v1/re/settings", reLeadSettingsRouter);
+  app.use("/v1/re/analytics", reAnalyticsRouter);
   app.use("/v1/re/properties", rePropertiesRouter);
   app.use("/v1/re/deals", reDealsRouter);
   app.use("/v1/re/team", reTeamRouter);
