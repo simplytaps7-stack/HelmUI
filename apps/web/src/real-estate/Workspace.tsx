@@ -64,7 +64,7 @@ function IdentityEditor({store,toast}:{store:any;toast:(m:string)=>void}) {
   </div>;
 }
 
-export default function Workspace({ notify }:{ notify:(m:string)=>void }) {
+export default function Workspace() {
   const store = useStore() as any;
   const role: Role = store.workspaceRole === 'broker' ? 'broker' : 'agent';
   const broker = role === 'broker';
@@ -124,7 +124,13 @@ export default function Workspace({ notify }:{ notify:(m:string)=>void }) {
   useEffect(()=>{ if (!aiBusy) void loadAll(); },[aiBusy]);
   useEffect(()=>{ void loadWorkflows(); },[]);
 
-  const toast = (m:string) => { notify(m); setToastMsg(m); window.setTimeout(()=>setToastMsg(''), 1800); };
+  const toast = (m:string) => { setToastMsg(m); window.setTimeout(()=>setToastMsg(''), 1800); };
+  // M4 broker controls: lead automation settings (kill switch, send window, cap, assignment rules) + recent sends.
+  const [leadCfg,setLeadCfg]=useState<any>(null);
+  const [ruleDraft,setRuleDraft]=useState({keyword:'',assignedUserId:''});
+  const loadLeadCfg = async () => { try { setLeadCfg(await api.get<any>('/v1/re/settings')); } catch {} };
+  const saveLeadCfg = async (patch:any, msg='Lead automation updated.') => { try { setLeadCfg(await api.patch<any>('/v1/re/settings', patch)); toast(msg); } catch(e:any){ toast(e?.message||'Could not update lead automation.'); } };
+  useEffect(()=>{ if (page==='management') void loadLeadCfg(); },[page]);
   const go = (p:PageId) => { setPage(p); setSideOpen(false); window.scrollTo({top:0,behavior:'smooth'}); };
 
   const newLeadsWeek = leads.filter((l:any)=> (Date.now()-new Date(l.createdAt||l.updatedAt||Date.now()).getTime()) < 7*86400000).length;
@@ -623,6 +629,10 @@ export default function Workspace({ notify }:{ notify:(m:string)=>void }) {
 
             {page === 'chatactivity' && <section id="chatactivity" className="page">
               <div className="pagehead"><div><div className="eyebrow">YOUR EXECUTIVE WORK HISTORY</div><h1 className="heading">Good thinking,<br />kept close.</h1><p className="sub">Return to previous research, decisions, drafts and actions — all in one place.</p></div><div className="actions"><button className="btn light" onClick={()=>{ void loadAll(); toast('Activity refreshed.'); }}>Refresh</button></div></div>
+              <div className="panel" style={{marginBottom:18}}><div className="panel-top"><h2 className="panel-title">Chat sessions</h2><button className="btn light" onClick={async()=>{ const id = await store.newThread?.({ name:`Session ${(store.threads||[]).filter((t:any)=>!t.archived).length+1}`, select:true }); if (id) setChatOpen(true); }}>New session</button></div>
+                {(store.threads||[]).filter((t:any)=>!t.archived).slice().sort((x:any,y:any)=>String(y.updatedAt||'').localeCompare(String(x.updatedAt||''))).slice(0,20).map((t:any)=>{ const last=[...(t.messages||[])].reverse().find((m:any)=>m.text); return <div className="row" key={t.id}><div><b style={{fontSize:11}}>{t.name||t.title||'Session'}{t.id===store.threadId?' · current':''}</b><small style={{display:'block',color:'#999',fontSize:9,marginTop:4}}>{String(last?.text||'No messages yet').slice(0,110)}</small></div><span style={{display:'flex',gap:8,alignItems:'center'}}><small style={{fontSize:10,color:'#888'}}>{t.updatedAt?`${fmtDate(t.updatedAt)} ${fmtTime(t.updatedAt)}`:''}</small><button className="textlink" onClick={()=>{ store.setThreadId?.(t.id); setChatOpen(true); }}>Open</button></span></div>; })}
+                {!(store.threads||[]).length && <div className="row"><span style={{fontSize:11,color:'#777'}}>No chat sessions yet.</span></div>}
+              </div>
               <div className="panel"><div className="panel-top"><h2 className="panel-title">Chat activity</h2><span className="pill">{activity.length}</span></div>
                 {recentActivity.map((a:any,idx:number)=>(<div className="row" key={a.id||idx}><div><b style={{fontSize:11}}>{a.title||a.kind||'Activity'}</b><small style={{display:'block',color:'#999',fontSize:9,marginTop:4}}>{a.detail||a.subtitle||''}</small></div><span style={{fontSize:10,color:'#888'}}>{fmtDate(a.createdAt||a.at)} {fmtTime(a.createdAt||a.at)}</span></div>))}
                 {!recentActivity.length && <div className="row"><div><b style={{fontSize:11}}>No activity yet</b><small style={{display:'block',color:'#999',fontSize:9,marginTop:4}}>Actions you take will appear here.</small></div></div>}
@@ -679,6 +689,26 @@ export default function Workspace({ notify }:{ notify:(m:string)=>void }) {
                   <div className="row"><span>Workspace role</span><span className="pill">{broker?'Broker / Principal':'Agent'}</span></div>
                   <div className="row"><span>Brokerage profile</span><button className="textlink" onClick={()=>go('identity')}>Open identity ↗</button></div>
                   <div className="actions"><button className="btn light" onClick={async()=>{ try { await api.patch('/v1/me/preferences',{workspaceRole:'agent'}); location.reload(); } catch(e:any){ toast(e?.message||'Could not switch role.'); } }}>Agent workspace</button><button className="btn light" onClick={async()=>{ try { await api.patch('/v1/me/preferences',{workspaceRole:'broker'}); location.reload(); } catch(e:any){ toast(e?.message||'Could not switch role.'); } }}>Broker workspace</button></div>
+                </div>
+                <div className="panel" id="lead-automation" style={{gridColumn:'1 / -1'}}><div className="panel-top"><h2 className="panel-title">Lead automation</h2><span className={"pill "+(leadCfg?.settings?.paused?'peach':'green')}>{!leadCfg ? 'Loading' : leadCfg.settings.paused ? 'Paused' : 'Active'}</span></div>
+                  <p style={{fontSize:11,color:'#777',lineHeight:1.7,margin:'0 0 10px'}}>Helm runs lead work on its own. Every message first passes automatic checks: pause switch, consent/opt-out, valid contact, open lead, send window and daily cap.</p>
+                  {leadCfg && <>
+                    <div className="row"><div><b style={{fontSize:11}}>Pause all lead automation</b><small style={{display:'block',color:'#999',fontSize:9,marginTop:4}}>Stops every outgoing lead message immediately.</small></div><button className={"btn"+(leadCfg.settings.paused?'':' light')} aria-pressed={leadCfg.settings.paused} onClick={()=>saveLeadCfg({paused:!leadCfg.settings.paused}, leadCfg.settings.paused?'Lead automation resumed.':'Lead automation paused.')}>{leadCfg.settings.paused?'Resume':'Pause'}</button></div>
+                    <div className="row"><div><b style={{fontSize:11}}>Send window</b><small style={{display:'block',color:'#999',fontSize:9,marginTop:4}}>{leadCfg.settings.timezone}</small></div><span style={{display:'flex',gap:6,alignItems:'center'}}>
+                      <select className="search" style={{width:'auto',minWidth:0,flex:'none'}} aria-label="Send window start" value={leadCfg.settings.sendStartHour} onChange={e=>saveLeadCfg({sendStartHour:Number(e.target.value)})}>{Array.from({length:24},(_,h)=><option key={h} value={h}>{String(h).padStart(2,'0')}:00</option>)}</select>
+                      <span style={{fontSize:11}}>to</span>
+                      <select className="search" style={{width:'auto',minWidth:0,flex:'none'}} aria-label="Send window end" value={leadCfg.settings.sendEndHour} onChange={e=>saveLeadCfg({sendEndHour:Number(e.target.value)})}>{Array.from({length:24},(_,h)=>h+1).map(h=><option key={h} value={h}>{String(h).padStart(2,'0')}:00</option>)}</select></span></div>
+                    <div className="row"><b style={{fontSize:11}}>Max messages per lead per day</b><select className="search" style={{width:'auto',minWidth:0,flex:'none'}} aria-label="Max messages per lead per day" value={leadCfg.settings.maxSendsPer24h} onChange={e=>saveLeadCfg({maxSendsPer24h:Number(e.target.value)})}>{[1,2,3,4,5,6,8,10].map(n=><option key={n} value={n}>{n}</option>)}</select></div>
+                    <div className="row"><b style={{fontSize:11}}>New lead assignment</b><select className="search" style={{width:'auto',minWidth:0,flex:'none'}} aria-label="New lead assignment" value={leadCfg.settings.assignMode} onChange={e=>saveLeadCfg({assignMode:e.target.value})}><option value="lowest_load">Team member with fewest open leads</option><option value="owner_only">Keep with me</option></select></div>
+                    <div style={{marginTop:10}}><b style={{fontSize:11}}>Routing rules</b><small style={{display:'block',color:'#999',fontSize:9,margin:'4px 0 8px'}}>If a lead's requirement mentions the keyword, assign it to that person first.</small>
+                      {(leadCfg.settings.assignRules||[]).map((r:any,i:number)=>(<div className="row" key={i}><span style={{fontSize:11}}>"{r.keyword}" → {(leadCfg.assignees||[]).find((a:any)=>a.userId===r.assignedUserId)?.name || 'Me'}</span><button className="textlink" onClick={()=>saveLeadCfg({assignRules:leadCfg.settings.assignRules.filter((_:any,j:number)=>j!==i)})}>Remove</button></div>))}
+                      <div style={{display:'flex',gap:6,flexWrap:'wrap',alignItems:'center'}}><input className="search" style={{minWidth:0,width:220,flex:'none'}} aria-label="Rule keyword" placeholder="Keyword, e.g. Marina" value={ruleDraft.keyword} onChange={e=>setRuleDraft({...ruleDraft,keyword:e.target.value})} />
+                        <select className="search" style={{width:'auto',minWidth:0,flex:'none'}} aria-label="Rule assignee" value={ruleDraft.assignedUserId} onChange={e=>setRuleDraft({...ruleDraft,assignedUserId:e.target.value})}><option value="">Me</option>{(leadCfg.assignees||[]).map((a:any)=><option key={a.userId} value={a.userId}>{a.name}</option>)}</select>
+                        <button className="btn light" disabled={ruleDraft.keyword.trim().length<2} onClick={async()=>{ await saveLeadCfg({assignRules:[...(leadCfg.settings.assignRules||[]),{keyword:ruleDraft.keyword.trim(),assignedUserId:ruleDraft.assignedUserId||'me'}]}); setRuleDraft({keyword:'',assignedUserId:''}); }}>Add rule</button></div></div>
+                    <div style={{marginTop:14}}><b style={{fontSize:11}}>Recent lead messages</b>
+                      {(leadCfg.recentSends||[]).slice(0,6).map((a:any)=>(<div className="row" key={a.id}><div><b style={{fontSize:11}}>{a.title}</b><small style={{display:'block',color:'#999',fontSize:9,marginTop:4}}>{a.detail}</small></div><span className="pill">{a.send}</span></div>))}
+                      {!(leadCfg.recentSends||[]).length && <div className="row"><span style={{fontSize:11,color:'#777'}}>No lead messages yet.</span></div>}</div>
+                  </>}
                 </div>
                 <div className="panel"><h2 className="panel-title">Workspace activity</h2>
                   {recentActivity.slice(0,4).map((a:any,idx:number)=>(<div className="row" key={a.id||idx}><span>{a.title||a.kind||'Activity'}</span><small>{fmtDate(a.createdAt||a.at)}</small></div>))}

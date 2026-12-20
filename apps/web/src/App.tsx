@@ -28,6 +28,6 @@ export default function AppShell() {
     return <RealEstateLanding role={workspaceRole || 'broker'} onRoleChange={(r)=>void setWorkspaceRole(r).catch(()=>{})} onGoogleSignIn={signInWithGoogle} onDevSignIn={signInDev} notice={toast || ''} />;
   }
 
-  return <RealEstateWorkspace notify={(m:string)=>toast(m)} />;
+  return <RealEstateWorkspace />;
 }
 

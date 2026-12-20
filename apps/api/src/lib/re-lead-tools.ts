@@ -2,10 +2,10 @@ import { createHash } from "node:crypto";
 import { and, eq, gte, inArray, notInArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../db/client.js";
-import { actionAudits, actions, activityEntries, playbooks, playbookVersions, reLeads, reProperties, userPreferences, users } from "../db/schema.js";
+import { actionAudits, actions, activityEntries, playbooks, playbookVersions, reLeads, reProperties, users } from "../db/schema.js";
 import { cacheDel, playbookCacheKey } from "./playbook-cache.js";
 import { AppError } from "../middleware/errors.js";
-import { assignableUsers, createLead, findDuplicate, getLead, leadDto, priorityForScore, updateLead, LEAD_SLA_MINUTES } from "../routes/re-leads.js";
+import { assignableUsers, createLead, findDuplicate, getLead, getLeadSettings, leadDto, priorityForScore, updateLead, LEAD_SLA_MINUTES } from "../routes/re-leads.js";
 import { computeActionHash } from "./approval-policy.js";
 import { executeApprovedAction } from "./executors.js";
 import { newId } from "./ids.js";
@@ -13,8 +13,6 @@ import { newId } from "./ids.js";
 // Lead agent tools (M2). Autonomy policy v2: no approval clicks; every external send passes automatic guardrails first.
 // Canonical rules: Docs/real estate/lead/lead_chat.md §1 and §1.1.
 
-export const SEND_WINDOW = { tz: "Asia/Dubai", startHour: 8, endHour: 21 }; // shortcut: fixed window, move to broker settings in M4
-export const MAX_SENDS_PER_24H = 3;
 const AI_DISCLOSURE = "Sent by Helm, an AI assistant, on behalf of {agent}. Reply STOP to opt out.";
 const FINAL = new Set(["won", "lost", "dormant"]);
 
@@ -132,22 +130,22 @@ export async function leadMatchProperties(userId: string, input: unknown) {
 }
 
 // ---------- guarded send ----------
-export function localHour(d: Date, tz = SEND_WINDOW.tz) { return Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone: tz }).format(d)); }
+export function localHour(d: Date, tz: string) { return Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone: tz }).format(d)); }
 type Check = { check: string; pass: boolean; detail: string };
 export async function sendGuardrails(lead: typeof reLeads.$inferSelect, channel: string, now = new Date()): Promise<Check[]> {
-  const [prefs] = await getDb().select({ paused: userPreferences.leadAutomationPaused }).from(userPreferences).where(eq(userPreferences.userId, lead.userId)).limit(1);
+  const cfg = await getLeadSettings(lead.userId);
   const since = new Date(now.getTime() - 24 * 3600_000);
   const [{ n }] = await getDb().select({ n: sql<number>`count(*)::int` }).from(activityEntries)
     .where(and(eq(activityEntries.userId, lead.userId), gte(activityEntries.createdAt, since), sql`${activityEntries.metadata}->>'leadId' = ${lead.id}`, sql`${activityEntries.metadata}->>'send' = 'sent'`));
-  const hour = localHour(now);
+  const hour = localHour(now, cfg.timezone);
   const reachable = channel === "email" ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(lead.email) : lead.phone.replace(/\D/g, "").length >= 7;
   return [
-    { check: "kill_switch", pass: !prefs?.paused, detail: prefs?.paused ? "Lead automation paused by owner" : "Automation active" },
+    { check: "kill_switch", pass: !cfg.paused, detail: cfg.paused ? "Lead automation paused by owner" : "Automation active" },
     { check: "consent", pass: lead.consent !== "opted_out" && lead.contactState !== "opted_out", detail: lead.consent === "opted_out" || lead.contactState === "opted_out" ? "Lead opted out" : `Consent ${lead.consent}` },
     { check: "reachable", pass: reachable && lead.contactState !== "invalid", detail: reachable ? `${channel} address present` : `No valid ${channel === "email" ? "email" : "phone"}` },
     { check: "lead_open", pass: !FINAL.has(lead.stage), detail: `Stage ${lead.stage}` },
-    { check: "send_window", pass: hour >= SEND_WINDOW.startHour && hour < SEND_WINDOW.endHour, detail: `${String(hour).padStart(2, "0")}:00 ${SEND_WINDOW.tz} (allowed ${SEND_WINDOW.startHour}:00-${SEND_WINDOW.endHour}:00)` },
-    { check: "frequency_cap", pass: n < MAX_SENDS_PER_24H, detail: `${n}/${MAX_SENDS_PER_24H} sends in last 24h` },
+    { check: "send_window", pass: hour >= cfg.sendStartHour && hour < cfg.sendEndHour, detail: `${String(hour).padStart(2, "0")}:00 ${cfg.timezone} (allowed ${cfg.sendStartHour}:00-${cfg.sendEndHour}:00)` },
+    { check: "frequency_cap", pass: n < cfg.maxSendsPer24h, detail: `${n}/${cfg.maxSendsPer24h} sends in last 24h` },
   ];
 }
 function composeFirstResponse(lead: typeof reLeads.$inferSelect, agent: string) {
@@ -207,7 +205,15 @@ export async function leadAssign(userId: string, input: unknown) {
   if (lead.userId !== userId) throw new AppError({ code: "forbidden", message: "Only the lead owner can assign", status: 403, retryable: false });
   let target = b.assignedUserId ?? null; let reason = "Requested assignee";
   if (!target) {
+    const cfg = await getLeadSettings(userId);
     const team = await assignableUsers(userId);
+    const text = `${lead.interest} ${lead.notes}`.toLowerCase();
+    const rule = cfg.assignRules.find((r) => text.includes(r.keyword.toLowerCase()) && (r.assignedUserId === userId || team.some((t) => t.userId === r.assignedUserId)));
+    if (rule) {
+      const row = await updateLead(actor, lead.id, { assignedUserId: rule.assignedUserId === userId ? null : rule.assignedUserId });
+      return { lead: leadDto(row, userId), assignedUserId: row.assignedUserId, reason: `Routing rule: "${rule.keyword}"` };
+    }
+    if (cfg.assignMode === "owner_only") return { lead: leadDto(lead, userId), assignedUserId: null, reason: "Assignment mode owner_only; owner keeps the lead" };
     if (!team.length) return { lead: leadDto(lead, userId), assignedUserId: null, reason: "No active team members with a Helm login; owner keeps the lead" };
     const loads = await getDb().select({ uid: reLeads.assignedUserId, n: sql<number>`count(*)::int` }).from(reLeads)
       .where(and(eq(reLeads.userId, userId), inArray(reLeads.assignedUserId, team.map((t) => t.userId)), notInArray(reLeads.stage, [...FINAL]))).groupBy(reLeads.assignedUserId);

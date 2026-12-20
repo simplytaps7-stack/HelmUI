@@ -108,3 +108,6 @@
 .re21 .usermenu-item{display:block;width:100%;text-align:left;border:0;background:transparent;padding:10px 8px;border-radius:8px;font-size:11px;color:#4f4553;cursor:pointer}
 .re21 .usermenu-item:hover{background:#f7f2f7}
 .re21 .usermenu-item.danger{color:#8d4f52}
+
+/* Sticky sidebar must scroll when its items exceed the viewport height (laptop screens). */
+.re21 .side{overflow-y:auto}

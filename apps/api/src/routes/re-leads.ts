@@ -2,7 +2,8 @@ import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
 import { getDb } from "../db/client.js";
-import { activityEntries, reDeals, reLeads, reTeamMembers, users } from "../db/schema.js";
+import { activityEntries, reDeals, reLeads, reTeamMembers, userPreferences, users } from "../db/schema.js";
+import { getOrCreatePreferences } from "./shell.js";
 import { newId } from "../lib/ids.js";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError, validateBody } from "../middleware/errors.js";
@@ -190,5 +191,52 @@ reLeadsRouter.delete("/:id", requireAuth, async (req, res, next) => {
     if (!row) throw notFound();
     await logActivity(userId, `Lead removed · ${row.name}`, "", row.id);
     res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+// ---------- Lead automation settings (M4 broker controls; read by guardrails + auto-assign) ----------
+export const DEFAULT_LEAD_SETTINGS = { timezone: "Asia/Dubai", sendStartHour: 8, sendEndHour: 21, maxSendsPer24h: 3, assignMode: "lowest_load" as "lowest_load" | "owner_only", assignRules: [] as { keyword: string; assignedUserId: string }[] };
+export type LeadSettings = typeof DEFAULT_LEAD_SETTINGS;
+const validTz = (tz: string) => { try { new Intl.DateTimeFormat("en-GB", { timeZone: tz }); return true; } catch { return false; } };
+const settingsSchema = z.object({
+  paused: z.boolean().optional(),
+  timezone: z.string().trim().max(64).refine(validTz, "Unknown time zone").optional(),
+  sendStartHour: z.number().int().min(0).max(23).optional(),
+  sendEndHour: z.number().int().min(1).max(24).optional(),
+  maxSendsPer24h: z.number().int().min(1).max(20).optional(),
+  assignMode: z.enum(["lowest_load", "owner_only"]).optional(),
+  assignRules: z.array(z.object({ keyword: z.string().trim().min(2).max(60), assignedUserId: z.string().trim().min(1).max(64) }).strict()).max(20).optional(),
+}).strict();
+export async function getLeadSettings(ownerId: string): Promise<LeadSettings & { paused: boolean }> {
+  const p = await getOrCreatePreferences(ownerId);
+  return { ...DEFAULT_LEAD_SETTINGS, ...(p.leadSettings as Partial<LeadSettings>), paused: p.leadAutomationPaused === true };
+}
+export const reLeadSettingsRouter = Router();
+async function settingsPayload(userId: string) {
+  const sends = await getDb().select().from(activityEntries)
+    .where(and(eq(activityEntries.userId, userId), sql`${activityEntries.metadata}->>'kind' = 're_lead'`, sql`${activityEntries.metadata}->>'send' is not null`))
+    .orderBy(desc(activityEntries.createdAt)).limit(20);
+  return { settings: await getLeadSettings(userId), assignees: await assignableUsers(userId),
+    recentSends: sends.map((a) => ({ id: a.id, title: a.title, detail: a.detail, send: (a.metadata as any).send, channel: (a.metadata as any).channel ?? null, leadId: (a.metadata as any).leadId, createdAt: a.createdAt.toISOString() })) };
+}
+reLeadSettingsRouter.get("/", requireAuth, async (req, res, next) => {
+  try { res.json(await settingsPayload(req.user!.id)); } catch (e) { next(e); }
+});
+reLeadSettingsRouter.patch("/", requireAuth, validateBody(settingsSchema), async (req, res, next) => {
+  try {
+    const userId = req.user!.id; const { paused, ...b } = req.body as z.infer<typeof settingsSchema>;
+    if (b.assignRules) b.assignRules = b.assignRules.map((r) => (r.assignedUserId === "me" ? { ...r, assignedUserId: userId } : r));
+    const cur = await getLeadSettings(userId);
+    const { paused: _p, ...curStored } = cur;
+    const merged = { ...curStored, ...b };
+    if (merged.sendStartHour >= merged.sendEndHour) throw rule("invalid_send_window", "Send window start must be before end");
+    if (b.assignRules?.length) {
+      const ok = new Set([userId, ...(await assignableUsers(userId)).map((u) => u.userId)]);
+      const bad = b.assignRules.filter((r) => !ok.has(r.assignedUserId));
+      if (bad.length) throw rule("invalid_assignee", "Rule assignee must be you or an active team member with a Helm login", { bad });
+    }
+    await getDb().update(userPreferences).set({ leadSettings: merged, ...(paused !== undefined ? { leadAutomationPaused: paused } : {}), updatedAt: new Date() }).where(eq(userPreferences.userId, userId));
+    if (paused !== undefined && paused !== cur.paused) await getDb().insert(activityEntries).values({ id: newId("act"), userId, title: paused ? "Lead automation paused" : "Lead automation resumed", detail: "Kill switch", status: "info", taskId: null, actionId: null, metadata: { kind: "re_lead_settings" } } as any);
+    res.json(await settingsPayload(userId));
   } catch (e) { next(e); }
 });

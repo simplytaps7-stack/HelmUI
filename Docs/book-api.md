@@ -314,3 +314,9 @@ UI follow-up (2026-12-08): Node detail panel now includes action/input, executio
 | `lead_assign` / `lead_set_next_action` | lowest-load active member or owner keeps; next action + due | same |
 | `PATCH /v1/me/preferences` | `leadAutomationPaused` boolean (kill switch) | same |
 | Chat `run A1 ...` / `/workflow A1 ...` | installs + runs "A1 New Lead Intake" (6 api steps) | same |
+
+### RE-M4 - Lead automation settings (2026-12-20)
+| Endpoint | Behaviour | Evidence |
+|---|---|---|
+| `GET /v1/re/settings` | `{settings{timezone,sendStartHour,sendEndHour,maxSendsPer24h,assignMode,assignRules[],paused}, assignees[], recentSends[]}` | test_re_settings 18/18 |
+| `PATCH /v1/re/settings` | partial update; `400 invalid_send_window`, `400 invalid_assignee`, zod 400 for bad tz/cap; `assignedUserId:"me"` resolves to caller; pause changes logged to Activity | same |

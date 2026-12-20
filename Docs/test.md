@@ -931,3 +931,11 @@ Scope: `Docs/real estate/helm-agent-workspace-complete.html`, `helm-broker-princ
 | RE-M3-05 | Dashboard reloads after reply (My active leads 0 -> 1 without refresh); no page errors | PASS | same script |
 | RE-M3-06 | Regression | PASS | test_re_lead_tools 20/20, step14 32/32. step9 14/28: browser-worker/desktop services not running in this container (503), unrelated |
 | RE-M3-P01 | Physical UI sign-off of dock card + toggle | PASS | user sign-off 2026-12-20 ("All is completed") |
+
+## RE-M4 Broker controls + session history (2026-12-20)
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| RE-M4-01 | Migration 0030; API + web typecheck/build | PASS | exit 0 |
+| RE-M4-02 | Settings API: defaults, validation (window order, time zone, cap, rule assignee), send-window guardrail follows settings, pause via settings + Activity log, recent sends, keyword routing (member + "me"), owner_only and lowest_load modes, per-owner isolation | PASS | `payload_api/re_leads/test_re_settings.py` 18/18 |
+| RE-M4-03 | UI: pause/resume, cap change, add rule persisted server-side; Chat sessions panel lists threads; no page errors | PASS | `payload_api/re_leads/ui_m4_controls.cjs`; screenshots m4-lead-automation.png, m4-chat-sessions.png |
+| RE-M4-04 | Regression | PASS | test_re_leads 40/40, test_re_lead_tools 20/20 |
