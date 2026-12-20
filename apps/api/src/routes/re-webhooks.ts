@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { Router } from "express";
+import express, { Router } from "express";
 import { env } from "../config/env.js";
-import { recordInbound, recordWhatsappStatus } from "../lib/re-lead-tools.js";
+import { handleTelegramUpdate, recordInbound, twilioConfigured, recordWhatsappStatus } from "../lib/re-lead-tools.js";
 
 // M8: WhatsApp Cloud API webhook (Meta). Unauthenticated by design; trust comes from the app-secret signature on every POST.
 export const reWebhooksRouter = Router();
@@ -31,5 +31,29 @@ reWebhooksRouter.post("/whatsapp", async (req: any, res, next) => {
       if (typeof m?.from === "string" && typeof text === "string" && m?.id) results.push(...(await recordInbound("whatsapp", m.from, text, `wa:${m.id}`)));
     }
     res.json({ ok: true, results }); // 200 even for unknown senders so Meta does not retry forever
+  } catch (e) { next(e); }
+});
+
+// M21: Telegram Bot API webhook (setWebhook with secret_token). Trust comes from the secret header Telegram echoes on every update.
+reWebhooksRouter.post("/telegram", async (req: any, res, next) => {
+  try {
+    if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_WEBHOOK_SECRET) return res.status(503).json({ error: { code: "not_configured", message: "Telegram webhook is not configured" } });
+    const got = Buffer.from(String(req.get("x-telegram-bot-api-secret-token") ?? "")), want = Buffer.from(env.TELEGRAM_WEBHOOK_SECRET);
+    if (got.length !== want.length || !timingSafeEqual(got, want)) return res.status(401).json({ error: { code: "invalid_secret", message: "Invalid webhook secret" } });
+    res.json({ ok: true, results: await handleTelegramUpdate(req.body) }); // 200 for ignored updates so Telegram does not retry
+  } catch (e) { next(e); }
+});
+
+// M22: Twilio inbound SMS (form-encoded). Trust: X-Twilio-Signature = base64 HMAC-SHA1(auth token, public URL + sorted params).
+reWebhooksRouter.post("/sms", express.urlencoded({ extended: false, limit: "64kb" }), async (req: any, res, next) => {
+  try {
+    if (!twilioConfigured()) return res.status(503).json({ error: { code: "not_configured", message: "SMS webhook is not configured" } });
+    const url = `${(env.API_PUBLIC_URL?.trim() || `http://localhost:${env.PORT}`).replace(/\/$/, "")}/v1/re/webhooks/sms`;
+    const params = req.body && typeof req.body === "object" ? req.body as Record<string, string> : {};
+    const want = Buffer.from(createHmac("sha1", env.TWILIO_AUTH_TOKEN!).update(url + Object.keys(params).sort().map((k) => k + params[k]).join("")).digest("base64"));
+    const got = Buffer.from(String(req.get("x-twilio-signature") ?? ""));
+    if (want.length !== got.length || !timingSafeEqual(want, got)) return res.status(401).json({ error: { code: "invalid_signature", message: "Invalid webhook signature" } });
+    if (params.From && typeof params.Body === "string" && params.MessageSid) await recordInbound("sms", params.From, params.Body, `sms:${params.MessageSid}`);
+    res.type("text/xml").send("<Response/>"); // replies go out through the REST API with guardrails, not TwiML
   } catch (e) { next(e); }
 });

@@ -2,7 +2,7 @@ import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
 import { getDb } from "../db/client.js";
-import { activityEntries, playbooks, reDeals, reLeads, reTeamMembers, userPreferences, users, workflowRuns } from "../db/schema.js";
+import { activityEntries, playbooks, reDeals, reLeads, reProperties, reTeamMembers, userPreferences, users, workflowRuns } from "../db/schema.js";
 import { getOrCreatePreferences } from "./shell.js";
 import { newId } from "../lib/ids.js";
 import { requireAuth } from "../middleware/auth.js";
@@ -55,7 +55,7 @@ const digits = (s: string) => s.replace(/\D/g, "");
 
 export function leadDto(r: LeadRow, actorId?: string) {
   return { id: r.id, ownerUserId: r.userId, assignedUserId: r.assignedUserId ?? null, access: actorId && r.userId !== actorId ? "assignee" : "owner",
-    name: r.name, email: r.email, phone: r.phone, interest: r.interest, budget: r.budget, source: r.source, stage: r.stage, notes: r.notes,
+    name: r.name, email: r.email, phone: r.phone, telegramLinked: Boolean(r.telegramChatId), interest: r.interest, budget: r.budget, source: r.source, stage: r.stage, notes: r.notes,
     priority: r.priority, contactState: r.contactState, consent: r.consent, score: r.score ?? null, scoreReasons: r.scoreReasons, qualification: r.qualification,
     nextAction: r.nextAction, lostReason: r.lostReason, cadence: r.cadence,
     slaDueAt: r.slaDueAt?.toISOString() ?? null, firstResponseAt: r.firstResponseAt?.toISOString() ?? null, lastContactAt: r.lastContactAt?.toISOString() ?? null,
@@ -70,15 +70,19 @@ const rule = (code: string, message: string, details?: unknown) => new AppError(
 
 // Owners whose team lists this actor as an active member (team login link = matching email).
 // shortcut: membership is by email match set by the owner, no invite-accept step; add an accept flow before multi-tenant production.
-async function memberOfOwners(actor: Actor): Promise<string[]> {
+async function memberships(actor: Actor) {
   if (!actor.email) return [];
-  const rows = await getDb().select({ userId: reTeamMembers.userId }).from(reTeamMembers)
+  const rows = await getDb().select({ userId: reTeamMembers.userId, access: reTeamMembers.access }).from(reTeamMembers)
     .where(and(sql`lower(${reTeamMembers.email}) = lower(${actor.email})`, eq(reTeamMembers.status, "active")));
-  return [...new Set(rows.map((r) => r.userId))].filter((id) => id !== actor.id);
+  return rows.filter((r) => r.userId !== actor.id);
 }
+async function memberOfOwners(actor: Actor): Promise<string[]> { return [...new Set((await memberships(actor)).map((r) => r.userId))]; }
+// Brokers whose whole lead book this user manages (team access "manager").
+export async function managedOwners(actor: Actor): Promise<string[]> { return [...new Set((await memberships(actor)).filter((r) => r.access === "manager").map((r) => r.userId))]; }
 async function visibleWhere(actor: Actor) {
-  const owners = await memberOfOwners(actor);
-  return owners.length ? or(eq(reLeads.userId, actor.id), and(eq(reLeads.assignedUserId, actor.id), inArray(reLeads.userId, owners))) : eq(reLeads.userId, actor.id);
+  const owners = await memberOfOwners(actor), managed = await managedOwners(actor);
+  if (!owners.length) return eq(reLeads.userId, actor.id);
+  return or(eq(reLeads.userId, actor.id), and(eq(reLeads.assignedUserId, actor.id), inArray(reLeads.userId, owners)), managed.length ? inArray(reLeads.userId, managed) : undefined);
 }
 export async function listLeads(actor: Actor) {
   return getDb().select().from(reLeads).where(await visibleWhere(actor)).orderBy(desc(reLeads.lastActivityAt)).limit(500);
@@ -125,7 +129,21 @@ async function fireRules(ownerId: string, leadId: string, event: (typeof RULE_EV
   const { runAutomationRules } = await import("../lib/re-lead-tools.js"); // lazy: re-lead-tools imports this module
   return runAutomationRules(ownerId, leadId, event, ctx);
 }
+// CRM sync is best effort from here: queueing never fails the lead write itself (the job retries delivery).
+const crmSync = (ownerId: string, leadId: string, event: "lead.created" | "lead.updated" | "lead.deleted", at: Date) =>
+  import("../lib/re-crm-sync.js").then((m) => m.queueCrmSync(ownerId, leadId, event, at)).catch(() => null);
 const reread = async (id: string) => (await getDb().select().from(reLeads).where(eq(reLeads.id, id)).limit(1))[0];
+// First-response SLA counts business time: outside the send window / work days the clock starts at the next opening.
+// shortcut: steps in whole UTC hours, so zones with :30 offsets open at :30 and a 5-minute SLA may end just after closing; use minute steps if that matters.
+export function slaDueFrom(now: Date, cfg: { timezone: string; sendStartHour: number; sendEndHour: number; workDays?: number[] }) {
+  const days = cfg.workDays?.length ? cfg.workDays : [0, 1, 2, 3, 4, 5, 6];
+  const fmt = new Intl.DateTimeFormat("en-US", { hour: "2-digit", hourCycle: "h23", weekday: "short", timeZone: cfg.timezone });
+  const open = (d: Date) => { const p = Object.fromEntries(fmt.formatToParts(d).map((x) => [x.type, x.value])); const h = Number(p.hour);
+    return days.includes(["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(p.weekday)) && h >= cfg.sendStartHour && h < cfg.sendEndHour; };
+  let t = now;
+  for (let i = 0; i < 24 * 8 && !open(t); i++) t = new Date(Math.floor(t.getTime() / 3_600_000) * 3_600_000 + 3_600_000);
+  return new Date(t.getTime() + LEAD_SLA_MINUTES * 60_000);
+}
 export async function createLead(actor: Actor, b: LeadCreate, by: By = "human", opts: { rules?: boolean } = {}) {
   const dup = await findDuplicate(actor.id, b.email, b.phone);
   if (dup) throw new AppError({ code: "duplicate_lead", message: `Lead already exists: ${dup.name}`, status: 409, retryable: false, details: { existingId: dup.id } });
@@ -138,8 +156,9 @@ export async function createLead(actor: Actor, b: LeadCreate, by: By = "human", 
     source: b.source ?? "manual", stage: b.stage ?? "new", notes: b.notes ?? "", nextFollowUpAt: b.nextFollowUpAt ? new Date(b.nextFollowUpAt) : null,
     assignedUserId: b.assignedUserId ?? null, contactState: b.contactState ?? "not_attempted", consent: b.consent ?? "unknown", score: b.score ?? null, priority: priorityForScore(b.score),
     scoreReasons: b.scoreReasons ?? [], qualification: b.qualification ?? {}, nextAction: b.nextAction ?? "", lostReason: b.lostReason ?? "",
-    slaDueAt: new Date(now.getTime() + LEAD_SLA_MINUTES * 60_000), ...set }).returning();
+    slaDueAt: slaDueFrom(now, await getLeadSettings(actor.id)), ...set }).returning();
   await logActivity(actor.id, `New lead · ${row.name}`, row.interest || "Lead added", row.id, by);
+  await crmSync(row.userId, row.id, "lead.created", row.updatedAt);
   if (opts.rules !== false && (await fireRules(actor.id, row.id, "lead_created"))) return reread(row.id);
   return row;
 }
@@ -148,8 +167,9 @@ const ASSIGNEE_FIELDS = new Set(["stage", "notes", "nextFollowUpAt", "contactSta
 export async function updateLead(actor: Actor, id: string, b: LeadUpdate, by: By = "human", opts: { rules?: boolean } = {}) {
   const prev = await getLead(actor, id);
   if (prev.userId !== actor.id) {
-    const blocked = Object.keys(b).filter((k) => !ASSIGNEE_FIELDS.has(k));
-    if (blocked.length) throw new AppError({ code: "forbidden", message: `Assignee cannot change: ${blocked.join(", ")}`, status: 403, retryable: false });
+    const manager = (await managedOwners(actor)).includes(prev.userId); // managers may also reassign; contact details and ownership stay with the broker
+    const blocked = Object.keys(b).filter((k) => !ASSIGNEE_FIELDS.has(k) && !(manager && k === "assignedUserId"));
+    if (blocked.length) throw new AppError({ code: "forbidden", message: `${manager ? "Manager" : "Assignee"} cannot change: ${blocked.join(", ")}`, status: 403, retryable: false });
   }
   if (b.assignedUserId !== undefined) await checkAssignee(prev.userId, b.assignedUserId);
   if (b.email !== undefined || b.phone !== undefined) {
@@ -164,6 +184,7 @@ export async function updateLead(actor: Actor, id: string, b: LeadUpdate, by: By
   if (b.score !== undefined) set.priority = priorityForScore(b.score);
   contactSideEffects(set, prev, b.contactState, now);
   const [row] = await getDb().update(reLeads).set(set).where(eq(reLeads.id, prev.id)).returning();
+  await crmSync(row.userId, row.id, "lead.updated", row.updatedAt);
   if (b.stage && b.stage !== prev.stage) await logActivity(prev.userId, `Lead stage · ${row.name}`, `${prev.stage} → ${row.stage}${row.stage === "lost" ? ` (${row.lostReason})` : ""}`, row.id, by);
   if (b.assignedUserId !== undefined && b.assignedUserId !== prev.assignedUserId) await logActivity(prev.userId, `Lead assigned · ${row.name}`, b.assignedUserId ? `to ${b.assignedUserId}` : "unassigned", row.id, by);
   if (opts.rules !== false && b.stage && b.stage !== prev.stage && (await fireRules(prev.userId, row.id, "stage_changed", { stage: row.stage }))) return reread(row.id);
@@ -257,12 +278,13 @@ reLeadsRouter.delete("/:id", requireAuth, async (req, res, next) => {
     const [row] = await getDb().delete(reLeads).where(and(eq(reLeads.id, String(req.params.id)), eq(reLeads.userId, userId))).returning();
     if (!row) throw notFound();
     await logActivity(userId, `Lead removed · ${row.name}`, "", row.id);
+    await crmSync(userId, row.id, "lead.deleted", new Date());
     res.json({ ok: true });
   } catch (e) { next(e); }
 });
 
 // ---------- Lead automation settings (M4 broker controls; read by guardrails + auto-assign) ----------
-export const DEFAULT_LEAD_SETTINGS = { timezone: "Asia/Dubai", sendStartHour: 8, sendEndHour: 21, maxSendsPer24h: 3, assignMode: "lowest_load" as "lowest_load" | "owner_only", assignRules: [] as { keyword: string; assignedUserId: string }[], whatsappTemplate: null as { name: string; language: string } | null, automationRules: [] as AutomationRule[] };
+export const DEFAULT_LEAD_SETTINGS = { timezone: "Asia/Dubai", sendStartHour: 8, sendEndHour: 21, workDays: [0, 1, 2, 3, 4, 5, 6] as number[] /* 0=Sun; business hours = send window on these days */, crmWebhookUrl: null as string | null, crmWebhookSecret: null as string | null, maxSendsPer24h: 3, assignMode: "lowest_load" as "lowest_load" | "owner_only", assignRules: [] as { keyword: string; assignedUserId: string }[], whatsappTemplate: null as { name: string; language: string } | null, automationRules: [] as AutomationRule[] };
 export type LeadSettings = typeof DEFAULT_LEAD_SETTINGS;
 // M13 owner-defined rules: when <event> [matching] then <action>. Run by Helm (by "ai"), in order, after the built-in logic; rule actions never trigger further rules.
 export const RULE_EVENTS = ["lead_created", "stage_changed", "reply_intent"] as const;
@@ -290,6 +312,8 @@ const settingsSchema = z.object({
   timezone: z.string().trim().max(64).refine(validTz, "Unknown time zone").optional(),
   sendStartHour: z.number().int().min(0).max(23).optional(),
   sendEndHour: z.number().int().min(1).max(24).optional(),
+  workDays: z.array(z.number().int().min(0).max(6)).min(1).max(7).optional(),
+  crmWebhookUrl: z.string().trim().max(500).nullable().optional(),
   maxSendsPer24h: z.number().int().min(1).max(20).optional(),
   assignMode: z.enum(["lowest_load", "owner_only"]).optional(),
   assignRules: z.array(z.object({ keyword: z.string().trim().min(2).max(60), assignedUserId: z.string().trim().min(1).max(64) }).strict()).max(20).optional(),
@@ -307,8 +331,10 @@ async function settingsPayload(userId: string) {
     .where(and(eq(activityEntries.userId, userId), sql`${activityEntries.metadata}->>'kind' = 're_lead'`, sql`${activityEntries.metadata}->>'send' is not null`))
     .orderBy(desc(activityEntries.createdAt)).limit(20);
   // What can really deliver right now (email still needs the user's own Gmail connection; voice has no provider yet).
-  const channels = { email: env.COMPOSIO_API_KEY ? "gmail_connector" : "not_configured", whatsapp: env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID ? "configured" : "not_configured", inboundWhatsapp: env.WHATSAPP_APP_SECRET ? "configured" : "not_configured", voice: "not_configured" };
-  return { settings: await getLeadSettings(userId), assignees: await assignableUsers(userId), channels,
+  const channels = { email: env.COMPOSIO_API_KEY ? "gmail_connector" : "not_configured", whatsapp: env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID ? "configured" : "not_configured", inboundWhatsapp: env.WHATSAPP_APP_SECRET ? "configured" : "not_configured", voice: env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN && env.TWILIO_FROM_NUMBER ? "configured" : "not_configured", sms: env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN && env.TWILIO_FROM_NUMBER ? "configured" : "not_configured",
+    telegram: env.TELEGRAM_BOT_TOKEN ? "configured" : "not_configured", inboundTelegram: !env.TELEGRAM_BOT_TOKEN ? "not_configured" : env.TELEGRAM_WEBHOOK_SECRET ? "webhook" : "polling" };
+  const { telegramLink } = await import("../lib/re-lead-tools.js"); // lazy: re-lead-tools imports this module
+  return { settings: await getLeadSettings(userId), assignees: await assignableUsers(userId), channels, telegramLink: telegramLink("o", userId),
     recentSends: sends.map((a) => ({ id: a.id, title: a.title, detail: a.detail, send: (a.metadata as any).send, channel: (a.metadata as any).channel ?? null, leadId: (a.metadata as any).leadId, createdAt: a.createdAt.toISOString() })) };
 }
 reLeadSettingsRouter.get("/", requireAuth, async (req, res, next) => {
@@ -339,6 +365,9 @@ reLeadSettingsRouter.patch("/", requireAuth, validateBody(settingsSchema), async
     const cur = await getLeadSettings(userId);
     const { paused: _p, ...curStored } = cur;
     const merged = { ...curStored, ...b };
+    if (b.crmWebhookUrl) { const { crmUrlProblem, newCrmSecret } = await import("../lib/re-crm-sync.js"); const bad = crmUrlProblem(b.crmWebhookUrl);
+      if (bad) throw rule("invalid_crm_url", `CRM webhook URL ${bad}`); if (!merged.crmWebhookSecret) merged.crmWebhookSecret = newCrmSecret(); }
+    if (b.crmWebhookUrl === null) merged.crmWebhookSecret = null;
     if (merged.sendStartHour >= merged.sendEndHour) throw rule("invalid_send_window", "Send window start must be before end");
     if (b.assignRules?.length) {
       const ok = new Set([userId, ...(await assignableUsers(userId)).map((u) => u.userId)]);
@@ -390,9 +419,20 @@ export async function leadAnalytics(me: Actor, daysIn: number) {
       .where(and(eq(activityEntries.userId, me.id), sql`${activityEntries.metadata}->>'by' = 'ai'`, sql`${activityEntries.metadata}->>'leadId' in (${sql.join(leadIds.map((id) => sql`${id}`), sql`, `)})`))).map((r) => r.leadId) : []);
     const sum = (ds: typeof wonDeals) => ds.reduce((t, d) => t + (d.valueAed ?? 0), 0);
     const aiDeals = wonDeals.filter((d) => d.leadId && touched.has(d.leadId));
+    // M22 broker area view: per listing area, stock vs open demand vs deals (areas come from the owner's own listings; no geocoding/map tiles).
+    const props = await getDb().select({ id: reProperties.id, area: reProperties.area, status: reProperties.status }).from(reProperties).where(eq(reProperties.userId, me.id)).limit(2000);
+    const dealRows = await getDb().select({ propertyId: reDeals.propertyId, stage: reDeals.stage }).from(reDeals).where(eq(reDeals.userId, me.id)).limit(5000);
+    const openLeads = all.filter((l) => l.userId === me.id && !["won", "lost", "dormant"].includes(l.stage));
+    const areas = [...new Set(props.map((p) => p.area.trim()).filter(Boolean))].map((area) => {
+      const ids = new Set(props.filter((p) => p.area.trim() === area).map((p) => p.id)); const key = area.toLowerCase();
+      const ds = dealRows.filter((d) => d.propertyId && ids.has(d.propertyId));
+      return { area, listings: ids.size, available: props.filter((p) => ids.has(p.id) && p.status === "available").length,
+        activeLeads: openLeads.filter((l) => `${l.interest} ${l.notes}`.toLowerCase().includes(key)).length,
+        openDeals: ds.filter((d) => !["won", "lost"].includes(d.stage)).length, wonDeals: ds.filter((d) => d.stage === "won").length };
+    }).sort((x, y) => y.activeLeads - x.activeLeads || y.listings - x.listings).slice(0, 12);
     const revenue = { wonDeals: wonDeals.length, wonValueAed: sum(wonDeals), aiTouchedDeals: aiDeals.length, aiTouchedValueAed: sum(aiDeals), aiTouchedShare: wonDeals.length ? aiDeals.length / wonDeals.length : null };
     return { days, leads: { created: recent.length, won, conversionRate: recent.length ? won / recent.length : null, active: all.filter((l) => !["won", "lost", "dormant"].includes(l.stage)).length },
-      funnel,
+      funnel, areas,
       speedToLead: { responded: responses.length, medianMinutes: median(responses), withinSlaRate: responses.length ? responses.filter((m) => m <= LEAD_SLA_MINUTES).length / responses.length : null,
         openBreaches: all.filter((l) => !l.firstResponseAt && l.slaDueAt && l.slaDueAt.getTime() < now && !["won", "lost", "dormant"].includes(l.stage)).length },
       aiVsHuman: { aiActions: by("ai"), humanActions: by("human"), sends },

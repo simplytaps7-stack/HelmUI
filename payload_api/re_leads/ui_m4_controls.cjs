@@ -13,7 +13,7 @@ const { chromium } = require('playwright');
   await panel.getByRole('button', { name: 'Pause' }).click(); await p.waitForTimeout(800);
   console.log('status after pause:', await panel.locator('.pill').first().innerText());
   await panel.getByLabel('Max messages per lead per day').selectOption('2'); await p.waitForTimeout(600);
-  await panel.getByLabel('Rule keyword').fill('Marina'); await panel.getByRole('button', { name: 'Add rule' }).click(); await p.waitForTimeout(800);
+  await panel.getByLabel('Rule keyword', { exact: true }).fill('Marina'); await panel.getByRole('button', { name: 'Add rule' }).click(); await p.waitForTimeout(800);
   console.log('rules:', (await panel.innerText()).match(/"Marina" → \w+/)?.[0]);
   await panel.screenshot({ path: `${S}/m4-lead-automation.png` });
   const s = await (await ctx.request.get(`${B}/v1/re/settings`)).json(); console.log('server:', JSON.stringify({ paused: s.settings.paused, cap: s.settings.maxSendsPer24h, rules: s.settings.assignRules.length }));

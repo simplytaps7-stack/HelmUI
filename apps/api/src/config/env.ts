@@ -29,6 +29,17 @@ const EnvSchema = z.object({
   WHATSAPP_APP_SECRET: z.string().optional(),
   WHATSAPP_VERIFY_TOKEN: z.string().optional(),
   WHATSAPP_API_BASE: z.string().default("https://graph.facebook.com/v21.0"),
+  // Telegram Bot API. Unset = Telegram sends report not_configured. Inbound: webhook (secret header) or worker polling when no webhook is set.
+  TELEGRAM_BOT_TOKEN: z.string().optional(),
+  TELEGRAM_BOT_USERNAME: z.string().optional(),
+  TELEGRAM_WEBHOOK_SECRET: z.string().optional(),
+  TELEGRAM_POLL: z.enum(["true", "false"]).optional(),
+  TELEGRAM_API_BASE: z.string().default("https://api.telegram.org"),
+  // Twilio (SMS + click-to-call). Unset = SMS/voice report not_configured. Inbound SMS webhook signature is checked against API_PUBLIC_URL.
+  TWILIO_ACCOUNT_SID: z.string().optional(),
+  TWILIO_AUTH_TOKEN: z.string().optional(),
+  TWILIO_FROM_NUMBER: z.string().optional(),
+  TWILIO_API_BASE: z.string().default("https://api.twilio.com/2010-04-01"),
   APP_WEB_URL: z.string().default("http://localhost:5173"),
   API_PUBLIC_URL: z.string().optional(),
   GOOGLE_CLIENT_ID: z.string().optional(),

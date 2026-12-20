@@ -14,14 +14,14 @@ const { chromium } = require('playwright');
   const card = p.locator('[data-testid="workflow-run-card"]').first(); await card.waitFor({ timeout: 30000 });
   for (let i = 0; i < 40; i++) { if (/succeeded 6\/6|failed/.test(await card.innerText())) break; await p.waitForTimeout(1000); }
   await card.locator('[data-testid="live-audit"] summary').click(); await p.waitForTimeout(1500);
-  const panel = card.locator('[role="tabpanel"]'); const out = {};
+  const panel = card.locator('[role="tabpanel"]'); const out = {}, full = {};
   for (const t of ['Timeline', 'Tools', 'Models', 'Approvals', 'Safety', 'Audit', 'Self-improvement']) {
     await card.locator('[role="tab"]', { hasText: new RegExp(`^${t}$`) }).click(); await p.waitForTimeout(400);
-    out[t] = (await panel.innerText()).replace(/\s+/g, ' ').slice(0, 140);
+    full[t] = (await panel.innerText()).replace(/\s+/g, ' '); out[t] = full[t].slice(0, 140);
     if (t === 'Timeline' || t === 'Safety') { await panel.scrollIntoViewIfNeeded(); await p.waitForTimeout(300); await p.locator('.ai-dock').screenshot({ path: `${S}/m19-live-audit-${t.toLowerCase()}.png` }); }
   }
   console.log(JSON.stringify(out, null, 1));
-  console.log('timeline has run.succeeded:', out.Timeline.includes('run.succeeded'), '| tools show lead_capture:', out.Tools.includes('lead_capture'), '| safety shows consent check:', /consent/.test(out.Safety), '| audit shows run id:', /wfr_/.test(out.Audit));
+  console.log('timeline has run.succeeded:', full.Timeline.includes('run.succeeded'), '| tools show lead_capture:', out.Tools.includes('lead_capture'), '| safety shows consent check:', /consent/.test(out.Safety), '| audit shows run id:', /wfr_/.test(out.Audit));
   console.log('aria tabs:', await card.locator('[role="tab"][aria-selected="true"]').count() === 1);
   console.log('pageerrors', errs); await b.close();
 })();

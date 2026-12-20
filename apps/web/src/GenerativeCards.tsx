@@ -48,7 +48,7 @@ export function UiCardView({ card, messageId }: { card: UiCard; messageId: strin
       {card.title && <div style={{fontWeight:600}}>{card.title}</div>}
       <div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}>
         <thead><tr>{card.columns.map(c=><th key={c} style={{textAlign:'left',padding:'6px 8px',borderBottom:'1px solid var(--line)'}}>{c}</th>)}</tr></thead>
-        <tbody>{card.rows.map((r,i)=><tr key={i}>{r.map((cell,j)=><td key={j} style={{padding:'6px 8px',borderBottom:'1px solid var(--line-soft,var(--line))'}}>{String(cell ?? '')}</td>)}</tr>)}</tbody>
+        <tbody>{card.rows.map((r,i)=><tr key={i}>{r.map((cell,j)=><td key={j} style={{padding:'6px 8px',borderBottom:'1px solid var(--line-soft,var(--line))',overflowWrap:'anywhere'}}>{String(cell ?? '')}</td>)}</tr>)}</tbody>
       </table></div>
     </Card>;
   }
@@ -163,7 +163,7 @@ function WorkflowRunCard({ runId, title }: { runId: string; title: string }) {
 }
 
 // lead_chat.md §11: behind-the-scenes view of the same run. Read-only; "done" only from backend evidence.
-const AUDIT_TABS = ['Timeline','Tools','Models','Approvals','Safety','Audit','Self-improvement'] as const;
+const AUDIT_TABS = ['Timeline','Tools','Models','Approvals','Safety','Audit','Self-improvement', 'Flow'] as const;
 const hhmmss = (iso?: string) => iso ? new Date(iso).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit', second:'2-digit' }) : '';
 function findGuardrails(v: any, out: any[] = [], depth = 0): any[] {
   if (!v || typeof v !== 'object' || depth > 4) return out;
@@ -171,6 +171,24 @@ function findGuardrails(v: any, out: any[] = [], depth = 0): any[] {
   for (const k of Object.keys(v)) if (k !== 'guardrails' && typeof v[k] === 'object') findGuardrails(v[k], out, depth + 1);
   return out;
 }
+// Flow view: the run as a live step diagram; the pointer glides to the step Helm is on (read-only, no clicks are replayed).
+const FLOW_ROW = 28;
+const flowColor = (st: string) => st === 'succeeded' ? '#4f7a5a' : st === 'failed' ? '#a3524f' : st === 'running' ? 'var(--accent, #6b4f7a)' : st === 'waiting_approval' ? '#b07a2a' : '#b9b0bc';
+function RunFlow({ run, steps }: { run: any; steps: any[] }) {
+  const nodes = [{ id: '_start', title: 'Start', status: 'succeeded' }, ...steps, { id: '_end', title: run?.status === 'failed' ? 'Stopped' : 'Done', status: ['succeeded', 'failed'].includes(run?.status) ? run.status : 'pending' }];
+  let at = nodes.findIndex((n) => n.status === 'running' || n.status === 'waiting_approval');
+  if (at < 0) at = Math.max(0, nodes.map((n) => n.status).lastIndexOf(nodes.some((n) => n.status === 'failed') ? 'failed' : 'succeeded'));
+  return <div data-testid="run-flow" style={{position:'relative',padding:'4px 0 4px 26px'}}>
+    <style>{`@keyframes helmFlowPulse{0%,100%{box-shadow:0 0 0 0 rgba(107,79,122,.45)}50%{box-shadow:0 0 0 5px rgba(107,79,122,0)}} .helm-flow-ptr{transition:transform .5s cubic-bezier(.3,.7,.2,1)} @media (prefers-reduced-motion: reduce){.helm-flow-ptr{transition:none}.helm-flow-dot{animation:none!important}}`}</style>
+    <span aria-hidden className="helm-flow-ptr" style={{position:'absolute',left:2,top:4,fontSize:13,lineHeight:`${FLOW_ROW}px`,color:'var(--accent, #6b4f7a)',transform:`translateY(${at * FLOW_ROW}px)`}}>➤</span>
+    <div style={{position:'absolute',left:33,top:4 + FLOW_ROW / 2,height:(nodes.length - 1) * FLOW_ROW,borderLeft:'2px solid #e3dbe4'}} />
+    {nodes.map((n, i) => <div key={n.id} aria-current={i === at ? 'step' : undefined} style={{display:'flex',alignItems:'center',gap:10,height:FLOW_ROW,position:'relative'}}>
+      <span className="helm-flow-dot" style={{width:12,height:12,borderRadius:99,background:flowColor(n.status),flex:'none',animation:n.status === 'running' ? 'helmFlowPulse 1.4s infinite' : undefined}} />
+      <span className="small" style={{fontWeight:i === at ? 600 : 400}}>{n.title || n.id}</span><span className="small muted">{n.status === 'pending' ? '' : n.status.replace('_', ' ')}</span>
+    </div>)}
+  </div>;
+}
+
 function LiveAudit({ runId, run, steps }: { runId: string; run: any; steps: any[] }) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<(typeof AUDIT_TABS)[number]>('Timeline');
@@ -194,7 +212,7 @@ function LiveAudit({ runId, run, steps }: { runId: string; run: any; steps: any[
       {AUDIT_TABS.map((t) => <button key={t} role="tab" aria-selected={tab === t} className="chip" onClick={() => setTab(t)} style={{cursor:'pointer',fontSize:11,padding:'2px 8px',fontWeight: tab === t ? 600 : 400, outline: tab === t ? '1px solid var(--accent)' : 'none'}}>{t}</button>)}
     </div>
     <div role="tabpanel" aria-label={tab} style={{maxHeight:220,overflow:'auto'}}>
-      {!audit ? <div className="small muted">Loading…</div> : rows.length ? <table className="small" style={{width:'100%',borderCollapse:'collapse'}}><tbody>
+      {tab === 'Flow' ? <RunFlow run={run} steps={steps} /> : !audit ? <div className="small muted">Loading…</div> : rows.length ? <table className="small" style={{width:'100%',borderCollapse:'collapse'}}><tbody>
         {rows.map((r, i) => <tr key={i} style={{borderTop:'1px solid var(--line, #eee)'}}>{r.map((c, j) => <td key={j} style={{padding:'3px 6px',verticalAlign:'top',whiteSpace: j === 1 ? 'nowrap' : 'normal',overflowWrap:'anywhere'}}>{c}</td>)}</tr>)}
       </tbody></table> : <div className="small muted">{empty[tab] || 'Nothing yet.'}</div>}
     </div>

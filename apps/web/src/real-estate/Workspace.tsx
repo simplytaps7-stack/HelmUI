@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../store';
 import { api } from '../api';
 import ChatScreen from '../Chat';
@@ -74,6 +74,33 @@ export default function Workspace() {
   const [toastMsg, setToastMsg] = useState('');
   const [chatOpen, setChatOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  // Notifications: real list + optional desktop alerts (native toasts on Windows/macOS while Helm is open).
+  // shortcut: polls every 30s and needs an open tab; background Web Push needs a service worker + VAPID keys.
+  const [notifs, setNotifs] = useState<any[]>([]); const [notifOpen, setNotifOpen] = useState(false);
+  const [desktopAlerts, setDesktopAlerts] = useState(() => typeof Notification !== 'undefined' && Notification.permission === 'granted' && localStorage.getItem('helm.desktopAlerts') === 'on');
+  const seenNotifs = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    let stop = false;
+    const load = async () => { try { const r = await api.get<any>('/v1/notifications'); if (stop) return; const list = r.notifications || [];
+      if (seenNotifs.current && desktopAlerts) for (const n of list.filter((x:any)=>!x.read && !seenNotifs.current!.has(x.id)).slice(0, 3)) new Notification(n.title, { body: n.body, tag: n.id });
+      seenNotifs.current = new Set(list.map((x:any)=>x.id)); setNotifs(list); } catch {} };
+    void load(); const t = setInterval(load, 30_000); return () => { stop = true; clearInterval(t); };
+  }, [desktopAlerts]);
+  useEffect(() => {
+    if (!notifOpen) return;
+    const close = (e: MouseEvent) => { const t = e.target as HTMLElement | null; if (!t?.closest?.('.notif-wrap')) setNotifOpen(false); };
+    window.addEventListener('mousedown', close);
+    return () => window.removeEventListener('mousedown', close);
+  }, [notifOpen]);
+  const unread = notifs.filter((n:any)=>!n.read);
+  const readNotif = async (id?: string) => { try { if (id) await api.patch(`/v1/notifications/${id}/read`, {}); else await api.post('/v1/notifications/read-all', {}); setNotifs(ns => ns.map((n:any)=> !id || n.id===id ? { ...n, read: true } : n)); } catch {} };
+  const toggleDesktopAlerts = async () => {
+    if (typeof Notification === 'undefined') return toast('This browser does not support desktop notifications.');
+    if (desktopAlerts) { localStorage.setItem('helm.desktopAlerts', 'off'); setDesktopAlerts(false); return toast('Desktop alerts off.'); }
+    const p = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+    if (p !== 'granted') return toast('Desktop alerts are blocked in your browser settings.');
+    localStorage.setItem('helm.desktopAlerts', 'on'); setDesktopAlerts(true); toast('Desktop alerts on.');
+  };
   useEffect(() => {
     if (!userMenuOpen) return;
     const close = (e: MouseEvent) => { const t = e.target as HTMLElement | null; if (!t?.closest?.('.usermenu-wrap')) setUserMenuOpen(false); };
@@ -137,6 +164,7 @@ export default function Workspace() {
   const addRule=async()=>{ const f=ruleForm; const match:any={}; if(f.event==='lead_created'){ if(f.source.trim()) match.source=f.source.trim(); if(f.keyword.trim()) match.keyword=f.keyword.trim(); } if(f.event==='stage_changed') match.stage=f.stage; if(f.event==='reply_intent') match.intent=f.intent;
     await saveLeadCfg({automationRules:[...(leadCfg.settings.automationRules||[]),{event:f.event,match,action:f.action,value:f.action==='take_over'?'':(f.action==='assign'?(f.value||'me'):f.value.trim())}]},'Rule added.'); setRuleForm(blankRule); };
   const [tplDraft,setTplDraft]=useState<{name:string;language:string}>({name:'',language:'en'});
+  const [crmDraft,setCrmDraft]=useState('');
   const saveLeadCfg = async (patch:any, msg='Lead automation updated.') => { try { setLeadCfg(await api.patch<any>('/v1/re/settings', patch)); toast(msg); } catch(e:any){ toast(e?.message||'Could not update lead automation.'); } };
   useEffect(()=>{ if (page==='management') void loadLeadCfg(); },[page]);
   // M7 sales dashboard: funnel, speed-to-lead, AI vs human, sources, team (server-computed).
@@ -196,7 +224,7 @@ export default function Workspace() {
   const [teamForm,setTeamForm]=useState<any>({name:'',email:'',roleTitle:'Agent',phone:'',status:'active',notes:''});
   const [editingTeam,setEditingTeam]=useState<string|null>(null);
   const saveTeam = async () => { try { if (!teamForm.name?.trim()) return toast('Team member name is required.'); if (editingTeam) await api.patch(`/v1/re/team/${editingTeam}`, teamForm); else await api.post('/v1/re/team', teamForm); setTeamForm({name:'',email:'',roleTitle:'Agent',phone:'',status:'active',notes:''}); setEditingTeam(null); await loadAll(); toast(editingTeam?'Team member updated.':'Team member added.'); } catch(e:any){ toast(e?.message||'Could not save team member.'); } };
-  const editTeam = (m:any) => { setEditingTeam(m.id); setTeamForm({name:m.name||'',email:m.email||'',roleTitle:m.roleTitle||m.role||'',phone:m.phone||'',status:m.status||'active',notes:m.notes||m.focus||''}); go('team'); };
+  const editTeam = (m:any) => { setEditingTeam(m.id); setTeamForm({name:m.name||'',email:m.email||'',roleTitle:m.roleTitle||m.role||'',phone:m.phone||'',status:m.status||'active',access:m.access||'agent',notes:m.notes||m.focus||''}); go('team'); };
   const deleteTeam = async (id:string) => { try { await api.delete(`/v1/re/team/${id}`); await loadAll(); toast('Team member removed.'); } catch(e:any){ toast(e?.message||'Could not remove team member.'); } };
 
   // calendar create
@@ -228,7 +256,18 @@ export default function Workspace() {
               <span className="ai-topbtn-ico">✦</span>
               <span className="ai-topbtn-copy hide-mobile"><b>AI assistant</b><small>{broker ? 'Briefings & decisions' : 'Follow-ups & next steps'}</small></span>
             </button>
-            <button className="btn light hide-mobile" onClick={()=>toast('Notifications are up to date')}>Notifications</button>
+            <div className="usermenu-wrap notif-wrap hide-mobile">
+              <button className="btn light" onClick={()=>setNotifOpen(v=>!v)} aria-haspopup="menu" aria-expanded={notifOpen}>Notifications{unread.length ? ` (${unread.length})` : ''}</button>
+              {notifOpen && <div className="usermenu" role="menu" style={{width:300}}>
+                <div className="usermenu-meta"><b>{unread.length ? `${unread.length} unread` : 'All caught up'}</b><small>Escalations, SLA breaches, stuck deals and approvals.</small></div>
+                <div style={{maxHeight:300,overflowY:'auto'}}>
+                  {notifs.slice(0, 8).map((n:any)=>(<button key={n.id} role="menuitem" className="usermenu-item" style={{opacity:n.read?.6:1}} onClick={()=>readNotif(n.id)}><b style={{display:'block',fontSize:11}}>{n.title}</b><small style={{display:'block',fontSize:9,color:'#8a808d',marginTop:3,whiteSpace:'normal'}}>{n.body}</small></button>))}
+                  {!notifs.length && <div className="usermenu-item">No notifications yet.</div>}
+                </div>
+                {unread.length > 0 && <button role="menuitem" className="usermenu-item" onClick={()=>readNotif()}>Mark all as read</button>}
+                <button role="menuitemcheckbox" aria-checked={desktopAlerts} className="usermenu-item" onClick={toggleDesktopAlerts}>Desktop alerts (Windows/macOS): <b>{desktopAlerts ? 'on' : 'off'}</b></button>
+              </div>}
+            </div>
             <div className="usermenu-wrap">
               <button className="avatar" onClick={()=>setUserMenuOpen(v=>!v)} title={name} style={{border:0}} aria-haspopup="menu" aria-expanded={userMenuOpen}>{initials}</button>
               {userMenuOpen && <div className="usermenu" role="menu">
@@ -551,7 +590,7 @@ export default function Workspace() {
                     return <div key={m.id} style={{padding:24,borderRight:'1px solid #ebe7eb',borderBottom:'1px solid #ebe7eb',minWidth:0}}>
                       <div className="personpic" style={{width:54,height:54,fontSize:20,background:colors[idx%colors.length]||undefined}}>{String(m.name||'T').split(/\s+/).slice(0,2).map((s:string)=>s[0]).join('').toUpperCase()}</div>
                       <h2 className="panel-title" style={{margin:'13px 0 4px'}}>{m.name}</h2>
-                      <p className="meta">{m.roleTitle||m.role||'Team member'}{m.email?` · ${m.email}`:''}</p>
+                      <p className="meta">{m.roleTitle||m.role||'Team member'}{m.access==='manager'?' · manager access':''}{m.email?` · ${m.email}`:''}</p>
                       <div style={{marginTop:10}}><span className={"pill "+(m.status==='active'?'':'purple')}>{m.status||'active'}</span></div>
                       {m.notes ? <p style={{fontSize:10,color:'#777',lineHeight:1.7,marginTop:10}}>{m.notes}</p> : null}
                       <div style={{display:'flex',gap:10,marginTop:14}}>
@@ -570,9 +609,10 @@ export default function Workspace() {
                       <input className="search" style={{width:'100%'}} placeholder="Email" value={teamForm.email} onChange={e=>setTeamForm({...teamForm,email:e.target.value})} />
                       <input className="search" style={{width:'100%'}} placeholder="Phone" value={teamForm.phone} onChange={e=>setTeamForm({...teamForm,phone:e.target.value})} />
                     </div>
-                    <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10}}>
+                    <div style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:10}}>
                       <input className="search" style={{width:'100%'}} placeholder="Role / title" value={teamForm.roleTitle} onChange={e=>setTeamForm({...teamForm,roleTitle:e.target.value})} />
                       <select className="search" style={{width:'100%'}} value={teamForm.status} onChange={e=>setTeamForm({...teamForm,status:e.target.value})}><option value="active">Active</option><option value="invited">Invited</option><option value="inactive">Inactive</option></select>
+                      <select className="search" style={{width:'100%'}} aria-label="Lead access" value={teamForm.access||'agent'} onChange={e=>setTeamForm({...teamForm,access:e.target.value})}><option value="agent">Access: assigned leads</option><option value="manager">Access: manager (all leads)</option></select>
                     </div>
                     <textarea className="search" style={{width:'100%',minHeight:70}} placeholder="Notes / focus" value={teamForm.notes} onChange={e=>setTeamForm({...teamForm,notes:e.target.value})} />
                     <div className="actions"><button className="btn" onClick={saveTeam}>{editingTeam?'Save changes':'Add member'}</button></div>
@@ -624,6 +664,8 @@ export default function Workspace() {
                   <div><b style={{fontSize:11}}>Sources</b>{analytics.sources.map((x:any)=>(<div className="row" key={x.source}><span style={{fontSize:11,textTransform:'capitalize'}}>{x.source}</span><small>{x.leads} leads · {x.won} won</small></div>))}
                     <b style={{fontSize:11,display:'block',marginTop:12}}>Team</b>{analytics.team.map((m:any)=>(<div className="row" key={m.userId}><span style={{fontSize:11}}>{m.name}</span><small>{m.active} active · {m.won} won · {m.assigned} total</small></div>))}</div>
                 </div>
+                {broker && analytics.areas?.length>0 && (()=>{ const max=Math.max(1,...analytics.areas.map((x:any)=>x.activeLeads)); return <div id="area-view" style={{marginTop:16}}><b style={{fontSize:11}}>Areas · demand vs stock</b><small style={{display:'block',color:'#777',fontSize:10,margin:'4px 0 8px'}}>From your listings' areas; darker = more active leads asking for that area.</small>
+                  <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(150px,1fr))',gap:8}}>{analytics.areas.map((x:any)=>(<div key={x.area} style={{borderRadius:12,padding:'10px 12px',border:'1px solid #e3dbe4',background:`rgba(150,110,170,${(0.06+0.34*x.activeLeads/max).toFixed(2)})`}}><b style={{fontSize:11,display:'block'}}>{x.area}</b><small style={{fontSize:10,display:'block',marginTop:4,color:'#4f4553'}}>{x.activeLeads} active leads · {x.available}/{x.listings} available</small><small style={{fontSize:10,display:'block',color:'#4f4553'}}>{x.openDeals} open deals · {x.wonDeals} won</small></div>))}</div></div>; })()}
               </div>}
               <div className="grid stats">
                 <div className="stat"><span className="cap">Leads</span><strong>{leads.length}</strong><small>{activeLeads} active</small></div>
@@ -762,7 +804,7 @@ export default function Workspace() {
                       {(leadCfg.settings.automationRules||[]).map((r:any)=>(<div className="row" key={r.id}><span style={{fontSize:11}}>{ruleText(r)}</span><button className="textlink" style={{color:'#a16f61'}} onClick={()=>saveLeadCfg({automationRules:leadCfg.settings.automationRules.filter((x:any)=>x.id!==r.id)},'Rule removed.')}>Remove</button></div>))}
                       <div className="row" style={{gap:6,flexWrap:'wrap'}}><span style={{fontSize:11}}>When</span>
                         <select className="search" style={{width:'auto',minWidth:0,flex:'none'}} aria-label="Rule event" value={ruleForm.event} onChange={e=>setRuleForm({...ruleForm,event:e.target.value})}><option value="lead_created">a lead is created</option><option value="stage_changed">stage becomes</option><option value="reply_intent">the lead replies</option></select>
-                        {ruleForm.event==='lead_created' && <><input className="search" style={{width:110,flex:'none'}} aria-label="Rule source" placeholder="source (any)" value={ruleForm.source} onChange={e=>setRuleForm({...ruleForm,source:e.target.value})} /><input className="search" style={{width:120,flex:'none'}} aria-label="Rule keyword" placeholder="keyword (any)" value={ruleForm.keyword} onChange={e=>setRuleForm({...ruleForm,keyword:e.target.value})} /></>}
+                        {ruleForm.event==='lead_created' && <><input className="search" style={{width:110,flex:'none'}} aria-label="Rule source" placeholder="source (any)" value={ruleForm.source} onChange={e=>setRuleForm({...ruleForm,source:e.target.value})} /><input className="search" style={{width:120,flex:'none'}} aria-label="Automation rule keyword" placeholder="keyword (any)" value={ruleForm.keyword} onChange={e=>setRuleForm({...ruleForm,keyword:e.target.value})} /></>}
                         {ruleForm.event==='stage_changed' && <select className="search" style={{width:'auto',minWidth:0,flex:'none'}} aria-label="Rule stage" value={ruleForm.stage} onChange={e=>setRuleForm({...ruleForm,stage:e.target.value})}>{[...OPEN_STAGES,'won','lost'].map(x=><option key={x} value={x}>{x}</option>)}</select>}
                         {ruleForm.event==='reply_intent' && <select className="search" style={{width:'auto',minWidth:0,flex:'none'}} aria-label="Rule intent" value={ruleForm.intent} onChange={e=>setRuleForm({...ruleForm,intent:e.target.value})}>{INTENTS.map(x=><option key={x} value={x}>{x.replace('_',' ')}</option>)}</select>}
                         <span style={{fontSize:11}}>then</span>
@@ -775,7 +817,12 @@ export default function Workspace() {
                       <div className="row" style={{gap:6}}><input className="search" aria-label="Template name" placeholder="template_name" style={{flex:1}} value={tplDraft.name} onChange={e=>setTplDraft({...tplDraft,name:e.target.value.trim()})} /><input className="search" aria-label="Template language" placeholder="en" style={{width:70,flex:'none'}} value={tplDraft.language} onChange={e=>setTplDraft({...tplDraft,language:e.target.value.trim()})} />
                         <button className="btn light" disabled={!tplDraft.name||!tplDraft.language} onClick={()=>saveLeadCfg({whatsappTemplate:tplDraft},'WhatsApp template saved.')}>Save</button>{leadCfg.settings.whatsappTemplate && <button className="textlink" onClick={()=>{ setTplDraft({name:'',language:'en'}); saveLeadCfg({whatsappTemplate:null},'WhatsApp template removed.'); }}>Remove</button>}</div>
                       {leadCfg.settings.whatsappTemplate && <small style={{fontSize:10}}>Using <b>{leadCfg.settings.whatsappTemplate.name}</b> ({leadCfg.settings.whatsappTemplate.language})</small>}</div>
-                    {leadCfg.channels && <div style={{marginTop:14}} id="lead-channels"><b style={{fontSize:11}}>Channels</b><div className="row" style={{flexWrap:'wrap',gap:6}}>{[['Email',leadCfg.channels.email],['WhatsApp send',leadCfg.channels.whatsapp],['WhatsApp replies / STOP',leadCfg.channels.inboundWhatsapp],['Voice',leadCfg.channels.voice]].map(([k,v]:any)=><span key={k} className={"pill "+(v==='not_configured'?'peach':'green')}>{k}: {v==='not_configured'?'not connected':v==='gmail_connector'?'via Gmail connector':'connected'}</span>)}</div></div>}
+                    <div style={{marginTop:14}} id="crm-sync"><b style={{fontSize:11}}>CRM sync (webhook)</b><small style={{display:'block',color:'#777',fontSize:10,margin:'4px 0'}}>Every new, changed or removed lead is sent to this https URL as JSON, signed with the secret below (X-Helm-Signature). Failed deliveries retry automatically.</small>
+                      <div className="row" style={{gap:6}}><input className="search" aria-label="CRM webhook URL" placeholder={leadCfg.settings.crmWebhookUrl||'https://your-crm.example.com/helm-webhook'} style={{flex:1}} value={crmDraft} onChange={e=>setCrmDraft(e.target.value.trim())} />
+                        <button className="btn light" disabled={!crmDraft} onClick={async()=>{ await saveLeadCfg({crmWebhookUrl:crmDraft},'CRM sync turned on.'); setCrmDraft(''); }}>Save</button>{leadCfg.settings.crmWebhookUrl && <button className="textlink" onClick={()=>saveLeadCfg({crmWebhookUrl:null},'CRM sync turned off.')}>Turn off</button>}</div>
+                      {leadCfg.settings.crmWebhookUrl && <small style={{fontSize:10,display:'block',overflowWrap:'anywhere'}}>Syncing to <b>{leadCfg.settings.crmWebhookUrl}</b> · secret <code>{leadCfg.settings.crmWebhookSecret}</code></small>}</div>
+                    {leadCfg.channels && <div style={{marginTop:14}} id="lead-channels"><b style={{fontSize:11}}>Channels</b><div className="row" style={{flexWrap:'wrap',gap:6}}>{[['Email',leadCfg.channels.email],['WhatsApp send',leadCfg.channels.whatsapp],['WhatsApp replies / STOP',leadCfg.channels.inboundWhatsapp],['Telegram send',leadCfg.channels.telegram],['Telegram replies / STOP',leadCfg.channels.inboundTelegram],['SMS',leadCfg.channels.sms],['Voice (click-to-call)',leadCfg.channels.voice]].filter(([,v]:any)=>v!==undefined).map(([k,v]:any)=><span key={k} className={"pill "+(v==='not_configured'?'peach':'green')}>{k}: {v==='not_configured'?'not connected':v==='gmail_connector'?'via Gmail connector':v==='polling'||v==='webhook'?`connected (${v})`:'connected'}</span>)}</div>
+                      {leadCfg.telegramLink && <small id="telegram-link" style={{display:'block',color:'#777',fontSize:10,marginTop:6,overflowWrap:'anywhere'}}>Public Telegram link (new leads): <a href={leadCfg.telegramLink} target="_blank" rel="noreferrer">{leadCfg.telegramLink}</a></small>}</div>}
                     <div style={{marginTop:14}}><b style={{fontSize:11}}>Recent lead messages</b>
                       {(leadCfg.recentSends||[]).slice(0,6).map((a:any)=>(<div className="row" key={a.id}><div><b style={{fontSize:11}}>{a.title}</b><small style={{display:'block',color:'#999',fontSize:9,marginTop:4}}>{a.detail}</small></div><span className="pill">{a.send}</span></div>))}
                       {!(leadCfg.recentSends||[]).length && <div className="row"><span style={{fontSize:11,color:'#777'}}>No lead messages yet.</span></div>}</div>
@@ -813,7 +860,7 @@ export default function Workspace() {
           <div className="ai-dock-body">
             <div className="ai-dock-msgs">
               {!chatMsgs.length && <div className="ai-dock-msg ai">{broker ? 'Ready to help. Ask me to brief a major account, review a strategic decision, or summarise delegated execution.' : 'Ready to help. Ask me to draft a follow-up, prepare a viewing message, or suggest the next best action for a lead.'}</div>}
-              {chatMsgs.map((m:any,i:number)=>(<div key={m.id||i}><div className={"ai-dock-msg "+(m.role==='user'?'me':'ai')}>{String(m.text||'').trim() || (m.role==='assistant' && aiBusy ? 'Thinking…' : '')}</div>{(m.cards||[]).filter((c:any)=>c?.type==='ui' && c.card?.kind==='workflow_run').map((c:any)=><UiCardView key={c.card.runId} card={c.card} messageId={m.id} />)}</div>))}
+              {chatMsgs.map((m:any,i:number)=>(<div key={m.id||i}><div className={"ai-dock-msg "+(m.role==='user'?'me':'ai')}>{String(m.text||'').trim() || (m.role==='assistant' && aiBusy ? 'Thinking…' : '')}</div>{(m.cards||[]).filter((c:any)=>c?.type==='ui' && (c.card?.kind==='workflow_run'||c.card?.kind==='table')).map((c:any,j:number)=><UiCardView key={c.card.runId||j} card={c.card} messageId={m.id} />)}</div>))}
               {aiBusy && <div className="ai-dock-msg ai">Thinking…</div>}
             </div>
             <div className="ai-dock-suggest">

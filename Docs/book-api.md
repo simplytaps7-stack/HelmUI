@@ -380,3 +380,28 @@ UI follow-up (2026-12-08): Node detail panel now includes action/input, executio
 | Chat B14/B15 | `approve exception <id> [note]`, `reject exception <id> reason: <why>`, `show pending exceptions`, `merge <id|name> into <id|name>`, `unmerge <id|name>` | Owner only; errors returned as "Could not do that: …" |
 | Self-improvement tools (M18) | `improvement_observe_runs`, `improvement_diagnose`, `improvement_propose`, `improvement_probe`, `improvement_score`, `improvement_apply_draft`, `improvement_publish_request`, `improvement_rollback`, `memory_extract`, `memory_dedupe_conflict`, `memory_upsert_candidate`, `memory_forget`, `eval_case_create`, `eval_run` via `POST /v1/agent/tools/<name>/execute` | 429 rate_limited (10/h), 409 paused (kill switch), 400 secret_rejected |
 | Observability tools (M19) | `run_timeline_get`, `tool_call_log_get`, `model_call_log_get`, `audit_event_search`, `hachi_safety_log_get`, `improvement_event_get` | Read-only, owner-scoped |
+
+### RE-M21 - Telegram (2026-12-20)
+| Endpoint | Shape | Notes |
+|---|---|---|
+| env | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET` (set = webhook mode, unset = worker polling), `TELEGRAM_API_BASE` | Unset token = `not_configured`, no links |
+| `POST /v1/re/webhooks/telegram` | Bot API Update -> `{ok, results[{leadId?, outcome: linked|lead_created|invalid_link|replied|opted_out|duplicate|unknown_chat|ignored, intent?, reply?}]}` | 401 without/with wrong `X-Telegram-Bot-Api-Secret-Token`; 503 when not configured |
+| tool `lead_telegram_link` | `{leadId?}` -> `{status, url, kind: lead|owner, linked, note}` | `https://t.me/<bot>?start=l<leadId>_<sig>` / `o<ownerId>_<sig>` |
+| `lead_send_message` | `channel: "telegram"` | Reachable only after the lead pressed Start; default channel for linked leads |
+| `GET /v1/re/settings` | `channels.telegram`, `channels.inboundTelegram` (webhook|polling|not_configured), `telegramLink` | |
+| Lead DTO | `telegramLinked: boolean` | Raw chat id is never returned |
+| Chat | `telegram link`, `telegram link for <lead>` | Text + table card |
+
+### RE-M22 - SMS/call, CRM sync, roles, SLA hours, notifications, areas (2026-12-20)
+| Endpoint | Shape | Notes |
+|---|---|---|
+| env | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`, `TWILIO_API_BASE` | Unset = SMS/voice `not_configured` |
+| `lead_send_message` | `channel: "sms"` | Twilio Messages API; same guardrails; 4xx failed, 5xx/timeout outcome_unknown (never resent) |
+| `POST /v1/re/webhooks/sms` | Twilio form post -> `<Response/>` | `X-Twilio-Signature` over `API_PUBLIC_URL/v1/re/webhooks/sms` + sorted params; STOP opts out |
+| tool `lead_call_start` | `{leadId, agentPhone}` -> `{status: started|blocked|not_configured|failed, callSid}` | Agent rings first, then the lead; duplicate within 2 min prevented |
+| `PATCH /v1/re/settings` | adds `crmWebhookUrl: string|null`, `workDays: number[]` (0=Sun) | CRM: https only (http://localhost in dev), private hosts rejected; secret `crmWebhookSecret` issued on first save |
+| CRM delivery | `POST <crmWebhookUrl>` `{event: lead.created|lead.updated|lead.deleted, sentAt, lead|leadId}` + `X-Helm-Signature: sha256=<hmac>`, `X-Helm-Event`, `Idempotency-Key` | Job `re.crm_sync`; retry on 5xx/429/network; 4xx logged, not retried |
+| `/v1/re/team` | adds `access: "agent"|"manager"` | Manager: sees + reassigns all of the broker's leads; cannot change contact details |
+| `GET /v1/re/analytics` | adds `areas[{area, listings, available, activeLeads, openDeals, wonDeals}]` | Owner's listings only (max 12) |
+| Lead `slaDueAt` | business-hours clock | Outside send window/work days the 5 min start at the next opening |
+

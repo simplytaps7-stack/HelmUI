@@ -101,6 +101,7 @@ const handlers: Record<string, Handler> = {
   "document.process": handleDocumentProcess,
   "harness2.improve": handleHarness2Improve,
   "harness2.playbook": handleHarness2Playbook,
+  "re.crm_sync": async (job: any) => (await import("./re-crm-sync.js")).handleCrmSync(job),
 };
 
 let lastCadenceCheck = 0;
@@ -117,6 +118,7 @@ export async function runWorkerOnce(workerId = `worker_${process.pid}`) {
     const { runDueSchedules } = await import("./playbook-schedule.js");
     await runDueSchedules().catch((err) => logger.error({ err }, "playbook schedule check failed"));
   }
+  { const { pollTelegram } = await import("./re-lead-tools.js"); await pollTelegram().catch((err) => logger.error({ err: String(err?.message || err).slice(0, 200) }, "telegram poll failed")); } // throttled to every 5s inside
   await reclaimStaleRunningJobs().catch(() => null);
   const job = await claimNextJob(workerId);
   if (!job) return null;

@@ -15,12 +15,13 @@ const base = {
   email: z.union([z.literal(""), z.string().trim().email().max(320)]).optional(),
   phone: z.string().trim().max(40).optional(),
   status: z.enum(["active","inactive","invited"]).optional(),
+  access: z.enum(["agent","manager"]).optional(), // manager: sees + reassigns all of this broker's leads
   focus: z.string().trim().max(300).optional(),
   notes: z.string().trim().max(2000).optional(),
 };
 const createSchema = z.object(base).strict();
 const patchSchema = z.object({ ...base, name: base.name.optional() }).strict();
-function dto(r: typeof reTeamMembers.$inferSelect){ return { id:r.id,name:r.name,role:r.role,roleTitle:r.role,email:r.email,phone:r.phone,status:r.status,focus:r.focus,notes:r.focus,createdAt:r.createdAt.toISOString(),updatedAt:r.updatedAt.toISOString() }; }
+function dto(r: typeof reTeamMembers.$inferSelect){ return { id:r.id,name:r.name,role:r.role,roleTitle:r.role,email:r.email,phone:r.phone,status:r.status,access:r.access,focus:r.focus,notes:r.focus,createdAt:r.createdAt.toISOString(),updatedAt:r.updatedAt.toISOString() }; }
 async function log(userId:string,title:string,detail:string,id:string){ await getDb().insert(activityEntries).values({id:newId("act"),userId,title,detail,status:"info",taskId:null,actionId:null,metadata:{kind:"re_team_member",memberId:id}}); }
 
 reTeamRouter.get("/", requireAuth, async (req,res,next)=>{ try {
@@ -29,7 +30,7 @@ reTeamRouter.get("/", requireAuth, async (req,res,next)=>{ try {
 } catch(e){ next(e); }});
 reTeamRouter.post("/", requireAuth, validateBody(createSchema), async (req,res,next)=>{ try {
   const b=req.body as z.infer<typeof createSchema>; const userId=req.user!.id;
-  const [row]=await getDb().insert(reTeamMembers).values({id:newId("tm"),userId,name:b.name,role:(b.roleTitle ?? b.role ?? ""),email:b.email??"",phone:b.phone??"",status:(b.status??"active"),focus:(b.notes ?? b.focus ?? "")}).returning();
+  const [row]=await getDb().insert(reTeamMembers).values({id:newId("tm"),userId,name:b.name,role:(b.roleTitle ?? b.role ?? ""),email:b.email??"",phone:b.phone??"",status:(b.status??"active"),access:(b.access??"agent"),focus:(b.notes ?? b.focus ?? "")}).returning();
   await log(userId, `Team member added · ${row.name}`, row.role || row.status, row.id);
   res.status(201).json({ member: dto(row) });
 } catch(e){ next(e); }});
@@ -43,6 +44,7 @@ reTeamRouter.patch("/:id", requireAuth, validateBody(patchSchema), async (req,re
   if (b.email !== undefined) patch.email = b.email;
   if (b.phone !== undefined) patch.phone = b.phone;
   if (b.status !== undefined) patch.status = b.status;
+  if (b.access !== undefined) patch.access = b.access;
   if (b.notes !== undefined || b.focus !== undefined) patch.focus = (b.notes ?? b.focus ?? "");
   const [row]=await getDb().update(reTeamMembers).set(patch).where(and(eq(reTeamMembers.id,prev.id), eq(reTeamMembers.userId,userId))).returning();
   res.json({ member: dto(row) });

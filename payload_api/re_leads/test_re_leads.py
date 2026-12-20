@@ -43,6 +43,7 @@ s, _ = a("DELETE", f"/v1/re/leads/{lead.get('id')}"); ok("owner delete", s == 20
 s, body = a("GET", "/v1/re/leads"); ok("deleted lead gone", body["stats"]["total"] == 1)
 
 # ---- M1 lead model v2 ----
+a("PATCH", "/v1/re/settings", {"sendStartHour": 0, "sendEndHour": 24})  # open all day: the business-hours SLA clock (M22) then equals plain 5 minutes
 s, body = a("POST", "/v1/re/leads", {"name": "Omar Haddad", "email": f"omar+{ts}@example.com", "phone": "+971 50 123 4567"}); L = (body or {}).get("lead") or {}
 sla = (datetime.datetime.fromisoformat(L.get("slaDueAt", "2000-01-01T00:00:00+00:00").replace("Z", "+00:00")) - datetime.datetime.fromisoformat(L.get("createdAt", "2000-01-01T00:00:00+00:00").replace("Z", "+00:00"))).total_seconds()
 ok("create sets 5-min SLA, unscored, not_attempted", s == 201 and 290 <= sla <= 310 and L["priority"] == "unscored" and L["contactState"] == "not_attempted" and L["consent"] == "unknown", (s, sla))

@@ -1086,3 +1086,31 @@ Mock Graph server only (no Meta credentials).
 | RE-M20-01 | Inbound "This is unacceptable, I will talk to my lawyer…" → intent `escalate`, no message sent, AI paused, next action ESCALATED, one escalation notification | PASS | `test_re_agent_replies.py` 19/19 |
 | RE-M20-02 | Morning brief reports leads missing a next action or due time | PASS | `test_re_chat_commands.py` 20/20 |
 | RE-M20-03 | Regression fix: scheduled auto-runner ignored playbooks once the table passed 1000 rows (unfiltered `limit(1000)`); `runDueSchedules` now selects only playbooks with a schedule | PASS | `harness2/test_workflows_h2.py` 16/18 before fix (1124 playbooks) → 18/18 after |
+
+## RE-M21 Telegram channel (2026-12-20)
+Run: `python3 payload_api/re_leads/test_re_telegram.py --wa-url=http://localhost:8788` (mock Bot API on :8798; nothing reaches Telegram) + `node payload_api/re_leads/ui_m21_telegram.cjs`.
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| RE-M21-01 | Not configured: pills say not connected, no link invented, send not made | PASS | `test_re_telegram.py` |
+| RE-M21-02 | Webhook rejects missing/wrong secret; forged `/start` payload refused with a "link not valid" reply | PASS | same |
+| RE-M21-03 | Lead opt-in link → `/start` links chat, consent granted, welcome with AI disclosure via `sendMessage`; raw chat id not in lead API; replayed update deduped | PASS | same |
+| RE-M21-04 | Reply "Can I view it this weekend?" → intent viewing, answered on Telegram, lead contacted + viewing next action | PASS | same |
+| RE-M21-05 | Proactive send defaults to Telegram for a linked lead, token never in results, same message not sent twice | PASS | same |
+| RE-M21-06 | Public owner link creates a Telegram lead once (second Start links, no duplicate); unknown chat guided; `/stop` opts out and blocks sends | PASS | same |
+| RE-M21-07 | Bot blocked (403) → chat unlinked, person asked to act, no other channel used | PASS | same |
+| RE-M21-08 | Polling mode (`getUpdates`) answers an update once | PASS | same, 27/27 |
+| RE-M21-09 | UI: Telegram pills + public link in Lead automation; chat "telegram link for <lead>" card; audit trail shows linked → welcome → reply → answer; no page errors | PASS | `ui_m21_telegram.cjs`; screenshots `m21-telegram-channels.png`, `m21-telegram-chat.png`, `m21-telegram-audit.png` |
+
+## RE-M22 Remaining gaps (2026-12-20)
+Run: `python3 payload_api/re_leads/test_re_m22.py --wa-url=http://localhost:8788` (mock Twilio :8797, mock CRM :8796, worker running) + `node payload_api/re_leads/ui_m22.cjs`.
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| RE-M22-01 | Roles: manager sees all broker leads + can reassign/auto-assign, cannot change contact details; agent sees only assigned, cannot reassign; downgrade removes access | PASS | `test_re_m22.py` |
+| RE-M22-02 | Business-hours SLA: open +5 min, night → next opening, weekend → Monday, default all days; API lead outside hours due after opening; empty work days rejected | PASS | same |
+| RE-M22-03 | CRM sync: http/private URLs rejected; secret issued; 503 retried with same Idempotency-Key; HMAC verifies; create/update/delete synced; off = nothing sent | PASS | same |
+| RE-M22-04 | SMS: honest not_configured; Twilio Messages send with basic auth + AI disclosure; unsigned webhook 401; signed reply answered by SMS; STOP opts out + blocks | PASS | same |
+| RE-M22-05 | Click-to-call: agent rings then lead (TwiML Dial); double-click guarded; contact attempt recorded; opted-out blocked; no provider → nothing dialled | PASS | same |
+| RE-M22-06 | Broker area view: listings / available / active leads per area | PASS | same, 32/32 |
+| RE-M22-07 | UI: Notifications dropdown shows a real escalation, desktop alerts toggle on; team access select; CRM sync field + secret; SMS/voice pills; Areas grid; Flow tab pointer on current step; no page errors | PASS | `ui_m22.cjs`; screenshots `m22-*.png` |
+| RE-M22-08 | Regression: all 18 RE suites, step14 32/32, step11 12/12, harness2 17/17, workflows_h2 18/18, governance 10/10; api + web build; UI m3/m4/m8/m9/m12-14/m19 no page errors | PASS | run 2026-12-20 |
+| RE-M22-09 | Fixes found on the way: RE chat dock now renders table cards (were dropped); duplicate accessible label "Rule keyword" split (automation rule input); ui_m19 check read a 140-char excerpt | PASS | `ui_m4_controls.cjs`, `ui_m19_live_audit.cjs` |

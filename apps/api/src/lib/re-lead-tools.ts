@@ -1,11 +1,11 @@
-import { createHash } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { and, asc, desc, eq, gt, gte, inArray, lt, lte, notInArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../db/client.js";
 import { actionAudits, actions, activityEntries, calendarEventsCache, notifications, playbooks, playbookVersions, reDeals, reLeads, reProperties, users } from "../db/schema.js";
 import { cacheDel, playbookCacheKey } from "./playbook-cache.js";
 import { AppError } from "../middleware/errors.js";
-import { assignableUsers, createLead, findDuplicate, getLead, getLeadSettings, leadDto, priorityForScore, updateLead, LEAD_SLA_MINUTES } from "../routes/re-leads.js";
+import { assignableUsers, managedOwners, createLead, findDuplicate, getLead, getLeadSettings, leadDto, priorityForScore, updateLead, LEAD_SLA_MINUTES } from "../routes/re-leads.js";
 import { computeActionHash } from "./approval-policy.js";
 import { executeApprovedAction } from "./executors.js";
 import { newId } from "./ids.js";
@@ -147,12 +147,12 @@ export async function sendGuardrails(lead: typeof reLeads.$inferSelect, channel:
     .where(and(eq(activityEntries.userId, lead.userId), gte(activityEntries.createdAt, since), sql`${activityEntries.metadata}->>'leadId' = ${lead.id}`, sql`${activityEntries.metadata}->>'send' = 'sent'`,
       mode === "reply" ? sql`${activityEntries.metadata}->>'reply' = 'true'` : sql`coalesce(${activityEntries.metadata}->>'reply', 'false') <> 'true'`));
   const hour = localHour(now, cfg.timezone);
-  const reachable = channel === "email" ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(lead.email) : lead.phone.replace(/\D/g, "").length >= 7;
+  const reachable = channel === "email" ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(lead.email) : channel === "telegram" ? Boolean(lead.telegramChatId) : lead.phone.replace(/\D/g, "").length >= 7;
   const aiPaused = Boolean((lead.cadence as any)?.aiPaused);
   const base = [
     { check: "kill_switch", pass: !cfg.paused, detail: cfg.paused ? "Lead automation paused by owner" : "Automation active" },
     { check: "consent", pass: lead.consent !== "opted_out" && lead.contactState !== "opted_out", detail: lead.consent === "opted_out" || lead.contactState === "opted_out" ? "Lead opted out" : `Consent ${lead.consent}` },
-    { check: "reachable", pass: reachable && lead.contactState !== "invalid", detail: reachable ? `${channel} address present` : `No valid ${channel === "email" ? "email" : "phone"}` },
+    { check: "reachable", pass: reachable && lead.contactState !== "invalid", detail: reachable ? `${channel} address present` : channel === "telegram" ? "Lead has not opened the Telegram opt-in link" : `No valid ${channel === "email" ? "email" : "phone"}` },
     { check: "lead_open", pass: lead.stage !== "won" && lead.stage !== "lost", detail: `Stage ${lead.stage}` }, // dormant may be re-engaged (recycling); consent is checked separately
     { check: "ai_active", pass: !aiPaused, detail: aiPaused ? "A person has taken over this lead" : "AI handling" },
   ];
@@ -175,12 +175,12 @@ function composeFirstResponse(lead: typeof reLeads.$inferSelect, agent: string) 
   const first = firstName(lead.name) || "there";
   return `Hi ${first},\n\nThanks for your enquiry${lead.interest ? ` about ${lead.interest}` : ""}. I'd love to help you find the right property. When is a good time for a quick call today?\n\n${agent}`;
 }
-const sendSchema = z.object({ leadId: z.string().trim().min(1), channel: z.enum(["email", "whatsapp", "sms"]).optional(), subject: z.string().trim().max(300).optional(), body: z.string().max(10000).optional() }).strict();
+const sendSchema = z.object({ leadId: z.string().trim().min(1), channel: z.enum(["email", "whatsapp", "telegram", "sms"]).optional(), subject: z.string().trim().max(300).optional(), body: z.string().max(10000).optional() }).strict();
 export async function leadSendMessage(userId: string, input: unknown, idempotencyKey: string | null, opts: { reply?: boolean } = {}) {
   const b = sendSchema.parse(input);
   const actor = await actorFor(userId);
   const lead = await getLead(actor, b.leadId);
-  if (!b.channel) b.channel = lead.email ? "email" : "whatsapp";
+  if (!b.channel) b.channel = lead.telegramChatId && telegramConfigured() ? "telegram" : lead.email ? "email" : !whatsappConfigured() && twilioConfigured() ? "sms" : "whatsapp"; // a lead who opted in on Telegram is answered there; phone-only leads use WhatsApp, or SMS when only SMS is set up
   const body = `${(b.body?.trim() || composeFirstResponse(lead, actor.name))}\n\n-- ${AI_DISCLOSURE.replace("{agent}", actor.name)}`;
   const subject = b.subject || `Your property enquiry${lead.interest ? `: ${lead.interest}` : ""}`.slice(0, 300);
   // Same idempotency key -> same action id -> the executor's receipt/claim logic prevents any resend.
@@ -194,26 +194,30 @@ export async function leadSendMessage(userId: string, input: unknown, idempotenc
     await logLead(lead.userId, lead.id, `Lead message blocked · ${lead.name}`, failed.map((g) => `${g.check}: ${g.detail}`).join("; "), { send: "blocked", channel: b.channel, guardrails }, "blocked");
     return { status: "blocked", channel: b.channel, blockedBy: failed.map((g) => g.check), guardrails };
   }
-  const wa = b.channel === "whatsapp";
-  if (b.channel !== "email" && !(wa && whatsappConfigured())) {
+  const wa = b.channel === "whatsapp", tg = b.channel === "telegram", sms = b.channel === "sms";
+  if (b.channel !== "email" && !(wa && whatsappConfigured()) && !(tg && telegramConfigured()) && !(sms && twilioConfigured())) {
     await logLead(lead.userId, lead.id, `Lead message not sent · ${lead.name}`, `${b.channel} provider not configured. Nothing was sent.`, { send: "not_configured", channel: b.channel });
     return { status: "not_configured", channel: b.channel, guardrails, note: `${b.channel} provider is not configured; nothing was sent.` };
   }
-  const kind = wa ? "whatsapp.send" : "email.send"; const label = wa ? "WhatsApp" : "email";
+  const kind = wa ? "whatsapp.send" : tg ? "telegram.send" : sms ? "sms.send" : "email.send"; const label = wa ? "WhatsApp" : tg ? "Telegram" : sms ? "SMS" : "email";
   const tpl = wa && !opts.reply && !(await waWindowOpen(lead)) ? (await getLeadSettings(lead.userId)).whatsappTemplate : null; // guardrail already ensured one exists
   const first = firstName(lead.name) || "there";
-  const data = wa ? { to: [(lead.phone || "").replace(/\D/g, "")], ...(tpl ? { body: `[WhatsApp template ${tpl.name} (${tpl.language}), {{1}}=${first}]`, template: { ...tpl, params: [first] } } : { body }), source: "re_lead.autonomous_send", leadId: lead.id, policy: "lead.autonomy.v2", guardrails }
+  const data = sms ? { to: [`+${lead.phone.replace(/\D/g, "")}`], body, source: "re_lead.autonomous_send", leadId: lead.id, policy: "lead.autonomy.v2", guardrails } : tg ? { to: [lead.telegramChatId], body, source: "re_lead.autonomous_send", leadId: lead.id, policy: "lead.autonomy.v2", guardrails } : wa ? { to: [(lead.phone || "").replace(/\D/g, "")], ...(tpl ? { body: `[WhatsApp template ${tpl.name} (${tpl.language}), {{1}}=${first}]`, template: { ...tpl, params: [first] } } : { body }), source: "re_lead.autonomous_send", leadId: lead.id, policy: "lead.autonomy.v2", guardrails }
     : { to: [lead.email], cc: [], bcc: [], subject, body, source: "re_lead.autonomous_send", leadId: lead.id, policy: "lead.autonomy.v2", guardrails };
   const now = new Date();
   if (!prior) {
-    await getDb().insert(actions).values({ id: actionId, userId, title: `Lead ${label}: ${lead.name}`, kind, data, status: "executing", hash: wa /* lead-only kind, not in the generic actions API */ ? createHash("sha256").update(JSON.stringify({ userId, kind, data })).digest("hex") : computeActionHash(userId, kind, data as any), account: null, result: null, error: null, expiresAt: new Date(now.getTime() + 24 * 3600_000), decidedAt: now, createdAt: now, updatedAt: now } as any).onConflictDoNothing();
+    await getDb().insert(actions).values({ id: actionId, userId, title: `Lead ${label}: ${lead.name}`, kind, data, status: "executing", hash: wa || tg || sms /* lead-only kind, not in the generic actions API */ ? createHash("sha256").update(JSON.stringify({ userId, kind, data })).digest("hex") : computeActionHash(userId, kind, data as any), account: null, result: null, error: null, expiresAt: new Date(now.getTime() + 24 * 3600_000), decidedAt: now, createdAt: now, updatedAt: now } as any).onConflictDoNothing();
     await getDb().insert(actionAudits).values({ id: newId("aa"), actionId, userId, event: "autonomous.guardrails_passed", idempotencyKey: `${key}:guardrails`, requestHash: null, detail: { policy: "lead.autonomy.v2", guardrails } } as any).onConflictDoNothing();
   }
   let out;
-  try { out = wa ? await sendWhatsapp(data.to[0], body, tpl ? { ...tpl, params: [first] } : undefined) : await executeApprovedAction({ id: actionId, kind: "email.send", data, title: `Lead email: ${lead.name}` }, userId, { idempotencyKey: `action:${actionId}:execute` }); }
+  try { out = sms ? await sendSms(data.to[0], body) : tg ? await sendTelegram(lead.telegramChatId, body) : wa ? await sendWhatsapp(data.to[0], body, tpl ? { ...tpl, params: [first] } : undefined) : await executeApprovedAction({ id: actionId, kind: "email.send", data, title: `Lead email: ${lead.name}` }, userId, { idempotencyKey: `action:${actionId}:execute` }); }
   catch (err: any) { out = { status: "outcome_unknown" as const, result: err?.message || `${label} send outcome unknown`, metadata: { outcome: "outcome_unknown" } }; }
   await getDb().update(actions).set({ status: out.status, result: out.result, error: out.status === "failed" ? out.result : null, updatedAt: new Date() }).where(and(eq(actions.id, actionId), eq(actions.status, "executing")));
   const status = mapActionStatus(out.status, out.result);
+  if (tg && status === "failed" && /\b403\b|blocked|deactivated|chat not found/i.test(out.result || "")) { // lead blocked the bot: unlink, never fall back to another channel on our own
+    await getDb().update(reLeads).set({ telegramChatId: "" }).where(eq(reLeads.id, lead.id));
+    await updateLead(actor, lead.id, { nextAction: "Telegram unreachable (bot blocked); contact by another channel" }, "ai");
+  }
   if (status === "sent") await updateLead(actor, lead.id, { contactState: lead.contactState === "not_attempted" ? "attempted" : lead.contactState === "connected" ? "connected" : "attempted", ...(lead.stage === "new" ? { stage: "contacting" as const } : {}) }, "ai");
   await logLead(lead.userId, lead.id, status === "sent" ? `Lead ${label} accepted by provider · ${lead.name}` : `Lead ${label} ${status} · ${lead.name}`, out.result, { send: status, channel: b.channel, actionId, reply: Boolean(opts.reply) }, status === "sent" ? "done" : "info");
   return { status, channel: b.channel, actionId, result: out.result, delivery: "unconfirmed", guardrails };
@@ -230,21 +234,22 @@ export async function leadAssign(userId: string, input: unknown) {
   const b = assignSchema.parse(input);
   const actor = await actorFor(userId);
   const lead = await getLead(actor, b.leadId);
-  if (lead.userId !== userId) throw new AppError({ code: "forbidden", message: "Only the lead owner can assign", status: 403, retryable: false });
+  if (lead.userId !== userId && !(await managedOwners(actor)).includes(lead.userId)) throw new AppError({ code: "forbidden", message: "Only the lead owner or a team manager can assign", status: 403, retryable: false });
+  const ownerId = lead.userId; // a manager assigns within the broker's team and rules
   let target = b.assignedUserId ?? null; let reason = "Requested assignee";
   if (!target) {
-    const cfg = await getLeadSettings(userId);
-    const team = await assignableUsers(userId);
+    const cfg = await getLeadSettings(ownerId);
+    const team = await assignableUsers(ownerId);
     const text = `${lead.interest} ${lead.notes}`.toLowerCase();
-    const rule = cfg.assignRules.find((r) => text.includes(r.keyword.toLowerCase()) && (r.assignedUserId === userId || team.some((t) => t.userId === r.assignedUserId)));
+    const rule = cfg.assignRules.find((r) => text.includes(r.keyword.toLowerCase()) && (r.assignedUserId === ownerId || team.some((t) => t.userId === r.assignedUserId)));
     if (rule) {
-      const row = await updateLead(actor, lead.id, { assignedUserId: rule.assignedUserId === userId ? null : rule.assignedUserId }, "ai");
+      const row = await updateLead(actor, lead.id, { assignedUserId: rule.assignedUserId === ownerId ? null : rule.assignedUserId }, "ai");
       return { lead: leadDto(row, userId), assignedUserId: row.assignedUserId, reason: `Routing rule: "${rule.keyword}"` };
     }
     if (cfg.assignMode === "owner_only") return { lead: leadDto(lead, userId), assignedUserId: null, reason: "Assignment mode owner_only; owner keeps the lead" };
     if (!team.length) return { lead: leadDto(lead, userId), assignedUserId: null, reason: "No active team members with a Helm login; owner keeps the lead" };
     const loads = await getDb().select({ uid: reLeads.assignedUserId, n: sql<number>`count(*)::int` }).from(reLeads)
-      .where(and(eq(reLeads.userId, userId), inArray(reLeads.assignedUserId, team.map((t) => t.userId)), notInArray(reLeads.stage, [...FINAL]))).groupBy(reLeads.assignedUserId);
+      .where(and(eq(reLeads.userId, ownerId), inArray(reLeads.assignedUserId, team.map((t) => t.userId)), notInArray(reLeads.stage, [...FINAL]))).groupBy(reLeads.assignedUserId);
     const load = (id: string) => loads.find((l) => l.uid === id)?.n ?? 0;
     const pick = [...team].sort((x, y) => load(x.userId) - load(y.userId) || x.name.localeCompare(y.name))[0];
     target = pick.userId; reason = `Lowest open load (${load(pick.userId)} active leads): ${pick.name}`;
@@ -444,10 +449,11 @@ export async function sendWhatsapp(to: string, body: string, template?: { name: 
 
 const STOP_RE = /^\s*(stop|unsubscribe|opt[\s-]?out|cancel)\b/i;
 // A reply from a lead (WhatsApp webhook or synced email). STOP -> opted out + cadence stopped; anything else -> connected + next action for a human.
-export async function recordInbound(channel: "whatsapp" | "email", from: string, text: string, ref: string, ownerId?: string) {
+export async function recordInbound(channel: "whatsapp" | "email" | "telegram" | "sms", from: string, text: string, ref: string, ownerId?: string) {
   const digits = from.replace(/\D/g, "");
-  const match = channel === "email" ? sql`lower(${reLeads.email}) = ${from.trim().toLowerCase()}` : sql`regexp_replace(${reLeads.phone}, '[^0-9]', '', 'g') = ${digits}`;
-  if (channel === "whatsapp" && digits.length < 6) return [];
+  const match = channel === "email" ? sql`lower(${reLeads.email}) = ${from.trim().toLowerCase()}` : channel === "telegram" ? eq(reLeads.telegramChatId, from) : sql`regexp_replace(${reLeads.phone}, '[^0-9]', '', 'g') = ${digits}`;
+  if ((channel === "whatsapp" || channel === "sms") && digits.length < 6) return [];
+  if (channel === "telegram" && !from) return [];
   const leads = await getDb().select().from(reLeads).where(and(match, ownerId ? eq(reLeads.userId, ownerId) : undefined)).limit(20);
   const out: { leadId: string; outcome: string }[] = [];
   for (const lead of leads) {
@@ -466,6 +472,114 @@ export async function recordInbound(channel: "whatsapp" | "email", from: string,
   return out;
 }
 
+// ---------- M21 Telegram Bot API: opt-in links, sends, inbound updates (webhook or worker polling) ----------
+export const telegramConfigured = () => Boolean(env.TELEGRAM_BOT_TOKEN);
+const tgSig = (v: string) => createHmac("sha256", `tg-link:${env.TELEGRAM_BOT_TOKEN ?? ""}`).update(v).digest("hex").slice(0, 12);
+// Bots can only message people who pressed Start, so every lead conversation begins from a signed deep link (payload <= 64 chars):
+// "l<leadId>" links an existing lead, "o<ownerUserId>" is an owner's public link that creates a new lead.
+export function telegramLink(kind: "l" | "o", id: string) {
+  if (!telegramConfigured() || !env.TELEGRAM_BOT_USERNAME) return null;
+  return `https://t.me/${env.TELEGRAM_BOT_USERNAME.replace(/^@/, "")}?start=${kind}${id}_${tgSig(kind + id)}`;
+}
+function readTelegramPayload(p: string) {
+  const m = /^([lo])([A-Za-z0-9_]{1,50})_([0-9a-f]{12})$/.exec(p); if (!m) return null;
+  const want = Buffer.from(tgSig(m[1] + m[2])), got = Buffer.from(m[3]);
+  return want.length === got.length && timingSafeEqual(want, got) ? { kind: m[1] as "l" | "o", id: m[2] } : null;
+}
+export async function sendTelegram(chatId: string, text: string): Promise<{ status: "succeeded" | "failed" | "outcome_unknown"; result: string }> {
+  let r: Response;
+  try { r = await fetch(`${env.TELEGRAM_API_BASE}/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, { method: "POST", signal: AbortSignal.timeout(15_000), headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: chatId, text: text.slice(0, 4096) }) }); }
+  catch (err: any) { return { status: "outcome_unknown", result: `Telegram request outcome unknown: ${String(err?.message || err).replaceAll(env.TELEGRAM_BOT_TOKEN ?? "\u0000", "***")}` }; } // may have been sent: never retried
+  const j: any = await r.json().catch(() => ({}));
+  if (r.ok && j?.ok && j.result?.message_id) return { status: "succeeded", result: `Telegram accepted: ${chatId}:${j.result.message_id}` };
+  if (r.status >= 500) return { status: "outcome_unknown", result: `Telegram ${r.status}: ${j?.description || "server error"}` };
+  return { status: "failed", result: `Telegram ${r.status}: ${j?.description || "rejected"}` };
+}
+const seenRef = async (ref: string) => Boolean((await getDb().select({ id: activityEntries.id }).from(activityEntries).where(sql`${activityEntries.metadata}->>'inboundRef' = ${ref}`).limit(1))[0]);
+// One Bot API update. Private text messages only; /start <payload> links or creates the lead, /stop opts out, anything else is a lead reply.
+export async function handleTelegramUpdate(u: any): Promise<{ leadId?: string; outcome: string }[]> {
+  const m = u?.message ?? u?.edited_message;
+  if (!m || m.chat?.type !== "private" || typeof m.text !== "string" || typeof u.update_id !== "number") return [{ outcome: "ignored" }];
+  const chatId = String(m.chat.id), ref = `tg:${u.update_id}`, text = m.text.trim();
+  const start = /^\/start(?:\s+(\S+))?$/.exec(text);
+  if (!start) {
+    const out = await recordInbound("telegram", chatId, text.replace(/^\/stop\b/i, "STOP"), ref);
+    if (!out.length) await sendTelegram(chatId, "Hi! To chat with an agent, please open the Telegram link they shared with you.");
+    return out.length ? out : [{ outcome: "unknown_chat" }];
+  }
+  if (await seenRef(ref)) return [{ outcome: "duplicate" }];
+  const p = readTelegramPayload(start[1] ?? "");
+  let lead: typeof reLeads.$inferSelect | undefined; let created = false;
+  if (p?.kind === "l") [lead] = await getDb().select().from(reLeads).where(eq(reLeads.id, p.id)).limit(1);
+  else if (p?.kind === "o" && (await getDb().select({ id: users.id }).from(users).where(eq(users.id, p.id)).limit(1))[0]) {
+    [lead] = await getDb().select().from(reLeads).where(and(eq(reLeads.userId, p.id), eq(reLeads.telegramChatId, chatId))).limit(1); // same person pressing Start again
+    if (!lead) {
+      const name = [m.from?.first_name, m.from?.last_name].filter(Boolean).join(" ").slice(0, 200) || (m.from?.username ? `@${m.from.username}` : "Telegram lead");
+      const c = await leadCapture(p.id, { name, source: "telegram", message: "Started a Telegram chat from the agent's public link" });
+      [lead] = await getDb().select().from(reLeads).where(eq(reLeads.id, c.lead.id)).limit(1); created = !c.duplicate;
+    }
+  }
+  if (!lead) { await sendTelegram(chatId, "This link is not valid any more. Please ask your agent for a new one."); return [{ outcome: "invalid_link" }]; }
+  // Pressing Start on the bot is an explicit opt-in to messages there; an earlier STOP still wins.
+  await getDb().update(reLeads).set({ telegramChatId: chatId, ...(lead.consent === "unknown" ? { consent: "granted" } : {}), updatedAt: new Date() }).where(eq(reLeads.id, lead.id));
+  await logLead(lead.userId, lead.id, `Telegram linked · ${lead.name}`, "Lead opened the opt-in link and started the bot", { inboundRef: ref, channel: "telegram", inbound: "opt_in" }, "done");
+  const actor = await actorFor(lead.userId);
+  const r: any = await leadSendMessage(lead.userId, { leadId: lead.id, channel: "telegram", body: `Hi ${firstName(lead.name) || "there"}, you're connected with ${actor.name} on Telegram. ${lead.interest ? `I'll share options for ${lead.interest} here.` : "What kind of property are you looking for, and what's your budget?"} Reply STOP any time to opt out.` }, `tg-welcome:${ref}`, { reply: true });
+  return [{ leadId: lead.id, outcome: created ? "lead_created" : "linked", reply: r.status } as any];
+}
+export async function leadTelegramLink(userId: string, input: any) {
+  const leadId = typeof input?.leadId === "string" && input.leadId.trim() ? input.leadId.trim() : null;
+  const lead = leadId ? await getLead(await actorFor(userId), leadId) : null; // access check
+  const url = telegramLink(lead ? "l" : "o", lead ? lead.id : userId);
+  if (!url) return { status: "not_configured", url: null, note: "Telegram bot is not connected (TELEGRAM_BOT_TOKEN and TELEGRAM_BOT_USERNAME)." };
+  return { status: "ok", url, kind: lead ? "lead" : "owner", linked: Boolean(lead?.telegramChatId),
+    note: lead ? `Send this to ${lead.name}: pressing Start links their Telegram chat to this lead and opts them in.` : "Public link: anyone who presses Start becomes a new lead for you." };
+}
+let tgOffset = 0, tgLastPoll = 0;
+// Worker polling for setups without a public webhook URL (Telegram refuses getUpdates while a webhook is set, so polling runs only without TELEGRAM_WEBHOOK_SECRET).
+export async function pollTelegram() {
+  if (!telegramConfigured() || env.TELEGRAM_WEBHOOK_SECRET || Date.now() - tgLastPoll < 5_000) return 0;
+  tgLastPoll = Date.now();
+  const r = await fetch(`${env.TELEGRAM_API_BASE}/bot${env.TELEGRAM_BOT_TOKEN}/getUpdates?timeout=0&offset=${tgOffset}&allowed_updates=${encodeURIComponent('["message","edited_message"]')}`, { signal: AbortSignal.timeout(15_000) });
+  const j: any = await r.json().catch(() => ({}));
+  if (!j?.ok) throw new Error(`Telegram getUpdates ${r.status}: ${j?.description || "failed"}`);
+  for (const u of j.result ?? []) { await handleTelegramUpdate(u); tgOffset = Math.max(tgOffset, Number(u.update_id) + 1); } // replays after a restart are deduped by inboundRef
+  return (j.result ?? []).length;
+}
+
+// ---------- M22 Twilio: SMS send + click-to-call (agent's phone rings first, then Twilio dials the lead) ----------
+export const twilioConfigured = () => Boolean(env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN && env.TWILIO_FROM_NUMBER);
+async function twilioPost(path: string, form: Record<string, string>, label: string): Promise<{ status: "succeeded" | "failed" | "outcome_unknown"; result: string; sid?: string }> {
+  let r: Response;
+  try { r = await fetch(`${env.TWILIO_API_BASE}/Accounts/${env.TWILIO_ACCOUNT_SID}/${path}`, { method: "POST", signal: AbortSignal.timeout(15_000), body: new URLSearchParams(form),
+    headers: { Authorization: `Basic ${Buffer.from(`${env.TWILIO_ACCOUNT_SID}:${env.TWILIO_AUTH_TOKEN}`).toString("base64")}`, "Content-Type": "application/x-www-form-urlencoded" } }); }
+  catch (err: any) { return { status: "outcome_unknown", result: `${label} request outcome unknown: ${err?.message || err}` }; } // may have gone out: never retried
+  const j: any = await r.json().catch(() => ({}));
+  if (r.ok && j?.sid) return { status: "succeeded", result: `${label} accepted: ${j.sid}`, sid: j.sid };
+  if (r.status >= 500) return { status: "outcome_unknown", result: `${label} ${r.status}: ${j?.message || "server error"}` };
+  return { status: "failed", result: `${label} ${r.status}: ${j?.message || "rejected"}` };
+}
+export const sendSms = (to: string, body: string) => twilioPost("Messages.json", { To: to, From: env.TWILIO_FROM_NUMBER!, Body: body.slice(0, 1600) }, "SMS");
+const xml = (s: string) => s.replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const callSchema = z.object({ leadId: z.string().trim().min(1), agentPhone: z.string().trim().regex(/^\+?[0-9 ()-]{7,20}$/, "agent phone in international format") }).strict();
+export async function leadCallStart(userId: string, input: unknown) {
+  const b = callSchema.parse(input);
+  const actor = await actorFor(userId); const lead = await getLead(actor, b.leadId);
+  // Calls use the same automatic checks as messages (kill switch, consent, valid phone, open lead, hours); a person is always on the line, so no AI disclosure is spoken.
+  const guardrails = (await sendGuardrails(lead, "call")).filter((g) => g.check !== "frequency_cap");
+  const failed = guardrails.filter((g) => !g.pass);
+  if (failed.length) { await logLead(lead.userId, lead.id, `Call blocked · ${lead.name}`, failed.map((g) => `${g.check}: ${g.detail}`).join("; "), { call: "blocked", guardrails }, "blocked"); return { status: "blocked", blockedBy: failed.map((g) => g.check), guardrails }; }
+  if (!twilioConfigured()) { await logLead(lead.userId, lead.id, `Call not started · ${lead.name}`, "Voice provider not configured. Nothing was dialled.", { call: "not_configured" }); return { status: "not_configured", note: "Voice provider (Twilio) is not configured; nothing was dialled." }; }
+  const [recent] = await getDb().select({ id: activityEntries.id }).from(activityEntries).where(and(eq(activityEntries.userId, lead.userId), gte(activityEntries.createdAt, new Date(Date.now() - 120_000)), sql`${activityEntries.metadata}->>'leadId' = ${lead.id}`, sql`${activityEntries.metadata}->>'call' = 'started'`)).limit(1);
+  if (recent) return { status: "started", duplicatePrevented: true, note: "A call to this lead was started in the last 2 minutes" }; // double-click / retry guard
+  const leadPhone = `+${lead.phone.replace(/\D/g, "")}`, agentPhone = `+${b.agentPhone.replace(/\D/g, "")}`;
+  const out = await twilioPost("Calls.json", { To: agentPhone, From: env.TWILIO_FROM_NUMBER!, Twiml: `<Response><Say>Connecting you to ${xml(lead.name)}.</Say><Dial callerId="${xml(env.TWILIO_FROM_NUMBER!)}" timeout="30"><Number>${xml(leadPhone)}</Number></Dial></Response>` }, "Call");
+  const status = out.status === "succeeded" ? "started" : out.status;
+  if (status === "started") await updateLead(actor, lead.id, { contactState: lead.contactState === "connected" ? "connected" : "attempted", ...(lead.stage === "new" ? { stage: "contacting" as const } : {}) }, "ai");
+  await logLead(lead.userId, lead.id, status === "started" ? `Call started · ${lead.name}` : `Call ${status} · ${lead.name}`, out.result, { call: status, callSid: out.sid ?? null }, status === "started" ? "done" : "info");
+  return { status, callSid: out.sid ?? null, result: out.result, guardrails };
+}
+
 // ---------- M9 conversational agent: classify the reply, answer it, move the lead ----------
 const INTENTS: [string, RegExp][] = [
   // §7 human handoff: legal / complaint / anger -> AI stops and a person answers (checked first so it wins over e.g. "refund on the viewing").
@@ -478,7 +592,7 @@ const INTENTS: [string, RegExp][] = [
 ];
 export const classifyReply = (text: string) => INTENTS.find(([, re]) => re.test(text))?.[0] ?? "other";
 const LATE = ["viewing", "offer", "closing"];
-async function respondToInbound(actor: { id: string; email: string; name: string }, lead: typeof reLeads.$inferSelect, channel: "whatsapp" | "email", text: string, ref: string) {
+async function respondToInbound(actor: { id: string; email: string; name: string }, lead: typeof reLeads.$inferSelect, channel: "whatsapp" | "email" | "telegram" | "sms", text: string, ref: string) {
   const q = text.replace(/\s+/g, " ").trim().slice(0, 120);
   const toHuman = { contactState: "connected" as const, nextAction: `Reply to ${channel} message: "${q}"`, nextFollowUpAt: new Date().toISOString() };
   if ((lead.cadence as any)?.aiPaused) { await updateLead(actor, lead.id, toHuman, "ai"); return { intent: "human_owned", reply: null }; } // a person owns the conversation
@@ -529,7 +643,7 @@ export async function processEmailReplies(now = new Date(), ownerId?: string) {
 // Cold = we start the conversation, so explicit consent ("granted") is required on top of the normal guardrails; leads contacted in the last 30 days are skipped.
 // shortcut: WhatsApp free text is rejected by Meta outside the 24h window (honestly reported as failed); approved templates are needed for WhatsApp cold outreach.
 const outreachSchema = z.object({ leadIds: z.array(z.string().trim().min(1)).min(1).max(200).optional(), stage: z.enum(["new", "contacting", "contacted", "qualified", "nurturing", "dormant"]).optional(),
-  message: z.string().trim().min(10).max(2000), subject: z.string().trim().max(300).optional(), channel: z.enum(["email", "whatsapp"]).optional() }).strict()
+  message: z.string().trim().min(10).max(2000), subject: z.string().trim().max(300).optional(), channel: z.enum(["email", "whatsapp", "telegram"]).optional() }).strict()
   .refine((b) => b.leadIds || b.stage, { message: "Give leadIds or a stage" });
 export async function leadOutreach(userId: string, input: unknown) {
   const b = outreachSchema.parse(input);

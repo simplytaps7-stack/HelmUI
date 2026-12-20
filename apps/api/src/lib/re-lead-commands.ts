@@ -4,7 +4,7 @@ import { actions, activityEntries, reLeads, userPreferences } from "../db/schema
 import { assignableUsers, getLeadSettings, listLeads, updateLead } from "../routes/re-leads.js";
 import { getOrCreatePreferences } from "../routes/shell.js";
 import { newId } from "./ids.js";
-import { leadAssign, runLeadCadence } from "./re-lead-tools.js";
+import { leadAssign, leadTelegramLink, runLeadCadence } from "./re-lead-tools.js";
 
 // Lead chat commands from lead_chat.md §4.2/§5.2/§6, answered from real data without an AI model.
 // Returns null when the prompt is not a lead command (chat falls through to playbooks / the model).
@@ -162,6 +162,16 @@ export async function runLeadCommand(actor: Actor, prompt: string): Promise<Lead
     return { text: `Marked ${found.name} as lost (${reason}). Automated messages to this lead have stopped.` };
   }
 
+  // Telegram opt-in link: "telegram link" (public, creates new leads) or "telegram link for <lead>"
+  const tl = p.match(/^(?:send\s+|get\s+|show\s+)?telegram (?:opt[- ]?in )?link(?:\s+for\s+(.+))?$/i);
+  if (tl) {
+    let leadId: string | undefined;
+    if (tl[1]) { const found = findLead(await listLeads(actor), tl[1]); if (!found || "ambiguous" in found) return leadNotFound(tl[1], found); leadId = found.id; }
+    const r: any = await leadTelegramLink(actor.id, { leadId });
+    if (!r.url) return { text: r.note };
+    return { text: `${r.note}\n${r.url}`, card: table(leadId ? "Telegram opt-in link" : "Your public Telegram link", ["Link", "Status"], [[r.url, leadId ? (r.linked ? "already linked" : "not linked yet") : "creates new leads"]]) };
+  }
+
   // take over / hand back
   const tk = p.match(/^(?:take over|takeover)\s+(?:lead\s+)?(.+)$/i) ?? p.match(/^hand\s+(?:lead\s+)?(.+?)\s+back(?:\s+to\s+(?:the\s+)?ai)?$/i);
   if (tk) {
@@ -209,6 +219,6 @@ export async function runLeadCommand(actor: Actor, prompt: string): Promise<Lead
     return { text: `Restored ${a.name} and reverted the fields copied into the surviving lead.` };
   }
 
-  if (/^\/?(?:lead commands(?: help)?|leads? help|help with leads)$/.test(low)) return { text: "Lead commands: morning brief · show high-priority leads · route unassigned leads (run B2) · assign <lead> to <agent> for <task> · pause / resume follow-ups · show blocked and failed actions · show audit trail for <lead> · my day · which agent has overdue follow-ups · show leads assigned today · mark <lead> as lost, reason: <why> · take over <lead> / hand <lead> back · /workflow follow-up-due · approve/reject exception <id> · show pending exceptions · merge <lead> into <lead> / unmerge <lead> · run A1..A14 / B1..B15 (e.g. run A2 for <lead>)." };
+  if (/^\/?(?:lead commands(?: help)?|leads? help|help with leads)$/.test(low)) return { text: "Lead commands: morning brief · show high-priority leads · route unassigned leads (run B2) · assign <lead> to <agent> for <task> · pause / resume follow-ups · show blocked and failed actions · show audit trail for <lead> · my day · which agent has overdue follow-ups · show leads assigned today · mark <lead> as lost, reason: <why> · take over <lead> / hand <lead> back · /workflow follow-up-due · approve/reject exception <id> · show pending exceptions · merge <lead> into <lead> / unmerge <lead> · telegram link [for <lead>] · run A1..A14 / B1..B15 (e.g. run A2 for <lead>)." };
   return null;
 }
