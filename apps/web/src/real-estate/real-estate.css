@@ -79,11 +79,12 @@
 .re21-landing .submit:hover{background:#333}
 .re21-landing .form-note{margin-top:20px;font-size:12px;line-height:1.8;color:#777}
 .re21-landing .form-note a{color:#444}
-.re21-landing .divider{margin:20px 0 0;display:flex;gap:10px;align-items:center;color:#888;font-size:11px}
+.re21-landing .divider{margin:22px 0 14px;display:flex;align-items:center;gap:14px;color:#8a847f;font-size:10px;letter-spacing:.16em;text-transform:uppercase}
 .re21-landing .divider::before,.re21-landing .divider::after{content:"";height:1px;background:var(--line);flex:1}
-.re21-landing .google{width:100%;margin-top:14px;padding:14px 20px;background:#fff;color:var(--ink);border:1px solid #d8d3cd;font-size:11px;letter-spacing:.08em;font-weight:500;display:flex;align-items:center;justify-content:center;gap:10px}
-.re21-landing .google:hover{background:#faf8f6}
-.re21-landing .google svg{width:16px;height:16px}
+.re21-landing .google{width:100%;min-height:48px;padding:13px 18px;background:#fff;color:var(--ink);border:1px solid #d8d3cd;font-size:11px;letter-spacing:.1em;font-weight:500;display:inline-flex;align-items:center;justify-content:center;gap:12px;position:relative;transition:border-color .2s,background .2s,box-shadow .2s}
+.re21-landing .google:hover{background:#fcfbfa;border-color:#bdb6ae;box-shadow:0 6px 18px rgba(23,23,23,.04)}
+.re21-landing .google:focus-visible{outline:2px solid #b59abb;outline-offset:2px}
+.re21-landing .google svg{width:18px;height:18px;flex:0 0 18px}
 .re21-landing .dev-link{margin-top:14px;background:none;border:0;color:#777;font-size:11px;text-decoration:underline;padding:0}
 .re21-landing .footer{padding:30px clamp(20px,5vw,76px);display:flex;justify-content:space-between;gap:20px;align-items:center;border-top:1px solid var(--line);font-size:12px;color:#777;background:#f7f6f3}
 .re21-landing .footer a{color:#777;text-decoration:none}

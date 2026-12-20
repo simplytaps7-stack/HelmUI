@@ -133,15 +133,16 @@ export function RealEstateLanding(props: {
               <p className="intro" id="login-intro">{content.intro}</p>
               <div className="switch"><button id="broker-tab" className={broker ? 'active' : ''} onClick={() => pickRole('broker')} type="button">Broker / Principal</button><button id="agent-tab" className={!broker ? 'active' : ''} onClick={() => pickRole('agent')} type="button">Agent</button></div>
               <form id="signinform" onSubmit={submit}>
-                <div className="field"><label htmlFor="email">Work email</label><input id="email" type="email" placeholder={broker ? 'name@21oaks.com' : 'agent@21oaks.com'} autoComplete="email" value={email} onChange={(e)=>setEmail(e.target.value)} /></div>
+                <div className="field"><label htmlFor="email">Work email</label><input id="email" type="email" placeholder="name@HelmUI.com" autoComplete="email" value={email} onChange={(e)=>setEmail(e.target.value)} /></div>
                 <div className="field"><label htmlFor="password">Password</label><input id="password" type="password" placeholder="Enter your password" autoComplete="current-password" value={password} onChange={(e)=>setPassword(e.target.value)} /></div>
                 <div className="form-meta"><label style={{ display: 'flex', gap: 7, alignItems: 'center' }}><input type="checkbox" style={{ accentColor: '#a77bb0' }} /> Remember me</label><a href="#" onClick={(e)=>{e.preventDefault(); showToast('Password reset is managed by your workspace administrator.');}}>Forgot password?</a></div>
                 <button className="btn submit" type="submit" id="submit-label" disabled={busy}>{busy ? 'Signing in…' : content.submit}</button>
               </form>
               <div className="divider">or continue with</div>
-              <div className="sso">
-                <button type="button" onClick={()=>props.onGoogleSignIn(role)}><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="#4285F4" d="M21.8 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.5c-.2 1.3-1 2.4-2.1 3.1v2.6h3.4c2-1.8 3.1-4.5 3.1-7.5z"/><path fill="#34A853" d="M12 22c2.8 0 5.2-.9 6.9-2.5l-3.4-2.6c-.9.6-2.1 1-3.5 1-2.7 0-5-1.8-5.8-4.3H2.7v2.7C4.4 19.7 7.9 22 12 22z"/><path fill="#FBBC05" d="M6.2 13.6c-.2-.6-.3-1.2-.3-1.9s.1-1.3.3-1.9V7.1H2.7A9.9 9.9 0 0 0 1.6 11.7c0 1.6.4 3.2 1.1 4.6l3.5-2.7z"/><path fill="#EA4335" d="M12 5.9c1.5 0 2.9.5 4 1.6l3-3C17.2 2.9 14.8 2 12 2 7.9 2 4.4 4.3 2.7 7.8l3.5 2.7c.8-2.5 3.1-4.6 5.8-4.6z"/></svg> Continue with Google</button>
-              </div>
+              <button type="button" className="google" onClick={() => props.onGoogleSignIn(role)}>
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="#4285F4" d="M21.8 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.5c-.2 1.3-1 2.4-2.1 3.1v2.6h3.4c2-1.8 3.1-4.5 3.1-7.5z"/><path fill="#34A853" d="M12 22c2.8 0 5.2-.9 6.9-2.5l-3.4-2.6c-.9.6-2.1 1-3.5 1-2.7 0-5-1.8-5.8-4.3H2.7v2.7C4.4 19.7 7.9 22 12 22z"/><path fill="#FBBC05" d="M6.2 13.6c-.2-.6-.3-1.2-.3-1.9s.1-1.3.3-1.9V7.1H2.7A9.9 9.9 0 0 0 1.6 11.7c0 1.6.4 3.2 1.1 4.6l3.5-2.7z"/><path fill="#EA4335" d="M12 5.9c1.5 0 2.9.5 4 1.6l3-3C17.2 2.9 14.8 2 12 2 7.9 2 4.4 4.3 2.7 7.8l3.5 2.7c.8-2.5 3.1-4.6 5.8-4.6z"/></svg>
+                <span>Continue with Google</span>
+              </button>
               <p className="login-note" id="login-note">{broker ? 'For brokerage principals and leadership access.' : 'For agents managing clients, listings and day-to-day work.'}</p>
               {props.notice ? <p className="login-note" style={{marginTop:10,color:'#6b556c'}}>{props.notice}</p> : null}
               {localNotice ? <p className="login-note" style={{marginTop:10,color:'#a15b4b'}}>{localNotice}</p> : null}
