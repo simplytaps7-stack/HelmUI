@@ -96,10 +96,26 @@ export default function Workspace() {
   const readNotif = async (id?: string) => { try { if (id) await api.patch(`/v1/notifications/${id}/read`, {}); else await api.post('/v1/notifications/read-all', {}); setNotifs(ns => ns.map((n:any)=> !id || n.id===id ? { ...n, read: true } : n)); } catch {} };
   const toggleDesktopAlerts = async () => {
     if (typeof Notification === 'undefined') return toast('This browser does not support desktop notifications.');
-    if (desktopAlerts) { localStorage.setItem('helm.desktopAlerts', 'off'); setDesktopAlerts(false); return toast('Desktop alerts off.'); }
+    if (desktopAlerts) {
+      localStorage.setItem('helm.desktopAlerts', 'off'); setDesktopAlerts(false);
+      try { const sub = await (await navigator.serviceWorker?.getRegistration('/sw.js'))?.pushManager.getSubscription(); if (sub) { await api.post('/v1/notifications/push/unsubscribe', { endpoint: sub.endpoint }); await sub.unsubscribe(); } } catch {}
+      return toast('Desktop alerts off.');
+    }
     const p = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
     if (p !== 'granted') return toast('Desktop alerts are blocked in your browser settings.');
-    localStorage.setItem('helm.desktopAlerts', 'on'); setDesktopAlerts(true); toast('Desktop alerts on.');
+    localStorage.setItem('helm.desktopAlerts', 'on'); setDesktopAlerts(true);
+    // Background push (works with Helm closed) when the server has VAPID keys; otherwise alerts only while Helm is open.
+    let background = false;
+    try {
+      const { publicKey } = await api.get<{ publicKey: string | null }>('/v1/notifications/push/key');
+      if (publicKey && 'serviceWorker' in navigator && 'PushManager' in window) {
+        const reg = await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready;
+        const key = Uint8Array.from(atob(publicKey.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - publicKey.length % 4) % 4)), c => c.charCodeAt(0));
+        const sub = (await reg.pushManager.getSubscription()) ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+        await api.post('/v1/notifications/push/subscribe', sub.toJSON()); background = true;
+      }
+    } catch {}
+    toast(background ? 'Desktop alerts on, also while Helm is closed.' : 'Desktop alerts on (while Helm is open).');
   };
   useEffect(() => {
     if (!userMenuOpen) return;

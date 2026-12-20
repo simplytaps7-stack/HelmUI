@@ -60,8 +60,18 @@ export const notifications = pgTable("notifications", {
   taskId: varchar("task_id", { length: 64 }),
   actionId: varchar("action_id", { length: 64 }),
   metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+  pushedAt: timestamp("pushed_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const pushSubscriptions = pgTable("push_subscriptions", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  endpoint: text("endpoint").notNull().unique(),
+  p256dh: varchar("p256dh", { length: 200 }).notNull(),
+  auth: varchar("auth", { length: 100 }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({ userIdx: index("push_subscriptions_user_idx").on(table.userId) }));
 
 export const threadMessages = pgTable("thread_messages", {
   id: varchar("id", { length: 64 }).primaryKey(),

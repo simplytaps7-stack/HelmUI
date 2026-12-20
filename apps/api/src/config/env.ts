@@ -51,6 +51,10 @@ const EnvSchema = z.object({
   SALESFORCE_TOKEN: z.string().optional(),
   ZOHO_TOKEN: z.string().optional(),
   ZOHO_API_BASE: z.string().default("https://www.zohoapis.com"),
+  // Web Push (M27): generate once with `npx web-push generate-vapid-keys`. Unset = in-app alerts only.
+  VAPID_PUBLIC_KEY: z.string().optional(),
+  VAPID_PRIVATE_KEY: z.string().optional(),
+  VAPID_SUBJECT: z.string().default("mailto:push@helm.local"),
   APP_WEB_URL: z.string().default("http://localhost:5173"),
   API_PUBLIC_URL: z.string().optional(),
   GOOGLE_CLIENT_ID: z.string().optional(),

@@ -120,6 +120,7 @@ export async function runWorkerOnce(workerId = `worker_${process.pid}`) {
     await runDueSchedules().catch((err) => logger.error({ err }, "playbook schedule check failed"));
   }
   { const { pollTelegram } = await import("./re-lead-tools.js"); await pollTelegram().then((o) => o.length && logger.info({ outcomes: o }, "telegram updates handled")).catch((err) => logger.error({ err: String(err?.message || err).slice(0, 200) }, "telegram poll failed")); } // throttled to every 5s inside
+  { const { pushPending } = await import("./push.js"); await pushPending().catch((err) => logger.error({ err: String(err?.message || err).slice(0, 200) }, "web push run failed")); } // throttled to every 5s inside
   await reclaimStaleRunningJobs().catch(() => null);
   const job = await claimNextJob(workerId);
   if (!job) return null;
