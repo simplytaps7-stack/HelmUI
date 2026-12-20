@@ -23,6 +23,12 @@ const EnvSchema = z.object({
   COMPOSIO_BASE_URL: z.string().default("https://backend.composio.dev/api/v3"),
   COMPOSIO_GMAIL_AUTH_CONFIG_ID: z.string().optional(),
   COMPOSIO_GOOGLECALENDAR_AUTH_CONFIG_ID: z.string().optional(),
+  // M8 WhatsApp Cloud API (Meta). Unset = WhatsApp sends report not_configured and the webhook answers 503.
+  WHATSAPP_TOKEN: z.string().optional(),
+  WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),
+  WHATSAPP_APP_SECRET: z.string().optional(),
+  WHATSAPP_VERIFY_TOKEN: z.string().optional(),
+  WHATSAPP_API_BASE: z.string().default("https://graph.facebook.com/v21.0"),
   APP_WEB_URL: z.string().default("http://localhost:5173"),
   API_PUBLIC_URL: z.string().optional(),
   GOOGLE_CLIENT_ID: z.string().optional(),

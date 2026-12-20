@@ -42,6 +42,7 @@ import { registerHealthRoutes } from "./routes/health.js";
 import { hydrationRouter } from "./routes/hydration.js";
 import { ideasRouter } from "./routes/ideas.js";
 import { reAnalyticsRouter, reLeadSettingsRouter, reLeadsRouter } from "./routes/re-leads.js";
+import { reWebhooksRouter } from "./routes/re-webhooks.js";
 import { rePropertiesRouter } from "./routes/re-properties.js";
 import { reDealsRouter } from "./routes/re-deals.js";
 import { reTeamRouter } from "./routes/re-team.js";
@@ -68,7 +69,7 @@ export function createApp() {
   );
   const corsOrigin = env.CORS_ORIGIN === "*" ? true : env.CORS_ORIGIN.split(",").map((s) => s.trim());
   app.use(cors({ origin: corsOrigin, credentials: true }));
-  app.use(express.json({ limit: "2mb" }));
+  app.use(express.json({ limit: "2mb", verify: (req: any, _res, buf) => { req.rawBody = buf; } })); // rawBody: webhook signature checks
   app.use(cookieParser());
   app.use(optionalAuth);
   app.use(csrfProtection);
@@ -96,6 +97,7 @@ export function createApp() {
   app.use("/v1/ideas", ideasRouter);
   app.use("/v1/re/leads", reLeadsRouter);
   app.use("/v1/re/settings", reLeadSettingsRouter);
+  app.use("/v1/re/webhooks", reWebhooksRouter);
   app.use("/v1/re/analytics", reAnalyticsRouter);
   app.use("/v1/re/properties", rePropertiesRouter);
   app.use("/v1/re/deals", reDealsRouter);

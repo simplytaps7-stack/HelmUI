@@ -108,7 +108,8 @@ let lastScheduleCheck = 0;
 export async function runWorkerOnce(workerId = `worker_${process.pid}`) {
   if (Date.now() - lastCadenceCheck > 60_000) { // lead follow-up/nurture/recycling cadence, at most once a minute
     lastCadenceCheck = Date.now();
-    const { runLeadCadence } = await import("./re-lead-tools.js");
+    const { applyEmailOptOuts, runLeadCadence } = await import("./re-lead-tools.js");
+    await applyEmailOptOuts().catch((err) => logger.error({ err }, "lead email opt-out scan failed")); // STOP replies first, so cadence never messages them
     await runLeadCadence().catch((err) => logger.error({ err }, "lead cadence run failed"));
   }
   if (Date.now() - lastScheduleCheck > 15_000) { // scheduled playbooks: cheap check, at most every 15s

@@ -340,3 +340,13 @@ UI follow-up (2026-12-08): Node detail panel now includes action/input, executio
 | Endpoint | Shape | Notes |
 |---|---|---|
 | `GET /v1/re/analytics?days=30` | `{days, leads{created,won,conversionRate,active}, funnel{stage:n}, speedToLead{responded,medianMinutes,withinSlaRate,openBreaches}, aiVsHuman{aiActions,humanActions,sends{status:n}}, workflows{runs,succeeded,failed}, sources[{source,leads,won}], team[{userId,name,assigned,active,won}]}` | Owner-scoped; rates are `null` when there is no data; attribution from activity metadata `by` (`ai` = lead tools/cadence, `human` = UI/API edits) |
+
+### RE-M8 - Channels + CRM export (2026-12-20)
+| Endpoint | Shape | Notes |
+|---|---|---|
+| `lead_send_message` `channel:"whatsapp"` | `{status: sent|failed|outcome_unknown|not_configured|blocked, channel, actionId, result}` | Needs `WHATSAPP_TOKEN` + `WHATSAPP_PHONE_NUMBER_ID`; `sent` = Meta accepted (wamid), delivery unconfirmed |
+| `GET /v1/re/webhooks/whatsapp` | Meta handshake: echoes `hub.challenge` | 503 without `WHATSAPP_VERIFY_TOKEN`; 403 wrong token |
+| `POST /v1/re/webhooks/whatsapp` | `{ok, results[{leadId, outcome: replied|opted_out|duplicate}]}` | Requires `X-Hub-Signature-256` (HMAC-SHA256 of raw body with `WHATSAPP_APP_SECRET`), else 401; 503 when unset |
+| `POST /v1/re/settings/run-follow-ups` | adds `optedOut` | Email STOP replies (synced mail) are applied before the cadence |
+| `GET /v1/re/settings` | adds `channels{email, whatsapp, inboundWhatsapp, voice}` | Honest connection status |
+| `GET /v1/re/leads/export.csv` | CSV of visible leads | Formula cells prefixed with `'`; phone numbers kept |

@@ -9,6 +9,7 @@ import { assignableUsers, createLead, findDuplicate, getLead, getLeadSettings, l
 import { computeActionHash } from "./approval-policy.js";
 import { executeApprovedAction } from "./executors.js";
 import { newId } from "./ids.js";
+import { env } from "../config/env.js";
 
 // Lead agent tools (M2). Autonomy policy v2: no approval clicks; every external send passes automatic guardrails first.
 // Canonical rules: Docs/real estate/lead/lead_chat.md §1 and §1.1.
@@ -172,24 +173,27 @@ export async function leadSendMessage(userId: string, input: unknown, idempotenc
     await logLead(lead.userId, lead.id, `Lead message blocked · ${lead.name}`, failed.map((g) => `${g.check}: ${g.detail}`).join("; "), { send: "blocked", channel: b.channel, guardrails }, "blocked");
     return { status: "blocked", channel: b.channel, blockedBy: failed.map((g) => g.check), guardrails };
   }
-  if (b.channel !== "email") {
-    await logLead(lead.userId, lead.id, `Lead message not sent · ${lead.name}`, `${b.channel} provider not configured (M8). Nothing was sent.`, { send: "not_configured", channel: b.channel });
+  const wa = b.channel === "whatsapp";
+  if (b.channel !== "email" && !(wa && whatsappConfigured())) {
+    await logLead(lead.userId, lead.id, `Lead message not sent · ${lead.name}`, `${b.channel} provider not configured. Nothing was sent.`, { send: "not_configured", channel: b.channel });
     return { status: "not_configured", channel: b.channel, guardrails, note: `${b.channel} provider is not configured; nothing was sent.` };
   }
-  const data = { to: [lead.email], cc: [], bcc: [], subject, body, source: "re_lead.autonomous_send", leadId: lead.id, policy: "lead.autonomy.v2", guardrails };
+  const kind = wa ? "whatsapp.send" : "email.send"; const label = wa ? "WhatsApp" : "email";
+  const data = wa ? { to: [(lead.phone || "").replace(/\D/g, "")], body, source: "re_lead.autonomous_send", leadId: lead.id, policy: "lead.autonomy.v2", guardrails }
+    : { to: [lead.email], cc: [], bcc: [], subject, body, source: "re_lead.autonomous_send", leadId: lead.id, policy: "lead.autonomy.v2", guardrails };
   const now = new Date();
   if (!prior) {
-    await getDb().insert(actions).values({ id: actionId, userId, title: `Lead email: ${lead.name}`, kind: "email.send", data, status: "executing", hash: computeActionHash(userId, "email.send", data as any), account: null, result: null, error: null, expiresAt: new Date(now.getTime() + 24 * 3600_000), decidedAt: now, createdAt: now, updatedAt: now } as any).onConflictDoNothing();
+    await getDb().insert(actions).values({ id: actionId, userId, title: `Lead ${label}: ${lead.name}`, kind, data, status: "executing", hash: wa /* lead-only kind, not in the generic actions API */ ? createHash("sha256").update(JSON.stringify({ userId, kind, data })).digest("hex") : computeActionHash(userId, kind, data as any), account: null, result: null, error: null, expiresAt: new Date(now.getTime() + 24 * 3600_000), decidedAt: now, createdAt: now, updatedAt: now } as any).onConflictDoNothing();
     await getDb().insert(actionAudits).values({ id: newId("aa"), actionId, userId, event: "autonomous.guardrails_passed", idempotencyKey: `${key}:guardrails`, requestHash: null, detail: { policy: "lead.autonomy.v2", guardrails } } as any).onConflictDoNothing();
   }
   let out;
-  try { out = await executeApprovedAction({ id: actionId, kind: "email.send", data, title: `Lead email: ${lead.name}` }, userId, { idempotencyKey: `action:${actionId}:execute` }); }
-  catch (err: any) { out = { status: "outcome_unknown" as const, result: err?.message || "Email send outcome unknown", metadata: { outcome: "outcome_unknown" } }; }
+  try { out = wa ? await sendWhatsapp(data.to[0], body) : await executeApprovedAction({ id: actionId, kind: "email.send", data, title: `Lead email: ${lead.name}` }, userId, { idempotencyKey: `action:${actionId}:execute` }); }
+  catch (err: any) { out = { status: "outcome_unknown" as const, result: err?.message || `${label} send outcome unknown`, metadata: { outcome: "outcome_unknown" } }; }
   await getDb().update(actions).set({ status: out.status, result: out.result, error: out.status === "failed" ? out.result : null, updatedAt: new Date() }).where(and(eq(actions.id, actionId), eq(actions.status, "executing")));
   const status = mapActionStatus(out.status, out.result);
   if (status === "sent") await updateLead(actor, lead.id, { contactState: lead.contactState === "not_attempted" ? "attempted" : lead.contactState === "connected" ? "connected" : "attempted", ...(lead.stage === "new" ? { stage: "contacting" as const } : {}) }, "ai");
-  await logLead(lead.userId, lead.id, status === "sent" ? `Lead email accepted by provider · ${lead.name}` : `Lead email ${status} · ${lead.name}`, out.result, { send: status, channel: "email", actionId }, status === "sent" ? "done" : "info");
-  return { status, channel: "email", actionId, result: out.result, delivery: "unconfirmed", guardrails };
+  await logLead(lead.userId, lead.id, status === "sent" ? `Lead ${label} accepted by provider · ${lead.name}` : `Lead ${label} ${status} · ${lead.name}`, out.result, { send: status, channel: b.channel, actionId }, status === "sent" ? "done" : "info");
+  return { status, channel: b.channel, actionId, result: out.result, delivery: "unconfirmed", guardrails };
 }
 function mapActionStatus(s: string, result: string | null) {
   if (s === "succeeded") return "sent";
@@ -395,4 +399,56 @@ export async function leadCloseWon(userId: string, input: unknown) {
   const row = await updateLead(actor, lead.id, { stage: "won", nextAction: "Won: post-close care (handover, referral ask)", nextFollowUpAt: null }, "ai");
   await logLead(lead.userId, lead.id, `Deal won · ${lead.name}`, `AED ${b.valueAed.toLocaleString("en-US")} · evidence: ${b.evidence}`, { dealId: d.id });
   return { deal: { id: d.id, stage: d.stage, valueAed: d.valueAed, closedAt: d.closedAt?.toISOString() ?? null, propertyId: d.propertyId }, lead: leadDto(row, userId) };
+}
+
+// ---------- M8 channels: WhatsApp Cloud API + inbound replies / STOP opt-out ----------
+export const whatsappConfigured = () => Boolean(env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID);
+// shortcut: free-text message; Meta only delivers it inside the lead's 24h customer-service window. Upgrade to approved templates for first contact / cold outreach.
+export async function sendWhatsapp(to: string, body: string): Promise<{ status: "succeeded" | "failed" | "outcome_unknown"; result: string }> {
+  let r: Response;
+  try {
+    r = await fetch(`${env.WHATSAPP_API_BASE}/${env.WHATSAPP_PHONE_NUMBER_ID}/messages`, { method: "POST", signal: AbortSignal.timeout(15_000),
+      headers: { Authorization: `Bearer ${env.WHATSAPP_TOKEN}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ messaging_product: "whatsapp", to, type: "text", text: { body: body.slice(0, 4096) } }) });
+  } catch (err: any) { return { status: "outcome_unknown", result: `WhatsApp request outcome unknown: ${err?.message || err}` }; } // may have been sent: never retried
+  const j: any = await r.json().catch(() => ({}));
+  if (r.ok && j?.messages?.[0]?.id) return { status: "succeeded", result: `WhatsApp accepted: ${j.messages[0].id}` };
+  if (r.status >= 500) return { status: "outcome_unknown", result: `WhatsApp ${r.status}: ${j?.error?.message || "server error"}` };
+  return { status: "failed", result: `WhatsApp ${r.status}: ${j?.error?.message || "rejected"}` };
+}
+
+const STOP_RE = /^\s*(stop|unsubscribe|opt[\s-]?out|cancel)\b/i;
+// A reply from a lead (WhatsApp webhook or synced email). STOP -> opted out + cadence stopped; anything else -> connected + next action for a human.
+export async function recordInbound(channel: "whatsapp" | "email", from: string, text: string, ref: string, ownerId?: string) {
+  const digits = from.replace(/\D/g, "");
+  const match = channel === "email" ? sql`lower(${reLeads.email}) = ${from.trim().toLowerCase()}` : sql`regexp_replace(${reLeads.phone}, '[^0-9]', '', 'g') = ${digits}`;
+  if (channel === "whatsapp" && digits.length < 6) return [];
+  const leads = await getDb().select().from(reLeads).where(and(match, ownerId ? eq(reLeads.userId, ownerId) : undefined)).limit(20);
+  const out: { leadId: string; outcome: string }[] = [];
+  for (const lead of leads) {
+    const [seen] = await getDb().select({ id: activityEntries.id }).from(activityEntries).where(and(eq(activityEntries.userId, lead.userId), sql`${activityEntries.metadata}->>'inboundRef' = ${ref}`)).limit(1);
+    if (seen) { out.push({ leadId: lead.id, outcome: "duplicate" }); continue; } // provider retries the same webhook
+    const actor = await actorFor(lead.userId);
+    if (STOP_RE.test(text)) {
+      if (lead.consent !== "opted_out") await updateLead(actor, lead.id, { contactState: "opted_out", nextFollowUpAt: null, nextAction: `Opted out by ${channel} reply; do not contact` }, "ai");
+      await logLead(lead.userId, lead.id, `Lead opted out · ${lead.name}`, `${channel} reply: "${text.slice(0, 200)}". All automated messages stopped.`, { inboundRef: ref, channel, inbound: "opt_out" }, "done");
+      out.push({ leadId: lead.id, outcome: "opted_out" });
+    } else {
+      await updateLead(actor, lead.id, { contactState: "connected", nextAction: `Reply to ${channel} message: "${text.slice(0, 120)}"` }, "ai");
+      await logLead(lead.userId, lead.id, `Lead replied on ${channel} · ${lead.name}`, text.slice(0, 1000), { inboundRef: ref, channel, inbound: "message" }, "info");
+      out.push({ leadId: lead.id, outcome: "replied" });
+    }
+  }
+  return out;
+}
+
+// Email STOP: scan synced Gmail messages from lead addresses (worker, each minute). Explicit consent "granted" set later by a human wins.
+export async function applyEmailOptOuts(now = new Date(), ownerId?: string) {
+  const rows = await getDb().execute(sql`select m.id, m.user_id, m.from_email, coalesce(nullif(m.body_text, ''), m.snippet) as text from mail_messages m
+    join re_leads l on l.user_id = m.user_id and lower(l.email) = lower(m.from_email)
+    where l.consent not in ('opted_out', 'granted') and m.received_at > l.created_at and m.received_at > ${new Date(now.getTime() - 30 * 86400_000)}
+      and coalesce(nullif(m.body_text, ''), m.snippet) ~* '^[[:space:]]*(stop|unsubscribe|opt[ -]?out|cancel)' ${ownerId ? sql`and m.user_id = ${ownerId}` : sql``} limit 100`);
+  let n = 0;
+  for (const m of ((rows as any).rows ?? rows) as any[]) n += (await recordInbound("email", m.from_email, m.text, `mail:${m.id}`, m.user_id)).filter((x) => x.outcome === "opted_out").length;
+  return n;
 }

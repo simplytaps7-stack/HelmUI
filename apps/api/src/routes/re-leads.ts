@@ -6,6 +6,7 @@ import { activityEntries, playbooks, reDeals, reLeads, reTeamMembers, userPrefer
 import { getOrCreatePreferences } from "./shell.js";
 import { newId } from "../lib/ids.js";
 import { requireAuth } from "../middleware/auth.js";
+import { env } from "../config/env.js";
 import { AppError, validateBody } from "../middleware/errors.js";
 
 // Real Estate leads. The creating user (broker/agent) owns the lead; the owner can assign it to an
@@ -173,6 +174,17 @@ reLeadsRouter.get("/", requireAuth, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// CRM hand-off: CSV any CRM can import. Cells starting with = + - @ (phone numbers excepted) are prefixed with ' (spreadsheet formula injection).
+const CSV_COLS = ["id", "name", "email", "phone", "source", "stage", "priority", "score", "assignedUserId", "interest", "budget", "consent", "contactState", "nextAction", "nextFollowUpAt", "lostReason", "createdAt", "updatedAt"] as const;
+export function csvCell(v: unknown) { let t = v == null ? "" : String(v); if (/^[=+\-@\t\r]/.test(t) && !/^\+[\d\s()-]+$/.test(t)) t = `'${t}`; return /[",\n\r']/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; }
+reLeadsRouter.get("/export.csv", requireAuth, async (req, res, next) => {
+  try {
+    const rows = (await listLeads(req.user!)).map((r) => leadDto(r, req.user!.id) as Record<string, unknown>);
+    res.setHeader("Content-Type", "text/csv; charset=utf-8"); res.setHeader("Content-Disposition", `attachment; filename="helm-leads-${new Date().toISOString().slice(0, 10)}.csv"`);
+    res.send([CSV_COLS.join(","), ...rows.map((r) => CSV_COLS.map((c) => csvCell(r[c])).join(","))].join("\r\n"));
+  } catch (e) { next(e); }
+});
+
 reLeadsRouter.get("/assignees", requireAuth, async (req, res, next) => {
   try { res.json({ assignees: await assignableUsers(req.user!.id) }); } catch (e) { next(e); }
 });
@@ -217,7 +229,9 @@ async function settingsPayload(userId: string) {
   const sends = await getDb().select().from(activityEntries)
     .where(and(eq(activityEntries.userId, userId), sql`${activityEntries.metadata}->>'kind' = 're_lead'`, sql`${activityEntries.metadata}->>'send' is not null`))
     .orderBy(desc(activityEntries.createdAt)).limit(20);
-  return { settings: await getLeadSettings(userId), assignees: await assignableUsers(userId),
+  // What can really deliver right now (email still needs the user's own Gmail connection; voice has no provider yet).
+  const channels = { email: env.COMPOSIO_API_KEY ? "gmail_connector" : "not_configured", whatsapp: env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID ? "configured" : "not_configured", inboundWhatsapp: env.WHATSAPP_APP_SECRET ? "configured" : "not_configured", voice: "not_configured" };
+  return { settings: await getLeadSettings(userId), assignees: await assignableUsers(userId), channels,
     recentSends: sends.map((a) => ({ id: a.id, title: a.title, detail: a.detail, send: (a.metadata as any).send, channel: (a.metadata as any).channel ?? null, leadId: (a.metadata as any).leadId, createdAt: a.createdAt.toISOString() })) };
 }
 reLeadSettingsRouter.get("/", requireAuth, async (req, res, next) => {
@@ -233,7 +247,7 @@ reLeadSettingsRouter.post("/reset", requireAuth, async (req, res, next) => {
 });
 // Run due follow-ups now for the caller's own leads (the worker also runs them every minute).
 reLeadSettingsRouter.post("/run-follow-ups", requireAuth, async (req, res, next) => {
-  try { const { runLeadCadence } = await import("../lib/re-lead-tools.js"); res.json(await runLeadCadence(new Date(), req.user!.id)); } catch (e) { next(e); }
+  try { const { applyEmailOptOuts, runLeadCadence } = await import("../lib/re-lead-tools.js"); const optedOut = await applyEmailOptOuts(new Date(), req.user!.id); res.json({ ...(await runLeadCadence(new Date(), req.user!.id)), optedOut }); } catch (e) { next(e); }
 });
 reLeadSettingsRouter.patch("/", requireAuth, validateBody(settingsSchema), async (req, res, next) => {
   try {

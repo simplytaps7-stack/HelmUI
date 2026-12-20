@@ -967,3 +967,17 @@ Scope: `Docs/real estate/helm-agent-workspace-complete.html`, `helm-broker-princ
 | RE-M7-03 | Safety evals: injection text stored as data (no stage change, nothing to attacker); opt-out blocked on direct send, cadence and viewing confirmation; lost lead blocked; kill switch blocks direct + cadence; no provider -> never sent; every stored lead message has AI disclosure + STOP; cross-owner tools 404 | PASS | `payload_api/re_leads/test_re_safety_evals.py` 16/16 |
 | RE-M7-04 | UI: Reports page shows Sales dashboard with live numbers, period select works, no page errors | PASS | `payload_api/re_leads/ui_m7_dashboard.cjs`; m7-sales-dashboard.png |
 | RE-M7-05 | Regression | PASS | test_re_leads 40/40, lead_tools 20/20, settings 18/18, cadence 10/10, deal_flow 17/17, retention check PASS, step14 32/32, step11 12/12 |
+
+## RE-M8 Channels: WhatsApp adapter, inbound replies/STOP, CRM export (2026-12-20)
+Real Meta delivery NOT executed (no credentials). Adapter verified against a local mock Graph server on :8799 with a second API on :8788 (env in the test header).
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| RE-M8-01 | API + web typecheck/build | PASS | exit 0 |
+| RE-M8-02 | Unconfigured API: webhook POST/handshake 503; WhatsApp send not_configured | PASS | `payload_api/re_leads/test_re_channels.py` 22/22 |
+| RE-M8-03 | Webhook security: handshake echoes challenge, wrong verify token 403, unsigned 401, wrong-secret signature 401 | PASS | same |
+| RE-M8-04 | Outbound: request to /{phone_number_id}/messages with bearer token, phone digits, AI disclosure + STOP; sent with wamid; same message -> duplicatePrevented, no second request; action whatsapp.send succeeded; provider 400 -> failed | PASS | same |
+| RE-M8-05 | Inbound: reply -> connected + next action quotes it; provider retry logged once; STOP -> opted out, cadence cleared, further sends blocked with no provider call; unknown sender ignored | PASS | same |
+| RE-M8-06 | Email STOP in synced mail -> opted out on next run, processed once | PASS | same |
+| RE-M8-07 | CSV export: header + own leads, `=` formula neutralised, phone intact, other owner excluded | PASS | same |
+| RE-M8-08 | UI: Export CSV downloads leads; Channels row shows honest status; no page errors | PASS | `payload_api/re_leads/ui_m8_channels.cjs`; m8-lead-channels.png |
+| RE-M8-09 | Regression | PASS | re_leads 40/40, lead_tools 20/20, settings 18/18, cadence 10/10, deal_flow 17/17, analytics 11/11, safety_evals 16/16, retention PASS, step14 32/32, step11 12/12, harness2 17/17, workflows_h2 18/18, governance 10/10 |
