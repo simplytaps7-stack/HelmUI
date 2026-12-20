@@ -495,6 +495,15 @@ Goal: real-estate agent can call/receive calls and speak naturally, while Helm e
 
 **Boundaries:** no external side effect; no prod publish/permission/policy/destructive action without approval; evidence (run IDs, diff, probe score, actor=`system:self-improve`, timestamp); kill switch + rate limit; memory has provenance/TTL/owner scope/no secrets.
 
+### 13.12 Settings, reset, and retention (planned)
+
+- **Settings center (workspace):** show current settings clearly (profile/identity, workspace role, AI behavior/safety, notifications, browser/computer session defaults, memory/retention, connected apps, data controls).
+- **Manual reset:** "Reset app to fresh state" action with preview + confirmation + audit record. User chooses scope: session-only / workspace UI / full local workspace reset.
+- **7-day performance reset (optional):** scheduled maintenance reset for heavy session/cache/transient execution state to keep app fast; **off by default**, user-controlled, with preview and last-run status.
+- **Carry forward (must keep):** governed long-term memory (approved profile/workspace memory), user-selected important history/summaries, audit/compliance records, account/auth/connection settings as chosen by policy.
+- **Do not blindly delete:** active leads/deals/tasks/approvals, in-flight runs, audit evidence, or unresolved approvals. Destructive reset requires explicit confirmation.
+- **UI rule:** simple cards/toggles, clear "what will be reset / what will be kept" preview; additive isolated settings screen; visual rollback rule applies.
+
 ### 13.12 Chat browser/computer session UX (planned)
 
 - **Chat controls:** add a single Browser/Computer toggle button in chat (clear active mode state) instead of ambiguous separate controls; keep start/stop actions explicit.

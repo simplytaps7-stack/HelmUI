@@ -165,6 +165,7 @@
 | P2 | Memory M1-M5 (structured store, API, retrieval, governance, optional pgvector) | Planned (only `remember` note exists) | `/v1/memory` + governed prompt injection + tests |
 | P2 | Self-improvement expansion (autonomous governed loop for skills/tools/prompts/memory/workflows/evals) | Planned (Harness 2 foundation exists) | improvement_* + memory_* + eval_* tools with draft/approval gates |
 | P2 | Notifications/attention channels (Web Push/Windows toast/email digest/preferences) | Planned | user-enabled channels + rate limits |
+| P2 | Settings center + reset/retention (view current settings, manual reset, optional 7-day performance auto-reset, carry forward governed memory/summaries) | Planned | settings UI + reset preview/confirm + retention policy + audit-safe evidence |
 | P3 | Prod hardening (RBAC/ABAC, KMS, OTel/Sentry, CI/CD/IaC, backups/DR, load/security tests) | Planned | production checklist evidence |
 
 ## 5. Execution order (next)
