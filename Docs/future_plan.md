@@ -1,4 +1,4 @@
-﻿# HelmUI Future Plan — Readiness, Safety, Memory, Governance
+# HelmUI Future Plan — Readiness, Safety, Memory, Governance
 
 **Date:** 2026-12-20  
 **Scope:** Study of current frontend, backend, AI/backend agent technology, design, security, scalability, and production readiness. Planning document only (no code changes).  
@@ -323,3 +323,97 @@ Use **structured memory first**, vector search second.
 - Infra: `docker-compose.yml`, `.env.example`, `apps/api/package.json`, `apps/web/package.json`, root `package.json`
 
 **Known unknowns (not verified here):** production cloud topology, real CI/CD, secret manager, backup jobs, monitoring stack, penetration/load test results, legal/compliance requirements.
+
+## 13) Real Estate Lead-to-Deal — current state and end-to-end execution plan
+
+**Lens:** Dubai real-estate Agent/Broker workspace. Goal = one chat-first lead engine from enquiry to verified close, with role-aware views, human approval for risky/external actions, and auditable execution. Source docs: `Docs/real estate/realestate_planning.md`, `Docs/real estate/lead/README.md`, `Docs/real estate/lead/agent/*`, `Docs/real estate/lead/broker/*`, `Docs/real estate/lead/Helm_Real_Estate_Lead_to_Deal_Implementation_Plan.md/.docx`, `Docs/real estate/lead/Lead_Visual_Journey_Agent_and_Broker.doc`, `Docs/real estate/lead/lead_chat.md`.
+
+### 13.1 What is implemented now (actual)
+
+| Area | Implemented | Evidence (code/docs) |
+|---|---|---|
+| Role-aware RE workspace | Landing/login + Agent/Broker workspace, role stored in preferences (`workspaceRole`), shared Helm shell | `apps/web/src/real-estate/*`, `apps/web/src/store.tsx`, `apps/api/src/routes/me.ts` |
+| RE core records | Per-user CRUD APIs for leads/properties/deals/team; activity logging on create/stage change/delete | `apps/api/src/routes/re-leads.ts`, `re-properties.ts`, `re-deals.ts`, `re-team.ts`, `db/schema.ts` (`re_leads/re_properties/re_deals/re_team_members`), migration `0027_re_properties_deals_team.sql` |
+| Leads (current shape) | name/email/phone/interest/budget/source/stage/notes/nextFollowUpAt/lastActivityAt; stages `new,qualified,follow_up,viewing,negotiation,won,lost`; basic stats | `re-leads.ts` |
+| Deals/properties/team (current shape) | Deal stage/value/commission/close dates; property status/kind/price/specs; team member role/status/contact | `re-deals.ts`, `re-properties.ts`, `re-team.ts` |
+| UI sections | Overview, Leads, Properties, Deals, Marketing, Workflows (playbooks/placeholders), Calendar, Team, Documents, Reports, Identity/AI workspace, Chat activity, Browser, Apps/Management | `apps/web/src/real-estate/Workspace.tsx` |
+| Chat execution surface | Embedded chat + AI dock; session tabs/new session; Browser/Computer session start; attachments; send/stop; slash commands (`/help /status /whoami /name /avatar /new /clear /reset /stop`); action cards (Approve/Review/Decline) | `apps/web/src/Chat.tsx`, `apps/web/src/real-estate/Workspace.tsx` |
+| Agent/action foundation | AI tool-calling chat, approvals/action lifecycle, agent runtime, workflow/playbook routes+runs, worker jobs, audit/activity/notifications plumbing | `apps/api/src/routes/chat-v1.ts`, `routes/actions.ts`, `routes/agent-tools.ts`, `routes/workflow-runs.ts`, `routes/playbooks.ts`, `lib/agent-runtime.ts`, `lib/worker.ts` |
+| Docs/planning | Real-estate workspace plan, lead-to-deal plan (md+docx), agent/broker journeys + workflow catalogs (A1-A14, B1-B15), visual journey docs, chat workflow visual (`lead_chat.md`) | `Docs/real estate/*` |
+
+### 13.2 Gaps for true lead-to-deal end-to-end
+
+| Gap | Why it matters |
+|---|---|
+| Lead data model is thin | Missing owner/assignment, consent/opt-out evidence, qualification facts, score explanation, dedupe/identity resolution, source attribution detail, lost reason (required), SLA/response timers, conversation linkage, next-action enforcement for active leads |
+| No lead workflow catalog wired to chat | A1-A14/B1-B15 exist as docs only; no `/workflow` picker/command, no role-filtered runnable lead workflows |
+| No real-time workflow stepper UX | No Generative UI timeline showing queued/running/waiting-approval/done/failed/skipped with evidence; current actions are generic cards |
+| No end-to-end lead execution chain | Capture -> dedupe -> qualify -> assign -> respond -> follow-up -> viewing -> offer -> close not orchestrated as verified state machine/workflow |
+| Channel gaps | Composio mail/calendar exist; WhatsApp/Telegram/voice/call/SMS/provider webhooks, templates, consent checks, delivery/status tracking not implemented for lead outreach |
+| Meeting/viewing/offer entities missing | No first-class viewing/offer/negotiation records; deal close lacks evidence checklist/audit-proof workflow |
+| Activity/notification UX incomplete | Routes/store exist, but no attention queue, no "needs attention" popups, no Windows notification channel option, no per-step run timeline links |
+| Dashboard intelligence limited | Broker/agent dashboards show basic counts/lists; no SLA breaches, unassigned queue, source-to-close attribution, AI-vs-human outcome tracking, stale-lead radar |
+| Routing/assignment engine missing | No policy-based assignment, load balancing, reason/audit for reassignment |
+| Compliance/consent enforcement incomplete | Consent/opt-out/suppression not enforced across outreach tools; approval matrix not mapped per lead action type |
+| Proof/evals missing | No replayable proof-of-concept run log for lead workflow steps; no safety/e2e evals for "no auto-send", approval bypass, dedupe, wrong-stage updates |
+
+### 13.3 End-to-end lead-to-deal execution model (target)
+
+**Single flow (same engine, role-aware views):** Capture -> Dedupe/merge -> Qualify/score (transparent) -> Assign owner -> First response (draft) -> Approval (if external) -> Send/log -> Follow-up/nurture -> Match property -> Viewing/meeting -> Offer/negotiation -> Close (verified) -> Post-close/reporting.
+
+**Non-negotiables (carry into implementation):**
+- No external auto-send without approval (`AI prepares; human approves external sends/actions`).
+- Lead owner required; active lead requires next action + due time; lost requires reason.
+- Every step emits evidence (record IDs, message/provider IDs, timestamps, actor, policy, run_id/step_id).
+- UI shows done only from verified backend state (never model text alone).
+- Internal/safe steps may run autonomously; external/destructive/bulk/money-impact/commit steps require explicit approval.
+
+### 13.4 Chat-menu workflow execution (how it works)
+
+Visual spec: `Docs/real estate/lead/lead_chat.md`.
+
+1. User opens chat (main/dock) and types `/workflow` (planned) or natural language.
+2. Workflow picker card (Generative UI/CopilotKit-style proof of concept) lists role workflows (Agent A1-A14 / Broker B1-B15) with risk labels: `Autonomous`, `Approval required`, `Mixed`.
+3. User selects workflow + inputs (lead/filters). Helm shows Execution Plan (steps, autonomous vs approval).
+4. User clicks Run. Backend creates durable workflow run + step records/events.
+5. Chat renders real-time step timeline from backend events: `[ ] queued`, `[..] running`, `[WAIT] approval`, `[OK] done`, `[!] failed`, `[SKIP] skipped`, `[STOP] cancelled`.
+6. Approval step pauses run (no side effect yet), shows preview/edit/approve/decline; approve resumes same run.
+7. Completion posts result card + evidence + audit IDs; creates activity entries and notifications; schedules next action.
+
+**Proof-of-concept acceptance:** one vertical slice (A2 "New lead intake and first response") runs end-to-end in chat with real persisted run/step states, approval pause/resume, and visible audit trail.
+
+### 13.5 Autonomy / approval matrix (lead workflows)
+
+| Action class | Default | Examples |
+|---|---|---|
+| Autonomous/internal | Auto | read/search, dedupe check, extract requirements, score/explain, draft reply/brief, CRM field update, create task/reminder, routing suggestion, internal note/log |
+| Approval required | Human before execute | WhatsApp/Telegram/email/SMS/call outreach send, bulk campaign/broadcast, destructive delete/overwrite, offer/contract/legal commitment, price/discount/money-impact change, external calendar invite/booking commit (policy-controlled), stage change to Won/Closed without evidence |
+
+### 13.6 Activity / notification / attention system (required)
+
+- **Activity log:** every run/step/approval/side-effect writes activity (`title, detail, status, actor, run_id, step_id, entity refs`); visible in Chat activity + entity timelines.
+- **Notifications:** in-app notifications for approval needed, failed step, overdue follow-up, lead assigned, send completed/blocked; mark-read/snooze.
+- **Needs attention:** dashboard queue (overdue SLA, no owner, approval pending, failed send, stale lead, missing next action/lost reason).
+- **Windows notifications (planned, user-enabled):** OS-level alerts for high-priority attention items; permission-controlled; deep-link to exact lead/action.
+- **Popups:** dashboard/AI workspace attention popup for urgent items only (rate-limited, dismiss/snooze, no spam).
+- **Audit/proof:** run timeline replay from persisted events; evidence panel per step.
+
+### 13.7 Dashboards by role
+
+- **Broker (command):** all leads, unassigned queue, SLA breaches, team workload, source performance, AI-vs-human outcomes, approvals/attention, pipeline/revenue; can reassign/override/pause automations.
+- **Agent (execution):** my leads, due/overdue follow-ups, next best action, draft/send approvals, viewing prep, deal tasks, personal performance; can create own focused views only with broker-permitted scope.
+- **Shared rule:** broker sets guardrails; agent executes and documents every lead step; both use same records/audit.
+
+### 13.8 Implementation phases (real-estate lead-to-deal)
+
+| Phase | Deliverable | Exit evidence |
+|---|---|---|
+| RE-L2D-0 | Data model hardening: owner, consent, qualification facts, dedupe keys, lost reason, next-action enforcement, source attribution, audit refs | migration + API validation + tests |
+| RE-L2D-1 | Lead intake vertical slice (A2): capture -> dedupe -> qualify -> draft response -> approval -> send/log -> next follow-up | durable run + approval pause/resume + evidence in UI |
+| RE-L2D-2 | Chat `/workflow` picker + real-time stepper (Generative UI) + audit/activity links | `/workflow` runs A2 from chat; timeline updates from backend events |
+| RE-L2D-3 | Assignment/routing + broker queue (B3/B2) + SLA/attention notifications | unassigned queue, reassignment audit, overdue alerts |
+| RE-L2D-4 | Follow-up/nurture engine (A4/A5/B8) with consent/rate limits + Windows/attention options | scheduled runs, no duplicate sends, opt-out enforced |
+| RE-L2D-5 | Viewing/offer/close records (A9-A12/B11-B14) with evidence-based Won | viewing/offer entities + close checklist + verified outcome |
+| RE-L2D-6 | Analytics + AI-vs-human reporting + evals/safety regression | source/agent/SLA dashboards; no-auto-send/approval-bypass tests |
+
+**Build order rule:** one vertical slice at a time; reuse existing action/approval/workflow/audit/job systems. No channel expansion before consent/approval/audit gates pass.
