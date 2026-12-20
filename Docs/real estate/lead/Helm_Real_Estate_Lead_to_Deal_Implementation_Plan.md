@@ -369,6 +369,8 @@ restrictions and suppression decisions for each source.
                                                   permitted
   -----------------------------------------------------------------------
 
+> **Implementation note (M1, 2026-12-20):** Matching is tracked as an activity inside Qualified, not a stored stage; "Meeting / Viewing" is stored as `viewing`; "Offer / Negotiation" as `offer`. Canonical stored list: `lead_chat.md` §1.1.
+
 Keep **stage** separate from **priority/temperature**. Suggested
 priority: High, Medium, Low, Unscored. Contact state: Not attempted,
 Attempted, Connected, No answer, Invalid, Opted out.

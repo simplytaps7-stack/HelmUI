@@ -295,3 +295,11 @@ UI follow-up (2026-12-08): Node detail panel now includes action/input, executio
 |---|---|---|---|
 | workflow_step_runs (first-class StepRun) | PASS | `apps/api/src/db/migrations/0019_step14_workflow_step_runs.sql`, `apps/api/src/db/schema.ts`, `apps/api/src/lib/workflow-runs.ts`, `apps/api/src/routes/workflow-runs.ts`, `apps/web/src/api.ts` | Additive table stores per-step run rows (input/tool/action/output/status/error/timestamps/idempotency/actionId). Run start/detail/cancel responses include `stepRuns`; UI prefers `stepRuns`. |
 | Verification | PASS | API/web/browser-worker typecheck PASS, API build PASS, migration applied, Step 14 32/32 + stepRuns proof 5/5, Step 15 17/17, Step 16 14/14, Step 11 12/12 | No new step/migration-destructive change. Physical sign-off still user action. |
+
+### RE-M1 - Lead model v2 (2026-12-20)
+| Endpoint | Change | Evidence |
+|---|---|---|
+| `GET /v1/re/leads` | Returns leads owned by caller plus leads assigned to caller by an owner whose active team lists caller's email; each lead has `access` (owner/assignee), `priority`, `contactState`, `consent`, `score`, `scoreReasons`, `qualification`, `nextAction`, `lostReason`, `slaDueAt`, `firstResponseAt`, `lastContactAt`, `assignedUserId`; stats add `priorities`, `slaBreached` | test_re_leads 40/40 |
+| `GET /v1/re/leads/assignees` | Active team members with a Helm login the caller can assign to | test_re_leads 40/40 |
+| `POST /v1/re/leads` | Stages: new, contacting, contacted, qualified, nurturing, viewing, offer, closing, won, lost, dormant; `409 duplicate_lead` {existingId} on same email/phone; SLA due = +5 min | test_re_leads 40/40 |
+| `PATCH /v1/re/leads/:id` | `400 lost_reason_required`, `400 won_evidence_required` (needs linked won deal with value + close date), `400 invalid_assignee`, `403 forbidden` for assignee on owner-only fields | test_re_leads 40/40 |

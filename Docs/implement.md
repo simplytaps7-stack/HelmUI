@@ -693,3 +693,17 @@ e_properties/re_deals/re_team_members ( 027_re_properties_deals_team.sql) + /v1/
 erify-*/
 ix-*. Major parity fixes applied (leads table/form structure, properties grid/filters, deals kanban, team cards, marketing/workflows/calendar/documents/browser/apps/management/identity structures, nav labels/icons).
 - ✅ signed off 2026-12-20, user-directed sweep. Remaining external blocker: Real Google/Composio OAuth end-to-end consent/connect cannot be completed without valid external Google OAuth/Composio credentials + interactive user authorization; no fabricated connected/sent/synced success recorded.
+
+## Real Estate Lead-to-Deal AI workforce — M0..M8 tracker (autonomous per autonomy grant, 2026-12-20)
+Source of truth for design: `Docs/real estate/lead/lead_chat.md` (§1 policy v2, §1.1 data model). Branch: `claude/adoring-clarke-q44vpa` (based on Domain-Plan-04).
+| Phase | Scope | Status |
+|---|---|---|
+| M0 | Doc alignment: lead_chat workflow IDs mapped to agent/broker catalogs (A1 intake, A5 viewing, A7 follow-up, A8 offer, A9 nurture, B2 assign, B3/B5 SLA, B9 risk, B10 brief, B13 bulk, B15 dedupe); canonical stage list in lead_chat §1.1, lead README, broker journey, master-plan note | ✅ done (docs) |
+| M1 | Lead data model v2 + team roles: migration 0028 (stages, priority, contact state, consent, score, qualification, next action, lost reason, SLA, first response, assignment), dedupe 409, data rules (lost reason, won evidence), assignee access via active team member email link, `/v1/re/leads/assignees`, web stage lists + lost reason input | ✅ implemented + verified (evidence test.md "RE-M1"); physical UI sign-off pending |
+| M2 | Lead agent tools + automatic guardrails + A1 intake playbook | pending |
+| M3 | Live workflow run card in chat (SSE) + Browser/Computer toggle in RE chat | pending |
+| M4 | Broker control center (assignment rules, guardrail settings, kill switch), session history | pending |
+| M5 | Follow-up / nurture / recycling engine (90-day), reset/retention | pending |
+| M6 | Viewings, offers, close verification | pending |
+| M7 | Sales dashboard (AI vs human), safety evals | pending |
+| M8 | Real channels: WhatsApp, voice, CRM sync (needs provider credentials) | pending (external) |

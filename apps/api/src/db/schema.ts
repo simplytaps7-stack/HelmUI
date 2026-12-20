@@ -999,10 +999,23 @@ export const reLeads = pgTable("re_leads", {
   stage: varchar("stage", { length: 32 }).notNull().default("new"),
   notes: text("notes").notNull().default(""),
   nextFollowUpAt: timestamp("next_follow_up_at", { withTimezone: true }),
+  assignedUserId: varchar("assigned_user_id", { length: 64 }).references(() => users.id, { onDelete: "set null" }),
+  priority: varchar("priority", { length: 16 }).notNull().default("unscored"),
+  contactState: varchar("contact_state", { length: 32 }).notNull().default("not_attempted"),
+  consent: varchar("consent", { length: 16 }).notNull().default("unknown"),
+  score: integer("score"),
+  scoreReasons: jsonb("score_reasons").$type<string[]>().notNull().default([]),
+  qualification: jsonb("qualification").$type<Record<string, unknown>>().notNull().default({}),
+  nextAction: varchar("next_action", { length: 300 }).notNull().default(""),
+  lostReason: varchar("lost_reason", { length: 300 }).notNull().default(""),
+  slaDueAt: timestamp("sla_due_at", { withTimezone: true }),
+  firstResponseAt: timestamp("first_response_at", { withTimezone: true }),
+  lastContactAt: timestamp("last_contact_at", { withTimezone: true }),
   lastActivityAt: timestamp("last_activity_at", { withTimezone: true }).notNull().defaultNow(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => ({
+  assignedIdx: index("re_leads_assigned_idx").on(table.assignedUserId),
   userActivityIdx: index("re_leads_user_activity_idx").on(table.userId, table.lastActivityAt),
 }));
 

@@ -120,7 +120,7 @@ A record becomes a **true lead** only when minimum truth is captured and verifie
 - Alert strip: “12 leads missed SLA”, “8 unassigned”, “15 follow-ups overdue”.
 
 ### B. Funnel (left/main)
-- Funnel: New -> Contacted -> Qualified -> Visit -> Offer -> Won/Lost.
+- Funnel: New -> Contacting -> Contacted -> Qualified -> Viewing -> Offer -> Closing -> Won/Lost (Nurturing/Dormant side states; canonical list `lead_chat.md` §1.1).
 - Conversion % per step + drop-off count.
 
 ### C. Lead queue (main table)

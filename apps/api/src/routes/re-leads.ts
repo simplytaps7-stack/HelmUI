@@ -1,16 +1,22 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
 import { getDb } from "../db/client.js";
-import { activityEntries, reLeads } from "../db/schema.js";
+import { activityEntries, reDeals, reLeads, reTeamMembers, users } from "../db/schema.js";
 import { newId } from "../lib/ids.js";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError, validateBody } from "../middleware/errors.js";
 
-// Real Estate leads & clients: per-user CRUD; every change is logged to Activity.
+// Real Estate leads. The creating user (broker/agent) owns the lead; the owner can assign it to an
+// active team member whose email matches a Helm login. Every change is logged to Activity.
 export const reLeadsRouter = Router();
 
-export const LEAD_STAGES = ["new", "qualified", "follow_up", "viewing", "negotiation", "won", "lost"] as const;
+// Canonical stage list (Docs/real estate/lead/lead_chat.md §1.1). Legacy follow_up/negotiation were migrated in 0028.
+export const LEAD_STAGES = ["new", "contacting", "contacted", "qualified", "nurturing", "viewing", "offer", "closing", "won", "lost", "dormant"] as const;
+export const LEAD_PRIORITIES = ["high", "medium", "low", "unscored"] as const;
+export const CONTACT_STATES = ["not_attempted", "attempted", "connected", "no_answer", "invalid", "opted_out"] as const;
+export const CONSENT_STATES = ["unknown", "granted", "opted_out"] as const;
+export const LEAD_SLA_MINUTES = 5;
 
 const fields = {
   name: z.string().trim().min(1).max(200),
@@ -22,55 +28,166 @@ const fields = {
   stage: z.enum(LEAD_STAGES).optional(),
   notes: z.string().max(5000).optional(),
   nextFollowUpAt: z.string().datetime().nullable().optional(),
+  assignedUserId: z.string().max(64).nullable().optional(),
+  contactState: z.enum(CONTACT_STATES).optional(),
+  consent: z.enum(CONSENT_STATES).optional(),
+  score: z.number().int().min(0).max(100).nullable().optional(),
+  scoreReasons: z.array(z.string().max(300)).max(20).optional(),
+  qualification: z.record(z.unknown()).optional(),
+  nextAction: z.string().trim().max(300).optional(),
+  lostReason: z.string().trim().max(300).optional(),
 };
-const createSchema = z.object(fields).strict();
-const updateSchema = z.object({ ...fields, name: fields.name.optional() }).strict();
+export const leadCreateSchema = z.object(fields).strict();
+export const leadUpdateSchema = z.object({ ...fields, name: fields.name.optional() }).strict();
+export type LeadCreate = z.infer<typeof leadCreateSchema>;
+export type LeadUpdate = z.infer<typeof leadUpdateSchema>;
+type LeadRow = typeof reLeads.$inferSelect;
+type Actor = { id: string; email: string };
 
-function dto(r: typeof reLeads.$inferSelect) {
-  return { id: r.id, name: r.name, email: r.email, phone: r.phone, interest: r.interest, budget: r.budget, source: r.source, stage: r.stage, notes: r.notes,
+// Score rule from lead_chat.md: >=60 qualified (high), 30-59 nurture (medium), <30 junk (low).
+export function priorityForScore(score: number | null | undefined): (typeof LEAD_PRIORITIES)[number] {
+  if (score === null || score === undefined) return "unscored";
+  return score >= 60 ? "high" : score >= 30 ? "medium" : "low";
+}
+const digits = (s: string) => s.replace(/\D/g, "");
+
+export function leadDto(r: LeadRow, actorId?: string) {
+  return { id: r.id, ownerUserId: r.userId, assignedUserId: r.assignedUserId ?? null, access: actorId && r.userId !== actorId ? "assignee" : "owner",
+    name: r.name, email: r.email, phone: r.phone, interest: r.interest, budget: r.budget, source: r.source, stage: r.stage, notes: r.notes,
+    priority: r.priority, contactState: r.contactState, consent: r.consent, score: r.score ?? null, scoreReasons: r.scoreReasons, qualification: r.qualification,
+    nextAction: r.nextAction, lostReason: r.lostReason,
+    slaDueAt: r.slaDueAt?.toISOString() ?? null, firstResponseAt: r.firstResponseAt?.toISOString() ?? null, lastContactAt: r.lastContactAt?.toISOString() ?? null,
     nextFollowUpAt: r.nextFollowUpAt?.toISOString() ?? null, lastActivityAt: r.lastActivityAt.toISOString(), createdAt: r.createdAt.toISOString(), updatedAt: r.updatedAt.toISOString() };
 }
 async function logActivity(userId: string, title: string, detail: string, leadId: string) {
   await getDb().insert(activityEntries).values({ id: newId("act"), userId, title, detail, status: "info", taskId: null, actionId: null, metadata: { kind: "re_lead", leadId } });
 }
+const notFound = () => new AppError({ code: "not_found", message: "Lead not found", status: 404, retryable: false });
+const rule = (code: string, message: string, details?: unknown) => new AppError({ code, message, status: 400, retryable: false, details });
+
+// Owners whose team lists this actor as an active member (team login link = matching email).
+// shortcut: membership is by email match set by the owner, no invite-accept step; add an accept flow before multi-tenant production.
+async function memberOfOwners(actor: Actor): Promise<string[]> {
+  if (!actor.email) return [];
+  const rows = await getDb().select({ userId: reTeamMembers.userId }).from(reTeamMembers)
+    .where(and(sql`lower(${reTeamMembers.email}) = lower(${actor.email})`, eq(reTeamMembers.status, "active")));
+  return [...new Set(rows.map((r) => r.userId))].filter((id) => id !== actor.id);
+}
+async function visibleWhere(actor: Actor) {
+  const owners = await memberOfOwners(actor);
+  return owners.length ? or(eq(reLeads.userId, actor.id), and(eq(reLeads.assignedUserId, actor.id), inArray(reLeads.userId, owners))) : eq(reLeads.userId, actor.id);
+}
+export async function listLeads(actor: Actor) {
+  return getDb().select().from(reLeads).where(await visibleWhere(actor)).orderBy(desc(reLeads.lastActivityAt)).limit(500);
+}
+export async function getLead(actor: Actor, id: string) {
+  const [row] = await getDb().select().from(reLeads).where(and(eq(reLeads.id, id), await visibleWhere(actor))).limit(1);
+  if (!row) throw notFound();
+  return row;
+}
+// Users the owner may assign to: themself + active team members with a matching Helm login.
+export async function assignableUsers(ownerId: string) {
+  const rows = await getDb().select({ userId: users.id, name: reTeamMembers.name, email: users.email }).from(reTeamMembers)
+    .innerJoin(users, sql`lower(${users.email}) = lower(${reTeamMembers.email})`)
+    .where(and(eq(reTeamMembers.userId, ownerId), eq(reTeamMembers.status, "active"), sql`${reTeamMembers.email} <> ''`));
+  return rows.filter((r) => r.userId !== ownerId);
+}
+async function checkAssignee(ownerId: string, assignedUserId: string | null | undefined) {
+  if (!assignedUserId || assignedUserId === ownerId) return;
+  if (!(await assignableUsers(ownerId)).some((u) => u.userId === assignedUserId)) throw rule("invalid_assignee", "Assignee must be an active team member with a Helm login");
+}
+export async function findDuplicate(ownerId: string, email?: string, phone?: string, exceptId?: string) {
+  const e = (email ?? "").trim().toLowerCase(); const p = digits(phone ?? "");
+  if (!e && p.length < 7) return null;
+  const conds = [e ? sql`lower(${reLeads.email}) = ${e}` : undefined, p.length >= 7 ? sql`regexp_replace(${reLeads.phone}, '\\D', '', 'g') = ${p}` : undefined].filter(Boolean);
+  const [row] = await getDb().select().from(reLeads).where(and(eq(reLeads.userId, ownerId), or(...conds), exceptId ? sql`${reLeads.id} <> ${exceptId}` : undefined)).limit(1);
+  return row ?? null;
+}
+// Data rules: lost needs a reason; won needs a linked won deal with value and close date.
+async function checkStageRules(lead: { id?: string; lostReason?: string }, stage: string | undefined) {
+  if (stage === "lost" && !lead.lostReason?.trim()) throw rule("lost_reason_required", "A lost reason is required to mark a lead lost");
+  if (stage === "won") {
+    const ok = lead.id && (await getDb().select({ id: reDeals.id }).from(reDeals)
+      .where(and(eq(reDeals.leadId, lead.id), eq(reDeals.stage, "won"), sql`${reDeals.valueAed} > 0`, sql`${reDeals.closedAt} is not null`)).limit(1)).length;
+    if (!ok) throw rule("won_evidence_required", "Won needs a linked deal marked won with value and close date");
+  }
+}
+function contactSideEffects(set: Record<string, unknown>, prev: LeadRow | null, contactState: string | undefined, now: Date) {
+  if (!contactState || contactState === prev?.contactState) return;
+  if (contactState !== "not_attempted") { set.lastContactAt = now; if (!prev?.firstResponseAt) set.firstResponseAt = now; }
+  if (contactState === "opted_out") set.consent = "opted_out";
+}
+
+export async function createLead(actor: Actor, b: LeadCreate) {
+  const dup = await findDuplicate(actor.id, b.email, b.phone);
+  if (dup) throw new AppError({ code: "duplicate_lead", message: `Lead already exists: ${dup.name}`, status: 409, retryable: false, details: { existingId: dup.id } });
+  await checkAssignee(actor.id, b.assignedUserId);
+  await checkStageRules({ lostReason: b.lostReason }, b.stage);
+  const now = new Date();
+  const set: Record<string, unknown> = {};
+  contactSideEffects(set, null, b.contactState, now);
+  const [row] = await getDb().insert(reLeads).values({ id: newId("lead"), userId: actor.id, name: b.name, email: b.email ?? "", phone: b.phone ?? "", interest: b.interest ?? "", budget: b.budget ?? "",
+    source: b.source ?? "manual", stage: b.stage ?? "new", notes: b.notes ?? "", nextFollowUpAt: b.nextFollowUpAt ? new Date(b.nextFollowUpAt) : null,
+    assignedUserId: b.assignedUserId ?? null, contactState: b.contactState ?? "not_attempted", consent: b.consent ?? "unknown", score: b.score ?? null, priority: priorityForScore(b.score),
+    scoreReasons: b.scoreReasons ?? [], qualification: b.qualification ?? {}, nextAction: b.nextAction ?? "", lostReason: b.lostReason ?? "",
+    slaDueAt: new Date(now.getTime() + LEAD_SLA_MINUTES * 60_000), ...set }).returning();
+  await logActivity(actor.id, `New lead · ${row.name}`, row.interest || "Lead added", row.id);
+  return row;
+}
+
+const ASSIGNEE_FIELDS = new Set(["stage", "notes", "nextFollowUpAt", "contactState", "consent", "score", "scoreReasons", "qualification", "nextAction", "lostReason", "interest", "budget"]);
+export async function updateLead(actor: Actor, id: string, b: LeadUpdate) {
+  const prev = await getLead(actor, id);
+  if (prev.userId !== actor.id) {
+    const blocked = Object.keys(b).filter((k) => !ASSIGNEE_FIELDS.has(k));
+    if (blocked.length) throw new AppError({ code: "forbidden", message: `Assignee cannot change: ${blocked.join(", ")}`, status: 403, retryable: false });
+  }
+  if (b.assignedUserId !== undefined) await checkAssignee(prev.userId, b.assignedUserId);
+  if (b.email !== undefined || b.phone !== undefined) {
+    const dup = await findDuplicate(prev.userId, b.email ?? prev.email, b.phone ?? prev.phone, prev.id);
+    if (dup) throw new AppError({ code: "duplicate_lead", message: `Lead already exists: ${dup.name}`, status: 409, retryable: false, details: { existingId: dup.id } });
+  }
+  if (b.stage && b.stage !== prev.stage) await checkStageRules({ id: prev.id, lostReason: b.lostReason ?? prev.lostReason }, b.stage);
+  const now = new Date();
+  const { nextFollowUpAt, ...rest } = b;
+  const set: Record<string, unknown> = { ...rest, updatedAt: now, lastActivityAt: now };
+  if (nextFollowUpAt !== undefined) set.nextFollowUpAt = nextFollowUpAt ? new Date(nextFollowUpAt) : null;
+  if (b.score !== undefined) set.priority = priorityForScore(b.score);
+  contactSideEffects(set, prev, b.contactState, now);
+  const [row] = await getDb().update(reLeads).set(set).where(eq(reLeads.id, prev.id)).returning();
+  if (b.stage && b.stage !== prev.stage) await logActivity(prev.userId, `Lead stage · ${row.name}`, `${prev.stage} → ${row.stage}${row.stage === "lost" ? ` (${row.lostReason})` : ""}`, row.id);
+  if (b.assignedUserId !== undefined && b.assignedUserId !== prev.assignedUserId) await logActivity(prev.userId, `Lead assigned · ${row.name}`, b.assignedUserId ? `to ${b.assignedUserId}` : "unassigned", row.id);
+  return row;
+}
 
 reLeadsRouter.get("/", requireAuth, async (req, res, next) => {
   try {
-    const rows = await getDb().select().from(reLeads).where(eq(reLeads.userId, req.user!.id)).orderBy(desc(reLeads.lastActivityAt)).limit(500);
-    const leads = rows.map(dto);
+    const leads = (await listLeads(req.user!)).map((r) => leadDto(r, req.user!.id));
+    const now = Date.now();
     const stages = Object.fromEntries(LEAD_STAGES.map((s) => [s, leads.filter((l) => l.stage === s).length]));
-    res.json({ leads, stats: { total: leads.length, active: leads.filter((l) => l.stage !== "won" && l.stage !== "lost").length, stages } });
+    const priorities = Object.fromEntries(LEAD_PRIORITIES.map((p) => [p, leads.filter((l) => l.priority === p).length]));
+    const slaBreached = leads.filter((l) => !l.firstResponseAt && l.slaDueAt && Date.parse(l.slaDueAt) < now && !["won", "lost", "dormant"].includes(l.stage)).length;
+    res.json({ leads, stats: { total: leads.length, active: leads.filter((l) => !["won", "lost", "dormant"].includes(l.stage)).length, stages, priorities, slaBreached } });
   } catch (e) { next(e); }
 });
 
-reLeadsRouter.post("/", requireAuth, validateBody(createSchema), async (req, res, next) => {
-  try {
-    const b = req.body as z.infer<typeof createSchema>; const userId = req.user!.id;
-    const [row] = await getDb().insert(reLeads).values({ id: newId("lead"), userId, name: b.name, email: b.email ?? "", phone: b.phone ?? "", interest: b.interest ?? "", budget: b.budget ?? "", source: b.source ?? "manual", stage: b.stage ?? "new", notes: b.notes ?? "", nextFollowUpAt: b.nextFollowUpAt ? new Date(b.nextFollowUpAt) : null }).returning();
-    await logActivity(userId, `New lead · ${row.name}`, row.interest || "Lead added", row.id);
-    res.status(201).json({ lead: dto(row) });
-  } catch (e) { next(e); }
+reLeadsRouter.get("/assignees", requireAuth, async (req, res, next) => {
+  try { res.json({ assignees: await assignableUsers(req.user!.id) }); } catch (e) { next(e); }
 });
 
-reLeadsRouter.patch("/:id", requireAuth, validateBody(updateSchema), async (req, res, next) => {
-  try {
-    const b = req.body as z.infer<typeof updateSchema>; const userId = req.user!.id;
-    const [prev] = await getDb().select().from(reLeads).where(and(eq(reLeads.id, String(req.params.id)), eq(reLeads.userId, userId))).limit(1);
-    if (!prev) throw new AppError({ code: "not_found", message: "Lead not found", status: 404, retryable: false });
-    const { nextFollowUpAt, ...rest } = b;
-    const set: Record<string, unknown> = { ...rest, updatedAt: new Date(), lastActivityAt: new Date() };
-    if (nextFollowUpAt !== undefined) set.nextFollowUpAt = nextFollowUpAt ? new Date(nextFollowUpAt) : null;
-    const [row] = await getDb().update(reLeads).set(set).where(and(eq(reLeads.id, prev.id), eq(reLeads.userId, userId))).returning();
-    if (b.stage && b.stage !== prev.stage) await logActivity(userId, `Lead stage · ${row.name}`, `${prev.stage} → ${row.stage}`, row.id);
-    res.json({ lead: dto(row) });
-  } catch (e) { next(e); }
+reLeadsRouter.post("/", requireAuth, validateBody(leadCreateSchema), async (req, res, next) => {
+  try { res.status(201).json({ lead: leadDto(await createLead(req.user!, req.body as LeadCreate), req.user!.id) }); } catch (e) { next(e); }
+});
+
+reLeadsRouter.patch("/:id", requireAuth, validateBody(leadUpdateSchema), async (req, res, next) => {
+  try { res.json({ lead: leadDto(await updateLead(req.user!, String(req.params.id), req.body as LeadUpdate), req.user!.id) }); } catch (e) { next(e); }
 });
 
 reLeadsRouter.delete("/:id", requireAuth, async (req, res, next) => {
   try {
     const userId = req.user!.id;
     const [row] = await getDb().delete(reLeads).where(and(eq(reLeads.id, String(req.params.id)), eq(reLeads.userId, userId))).returning();
-    if (!row) throw new AppError({ code: "not_found", message: "Lead not found", status: 404, retryable: false });
+    if (!row) throw notFound();
     await logActivity(userId, `Lead removed · ${row.name}`, "", row.id);
     res.json({ ok: true });
   } catch (e) { next(e); }

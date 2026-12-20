@@ -15,6 +15,14 @@ Sources: `Docs/real estate/lead/README.md`, `agent/lead_journey.md`, `agent/work
 - **Non-negotiables:** lead owner required; active lead needs next action + due time; lost lead needs reason; every step has evidence (IDs, timestamps, actor, run_id).
 - **UI truth rule:** "Done" appears only after verified backend result (not model text).
 
+## 1.1 Lead data model (canonical, implemented M1 2026-12-20)
+- **Stages:** `new, contacting, contacted, qualified, nurturing, viewing, offer, closing, won, lost, dormant` (legacy `follow_up`→`contacted`, `negotiation`→`offer`; master-plan "Matching" is an activity inside `qualified`).
+- **Priority (separate):** `high` (score >=60), `medium` (30-59), `low` (<30), `unscored`. **Contact state (separate):** `not_attempted, attempted, connected, no_answer, invalid, opted_out` (`opted_out` also sets consent `opted_out`). **Consent:** `unknown, granted, opted_out`.
+- **SLA:** first response due 5 min after capture (`slaDueAt`); first non-`not_attempted` contact state stamps `firstResponseAt`.
+- **Dedupe:** same owner + same email (case-insensitive) or same phone digits -> `409 duplicate_lead` with `existingId`.
+- **Data rules:** `lost` needs `lostReason`; `won` needs a linked deal in stage `won` with value > 0 and close date.
+- **Team / roles:** the creating user (broker or solo agent) owns leads. An owner's active team member whose email matches a Helm login can be assigned leads; the assignee sees only leads assigned to them and may update working fields (stage, notes, follow-up, contact state, consent, score, qualification, next action, lost reason) but cannot rename, reassign or delete. Inactive member = no access.
+
 ## 2. Chat surface (where)
 
 - Real-estate workspace chat (embedded chat + "Ask AI" dock). Broker/Agent sees same engine, role-aware data/actions.
@@ -75,7 +83,7 @@ Open god's-eye portfolio map and show hot leads + today's viewings. (broker dash
 Broker: /workflow morning-brief
 
 Helm (plan):
-  B1 Morning brief (read-only)                             [Run]
+  B10 Morning brief (read-only)                             [Run]
   1. Load new leads/overnight enquiries                    [autonomous]
   2. Check SLA breaches + unassigned                       [autonomous]
   3. Rank high-priority leads                              [autonomous]
@@ -86,7 +94,7 @@ Broker: Run
 
 LIVE TIMELINE (updates in place)
 +------------------------------------------------------------------+
-| B1 Morning Lead Brief                           RUNNING 3/5     |
+| B10 Morning Lead Brief                           RUNNING 3/5     |
 +------------------------------------------------------------------+
 | [OK] 1. Load new leads                          09:00:03        |
 |      Evidence: 18 new leads (12 WhatsApp, 4 portal, 2 call)     |
@@ -141,7 +149,7 @@ Why high: budget AED 5M, ready-now, location match (Marina), full contact, sourc
 Risk: SLA breach in 8 min if unassigned
 Next action: assign owner + first response draft
 Suggested owner: Agent Sara (Marina, Arabic/English, load 6/10)
-[Assign to Sara] [Assign other] [Open lead] [Run A2 intake]
+[Assign to Sara] [Assign other] [Open lead] [Run A1 intake]
 ```
 
 Priority signals (simple): budget/value, intent timeline (ready now), fit to inventory, complete contact, responsiveness, source quality, SLA risk, deal stage/value.
@@ -151,7 +159,7 @@ Priority signals (simple): budget/value, intent timeline (ready now), fit to inv
 ```text
 Broker: Assign lead Ahmed Khan to Agent Sara. Task: call in 15 min, send WhatsApp intro, book viewing this week. Priority high.
 
-Helm plan (A/B3 assign task):
+Helm plan (B2 assign task):
   1. Validate lead owner/fields                     [autonomous]
   2. Create assignment + tasks for Sara             [autonomous]
   3. Notify Sara (in-app)                           [autonomous]
@@ -193,7 +201,7 @@ Reassign Omar from Agent A to Agent B (reason: overload).
 ```text
 /workflow my-day
 Show my leads due today and overdue.
-Run A2 for new WhatsApp lead: Ahmed Khan, +9715..., wants 2BR Marina, budget 2.5M, ready this month.
+Run A1 for new WhatsApp lead: Ahmed Khan, +9715..., wants 2BR Marina, budget 2.5M, ready this month.
 /workflow follow-up-due
 Draft follow-up for Sara, polite WhatsApp, ask if she wants Saturday viewing.
 Show what Helm sent to Ahmed and his reply.
@@ -202,13 +210,13 @@ Mark lead Sara as lost reason: bought with another agency.
 Show my lead activity and blocked actions.
 ```
 
-### 5.3 What agent sees in real time (A2 intake)
+### 5.3 What agent sees in real time (A1 intake)
 
 ```text
-Agent: /workflow A2 new lead intake (Ahmed Khan, WhatsApp, 2BR Marina 2.5M)
+Agent: /workflow A1 new lead intake (Ahmed Khan, WhatsApp, 2BR Marina 2.5M)
 
 +------------------------------------------------------------------+
-| A2 New Lead Intake + First Response             RUNNING 3/6      |
+| A1 New Lead Intake + First Response             RUNNING 3/6      |
 +------------------------------------------------------------------+
 | [OK] 1. Capture enquiry                         autonomous       |
 |      Evidence: lead_id=lead_221 source=WhatsApp                 |
@@ -249,13 +257,13 @@ Agent sees only assigned/permitted leads (not broker org-wide command view).
 | Role | Command | Purpose |
 |---|---|---|
 | Broker | `/workflow morning-brief` | Daily command-center summary |
-| Broker | `/workflow unassigned-queue` / `run B3` | Route/assign leads |
+| Broker | `/workflow unassigned-queue` / `run B2` | Route/assign leads |
 | Broker | `Assign <lead> to <agent> ...` | Direct assignment + task |
 | Broker | `Show high-priority leads` | Priority queue + reasons |
 | Broker | `Show SLA breaches / blocked actions` | Attention |
 | Broker | `Pause/resume automation ...` | Control automations |
 | Agent | `/workflow my-day` / `show my due follow-ups` | Personal queue |
-| Agent | `/workflow A2 ...` | New lead intake |
+| Agent | `/workflow A1 ...` | New lead intake |
 | Agent | `/workflow follow-up-due` | Draft follow-ups |
 | Agent | `Pause/Edit/Take over ...` | Control automation |
 | Agent | `Mark lost reason ...` | Close with required reason |
@@ -287,7 +295,7 @@ Agent sees only assigned/permitted leads (not broker org-wide command view).
 | Notifications/attention | Basic routes/store | Attention queue, Windows/push, SLA breach popups |
 | Broker god's-eye map | Not implemented | Broker-owner real-time map overlay on dashboard |
 
-Build first vertical slice: **A2 lead intake** (capture -> dedupe -> qualify -> reply -> guardrail check -> send/log -> next follow-up), then B3 assignment queue.
+Build first vertical slice: **A1 lead intake** (capture -> dedupe -> qualify -> reply -> guardrail check -> send/log -> next follow-up), then B2 assignment queue.
 
 ## 9. Skills & tools to implement (lead execution)
 
@@ -314,20 +322,20 @@ Build first vertical slice: **A2 lead intake** (capture -> dedupe -> qualify -> 
 ### C. Skills to implement (SKILL.md / procedure-skill packs)
 | Skill | Used by | Purpose |
 |---|---|---|
-| `lead-intake-qualification` (A2) | Agent | Capture -> dedupe -> extract/score -> next action |
-| `lead-first-response-draft` | Agent | Draft channel-safe first response from lead context |
-| `lead-followup-due` (A4) | Agent | Prioritize due/overdue leads and draft follow-ups |
-| `lead-nurture-90day` (A5) | Agent/system | Stage-aware nurture steps (autonomous sends, guardrailed) |
-| `lead-viewing-booking` (A9) | Agent | Propose slots, prepare confirmation, log outcome |
-| `lead-offer-negotiation-prep` (A11/A12) | Agent | Offer checklist, draft, evidence collection |
+| `lead-intake-qualification` (A1) | Agent | Capture -> dedupe -> extract/score -> next action |
+| `lead-first-response-draft` (A1) | Agent | Draft channel-safe first response from lead context |
+| `lead-followup-due` (A7) | Agent | Prioritize due/overdue leads and draft follow-ups |
+| `lead-nurture-90day` (A9) | Agent/system | Stage-aware nurture steps (autonomous sends, guardrailed) |
+| `lead-viewing-booking` (A5) | Agent | Propose slots, prepare confirmation, log outcome |
+| `lead-offer-negotiation-prep` (A8) | Agent | Offer checklist, draft, evidence collection |
 | `lead-whatsapp-triage` | Agent | Inbound WhatsApp classify/reply draft/escalate |
 | `lead-voice-qualification` | Agent/voice | Call script, qualification capture, handoff summary |
-| `lead-morning-brief` (B1) | Broker | Overnight summary, SLA/unassigned/priority queue |
-| `lead-assignment-routing` (B3) | Broker | Suggest owner by rule/load/fit; prepare assignment |
-| `lead-sla-breach-escalation` (B2/B5) | Broker | Detect breach, propose escalate/reassign |
-| `lead-bulk-reengagement` (B8) | Broker | Segment stale leads, run campaign (caps + opt-out guardrails) |
-| `lead-dedupe-merge-review` | Broker | Merge suggestions with evidence/review |
-| `lead-pipeline-risk-review` (B11) | Broker | Stalled deals, missing next action, risk actions |
+| `lead-morning-brief` (B10) | Broker | Overnight summary, SLA/unassigned/priority queue |
+| `lead-assignment-routing` (B2) | Broker | Suggest owner by rule/load/fit; prepare assignment |
+| `lead-sla-breach-escalation` (B3/B5) | Broker | Detect breach, propose escalate/reassign |
+| `lead-bulk-reengagement` (B13) | Broker | Segment stale leads, run campaign (caps + opt-out guardrails) |
+| `lead-dedupe-merge-review` (B15) | Broker | Merge suggestions with evidence/review |
+| `lead-pipeline-risk-review` (B9) | Broker | Stalled deals, missing next action, risk actions |
 
 All skills: Safety Sentinel scanned, owner-scoped, versioned, no permission bypass, external actions only through guardrailed tools.
 
@@ -394,12 +402,12 @@ When a user gives a command, chat shows a **Live Execution / Audit** panel below
 **Visual stack (planned):** CopilotKit Generative UI renders the live flow/stepper/cards in chat; execution events stream via SSE/WebSocket; Motion (motion.dev, Motion for React) animates an on-screen pointer for guided/replay (pointer moves -> clicks target -> ripple/highlight -> verified state change). Visualization is read-only; real external actions still require approval.
 
 ```text
-User command: "Run A2 for new WhatsApp lead Ahmed, Marina 2BR, 2.5M"
+User command: "Run A1 for new WhatsApp lead Ahmed, Marina 2BR, 2.5M"
 
 +--------------------------- LIVE EXECUTION (run_id=wr_4821) ---------------------------+
 | Time     Actor/System      What is happening                          Status/Evidence |
 | 09:14:10 User              Command received                           queued          |
-| 09:14:10 Helm orchestrator Intent=A2 intake; plan 6 steps; policy=lead.safe-send.v1  planned |
+| 09:14:10 Helm orchestrator Intent=A1 intake; plan 6 steps; policy=lead.safe-send.v1  planned |
 | 09:14:11 Hachi safety      Budget/token cap check (turn/thread/day)  OK (usage logged)|
 | 09:14:11 Hachi safety      Untrusted-content rule armed for tool/web inputs        OK     |
 | 09:14:12 Agent (Helm)      Tool: lead_dedupe_check(phone,name)       running         |
@@ -461,4 +469,4 @@ No external side effect. Read-only observability only.
 
 ## 12. Safe implementation note
 
-Build as a vertical slice: one lead workflow end-to-end (A2 lead intake -> reply -> guardrail check -> send/log -> next follow-up) before catalog-wide rollout. External sends run autonomously behind automatic guardrails (consent, caps, hours, dedupe, kill switch) with audit evidence. Self-improvement runs in practice/draft mode until human publishes.
+Build as a vertical slice: one lead workflow end-to-end (A1 lead intake -> reply -> guardrail check -> send/log -> next follow-up) before catalog-wide rollout. External sends run autonomously behind automatic guardrails (consent, caps, hours, dedupe, kill switch) with audit evidence. Self-improvement runs in practice/draft mode until human publishes.

@@ -127,7 +127,7 @@ export default function Workspace({ notify }:{ notify:(m:string)=>void }) {
   const newLeadsWeek = leads.filter((l:any)=> (Date.now()-new Date(l.createdAt||l.updatedAt||Date.now()).getTime()) < 7*86400000).length;
   const activeLeads = leads.filter((l:any)=>!['won','lost','closed'].includes(String(l.stage||'').toLowerCase())).length;
   const dealsInProgress = deals.filter((d:any)=>!['won','lost','closed'].includes(String(d.stage||'').toLowerCase())).length;
-  const followUps = leads.filter((l:any)=>['new','contacted','qualified','follow_up','follow-up'].includes(String(l.stage||'').toLowerCase())).length;
+  const followUps = leads.filter((l:any)=>['new','contacting','contacted','qualified','nurturing'].includes(String(l.stage||'').toLowerCase())).length;
   const todayLabel = new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'}).toUpperCase();
 
   const statCards = broker ? [
@@ -138,7 +138,7 @@ export default function Workspace({ notify }:{ notify:(m:string)=>void }) {
   ] : [
     {cap:'My active leads', value:String(activeLeads || leads.length), note:<small>Across all sources</small>},
     {cap:'New enquiries', value:String(newLeadsWeek), note:<small className="up">{'\u2191'} this week</small>},
-    {cap:'Active clients', value:String(leads.filter((l:any)=>['qualified','viewing','offer','negotiation'].includes(String(l.stage||'').toLowerCase())).length), note:<small>Ready for matching</small>},
+    {cap:'Active clients', value:String(leads.filter((l:any)=>['qualified','viewing','offer','closing'].includes(String(l.stage||'').toLowerCase())).length), note:<small>Ready for matching</small>},
     {cap:'Follow-ups due', value:String(followUps).padStart(2,'0'), note:<small style={{color:'#a16f61'}}>Needs attention</small>},
   ];
 
@@ -148,8 +148,8 @@ export default function Workspace({ notify }:{ notify:(m:string)=>void }) {
   const [leadFormOpen,setLeadFormOpen]=useState(false);
   const [leadSearch,setLeadSearch]=useState('');
   const [leadStage,setLeadStage]=useState('');
-  const saveLead = async () => { try { if (!leadForm.name?.trim()) return toast('Lead name is required.'); if (editingLead) await api.patch(`/v1/re/leads/${editingLead}`, leadForm); else await api.post('/v1/re/leads', leadForm); setLeadForm({name:'',phone:'',email:'',interest:'',budget:'',source:'manual',stage:'new',notes:''}); setEditingLead(null); setLeadFormOpen(false); await loadAll(); toast(editingLead?'Lead updated.':'Lead added.'); } catch(e:any){ toast(e?.message||'Could not save lead.'); } };
-  const editLead = (l:any) => { setEditingLead(l.id); setLeadForm({name:l.name||'',phone:l.phone||'',email:l.email||'',interest:l.interest||'',budget:l.budget||'',source:l.source||'manual',stage:l.stage||'new',notes:l.notes||''}); setLeadFormOpen(true); go('leads'); };
+  const saveLead = async () => { try { if (!leadForm.name?.trim()) return toast('Lead name is required.'); const {access,...body}=leadForm; if (access==='assignee') ['name','phone','email','source'].forEach(k=>delete body[k]); if (editingLead) await api.patch(`/v1/re/leads/${editingLead}`, body); else await api.post('/v1/re/leads', body); setLeadForm({name:'',phone:'',email:'',interest:'',budget:'',source:'manual',stage:'new',notes:''}); setEditingLead(null); setLeadFormOpen(false); await loadAll(); toast(editingLead?'Lead updated.':'Lead added.'); } catch(e:any){ toast(e?.message||'Could not save lead.'); } };
+  const editLead = (l:any) => { setEditingLead(l.id); setLeadForm({name:l.name||'',phone:l.phone||'',email:l.email||'',interest:l.interest||'',budget:l.budget||'',source:l.source||'manual',stage:l.stage||'new',notes:l.notes||'',lostReason:l.lostReason||'',access:l.access}); setLeadFormOpen(true); go('leads'); };
   const deleteLead = async (id:string) => { try { await api.delete(`/v1/re/leads/${id}`); await loadAll(); toast('Lead removed.'); } catch(e:any){ toast(e?.message||'Could not remove lead.'); } };
 
   // property CRUD
@@ -268,8 +268,8 @@ export default function Workspace({ notify }:{ notify:(m:string)=>void }) {
                 <div className="panel-top"><h2 className="panel-title">{broker?'Strategic relationship book':'My lead & client book'}</h2><input className="search" placeholder="Search organisations or contacts…" value={leadSearch} onChange={e=>setLeadSearch(e.target.value)} /></div>
                 <div className="filters">
                   {(broker
-                    ? [{k:'',label:'Key accounts'},{k:'new',label:'New'},{k:'qualified',label:'Qualified'},{k:'negotiation',label:'Negotiation'}]
-                    : [{k:'',label:'My active leads'},{k:'new',label:'New'},{k:'qualified',label:'Qualified'},{k:'negotiation',label:'Negotiation'}]
+                    ? [{k:'',label:'Key accounts'},{k:'new',label:'New'},{k:'qualified',label:'Qualified'},{k:'offer',label:'Offer'}]
+                    : [{k:'',label:'My active leads'},{k:'new',label:'New'},{k:'qualified',label:'Qualified'},{k:'offer',label:'Offer'}]
                   ).map((f)=> {
                     const active = leadStage===f.k;
                     return <button key={f.label} className="btn light" style={active?{background:'#efe7ef',borderColor:'#cdb8cf'}:undefined} onClick={()=>setLeadStage(f.k)}>{f.label}</button>;
@@ -287,7 +287,8 @@ export default function Workspace({ notify }:{ notify:(m:string)=>void }) {
                     <div style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:10}}>
                       <input className="search" style={{width:'100%'}} placeholder={broker?'Strategic requirement':'Interest / requirement'} value={leadForm.interest} onChange={e=>setLeadForm({...leadForm,interest:e.target.value})} />
                       <input className="search" style={{width:'100%'}} placeholder={broker?'Indicative value / budget':'Budget'} value={leadForm.budget} onChange={e=>setLeadForm({...leadForm,budget:e.target.value})} />
-                      <select className="search" style={{width:'100%'}} value={leadForm.stage} onChange={e=>setLeadForm({...leadForm,stage:e.target.value})}><option value="new">New</option><option value="contacted">Contacted</option><option value="qualified">Qualified</option><option value="viewing">Viewing</option><option value="negotiation">Negotiation</option><option value="won">Won</option><option value="lost">Lost</option></select>
+                      <select className="search" style={{width:'100%'}} value={leadForm.stage} onChange={e=>setLeadForm({...leadForm,stage:e.target.value})}>{['new','contacting','contacted','qualified','nurturing','viewing','offer','closing','won','lost','dormant'].map(s=><option key={s} value={s}>{s[0].toUpperCase()+s.slice(1)}</option>)}</select>
+                      {leadForm.stage==='lost' && <input className="search" style={{width:'100%'}} placeholder="Lost reason *" aria-label="Lost reason" value={leadForm.lostReason||''} onChange={e=>setLeadForm({...leadForm,lostReason:e.target.value})} />}
                     </div>
                     <div style={{display:'grid',gridTemplateColumns:'1fr 2fr',gap:10}}>
                       <input className="search" style={{width:'100%'}} placeholder="Source" value={leadForm.source} onChange={e=>setLeadForm({...leadForm,source:e.target.value})} />
@@ -570,11 +571,11 @@ export default function Workspace({ notify }:{ notify:(m:string)=>void }) {
               </div>
               <div className="grid two">
                 <div className="panel"><div className="panel-top"><h2 className="panel-title">Sales performance</h2><span className="pill">REAL DATA</span></div>
-                  <div className="chart">{(() => { const vals=['new','contacted','qualified','viewing','negotiation','won','lost'].map(stage=>leads.filter((l:any)=>String(l.stage||'').toLowerCase()===stage).length); const max=Math.max(1,...vals); return vals.map((v,i)=><i key={i} style={{height:`${Math.max(8, Math.round((v/max)*100))}%`}} title={String(v)} />); })()}</div>
+                  <div className="chart">{(() => { const vals=['new','contacted','qualified','nurturing','viewing','offer','closing','won','lost'].map(stage=>leads.filter((l:any)=>String(l.stage||'').toLowerCase()===stage).length); const max=Math.max(1,...vals); return vals.map((v,i)=><i key={i} style={{height:`${Math.max(8, Math.round((v/max)*100))}%`}} title={String(v)} />); })()}</div>
                   <div className="chartlabels"><span>New</span><span>Contacted</span><span>Qualified</span><span>Viewing</span><span>Negotiation</span><span>Won</span><span>Lost</span></div>
                 </div>
                 <div className="panel"><h2 className="panel-title">Pipeline by stage</h2>
-                  {['new','contacted','qualified','viewing','negotiation','won','lost'].map(stage=>{ const n=leads.filter((l:any)=>String(l.stage||'').toLowerCase()===stage).length; return <div className="row" key={stage}><span style={{fontSize:11,textTransform:'capitalize'}}>{stage}</span><b style={{fontSize:12}}>{n}</b></div>; })}
+                  {['new','contacted','qualified','nurturing','viewing','offer','closing','won','lost'].map(stage=>{ const n=leads.filter((l:any)=>String(l.stage||'').toLowerCase()===stage).length; return <div className="row" key={stage}><span style={{fontSize:11,textTransform:'capitalize'}}>{stage}</span><b style={{fontSize:12}}>{n}</b></div>; })}
                 </div>
               </div>
               <div className="grid two" style={{marginTop:18}}>

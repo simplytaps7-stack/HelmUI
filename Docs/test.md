@@ -899,3 +899,13 @@ Scope: `Docs/real estate/helm-agent-workspace-complete.html`, `helm-broker-princ
 - Full Google/Composio OAuth end-to-end (real consent/token exchange/connected account lifecycle) NOT executed: requires real Google OAuth client/app config + Composio auth config/credentials and interactive consent. No fake success recorded.
 - Manual physical UI sign-off not performed.
 - Desktop/mobile visual parity is substantially aligned and screenshot-documented, but remaining pixel-level deltas may exist in dense content states (empty vs populated data) because live data differs from static HTML mock content; no fabricated records were added to force pixel identity.
+
+## RE-M1 Lead data model v2 + team roles (2026-12-20)
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| RE-M1-01 | Migration 0028 applies on existing DB (legacy follow_up/negotiation remapped) | PASS | `pnpm --filter @helm/api db:migrate` -> "migrations applied"; `\d re_leads` shows new columns |
+| RE-M1-02 | API typecheck + build; web typecheck + build | PASS | all exit 0 |
+| RE-M1-03 | Lead model smoke (SLA 5 min, dedupe email/phone 409, score->priority, lost reason rule, won evidence rule, contact state stamps, opt-out consent, stats) | PASS | `python payload_api/re_leads/test_re_leads.py` -> SUMMARY 40/40 PASS |
+| RE-M1-04 | Team assignment: non-member 400, assignees list, assignee sees only assigned lead, can update working fields, cannot reassign/rename (403) or delete (404), inactive member loses access | PASS | same run (40/40) |
+| RE-M1-05 | Regression: governance gate | PASS | `payload_api/governance` 10/10 |
+| RE-M1-P01 | Physical UI check of new stage list + lost reason input | PENDING | needs user sign-off |
