@@ -327,3 +327,11 @@ UI follow-up (2026-12-08): Node detail panel now includes action/input, executio
 | `POST /v1/re/settings/run-follow-ups` | Runs caller's due follow-ups now -> `{processed, results[{leadId,outcome,detail}]}` (outcome: touch N: status / deferred / stopped / recycled / skipped). Worker runs all owners every minute | test_re_cadence 10/10 |
 | `POST /v1/re/settings/reset` | Settings back to defaults, automation resumed, logged | same |
 | Lead DTO | adds `cadence {step, startedAt, recycled, stoppedReason}` | same |
+
+### RE-M6 - Viewing / offer / close tools (2026-12-20)
+| Tool | Input -> output | Errors |
+|---|---|---|
+| `lead_book_viewing` | `{leadId, propertyId, startsAt, durationMinutes?=45, notify?=true}` -> `{viewing, lead, confirmation}` | 400 property_unavailable / viewing_in_past, 409 viewing_conflict |
+| `lead_viewing_outcome` | `{viewingId, outcome: attended|no_show|cancelled, feedback?}` -> `{viewingId, outcome, lead}` | 400 viewing_not_started, 404 |
+| `lead_record_offer` | `{leadId, propertyId?, amountAed, status: made|countered|accepted|rejected, note?}` -> `{deal, lead}` | zod 400 |
+| `lead_close_won` | `{leadId, valueAed, evidence, closedAt?, propertyId?}` -> `{deal, lead}` | 400 close_in_future, zod 400 without evidence |

@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import { and, asc, eq, gte, inArray, lte, notInArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, lt, lte, notInArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../db/client.js";
-import { actionAudits, actions, activityEntries, playbooks, playbookVersions, reLeads, reProperties, users } from "../db/schema.js";
+import { actionAudits, actions, activityEntries, calendarEventsCache, playbooks, playbookVersions, reDeals, reLeads, reProperties, users } from "../db/schema.js";
 import { cacheDel, playbookCacheKey } from "./playbook-cache.js";
 import { AppError } from "../middleware/errors.js";
 import { assignableUsers, createLead, findDuplicate, getLead, getLeadSettings, leadDto, priorityForScore, updateLead, LEAD_SLA_MINUTES } from "../routes/re-leads.js";
@@ -109,14 +109,15 @@ export async function leadQualify(userId: string, input: unknown) {
 }
 
 // ---------- property match ----------
+export const OPEN_STOCK = ["available", "new_listing", "exclusive"] as const; // statuses from routes/re-properties.ts that can still be sold
 const matchSchema = z.object({ leadId: z.string().trim().min(1), limit: z.number().int().min(1).max(10).optional().default(3) }).strict();
 export async function leadMatchProperties(userId: string, input: unknown) {
   const b = matchSchema.parse(input);
   const lead = await getLead(await actorFor(userId), b.leadId);
   const q = { ...qualifyText(lead).qualification, ...(lead.qualification as any) };
   const text = `${lead.interest} ${lead.notes}`.toLowerCase();
-  // Never recommend reserved/sold/unavailable stock.
-  const props = await getDb().select().from(reProperties).where(and(eq(reProperties.userId, lead.userId), eq(reProperties.status, "available"))).limit(500);
+  // Never recommend stock that is under offer, sold or rented.
+  const props = await getDb().select().from(reProperties).where(and(eq(reProperties.userId, lead.userId), inArray(reProperties.status, [...OPEN_STOCK]))).limit(500);
   const scored = props.flatMap((p) => {
     const reasons: string[] = []; let s = 0;
     if (q.budgetAed && p.priceAed) { if (p.priceAed > q.budgetAed * 1.2) return []; if (p.priceAed <= q.budgetAed * 1.1) { s += 40; reasons.push("Within budget"); } else reasons.push("Slightly above budget"); }
@@ -318,4 +319,80 @@ export async function runLeadCadence(now = new Date(), ownerId?: string) {
     results.push({ leadId: lead.id, outcome, detail: blocked.join(", ") || r.status });
   }
   return { processed: results.length, results };
+}
+
+// ---------- viewings, offers, close verification (M6) ----------
+// Viewings are local Helm calendar events (provider "helm"); they appear in Visits & Calendar. shortcut: no Google Calendar push yet, add via the calendar connector when configured.
+const EARLY = ["new", "contacting", "contacted", "qualified", "nurturing", "dormant"];
+const fmtWhen = (d: Date, tz: string) => new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: tz }).format(d);
+const bookSchema = z.object({ leadId: z.string().trim().min(1), propertyId: z.string().trim().min(1), startsAt: z.string().datetime(), durationMinutes: z.number().int().min(15).max(240).optional().default(45), notify: z.boolean().optional().default(true) }).strict();
+export async function leadBookViewing(userId: string, input: unknown) {
+  const b = bookSchema.parse(input);
+  const actor = await actorFor(userId); const lead = await getLead(actor, b.leadId);
+  const [prop] = await getDb().select().from(reProperties).where(and(eq(reProperties.id, b.propertyId), eq(reProperties.userId, lead.userId))).limit(1);
+  if (!prop) throw new AppError({ code: "not_found", message: "Property not found", status: 404, retryable: false });
+  if (!OPEN_STOCK.includes(prop.status as any)) throw new AppError({ code: "property_unavailable", message: `Property is ${prop.status}; only available stock can be viewed`, status: 400, retryable: false });
+  const start = new Date(b.startsAt); const end = new Date(start.getTime() + b.durationMinutes * 60_000);
+  if (start.getTime() < Date.now()) throw new AppError({ code: "viewing_in_past", message: "Viewing time must be in the future", status: 400, retryable: false });
+  const [clash] = await getDb().select({ id: calendarEventsCache.id, title: calendarEventsCache.title }).from(calendarEventsCache)
+    .where(and(eq(calendarEventsCache.userId, userId), lt(calendarEventsCache.startAt, end), gt(calendarEventsCache.endAt, start), sql`coalesce(${calendarEventsCache.raw}->>'outcome', '') <> 'cancelled'`)).limit(1);
+  if (clash) throw new AppError({ code: "viewing_conflict", message: `Overlaps with: ${clash.title}`, status: 409, retryable: false, details: { eventId: clash.id } });
+  const cfg = await getLeadSettings(lead.userId);
+  const id = newId("evt");
+  const [ev] = await getDb().insert(calendarEventsCache).values({ id, userId, provider: "helm", providerEventId: null, calendarId: "helm", title: `Viewing: ${prop.title} · ${lead.name}`, description: lead.interest, location: prop.area, startAt: start, endAt: end, allDay: false, timezone: cfg.timezone, attendees: [lead.email].filter(Boolean), raw: { kind: "re_viewing", leadId: lead.id, propertyId: prop.id, outcome: null } } as any).returning();
+  const row = await updateLead(actor, lead.id, { ...(EARLY.includes(lead.stage) ? { stage: "viewing" as const } : {}), nextAction: `Viewing ${fmtWhen(start, cfg.timezone)}: confirm attendance, then record the outcome`, nextFollowUpAt: new Date(end.getTime() + 2 * 3600_000).toISOString() });
+  await logLead(lead.userId, lead.id, `Viewing booked · ${lead.name}`, `${prop.title} · ${fmtWhen(start, cfg.timezone)}`, { viewingId: id });
+  const send = b.notify ? await leadSendMessage(userId, { leadId: lead.id, subject: `Viewing confirmed: ${prop.title}`, body: `Hi ${lead.name.split(/\s+/)[0]},\n\nYour viewing of ${prop.title}${prop.area ? ` (${prop.area})` : ""} is booked for ${fmtWhen(start, cfg.timezone)}. Reply here if you need to change the time.` }, `viewing:${id}:confirm`) : null;
+  return { viewing: { id: ev.id, title: ev.title, startAt: start.toISOString(), endAt: end.toISOString(), propertyId: prop.id, leadId: lead.id }, lead: leadDto(row, userId), confirmation: send ? { status: send.status, blockedBy: (send as any).blockedBy } : null };
+}
+const outcomeSchema = z.object({ viewingId: z.string().trim().min(1), outcome: z.enum(["attended", "no_show", "cancelled"]), feedback: z.string().trim().max(2000).optional() }).strict();
+export async function leadViewingOutcome(userId: string, input: unknown) {
+  const b = outcomeSchema.parse(input);
+  const [ev] = await getDb().select().from(calendarEventsCache).where(and(eq(calendarEventsCache.id, b.viewingId), eq(calendarEventsCache.userId, userId), sql`${calendarEventsCache.raw}->>'kind' = 're_viewing'`)).limit(1);
+  if (!ev) throw new AppError({ code: "not_found", message: "Viewing not found", status: 404, retryable: false });
+  // Rule: completion needs an attendance outcome after the start time; cancelling is allowed any time.
+  if (b.outcome !== "cancelled" && ev.startAt && ev.startAt.getTime() > Date.now()) throw new AppError({ code: "viewing_not_started", message: "Attendance can only be recorded after the viewing starts", status: 400, retryable: false });
+  const raw = ev.raw as any; const actor = await actorFor(userId); const lead = await getLead(actor, raw.leadId);
+  await getDb().update(calendarEventsCache).set({ raw: { ...raw, outcome: b.outcome, feedback: b.feedback ?? null, outcomeAt: new Date().toISOString() }, updatedAt: new Date() }).where(eq(calendarEventsCache.id, ev.id));
+  const in24 = new Date(Date.now() + 24 * 3600_000).toISOString();
+  const next = b.outcome === "attended" ? { nextAction: `Viewing done${b.feedback ? ` (${b.feedback.slice(0, 120)})` : ""}: follow up on feedback or prepare an offer`, nextFollowUpAt: in24 }
+    : b.outcome === "no_show" ? { nextAction: "No-show: reach out and rebook the viewing", nextFollowUpAt: in24 }
+    : { nextAction: "Viewing cancelled: rebook when the client is ready", nextFollowUpAt: in24 };
+  const row = await updateLead(actor, lead.id, next);
+  await logLead(lead.userId, lead.id, `Viewing ${b.outcome.replace("_", "-")} · ${lead.name}`, b.feedback ?? ev.title, { viewingId: ev.id });
+  return { viewingId: ev.id, outcome: b.outcome, lead: leadDto(row, userId) };
+}
+const DEAL_STAGE_FOR: Record<string, string> = { made: "offer", countered: "negotiation", accepted: "agreement", rejected: "negotiation" };
+async function dealForLead(ownerId: string, lead: typeof reLeads.$inferSelect, propertyId?: string) {
+  const [d] = await getDb().select().from(reDeals).where(and(eq(reDeals.userId, ownerId), eq(reDeals.leadId, lead.id), notInArray(reDeals.stage, ["lost"]))).orderBy(desc(reDeals.updatedAt)).limit(1);
+  if (d) return d;
+  const [row] = await getDb().insert(reDeals).values({ id: newId("deal"), userId: ownerId, title: `${lead.name}${lead.interest ? ` · ${lead.interest}` : ""}`.slice(0, 300), clientName: lead.name, propertyId: propertyId ?? null, leadId: lead.id, stage: "offer", currency: "AED", notes: "" } as any).returning();
+  return row;
+}
+const offerSchema = z.object({ leadId: z.string().trim().min(1), propertyId: z.string().trim().min(1).optional(), amountAed: z.number().int().positive().max(10_000_000_000), status: z.enum(["made", "countered", "accepted", "rejected"]), note: z.string().trim().max(1000).optional() }).strict();
+// Records offers the client/seller/agent made. Helm never makes, accepts or commits to a price itself.
+export async function leadRecordOffer(userId: string, input: unknown) {
+  const b = offerSchema.parse(input);
+  const actor = await actorFor(userId); const lead = await getLead(actor, b.leadId);
+  const deal = await dealForLead(lead.userId, lead, b.propertyId);
+  const line = `${new Date().toISOString().slice(0, 10)} offer ${b.status}: AED ${b.amountAed.toLocaleString("en-US")}${b.note ? ` (${b.note})` : ""}`;
+  const [d] = await getDb().update(reDeals).set({ stage: DEAL_STAGE_FOR[b.status], valueAed: b.amountAed, ...(b.propertyId ? { propertyId: b.propertyId } : {}), notes: `${deal.notes ? `${deal.notes}\n` : ""}${line}`, updatedAt: new Date() }).where(eq(reDeals.id, deal.id)).returning();
+  const stage = b.status === "accepted" ? "closing" as const : "offer" as const;
+  const row = await updateLead(actor, lead.id, { stage, nextAction: b.status === "accepted" ? "Offer accepted: coordinate closing and collect close evidence" : b.status === "rejected" ? "Offer rejected: discuss next move with the client" : "Offer in play: follow up on the response", nextFollowUpAt: new Date(Date.now() + 24 * 3600_000).toISOString() });
+  await logLead(lead.userId, lead.id, `Offer ${b.status} · ${lead.name}`, line, { dealId: d.id });
+  return { deal: { id: d.id, stage: d.stage, valueAed: d.valueAed, notes: d.notes }, lead: leadDto(row, userId) };
+}
+const closeSchema = z.object({ leadId: z.string().trim().min(1), valueAed: z.number().int().positive().max(10_000_000_000), closedAt: z.string().datetime().optional(), evidence: z.string().trim().min(3).max(500), propertyId: z.string().trim().min(1).optional() }).strict();
+// Close verification: Won needs value, close date and evidence (e.g. SPA/transfer reference); the linked property is marked sold.
+export async function leadCloseWon(userId: string, input: unknown) {
+  const b = closeSchema.parse(input);
+  const actor = await actorFor(userId); const lead = await getLead(actor, b.leadId);
+  const closedAt = b.closedAt ? new Date(b.closedAt) : new Date();
+  if (closedAt.getTime() > Date.now() + 60_000) throw new AppError({ code: "close_in_future", message: "Close date cannot be in the future", status: 400, retryable: false });
+  const deal = await dealForLead(lead.userId, lead, b.propertyId);
+  const [d] = await getDb().update(reDeals).set({ stage: "won", valueAed: b.valueAed, closedAt, ...(b.propertyId ? { propertyId: b.propertyId } : {}), notes: `${deal.notes ? `${deal.notes}\n` : ""}Closed ${closedAt.toISOString().slice(0, 10)} · AED ${b.valueAed.toLocaleString("en-US")} · evidence: ${b.evidence}`, updatedAt: new Date() }).where(eq(reDeals.id, deal.id)).returning();
+  if (d.propertyId) await getDb().update(reProperties).set({ status: "sold", updatedAt: new Date() }).where(and(eq(reProperties.id, d.propertyId), eq(reProperties.userId, lead.userId)));
+  const row = await updateLead(actor, lead.id, { stage: "won", nextAction: "Won: post-close care (handover, referral ask)", nextFollowUpAt: null });
+  await logLead(lead.userId, lead.id, `Deal won · ${lead.name}`, `AED ${b.valueAed.toLocaleString("en-US")} · evidence: ${b.evidence}`, { dealId: d.id });
+  return { deal: { id: d.id, stage: d.stage, valueAed: d.valueAed, closedAt: d.closedAt?.toISOString() ?? null, propertyId: d.propertyId }, lead: leadDto(row, userId) };
 }

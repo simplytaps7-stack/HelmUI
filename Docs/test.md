@@ -948,3 +948,13 @@ Scope: `Docs/real estate/helm-agent-workspace-complete.html`, `helm-broker-princ
 | RE-M5-03 | Retention: generic activity purged after 7d, lead audit kept until 365d, purged after | PASS | `apps/api/scripts/check-lead-retention.ts` |
 | RE-M5-04 | UI: Run due follow-ups now + Reset to defaults buttons work, no page errors | PASS | `payload_api/re_leads/ui_m4_controls.cjs` |
 | RE-M5-05 | Regression | PASS | test_re_leads 40/40, test_re_lead_tools 20/20, test_re_settings 18/18, step14 32/32 |
+
+## RE-M6 Viewings, offers, close verification (2026-12-20)
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| RE-M6-01 | API + web typecheck/build | PASS | exit 0 |
+| RE-M6-02 | Viewing: under-offer stock 400, past 400, booked -> lead viewing + follow-up end+2h + honest confirmation, overlap 409, in calendar, attended before start 400, attended with feedback, cancel before start | PASS | `payload_api/re_leads/test_re_deal_flow.py` 17/17 |
+| RE-M6-03 | Offers: made -> deal offer; counter -> same deal negotiation + note; accepted -> agreement, lead closing | PASS | same |
+| RE-M6-04 | Close: no evidence 400, future date 400, verified -> deal won with value/date, lead won, property sold, further sends blocked (lead_open), Activity logged | PASS | same |
+| RE-M6-05 | UI: booked viewing appears in Visits & Calendar "Coming up" with time | PASS | `payload_api/re_leads/ui_m6_calendar.cjs`; m6-calendar-viewing.png |
+| RE-M6-06 | Regression (match now includes new_listing) | PASS | test_re_leads 40/40, test_re_lead_tools 20/20, test_re_settings 18/18, test_re_cadence 10/10 |

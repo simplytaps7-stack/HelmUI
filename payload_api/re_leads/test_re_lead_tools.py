@@ -42,11 +42,12 @@ ok("qualify: score >=60, high, qualified", s == 200 and o.get("score", 0) >= 60 
 ok("qualify: budget 2.5M + timeline now + 2 bed extracted", (o.get("qualification") or {}).get("budgetAed") == 2500000 and o["qualification"]["timeline"] == "now" and o["qualification"]["beds"] == 2, o.get("qualification"))
 
 for p in ({"title": f"Marina 2BR {ts}", "area": "Dubai Marina", "priceAed": 2400000, "beds": 2, "kind": "apartment", "status": "available"},
-          {"title": f"Marina 2BR reserved {ts}", "area": "Dubai Marina", "priceAed": 2300000, "beds": 2, "kind": "apartment", "status": "reserved"},
+          {"title": f"Marina 2BR under_offer {ts}", "area": "Dubai Marina", "priceAed": 2300000, "beds": 2, "kind": "apartment", "status": "under_offer"},
+          {"title": f"Marina new listing {ts}", "area": "Dubai Marina", "priceAed": 2600000, "beds": 2, "kind": "apartment", "status": "new_listing"},
           {"title": f"Palm villa {ts}", "area": "Palm Jumeirah", "priceAed": 9000000, "beds": 5, "kind": "villa", "status": "available"}):
     a("POST", "/v1/re/properties", p)
 s, o = tool(a, "lead_match_properties", {"leadId": L.get("id")}); titles = [m["title"] for m in o.get("matches", [])]
-ok("match: available Marina first, reserved + over-budget excluded", s == 200 and titles[:1] == [f"Marina 2BR {ts}"] and not any("reserved" in t or "Palm" in t for t in titles), titles)
+ok("match: available Marina first, new listing included, under_offer + over-budget excluded", s == 200 and titles[:1] == [f"Marina 2BR {ts}"] and f"Marina new listing {ts}" in titles and not any("under_offer" in t or "Palm" in t for t in titles), titles)
 
 s, o = tool(a, "lead_assign", {"leadId": L.get("id")}); ok("assign: no team -> owner keeps lead", s == 200 and o.get("assignedUserId") is None and "owner keeps" in o.get("reason", ""), o.get("reason"))
 s, o = tool(a, "lead_set_next_action", {"leadId": L.get("id"), "nextAction": "Call now", "dueInHours": 1}); ok("next action + due time set", s == 200 and o.get("nextAction") == "Call now" and o.get("dueAt"), s)

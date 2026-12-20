@@ -188,7 +188,7 @@ export default function Workspace() {
   const [eventForm,setEventForm]=useState<any>({title:'',startTime:'',endTime:'',location:'',description:''});
   const saveEvent = async () => { try { if (!eventForm.title?.trim() || !eventForm.startTime) return toast('Event title and start time are required.'); const start = new Date(eventForm.startTime).toISOString(); const end = eventForm.endTime ? new Date(eventForm.endTime).toISOString() : new Date(new Date(eventForm.startTime).getTime()+60*60*1000).toISOString(); await api.post('/v1/calendar/events', {title:eventForm.title,startTime:start,endTime:end,location:eventForm.location,description:eventForm.description}); setEventForm({title:'',startTime:'',endTime:'',location:'',description:''}); await loadAll(); toast('Calendar event created.'); } catch(e:any){ toast(e?.message||'Could not create event.'); } };
 
-  const upcoming = [...events].sort((a:any,b:any)=>new Date(a.startTime||a.startsAt||0).getTime()-new Date(b.startTime||b.startsAt||0).getTime()).slice(0,5);
+  const upcoming = [...events].filter((e:any)=>new Date(e.start||e.startTime||e.startsAt||0).getTime() >= Date.now()-3600_000).sort((a:any,b:any)=>new Date(a.start||a.startTime||a.startsAt||0).getTime()-new Date(b.start||b.startTime||b.startsAt||0).getTime()).slice(0,5);
   const recentLeads = [...leads].sort((a:any,b:any)=>new Date(b.updatedAt||b.createdAt||0).getTime()-new Date(a.updatedAt||a.createdAt||0).getTime()).slice(0,8);
   const recentActivity = [...activity].slice(0,6);
 
@@ -252,7 +252,7 @@ export default function Workspace() {
                   {!recentLeads.length && <div className="row"><div><b style={{fontSize:11}}>No leads yet</b><small style={{display:'block',color:'#999',fontSize:9,marginTop:4}}>Add your first lead to see real relationship activity here.</small></div></div>}
                 </div>
                 <div className="panel"><div className="panel-top"><h2 className="panel-title">Executive calendar</h2><button className="textlink" onClick={()=>go('calendar')}>View calendar ↗</button></div>
-                  {upcoming.slice(0,3).map((e:any)=>(<div className="row" key={e.id}><div><b style={{fontSize:11}}>{e.title||'Event'}</b><small style={{display:'block',color:'#999',fontSize:9,marginTop:4}}>{fmtDate(e.startTime||e.startsAt||e.date)}{e.location?` · ${e.location}`:''}</small></div><b className="amount">{fmtTime(e.startTime||e.startsAt||e.date)}</b></div>))}
+                  {upcoming.slice(0,3).map((e:any)=>(<div className="row" key={e.id}><div><b style={{fontSize:11}}>{e.title||'Event'}</b><small style={{display:'block',color:'#999',fontSize:9,marginTop:4}}>{fmtDate(e.start||e.startTime||e.startsAt||e.date)}{e.location?` · ${e.location}`:''}</small></div><b className="amount">{fmtTime(e.start||e.startTime||e.startsAt||e.date)}</b></div>))}
                   {!upcoming.length && <div className="row"><div><b style={{fontSize:11}}>No calendar events loaded</b><small style={{display:'block',color:'#999',fontSize:9,marginTop:4}}>Connect Google Calendar in Apps / Connectors or create an event in Calendar.</small></div></div>}
                 </div>
               </div>
@@ -490,15 +490,15 @@ export default function Workspace() {
                   {['MON','TUE','WED','THU','FRI','SAT','SUN'].map((d,i)=>{
                     const base = new Date(); const day = new Date(base); const diff = (day.getDay()+6)%7; day.setDate(day.getDate()-diff+i);
                     const iso = day.toISOString().slice(0,10);
-                    const dayEvents = events.filter((e:any)=>String(e.startTime||e.startsAt||'').slice(0,10)===iso);
+                    const dayEvents = events.filter((e:any)=>String(e.start||e.startTime||e.startsAt||'').slice(0,10)===iso);
                     const isToday = iso === new Date().toISOString().slice(0,10);
-                    return <div className="day" key={d} style={isToday?{borderColor:'#b99ac1'}:undefined}><em>{d} {day.getDate()}{isToday?' · TODAY':''}</em>{dayEvents.slice(0,3).map((e:any)=>(<div className="event" key={e.id}>{fmtTime(e.startTime||e.startsAt)} {e.title||'Event'}</div>))}</div>;
+                    return <div className="day" key={d} style={isToday?{borderColor:'#b99ac1'}:undefined}><em>{d} {day.getDate()}{isToday?' · TODAY':''}</em>{dayEvents.slice(0,3).map((e:any)=>(<div className="event" key={e.id}>{fmtTime(e.start||e.startTime||e.startsAt)} {e.title||'Event'}</div>))}</div>;
                   })}
                 </div>
               </div>
               <div className="grid two" style={{marginTop:18}}>
                 <div className="panel"><h2 className="panel-title">Coming up</h2>
-                  {upcoming.slice(0,6).map((e:any)=>(<div className="row" key={e.id}><span>{fmtTime(e.startTime||e.startsAt)} · {e.title||'Event'}{e.location?` · ${e.location}`:''}</span><span className="pill">{fmtDate(e.startTime||e.startsAt)}</span></div>))}
+                  {upcoming.slice(0,6).map((e:any)=>(<div className="row" key={e.id}><span>{fmtTime(e.start||e.startTime||e.startsAt)} · {e.title||'Event'}{e.location?` · ${e.location}`:''}</span><span className="pill">{fmtDate(e.start||e.startTime||e.startsAt)}</span></div>))}
                   {!upcoming.length && <div className="row"><span style={{fontSize:11,color:'#777'}}>No upcoming events.</span></div>}
                 </div>
                 <div className="panel"><h2 className="panel-title">Create event</h2>

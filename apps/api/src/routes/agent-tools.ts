@@ -13,7 +13,7 @@ import { getProcedureSkillDetail, listProcedureSkills } from "../lib/procedure-s
 import { assertActionKindAllowed, computeActionHash } from "../lib/approval-policy.js";
 import { searchDocumentEvidence } from "../lib/document-search.js";
 
-import { leadAssign, leadCapture, leadMatchProperties, leadQualify, leadSendMessage, leadSetNextAction } from "../lib/re-lead-tools.js";
+import { leadAssign, leadBookViewing, leadCapture, leadCloseWon, leadMatchProperties, leadQualify, leadRecordOffer, leadSendMessage, leadSetNextAction, leadViewingOutcome } from "../lib/re-lead-tools.js";
 export const agentToolsRouter = Router();
 
 type ToolName =
@@ -21,7 +21,8 @@ type ToolName =
   | "propose_event" | "send_email" | "create_goal" | "list_goals"
   | "list_tasks" | "open_screen" | "remember" | "track_website"
   | "skills_list" | "skill_view" | "procedure_skills_list" | "procedure_skill_view"
-  | "lead_capture" | "lead_qualify" | "lead_match_properties" | "lead_send_message" | "lead_assign" | "lead_set_next_action";
+  | "lead_capture" | "lead_qualify" | "lead_match_properties" | "lead_send_message" | "lead_assign" | "lead_set_next_action"
+  | "lead_book_viewing" | "lead_viewing_outcome" | "lead_record_offer" | "lead_close_won";
 
 type ToolDef = {
   name: ToolName;
@@ -276,6 +277,14 @@ const defs: ToolDef[] = [
     async execute({ userId, input }) { return leadAssign(userId, input); } },
   { name: "lead_set_next_action", description: "Set a lead's next action and due time.", risk: "low", requiresApproval: false, inputSchema: { type:"object", properties:{ leadId:{type:"string"}, nextAction:{type:"string"}, dueInHours:{type:"number"} }, required:["leadId","nextAction"] },
     async execute({ userId, input }) { return leadSetNextAction(userId, input); } },
+  { name: "lead_book_viewing", description: "Book a property viewing for a lead (available stock only, no overlap with your other viewings); moves the lead to viewing, schedules the post-visit follow-up and sends a guardrailed confirmation.", risk: "medium", requiresApproval: false, inputSchema: { type:"object", properties:{ leadId:{type:"string"}, propertyId:{type:"string"}, startsAt:{type:"string"}, durationMinutes:{type:"number"}, notify:{type:"boolean"} }, required:["leadId","propertyId","startsAt"] },
+    async execute({ userId, input }) { return leadBookViewing(userId, input); } },
+  { name: "lead_viewing_outcome", description: "Record a viewing outcome (attended, no_show, cancelled) with optional feedback; sets the next step.", risk: "low", requiresApproval: false, inputSchema: { type:"object", properties:{ viewingId:{type:"string"}, outcome:{type:"string", enum:["attended","no_show","cancelled"]}, feedback:{type:"string"} }, required:["viewingId","outcome"] },
+    async execute({ userId, input }) { return leadViewingOutcome(userId, input); } },
+  { name: "lead_record_offer", description: "Record an offer made/countered/accepted/rejected by the parties on the lead's deal. Helm never makes or accepts offers itself.", risk: "medium", requiresApproval: false, inputSchema: { type:"object", properties:{ leadId:{type:"string"}, propertyId:{type:"string"}, amountAed:{type:"number"}, status:{type:"string", enum:["made","countered","accepted","rejected"]}, note:{type:"string"} }, required:["leadId","amountAed","status"] },
+    async execute({ userId, input }) { return leadRecordOffer(userId, input); } },
+  { name: "lead_close_won", description: "Verify and record a closed deal: value, close date and evidence (e.g. SPA or transfer reference) are required; marks the deal and lead won and the property sold.", risk: "high", requiresApproval: false, inputSchema: { type:"object", properties:{ leadId:{type:"string"}, valueAed:{type:"number"}, closedAt:{type:"string"}, evidence:{type:"string"}, propertyId:{type:"string"} }, required:["leadId","valueAed","evidence"] },
+    async execute({ userId, input }) { return leadCloseWon(userId, input); } },
 ];
 
 const toolMap = new Map(defs.map((d) => [d.name, d]));
