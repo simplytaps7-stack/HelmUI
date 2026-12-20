@@ -1,0 +1,18 @@
+﻿# Lead Module — Index
+
+## Goal
+Build Helm as an **AI Sales Workforce for real-estate developers/brokerages** (not another CRM): revenue recovery + sales conversion, with human approval for external actions.
+
+## MVP (start here)
+1. **AI lead response + qualification** (speed-to-lead, true-lead gate).
+2. **Automated follow-up + lead recycling** (no lead dropped).
+3. **Sales pipeline + AI vs human performance** (measurable ROI).
+
+## Documents
+- `broker/lead_journey.md` — Broker/Principal view: rules, routing, SLA, dashboards, ROI/control.
+- `agent/lead_journey.md` — Agent view: daily execution, qualification checklist, follow-up, close.
+
+## Shared definitions
+- **True lead:** reachable contact + intent + budget + area/type + timeline + owner + next action.
+- **Statuses:** new, contacted, qualified, nurture, visit_booked, offer, negotiation, won, lost, recycled.
+- **Non-negotiables:** no lead without owner; no active lead without next action; no lost without reason; no external auto-send without approval.

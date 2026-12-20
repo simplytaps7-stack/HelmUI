@@ -1,0 +1,83 @@
+﻿# Agent Workspace Plan
+
+## Source
+- Planning: `Docs/real estate/realestate_planning.md`
+- Current design references: `Docs/real estate/21oaks-agent-workspace-complete.html`, `apps/web/src/real-estate/Workspace.tsx` (agent role)
+
+## Role Summary
+- **Who:** Real estate agent (execution role).
+- **Duty:** Handle daily client, property, viewing, and deal work; keep follow-ups moving.
+- **Nature of work:** Operational, fast-paced, client-facing. Capture leads, match properties, schedule visits, prepare offers/follow-ups, update records.
+- **Bigger picture:** Turn enquiries into satisfied clients and closed deals through timely, well-documented follow-through.
+- **Workspace lens:** “Your portfolio, at a glance.” Focus on active leads, viewings, next actions, and personal performance.
+
+## Section-by-Section Plan
+
+### 1. Overview (My Dashboard)
+- **Duty:** Start the day knowing what needs action now (leads, follow-ups, viewings, deals).
+- **Nature of work:** Daily triage and execution planning.
+- **What the view looks like:** Greeting + personal focus line; KPI cards (my active leads, new enquiries, active clients, follow-ups due); portfolio hero (“Match the right client to the right home.”); business momentum chart; today’s briefing/insight; leads requiring attention; executive calendar (upcoming viewings/meetings); my next actions.
+- **Bigger picture:** Keeps the agent focused on the few actions that move clients toward a decision.
+
+### 2. Leads & Clients
+- **Duty:** Capture and manage buyers/sellers/prospects; qualify needs; follow up on time.
+- **Nature of work:** Daily CRM work: add/update leads, record preferences/budget, track stage, prepare next contact.
+- **What the view looks like:** “Every client starts somewhere.” Stats (my active leads, new enquiries, active clients, follow-ups due). “My lead & client book” with search/filters (my active/new/qualified/negotiation), table (client, interest, budget, stage, source), add/edit lead.
+- **Bigger picture:** A clean, current lead book prevents missed opportunities and improves conversion.
+
+### 3. Properties
+- **Duty:** Know available inventory and match it to client requirements.
+- **Nature of work:** Search/filter listings, review details/photos/docs, build shortlists, update listing info when responsible.
+- **What the view looks like:** “Find the right place.” Search/status filters, property cards (image, status, title, area/beds/baths/size, price/ref, edit/remove), add-property form.
+- **Bigger picture:** Accurate matching builds client trust and shortens time-to-offer.
+
+### 4. Deals & Sales (My Deals)
+- **Duty:** Progress deals through viewing, offer, negotiation, agreement, and closing.
+- **Nature of work:** Hands-on deal handling: update stages, prepare offers, coordinate follow-ups, track commission/value.
+- **What the view looks like:** “Where relationships become revenue.” Stats (my sales pipeline, at negotiation, under agreement, potential commission). Kanban (Qualified mandate, Proposal & diligence, Negotiation, Agreement & closing) with deal cards; create/edit deal.
+- **Bigger picture:** Consistent deal execution turns active clients into closed revenue.
+
+### 5. Marketing (Listing Marketing)
+- **Duty:** Prepare listing marketing materials and campaigns for approval before publishing.
+- **Nature of work:** Draft listing descriptions/messages/campaign content; attach assets; request approval; share approved content.
+- **What the view looks like:** “Stories worth sharing.” Featured listing campaign, campaign-at-a-glance (active listings, lead enquiries, deals in progress, saved workflows), AI content studio for draft generation/preview/copy.
+- **Bigger picture:** Good marketing brings better enquiries and supports faster, higher-quality matches.
+
+### 6. Workflows (Follow-ups & Tasks)
+- **Duty:** Run repeatable workflows for follow-ups, matching, visit coordination, and deal prep.
+- **Nature of work:** Trigger/monitor workflows; complete assigned tasks; review/approve drafts before send/schedule.
+- **What the view looks like:** Workflow cards (new lead handling, buyer-property match, listing prep, follow-up automation, etc.) and “Your approval desk” for pending actions; build/refresh via AI workspace.
+- **Bigger picture:** Automation saves time but keeps the agent in control of client-facing actions.
+
+### 7. Calendar & Visits
+- **Duty:** Schedule and manage property viewings, client meetings, and follow-up reminders.
+- **Nature of work:** Daily coordination: confirm availability, book appointments, show up prepared, log outcomes.
+- **What the view looks like:** Week calendar, upcoming list, new-appointment form (title/date/time/location), refresh. Overview shows next viewing/meeting.
+- **Bigger picture:** Reliable scheduling and follow-through are the core of client experience.
+
+### 8. Team & Partners (Team & Support)
+- **Duty:** Coordinate with team leader/colleagues/support for listings, documents, and deal help.
+- **Nature of work:** Collaboration and handoffs; know who to contact; keep own contact details current.
+- **What the view looks like:** Team/support contact cards (name, role, contact, status, notes) with invite/edit/remove as permitted.
+- **Bigger picture:** Fast collaboration removes blockers for clients and deals.
+
+### 9. Documents
+- **Duty:** Collect, upload, and retrieve property/client/transaction documents for active work.
+- **Nature of work:** Document handling: upload, check status, find the right file for a viewing/offer/close.
+- **What the view looks like:** “Documents, in good order.” Stats (documents, needs review, recent uploads, storage), recent documents list with status, upload.
+- **Bigger picture:** Complete, accessible documents prevent delays and mistakes at offer/closing.
+
+### 10. Reports & Finance (My Performance)
+- **Duty:** Track personal activity and results to improve focus and hit targets.
+- **Nature of work:** Self-review: lead pipeline, deal progress, conversion, commission/value.
+- **What the view looks like:** “Know where you stand. Then go further.” KPI cards (leads, properties, deals, pipeline). Sales performance chart, pipeline-by-stage, property status, deal summary/commission. Real workspace data.
+- **Bigger picture:** Shows what is working and where to focus effort for better closings.
+
+### 11. Identity
+- **Duty:** Set assistant name/tone/instructions to match personal client-communication style.
+- **Nature of work:** Light configuration; adjust as needed.
+- **What the view looks like:** “A helpful partner. Every step of the way.” Identity summary (assistant name, tone, workspace role = Agent) and editor (name, tone, point of view/instructions). Shared Helm identity, framed for day-to-day sales support.
+- **Bigger picture:** Makes AI drafts/follow-ups sound like the agent and stay consistent.
+
+### 12. Workspace Tools (shared, agent use)
+- **AI workspace / Chat activity / Browser & research / Connectors & apps / Workspace management:** Agent uses these to draft messages, research listings/market info, run workflows, and manage connected tools/files; approvals required before sensitive external actions.
