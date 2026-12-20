@@ -634,6 +634,96 @@ export async function leadCallStart(userId: string, input: unknown) {
   return { status, callSid: out.sid ?? null, result: out.result, guardrails };
 }
 
+// ---------- M24 AI qualification call: Twilio speech <Gather> loop on signed webhooks; Twilio does speech-to-text and text-to-speech ----------
+const pubUrl = () => (env.API_PUBLIC_URL?.trim() || "").replace(/\/$/, "");
+const callSig = (v: string) => createHmac("sha256", `ai-call:${env.TWILIO_AUTH_TOKEN ?? ""}`).update(v).digest("hex").slice(0, 16);
+export function aiCallLinkOk(leadId: string, agentPhone: string, t: string) {
+  const want = Buffer.from(callSig(`${leadId}|${agentPhone}`)), got = Buffer.from(String(t));
+  return want.length === got.length && timingSafeEqual(want, got);
+}
+const aiCallUrl = (path: "ai" | "status", leadId: string, agentPhone: string, extra = "") => `${pubUrl()}/v1/re/webhooks/voice/${path}?lead=${encodeURIComponent(leadId)}&a=${encodeURIComponent(agentPhone)}&t=${callSig(`${leadId}|${agentPhone}`)}${extra}`;
+const aiCallSchema = z.object({ leadId: z.string().trim().min(1), agentPhone: z.string().trim().regex(/^\+?[0-9 ()-]{7,20}$/, "agent phone in international format").optional() }).strict();
+export async function leadAiCallStart(userId: string, input: unknown) {
+  const b = aiCallSchema.parse(input);
+  const actor = await actorFor(userId); const lead = await getLead(actor, b.leadId);
+  const guardrails = (await sendGuardrails(lead, "call")).filter((g) => g.check !== "frequency_cap");
+  const failed = guardrails.filter((g) => !g.pass);
+  if (failed.length) { await logLead(lead.userId, lead.id, `AI call blocked · ${lead.name}`, failed.map((g) => `${g.check}: ${g.detail}`).join("; "), { call: "blocked", ai: true, guardrails }, "blocked"); return { status: "blocked", blockedBy: failed.map((g) => g.check), guardrails }; }
+  if (!twilioConfigured() || !pubUrl()) { await logLead(lead.userId, lead.id, `AI call not started · ${lead.name}`, "Voice provider (Twilio) or public API URL not configured. Nothing was dialled.", { call: "not_configured", ai: true }); return { status: "not_configured", note: "AI calls need Twilio and API_PUBLIC_URL (Twilio must reach the webhooks); nothing was dialled." }; }
+  const [recent] = await getDb().select({ id: activityEntries.id }).from(activityEntries).where(and(eq(activityEntries.userId, lead.userId), gte(activityEntries.createdAt, new Date(Date.now() - 120_000)), sql`${activityEntries.metadata}->>'leadId' = ${lead.id}`, sql`${activityEntries.metadata}->>'call' = 'ai_started'`)).limit(1);
+  if (recent) return { status: "started", duplicatePrevented: true, note: "An AI call to this lead was started in the last 2 minutes" };
+  const agent = b.agentPhone ? `+${b.agentPhone.replace(/\D/g, "")}` : "";
+  const out = await twilioPost("Calls.json", { To: `+${lead.phone.replace(/\D/g, "")}`, From: env.TWILIO_FROM_NUMBER!, Url: aiCallUrl("ai", lead.id, agent, "&turn=0"), StatusCallback: aiCallUrl("status", lead.id, agent) }, "AI call");
+  const status = out.status === "succeeded" ? "started" : out.status;
+  if (status === "started") await updateLead(actor, lead.id, { contactState: lead.contactState === "connected" ? "connected" : "attempted", ...(lead.stage === "new" ? { stage: "contacting" as const } : {}) }, "ai");
+  await logLead(lead.userId, lead.id, status === "started" ? `AI call started · ${lead.name}` : `AI call ${status} · ${lead.name}`, out.result, { call: status === "started" ? "ai_started" : status, ai: true, callSid: out.sid ?? null }, status === "started" ? "done" : "info");
+  return { status, callSid: out.sid ?? null, result: out.result, guardrails };
+}
+const CALL_QUESTIONS: Record<string, string> = { "property type/size": "What type of property are you looking for, and how many bedrooms?", budget: "What budget range are you working with?", timeline: "When are you planning to move or buy?", area: "Which areas or communities do you prefer?" };
+const NO_CALLS = /\b(stop|don'?t call|do not call|remove (me|my number)|unsubscribe)\b/i;
+const say = (t: string) => `<Say>${xml(t)}</Say>`;
+// One webhook hit per turn. Returns TwiML. Answers are kept in the lead's notes, so the normal rule-based qualification reads them.
+export async function aiCallTurn(q: { lead: string; a: string; turn?: string; silent?: string; asked?: string }, p: Record<string, string>) {
+  const [lead] = await getDb().select().from(reLeads).where(eq(reLeads.id, q.lead)).limit(1);
+  if (!lead) return `<Response>${say("Sorry, this call cannot continue. Goodbye.")}<Hangup/></Response>`;
+  const actor = await actorFor(lead.userId); const turn = Math.max(0, Number(q.turn) || 0), agent = q.a || "";
+  const ref = `call:${p.CallSid || "x"}:${turn}`;
+  const asked = String(q.asked ?? "").split(",").filter((x) => CALL_QUESTIONS[x]); // each question at most once, so an unclear answer never loops
+  const next = (extra = "", key = "") => xml(aiCallUrl("ai", lead.id, agent, `&turn=${turn + 1}&asked=${encodeURIComponent([...asked, key].filter(Boolean).join(","))}${extra}`));
+  const ask = (text: string, key = "") => `<Gather input="speech" action="${next("", key)}" method="POST" speechTimeout="auto" timeout="6">${say(text)}</Gather><Redirect method="POST">${next("&silent=1", key)}</Redirect>`;
+  const end = (text: string) => `<Response>${say(text)}<Hangup/></Response>`;
+  const missing = (l: typeof lead) => { const qq = qualifyText(l).qualification; return [...qq.missing.filter((m) => CALL_QUESTIONS[m]), ...(!l.interest.trim() ? ["area"] : [])].filter((m) => !asked.includes(m)); };
+  if (lead.consent === "opted_out" || lead.stage === "won" || lead.stage === "lost") return end("Sorry to bother you. Goodbye.");
+  const speech = String(p.SpeechResult ?? "").trim().slice(0, 500);
+  if (turn === 0) {
+    await logLead(lead.userId, lead.id, `AI call answered · ${lead.name}`, "Lead picked up; AI disclosed itself and started qualification", { call: "ai_answered", ai: true, callSid: p.CallSid ?? null, inboundRef: ref });
+    const m = missing(lead);
+    const hi = `Hi ${firstName(lead.name) || "there"}, this is Helm, an AI assistant calling for ${actor.name} about your property enquiry. You can say agent at any time to speak to a person.`;
+    return `<Response>${say(hi)}${ask(m.length ? CALL_QUESTIONS[m[0]] : "How can we help with your property search?", m[0])}</Response>`;
+  }
+  if (!speech) { // silence: ask once more, then end politely
+    if (q.silent && turn >= 2) { await logLead(lead.userId, lead.id, `AI call ended (no answer) · ${lead.name}`, "Lead stopped answering; call ended", { call: "ai_silent", ai: true }); return end(`No problem, ${actor.name} will follow up by message. Goodbye.`); }
+    const last = asked[asked.length - 1]; return `<Response>${ask(`Sorry, I didn't catch that. ${last ? CALL_QUESTIONS[last] : "Is there anything else?"}`)}</Response>`;
+  }
+  if ((await getDb().select({ id: activityEntries.id }).from(activityEntries).where(sql`${activityEntries.metadata}->>'inboundRef' = ${ref}`).limit(1))[0]) return `<Response>${ask("Sorry, could you say that again?")}</Response>`; // Twilio retry of the same turn
+  await logLead(lead.userId, lead.id, `Lead said on AI call · ${lead.name}`, `🎙 ${speech}`, { call: "ai_speech", ai: true, inboundRef: ref, inbound: "voice" });
+  if (NO_CALLS.test(speech)) {
+    await updateLead(actor, lead.id, { contactState: "opted_out", nextFollowUpAt: null, nextAction: "Opted out on AI call; do not contact" }, "ai");
+    await logLead(lead.userId, lead.id, `Lead opted out · ${lead.name}`, `Said on AI call: "${speech}". All automated contact stopped.`, { call: "ai_opt_out", ai: true }, "done");
+    return end("Understood. We won't contact you again. Goodbye.");
+  }
+  const intent = classifyReply(speech);
+  if (intent === "handoff" || intent === "escalate") {
+    await updateLead(actor, lead.id, { contactState: "connected", nextAction: `Call ${lead.name} back: asked for a person on the AI call ("${speech.slice(0, 120)}")`, nextFollowUpAt: new Date().toISOString() }, "ai");
+    await getDb().update(reLeads).set({ cadence: { ...(lead.cadence as any), aiPaused: true, pausedReason: "asked for a person on AI call" } }).where(eq(reLeads.id, lead.id));
+    for (const uid of new Set([lead.userId, lead.assignedUserId].filter(Boolean) as string[])) await getDb().insert(notifications).values({ id: newId("ntf"), userId: uid, title: `Call back: ${lead.name}`.slice(0, 300), body: `Asked for a person on the AI call: "${speech.slice(0, 200)}"`, read: false, taskId: null, actionId: null, metadata: { kind: "re_lead", leadId: lead.id, handoff: true } } as any);
+    await logLead(lead.userId, lead.id, `AI call handed to a person · ${lead.name}`, agent ? `Transferring to ${actor.name}` : `${actor.name} will call back`, { call: "ai_handoff", ai: true }, "attention");
+    return agent ? `<Response>${say(`Of course, connecting you to ${actor.name} now.`)}<Dial callerId="${xml(env.TWILIO_FROM_NUMBER!)}" timeout="30"><Number>${xml(agent)}</Number></Dial></Response>` : end(`Of course. ${actor.name} will call you back shortly. Goodbye.`);
+  }
+  if (intent === "not_interested" || intent === "bought_elsewhere") {
+    await updateLead(actor, lead.id, intent === "bought_elsewhere" ? { contactState: "connected", stage: "lost", lostReason: "Bought or rented elsewhere (AI call)", nextFollowUpAt: null, nextAction: "Closed: lead bought elsewhere" } : { contactState: "connected", ...(LATE.includes(lead.stage) ? {} : { stage: "nurturing" as const }), nextFollowUpAt: new Date(Date.now() + 60 * DAY).toISOString(), nextAction: "Not interested for now (AI call); check in in 60 days" }, "ai");
+    return end("Thanks for letting us know. Have a great day. Goodbye.");
+  }
+  const [row] = await getDb().update(reLeads).set({ notes: `${lead.notes}\n[AI call] ${speech}`.trim().slice(-8000), contactState: "connected", updatedAt: new Date() }).where(eq(reLeads.id, lead.id)).returning();
+  const m = missing(row);
+  if (m.length && turn < 6) return `<Response>${ask(`Thanks. ${CALL_QUESTIONS[m[0]]}`, m[0])}</Response>`;
+  const r = await leadQualify(lead.userId, { leadId: lead.id });
+  const qq = r.qualification as any;
+  const summary = [qq.beds && `${qq.beds} bedroom`, qq.propertyType, qq.budgetAed && `budget around AED ${Number(qq.budgetAed).toLocaleString("en-US")}`, qq.timeline && qq.timeline !== "unknown" && `timeline ${qq.timeline}`].filter(Boolean).join(", ");
+  await updateLead(actor, lead.id, { nextAction: `Send matching options after AI call (${summary || "see notes"})`.slice(0, 300), nextFollowUpAt: new Date().toISOString(), ...(!r.stageChanged && (lead.stage === "new" || lead.stage === "contacting") ? { stage: "contacted" as const } : {}) }, "ai");
+  await logLead(lead.userId, lead.id, `AI call summary · ${lead.name}`, `Captured: ${summary || "no clear answers"}. Score ${r.score}. Still missing: ${qualifyText(row).qualification.missing.join(", ") || "nothing"}.`, { call: "ai_summary", ai: true, score: r.score, qualification: qq }, "done");
+  return end(`Thank you! I've noted ${summary || "your details"}. ${actor.name} will send you matching options shortly. Goodbye.`);
+}
+const CALL_END: Record<string, string> = { completed: "ended", busy: "busy", "no-answer": "not answered", failed: "failed", canceled: "cancelled" };
+export async function aiCallStatus(q: { lead: string }, p: Record<string, string>) {
+  const label = CALL_END[String(p.CallStatus)]; if (!label) return;
+  const [lead] = await getDb().select().from(reLeads).where(eq(reLeads.id, q.lead)).limit(1); if (!lead) return;
+  const ref = `callstatus:${p.CallSid}:${p.CallStatus}`;
+  if ((await getDb().select({ id: activityEntries.id }).from(activityEntries).where(sql`${activityEntries.metadata}->>'inboundRef' = ${ref}`).limit(1))[0]) return;
+  await logLead(lead.userId, lead.id, `AI call ${label} · ${lead.name}`, `Twilio status ${p.CallStatus}${p.CallDuration ? `, ${p.CallDuration}s` : ""}`, { call: `ai_${p.CallStatus}`, ai: true, inboundRef: ref }, label === "ended" ? "done" : "info");
+  if (label !== "ended" && lead.consent !== "opted_out") await updateLead(await actorFor(lead.userId), lead.id, { nextAction: `AI call ${label}: send a message or try again later`, nextFollowUpAt: new Date(Date.now() + 3 * 3600_000).toISOString() }, "ai");
+}
+
 // ---------- M9 conversational agent: classify the reply, answer it, move the lead ----------
 const INTENTS: [string, RegExp][] = [
   // §7 human handoff: legal / complaint / anger -> AI stops and a person answers (checked first so it wins over e.g. "refund on the viewing").

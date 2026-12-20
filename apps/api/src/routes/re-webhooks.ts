@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import express, { Router } from "express";
 import { env } from "../config/env.js";
-import { fetchAudio, handleTelegramUpdate, recordInbound, recordVoiceNote, twilioConfigured, recordWhatsappStatus } from "../lib/re-lead-tools.js";
+import { aiCallLinkOk, aiCallStatus, aiCallTurn, fetchAudio, handleTelegramUpdate, recordInbound, recordVoiceNote, twilioConfigured, recordWhatsappStatus } from "../lib/re-lead-tools.js";
 
 // M8: WhatsApp Cloud API webhook (Meta). Unauthenticated by design; trust comes from the app-secret signature on every POST.
 export const reWebhooksRouter = Router();
@@ -53,15 +53,30 @@ reWebhooksRouter.post("/telegram", async (req: any, res, next) => {
   } catch (e) { next(e); }
 });
 
+// Twilio signs the full public URL (path + query) followed by the sorted POST params: base64 HMAC-SHA1 with the auth token.
+function twilioParams(req: any): Record<string, string> | null {
+  const url = `${(env.API_PUBLIC_URL?.trim() || `http://localhost:${env.PORT}`).replace(/\/$/, "")}${req.originalUrl}`;
+  const params = req.body && typeof req.body === "object" ? req.body as Record<string, string> : {};
+  const want = Buffer.from(createHmac("sha1", env.TWILIO_AUTH_TOKEN!).update(url + Object.keys(params).sort().map((k) => k + params[k]).join("")).digest("base64"));
+  const got = Buffer.from(String(req.get("x-twilio-signature") ?? ""));
+  return want.length === got.length && timingSafeEqual(want, got) ? params : null;
+}
+// M24: AI qualification call webhooks. Two locks: Twilio's signature and our per-lead link signature.
+for (const path of ["ai", "status"] as const) reWebhooksRouter.post(`/voice/${path}`, express.urlencoded({ extended: false, limit: "64kb" }), async (req: any, res, next) => {
+  try {
+    if (!twilioConfigured()) return res.status(503).json({ error: { code: "not_configured", message: "Voice webhook is not configured" } });
+    const params = twilioParams(req), q = req.query as Record<string, string>;
+    if (!params || typeof q.lead !== "string" || !aiCallLinkOk(q.lead, String(q.a ?? ""), String(q.t ?? ""))) return res.status(401).json({ error: { code: "invalid_signature", message: "Invalid webhook signature" } });
+    if (path === "status") { await aiCallStatus(q as any, params); return res.type("text/xml").send("<Response/>"); }
+    res.type("text/xml").send(await aiCallTurn(q as any, params));
+  } catch (e) { next(e); }
+});
+
 // M22: Twilio inbound SMS (form-encoded). Trust: X-Twilio-Signature = base64 HMAC-SHA1(auth token, public URL + sorted params).
 reWebhooksRouter.post("/sms", express.urlencoded({ extended: false, limit: "64kb" }), async (req: any, res, next) => {
   try {
     if (!twilioConfigured()) return res.status(503).json({ error: { code: "not_configured", message: "SMS webhook is not configured" } });
-    const url = `${(env.API_PUBLIC_URL?.trim() || `http://localhost:${env.PORT}`).replace(/\/$/, "")}/v1/re/webhooks/sms`;
-    const params = req.body && typeof req.body === "object" ? req.body as Record<string, string> : {};
-    const want = Buffer.from(createHmac("sha1", env.TWILIO_AUTH_TOKEN!).update(url + Object.keys(params).sort().map((k) => k + params[k]).join("")).digest("base64"));
-    const got = Buffer.from(String(req.get("x-twilio-signature") ?? ""));
-    if (want.length !== got.length || !timingSafeEqual(want, got)) return res.status(401).json({ error: { code: "invalid_signature", message: "Invalid webhook signature" } });
+    const params = twilioParams(req); if (!params) return res.status(401).json({ error: { code: "invalid_signature", message: "Invalid webhook signature" } });
     if (params.From && typeof params.Body === "string" && params.MessageSid) await recordInbound("sms", params.From, params.Body, `sms:${params.MessageSid}`);
     res.type("text/xml").send("<Response/>"); // replies go out through the REST API with guardrails, not TwiML
   } catch (e) { next(e); }

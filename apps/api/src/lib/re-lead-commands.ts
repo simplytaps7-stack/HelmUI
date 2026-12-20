@@ -4,7 +4,7 @@ import { actions, activityEntries, reLeads, userPreferences } from "../db/schema
 import { assignableUsers, getLeadSettings, listLeads, updateLead } from "../routes/re-leads.js";
 import { getOrCreatePreferences } from "../routes/shell.js";
 import { newId } from "./ids.js";
-import { leadAssign, leadTelegramLink, runLeadCadence } from "./re-lead-tools.js";
+import { leadAssign, leadTelegramLink, leadAiCallStart, runLeadCadence } from "./re-lead-tools.js";
 
 // Lead chat commands from lead_chat.md §4.2/§5.2/§6, answered from real data without an AI model.
 // Returns null when the prompt is not a lead command (chat falls through to playbooks / the model).
@@ -172,6 +172,16 @@ export async function runLeadCommand(actor: Actor, prompt: string): Promise<Lead
     return { text: `${r.note}\n${r.url}`, card: table(leadId ? "Telegram opt-in link" : "Your public Telegram link", ["Link", "Status"], [[r.url, leadId ? (r.linked ? "already linked" : "not linked yet") : "creates new leads"]]) };
   }
 
+  // AI qualification call: "ai call <lead>" or "ai call <lead> transfer to +971..."
+  const ac = p.match(/^(?:start\s+(?:an?\s+)?)?ai call\s+(?:to\s+)?(.+?)(?:\s+transfer to\s+(\+?[0-9 ()-]{7,20}))?$/i);
+  if (ac) {
+    const found = findLead(await listLeads(actor), ac[1]); if (!found || "ambiguous" in found) return leadNotFound(ac[1], found);
+    const r: any = await leadAiCallStart(actor.id, { leadId: found.id, ...(ac[2] ? { agentPhone: ac[2].trim() } : {}) });
+    const text = r.status === "started" ? (r.duplicatePrevented ? `An AI call to ${found.name} already started in the last 2 minutes.` : `AI call to ${found.name} started. It will ask the missing questions and save the answers; the summary appears in the audit trail.`)
+      : r.status === "blocked" ? `AI call to ${found.name} blocked: ${r.blockedBy.join(", ")}.` : r.note || `AI call ${r.status}: ${r.result ?? ""}`;
+    return { text };
+  }
+
   // take over / hand back
   const tk = p.match(/^(?:take over|takeover)\s+(?:lead\s+)?(.+)$/i) ?? p.match(/^hand\s+(?:lead\s+)?(.+?)\s+back(?:\s+to\s+(?:the\s+)?ai)?$/i);
   if (tk) {
@@ -219,6 +229,6 @@ export async function runLeadCommand(actor: Actor, prompt: string): Promise<Lead
     return { text: `Restored ${a.name} and reverted the fields copied into the surviving lead.` };
   }
 
-  if (/^\/?(?:lead commands(?: help)?|leads? help|help with leads)$/.test(low)) return { text: "Lead commands: morning brief · show high-priority leads · route unassigned leads (run B2) · assign <lead> to <agent> for <task> · pause / resume follow-ups · show blocked and failed actions · show audit trail for <lead> · my day · which agent has overdue follow-ups · show leads assigned today · mark <lead> as lost, reason: <why> · take over <lead> / hand <lead> back · /workflow follow-up-due · approve/reject exception <id> · show pending exceptions · merge <lead> into <lead> / unmerge <lead> · telegram link [for <lead>] · run A1..A14 / B1..B15 (e.g. run A2 for <lead>)." };
+  if (/^\/?(?:lead commands(?: help)?|leads? help|help with leads)$/.test(low)) return { text: "Lead commands: morning brief · show high-priority leads · route unassigned leads (run B2) · assign <lead> to <agent> for <task> · pause / resume follow-ups · show blocked and failed actions · show audit trail for <lead> · my day · which agent has overdue follow-ups · show leads assigned today · mark <lead> as lost, reason: <why> · take over <lead> / hand <lead> back · /workflow follow-up-due · approve/reject exception <id> · show pending exceptions · merge <lead> into <lead> / unmerge <lead> · telegram link [for <lead>] · ai call <lead> [transfer to <phone>] · run A1..A14 / B1..B15 (e.g. run A2 for <lead>)." };
   return null;
 }

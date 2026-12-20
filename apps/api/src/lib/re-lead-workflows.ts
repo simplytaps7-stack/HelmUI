@@ -6,7 +6,7 @@ import { AppError } from "../middleware/errors.js";
 import { getLead, getLeadSettings, leadAnalytics, leadDto, listLeads, updateLead } from "../routes/re-leads.js";
 import { newId } from "./ids.js";
 import { findLead } from "./re-lead-commands.js";
-import { CADENCE_DAYS, actorFor, firstName, followUpBody, leadAssign, leadBookViewing, leadCapture, leadMatchProperties, leadOutreach, leadQualify, leadSendMessage, leadTelegramLink, leadCallStart, leadViewingOutcome, logLead, qualifyText, runLeadCadence } from "./re-lead-tools.js";
+import { CADENCE_DAYS, actorFor, firstName, followUpBody, leadAssign, leadBookViewing, leadCapture, leadMatchProperties, leadOutreach, leadQualify, leadSendMessage, leadTelegramLink, leadCallStart, leadAiCallStart, leadViewingOutcome, logLead, qualifyText, runLeadCadence } from "./re-lead-tools.js";
 
 // Lead workflow catalog A2-A14 / B1-B15 (Docs/real estate/lead/agent|broker/workflows.md) as registry tools.
 // Policy v2: internal steps run autonomously; every client-facing send goes through leadSendMessage guardrails with a stable idempotency key.
@@ -427,6 +427,7 @@ export { leadCapture };
 type Exec = (userId: string, input: unknown) => Promise<unknown>;
 export const WORKFLOW_TOOLS: { name: string; description: string; risk: "low" | "medium" | "high"; props: Record<string, unknown>; required?: string[]; run: Exec }[] = [
   { name: "lead_call_start", description: "Click-to-call: rings the agent's phone, then connects the lead (Twilio). Same automatic checks as messages; not_configured without a voice provider.", risk: "medium", props: { leadId: { type: "string" }, agentPhone: { type: "string" } }, required: ["leadId", "agentPhone"], run: leadCallStart },
+  { name: "lead_ai_call_start", description: "AI qualification call (Twilio): the AI calls the lead, discloses itself, asks only the missing questions (type/size, budget, timeline, area), saves the answers and a summary; 'agent' transfers to agentPhone or books a call-back; 'stop' opts out. Same automatic checks as messages.", risk: "medium", props: { leadId: { type: "string" }, agentPhone: { type: "string" } }, required: ["leadId"], run: leadAiCallStart },
   { name: "lead_telegram_link", description: "Telegram opt-in link: for a lead (links their chat when they press Start) or, without leadId, the owner's public link that creates new leads.", risk: "low", props: { leadId: { type: "string" } }, run: leadTelegramLink },
   { name: "lead_resolve", description: "Find the lead named in a chat prompt (exact name wins; ambiguity is reported, never guessed).", risk: "low", props: { text: { type: "string" } }, required: ["text"], run: leadResolve },
   { name: "lead_missing_questions", description: "A2: qualification checklist (contact, intent, budget, area, timeline, property type); sets the next action to ask what is missing.", risk: "low", props: { leadId: { type: "string" } }, required: ["leadId"], run: leadMissingQuestions },
