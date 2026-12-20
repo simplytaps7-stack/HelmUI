@@ -1,8 +1,8 @@
-﻿# Broker / Principal Workspace Plan
+# Broker / Principal Workspace Plan
 
 ## Source
 - Planning: `Docs/real estate/realestate_planning.md`
-- Current design references: `Docs/real estate/21oaks-broker-principal-complete.html`, `apps/web/src/real-estate/Workspace.tsx` (broker role)
+- Current design references: `Docs/real estate/helm-broker-principal-complete.html`, `apps/web/src/real-estate/Workspace.tsx` (broker role)
 
 ## Role Summary
 - **Who:** Brokerage principal / owner / leadership.
@@ -11,6 +11,24 @@
 - **Bigger picture:** Protect margin and reputation by focusing on the right accounts, mandates, and deals while the team handles day-to-day execution.
 - **Workspace lens:** “A principal’s view of the business.” Sees portfolio, institutional relationships, major transactions, and decisions needing leadership.
 
+
+## Execution Impact (Lead-to-Deal, where affected)
+
+| Section | Impact | Lead execution change |
+|---|---|---|
+| 1. Overview (My business at a glance) | High | Command KPIs, unassigned/SLA breach/approval-needed attention summary |
+| 2. Leads & Clients (Leads & Organisation / contacts) | Primary | Assignment/ownership, consent, dedupe, org-wide lead view |
+| 3. Properties | Medium | Portfolio/inventory readiness for matching and mandates |
+| 4. Deals & Sales | High | Pipeline, won verification, revenue attribution tied to lead |
+| 5. Marketing | Medium | Campaign/source performance; bulk-send approvals |
+| 6. Workflows | Primary | B1-B15 catalog, run/approval controls, pause/resume, policy guardrails |
+| 7. Lead Activity (new) | Primary | Org-wide real-time execution timeline, attention/approvals/overdue/failed queue, audit evidence |
+| 8. Calendar & Visits | Medium | Team viewing/meeting load and key executive appointments |
+| 9. Team & Partners (Leadership & Partners) | High | Agent load/routing rules/permissions and accountability |
+| 10. Documents | Medium | Compliance/close evidence and review |
+| 11. Reports & Finance | High | Source-to-close, agent/SLA, AI-vs-human, cost/conversion |
+| 12. Identity | Low | Brokerage voice/standards for AI drafts; approvals still required |
+| 13. Workspace Tools | High | Chat runs workflows, shows live step states, controls approvals/activity |
 ## Section-by-Section Plan
 
 ### 1. Overview (My business at a glance)
@@ -49,35 +67,45 @@
 - **What the view looks like:** “Let the details take care of themselves.” Workflow cards (new lead handling, buyer-property matching, listing prep, follow-up automation, etc.) with status; approval desk showing pending actions requiring review.
 - **Bigger picture:** Scales operations safely—AI executes routine work, but sensitive actions stay approval-gated.
 
-### 7. Calendar & Visits
+### 7. Lead Activity (new — lead-to-deal oversight)
+- **Placement:** New nav item after `Workflows` and before `Calendar & Visits` (`◷ Lead Activity`). Keep existing `Chat activity` for chat/action history; Lead Activity is the lead execution/attention system. Overview also shows a needs-attention summary.
+- **Duty:** Monitor lead execution across the team; intervene on risk, SLA breaches, and approvals.
+- **Nature of work:** Oversight, unblock, reassign, approve/escalate.
+- **What the view looks like:** Org-wide real-time lead timeline + attention queue. Filters: `Needs attention`, `Approvals`, `Overdue`, `Unassigned`, `Failed`, `All`; scope by agent/team/lead/source/stage/date.
+- **Events shown:** captured/deduped/assigned/reassigned, qualification/score change, draft created, approval needed/approved/declined, external send sent/failed (provider evidence), follow-up overdue/completed, viewing/offer/stage changes, won/lost with reason.
+- **Controls:** `Open lead`, `Assign/Reassign`, `Review/Approve`, `Pause workflow`, `Escalate`, `Snooze`, `Mark done` (only with backend evidence). Bulk/risky actions require preview + explicit approval.
+- **Bigger picture:** Gives leadership real-time control and auditability without micromanaging every step.
+
+### 8. Calendar & Visits
 - **Duty:** Manage executive calendar around key meetings, negotiations, and site/partner commitments.
 - **Nature of work:** Time protection and prioritisation; delegate routine viewings to agents.
 - **What the view looks like:** Week calendar view, upcoming appointments list, new-appointment capture (title/date/time/location), refresh. Executive calendar context from overview.
 - **Bigger picture:** Ensures leadership time goes to the highest-value conversations and decisions.
 
-### 8. Team & Partners (Leadership & Partners)
+### 9. Team & Partners (Leadership & Partners)
 - **Duty:** Define ownership, assign mandates, and manage partner/agent accountability.
 - **Nature of work:** Leadership, staffing, delegation, and partner coordination.
 - **What the view looks like:** “A strong team. A clear direction.” Team/partner cards (name, role/title, contact, status, notes) with invite/edit/remove; team editor. Emphasis on who leads each area and support.
 - **Bigger picture:** Clear ownership prevents dropped follow-ups and makes the brokerage scalable.
 
-### 9. Documents
+### 10. Documents
 - **Duty:** Ensure key contracts/proposals/transaction documents are controlled, reviewable, and decision-ready.
 - **Nature of work:** Review/approve critical documents; check completeness and risk before signing/closing.
 - **What the view looks like:** “The fine print, made simple.” Document stats (documents, needs review, recent uploads, storage), recent documents list with status, upload action.
 - **Bigger picture:** Reduces legal/commercial risk and speeds high-value closings.
 
-### 10. Reports & Finance
+### 11. Reports & Finance
 - **Duty:** Read business performance and make strategic decisions (focus areas, spend, targets, staffing).
 - **Nature of work:** Periodic performance review; pipeline, revenue/commission, conversion, and expense oversight.
 - **What the view looks like:** “Numbers with a bigger story.” KPI cards (leads, properties, deals, pipeline). Sales performance chart, pipeline-by-stage, property status, deal summary/commission. Real workspace data (no hardcoded metrics).
 - **Bigger picture:** Turns activity into business insight for planning and accountability.
 
-### 11. Identity
+### 12. Identity
 - **Duty:** Set the assistant’s voice/standards so it represents the brokerage correctly.
 - **Nature of work:** Configure and occasionally refine assistant behavior.
 - **What the view looks like:** “A strategic partner. A consistent voice.” Identity summary (assistant name, tone, workspace role = Broker/Principal) and editor (name, tone, point of view/instructions). Shared Helm identity, framed for leadership/brand standards.
 - **Bigger picture:** Keeps AI-assisted communication consistent, on-brand, and safe for client-facing work.
 
-### 12. Workspace Tools (shared, broker use)
+### 13. Workspace Tools (shared, broker use)
 - **AI workspace / Chat activity / Browser & research / Connectors & apps / Workspace management:** Broker uses these for research, drafting, approvals, connected-app actions, and operating controls; sensitive actions remain approval-gated. Day-to-day execution is delegated where possible.
+- **Chat (lead execution control):** Broker uses chat to run/inspect lead workflows (`/workflow` picker or natural language). Chat shows Execution Plan and real-time step timeline with evidence. Broker can: run B1-B15 workflows, assign/reassign, approve/decline external or bulk actions, pause/resume automations, request pipeline/SLA/source summaries, drill into a lead's audit trail. Commands: "show unassigned leads", "run B3 routing", "pause follow-up automation for X", "approve selected drafts", "what needs my attention?". Internal analysis is autonomous; external/bulk/commit actions require explicit approval.

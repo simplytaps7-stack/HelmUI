@@ -1,8 +1,8 @@
-﻿# Agent Workspace Plan
+# Agent Workspace Plan
 
 ## Source
 - Planning: `Docs/real estate/realestate_planning.md`
-- Current design references: `Docs/real estate/21oaks-agent-workspace-complete.html`, `apps/web/src/real-estate/Workspace.tsx` (agent role)
+- Current design references: `Docs/real estate/helm-agent-workspace-complete.html`, `apps/web/src/real-estate/Workspace.tsx` (agent role)
 
 ## Role Summary
 - **Who:** Real estate agent (execution role).
@@ -11,6 +11,24 @@
 - **Bigger picture:** Turn enquiries into satisfied clients and closed deals through timely, well-documented follow-through.
 - **Workspace lens:** “Your portfolio, at a glance.” Focus on active leads, viewings, next actions, and personal performance.
 
+
+## Execution Impact (Lead-to-Deal, where affected)
+
+| Section | Impact | Lead execution change |
+|---|---|---|
+| 1. Overview (My Dashboard) | High | Needs-attention queue, due/overdue follow-ups, SLA/next-action counts, lead KPIs |
+| 2. Leads & Clients | Primary | Owner, stage, consent, qualification, next action + due time, timeline/audit links |
+| 3. Properties | Medium | Match qualified lead requirements to verified inventory |
+| 4. Deals & Sales (My Deals) | High | Offer/negotiation/close evidence tied to lead; no Won without verification |
+| 5. Marketing (Listing Marketing) | Medium | Lead-source campaigns; draft/approval before publish/send |
+| 6. Workflows (Follow-ups & Tasks) | Primary | Runnable A1-A14 lead workflows, approval desk, durable runs |
+| 7. Lead Activity (new) | Primary | Real-time execution timeline, attention/approvals/overdue/failed queue, audit evidence |
+| 8. Calendar & Visits | High | Viewing/meeting booking outcomes, reminders, no-show/reschedule |
+| 9. Team & Support | Low | Handoffs/escalation visibility |
+| 10. Documents | Medium | Offer/close/ID docs, evidence attachments |
+| 11. Reports & Finance (My Performance) | High | Response time, conversion, follow-up compliance, AI-vs-human |
+| 12. Identity | Low | Agent voice used in drafts; approvals still required |
+| 13. Workspace Tools | High | Chat runs workflows, shows live step states, controls approvals/activity |
 ## Section-by-Section Plan
 
 ### 1. Overview (My Dashboard)
@@ -49,35 +67,45 @@
 - **What the view looks like:** Workflow cards (new lead handling, buyer-property match, listing prep, follow-up automation, etc.) and “Your approval desk” for pending actions; build/refresh via AI workspace.
 - **Bigger picture:** Automation saves time but keeps the agent in control of client-facing actions.
 
-### 7. Calendar & Visits
+### 7. Lead Activity (new — lead-to-deal execution)
+- **Placement:** New nav item after `Follow-ups & Tasks` and before `Visits & Calendar` (`◷ Lead Activity`). Keep existing `Chat activity` for chat/action history; Lead Activity is the lead execution/attention system.
+- **Duty:** See every lead-moving action in real time and act on what needs attention.
+- **Nature of work:** Monitor execution, review approvals, clear blockers, confirm outcomes.
+- **What the view looks like:** Real-time lead timeline + attention queue. Filters: `Needs attention`, `Approvals`, `Overdue`, `Failed`, `All`; scope by lead/owner/stage/date. Each item shows actor, step, status, timestamp, run/audit ID, evidence.
+- **Events shown:** lead captured/deduped/assigned, qualification/score change, draft created, approval needed/approved/declined, message sent/failed (provider evidence), follow-up due/overdue/completed, viewing/offer/stage changes, won/lost with reason.
+- **Controls:** `Open lead`, `Review/Approve`, `Edit draft`, `Snooze`, `Mark done` (only when backend evidence exists), `Retry` (safe/internal only). External sends never auto-execute.
+- **Bigger picture:** Makes lead execution visible and provable; nothing is "done" without evidence.
+
+### 8. Calendar & Visits
 - **Duty:** Schedule and manage property viewings, client meetings, and follow-up reminders.
 - **Nature of work:** Daily coordination: confirm availability, book appointments, show up prepared, log outcomes.
 - **What the view looks like:** Week calendar, upcoming list, new-appointment form (title/date/time/location), refresh. Overview shows next viewing/meeting.
 - **Bigger picture:** Reliable scheduling and follow-through are the core of client experience.
 
-### 8. Team & Partners (Team & Support)
+### 9. Team & Partners (Team & Support)
 - **Duty:** Coordinate with team leader/colleagues/support for listings, documents, and deal help.
 - **Nature of work:** Collaboration and handoffs; know who to contact; keep own contact details current.
 - **What the view looks like:** Team/support contact cards (name, role, contact, status, notes) with invite/edit/remove as permitted.
 - **Bigger picture:** Fast collaboration removes blockers for clients and deals.
 
-### 9. Documents
+### 10. Documents
 - **Duty:** Collect, upload, and retrieve property/client/transaction documents for active work.
 - **Nature of work:** Document handling: upload, check status, find the right file for a viewing/offer/close.
 - **What the view looks like:** “Documents, in good order.” Stats (documents, needs review, recent uploads, storage), recent documents list with status, upload.
 - **Bigger picture:** Complete, accessible documents prevent delays and mistakes at offer/closing.
 
-### 10. Reports & Finance (My Performance)
+### 11. Reports & Finance (My Performance)
 - **Duty:** Track personal activity and results to improve focus and hit targets.
 - **Nature of work:** Self-review: lead pipeline, deal progress, conversion, commission/value.
 - **What the view looks like:** “Know where you stand. Then go further.” KPI cards (leads, properties, deals, pipeline). Sales performance chart, pipeline-by-stage, property status, deal summary/commission. Real workspace data.
 - **Bigger picture:** Shows what is working and where to focus effort for better closings.
 
-### 11. Identity
+### 12. Identity
 - **Duty:** Set assistant name/tone/instructions to match personal client-communication style.
 - **Nature of work:** Light configuration; adjust as needed.
 - **What the view looks like:** “A helpful partner. Every step of the way.” Identity summary (assistant name, tone, workspace role = Agent) and editor (name, tone, point of view/instructions). Shared Helm identity, framed for day-to-day sales support.
 - **Bigger picture:** Makes AI drafts/follow-ups sound like the agent and stay consistent.
 
-### 12. Workspace Tools (shared, agent use)
+### 13. Workspace Tools (shared, agent use)
 - **AI workspace / Chat activity / Browser & research / Connectors & apps / Workspace management:** Agent uses these to draft messages, research listings/market info, run workflows, and manage connected tools/files; approvals required before sensitive external actions.
+- **Chat (lead execution control):** Agent runs lead workflows from chat (`/workflow` picker or natural language). Chat shows Execution Plan (autonomous vs approval-required steps), then a real-time step timeline (`queued/running/waiting approval/done/failed/skipped`). Agent can: start workflow, provide inputs, approve/edit/decline external-send steps, pause/cancel, retry safe step, open linked lead/audit evidence. Chat commands control activity: "show my due follow-ups", "run A2 intake for this lead", "prepare replies", "what needs approval?", "snooze follow-up 2 days", "mark step done" (only with verified evidence). Internal prep is autonomous; external sends/bulk/commit actions require explicit approval.
