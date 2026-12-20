@@ -1043,3 +1043,21 @@ Mock Graph server only (no Meta credentials).
 | RE-M15-02 | Brief counts, high-priority, assign to member, assign to non-member refused, ambiguous name not guessed, unknown lead reported, lost needs reason, lead name containing "Lost" parsed, take over / hand back, pause (kill switch, brief shows PAUSED) / resume, blocked/failed, my day, follow-up-due, B2, help, free text falls through | PASS | `payload_api/re_leads/test_re_chat_commands.py` 20/20 |
 | RE-M15-03 | Full regression (COMPOSIO_API_KEY blank for the regression API: tests assert the "no email provider" path) | PASS | agent_replies 18/18, analytics 18/18, cadence 10/10, channels 32/32, deal_flow 17/17, enrichment 11/11, lead_tools 20/20, leads 40/40, outreach 13/13, rules 15/15, safety_evals 16/16, settings 18/18, step14 32/32, step11 12/12, harness2 17/17, workflows_h2 18/18, governance 10/10; api typecheck/build + web typecheck/build exit 0 |
 | RE-M15-04 | With Composio key set but host blocked by sandbox network, email send records `outcome_unknown` ("fetch failed"), never "sent" | PASS (honest) | test_re_lead_tools run with key set |
+
+## RE-M16 Lead workflow catalog A2–A14 / B1–B15 (2026-12-20)
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| RE-M16-01 | Each of the 28 catalog workflows runs from chat (`run <code> [for <lead>][: details]`) as a durable workflow run with real DB effects; failures are honest run errors (unknown lead, missing reason/outcome, no open deal, opted out) | PASS | `payload_api/re_leads/test_re_workflows.py` 43/43 |
+| RE-M16-02 | Idempotency: A12 stuck-deal reminder and B3 SLA escalation do not duplicate on rerun | PASS | same |
+| RE-M16-03 | Sends never faked: confirmation/follow-up statuses are the provider's (`failed`/`not_configured`/`blocked`), never "sent" without a provider receipt | PASS | same (Gmail not connected → `failed`) |
+| RE-M16-04 | B14 separation of duties: requester cannot approve; rejection needs a reason; no double decision; agent notified | PASS | same |
+| RE-M16-05 | B15 merges nothing on scan; soft merge closes the duplicate with `mergedInto`, copies missing fields; unmerge restores both; agent cannot merge broker leads | PASS | same |
+| RE-M16-06 | `parseBudgetAed` fix: "AED 12M", "aed 2.5m", "AED 900k", "AED 1,800,000", "budget 3 million" parse; "2 bed" does not | PASS | inline assert script (8/8) |
+| RE-M16-07 | Kilo (openai-compatible) LLM answers free-text chat; Composio issues Gmail/Calendar OAuth links (network moved to the HelmUI environment; OpenAI SDK given global fetch so the proxy is honored) | PASS (live) | chat reply received; `/v1/connections/google-gmail/start` → connect.composio.dev redirect |
+| RE-M16-08 | Full regression | PASS | agent_replies 18/18, analytics 18/18, cadence 10/10, channels 32/32, chat_commands 20/20, deal_flow 17/17, enrichment 11/11, lead_tools 20/20, leads 40/40, outreach 13/13, rules 15/15, safety_evals 16/16, settings 18/18, workflows 43/43, step14 32/32, step11 12/12, harness2 17/17 |
+
+## RE-M17 Lead skill packs (2026-12-20)
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| RE-M17-01 | 14 `skills/lead-*/SKILL.md` with valid frontmatter; Safety Sentinel scan decision `approved`, no findings; `listApprovedSkills()` = 15 (14 + helm-safe-demo) | PASS | `scanBundledSkills()` run 2026-12-20 |
+| RE-M17-02 | Each pack names only tools that exist in the registry and chat commands that run (verified by test_re_workflows / test_re_chat_commands) | PASS | same suites |

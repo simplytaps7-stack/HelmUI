@@ -16,14 +16,14 @@ import { env } from "../config/env.js";
 
 const AI_DISCLOSURE = "Sent by Helm, an AI assistant, on behalf of {agent}. Reply STOP to opt out.";
 const FINAL = new Set(["won", "lost", "dormant"]);
-const firstName = (name: string) => name.trim().split(/[\s,]+/)[0] || ""; // "Khan, Ahmed" -> "Khan"
+export const firstName = (name: string) => name.trim().split(/[\s,]+/)[0] || ""; // "Khan, Ahmed" -> "Khan"
 
-async function actorFor(userId: string) {
+export async function actorFor(userId: string) {
   const [u] = await getDb().select({ id: users.id, email: users.email, name: users.name }).from(users).where(eq(users.id, userId)).limit(1);
   if (!u) throw new AppError({ code: "not_found", message: "User not found", status: 404, retryable: false });
   return u;
 }
-async function logLead(userId: string, leadId: string, title: string, detail: string, extra: Record<string, unknown> = {}, status = "info") {
+export async function logLead(userId: string, leadId: string, title: string, detail: string, extra: Record<string, unknown> = {}, status = "info") {
   await getDb().insert(activityEntries).values({ id: newId("act"), userId, title, detail, status, taskId: null, actionId: (extra.actionId as string) ?? null, metadata: { kind: "re_lead", leadId, by: "ai", ...extra } } as any);
 }
 
@@ -69,8 +69,10 @@ export async function leadCapture(userId: string, input: unknown) {
 // Needs a unit (2.5M, 900k, AED 1200000) so phone numbers are never read as budgets; a bare number is accepted only from the budget field.
 export function parseBudgetAed(text: string, budgetField = ""): number | null {
   const t = text.toLowerCase().replace(/,/g, "");
-  const vals = [...t.matchAll(/(\d+(?:\.\d+)?)\s*(m|mn|million|k|aed)\b|aed\s*(\d+(?:\.\d+)?)/g)]
-    .map((m) => (m[3] ? Number(m[3]) : m[2] === "k" ? Number(m[1]) * 1e3 : m[2] === "aed" ? Number(m[1]) : Number(m[1]) * 1e6));
+  // "aed 2.5m": the aed-prefixed branch must also read the unit, else it matches "aed 2.5" and drops the value as too small.
+  const unit = (u?: string) => (u === "k" ? 1e3 : u && u !== "aed" ? 1e6 : 1);
+  const vals = [...t.matchAll(/(\d+(?:\.\d+)?)\s*(m|mn|million|k|aed)\b|aed\s*(\d+(?:\.\d+)?)\s*(m|mn|million|k)?\b/g)]
+    .map((m) => (m[3] ? Number(m[3]) * unit(m[4]) : Number(m[1]) * unit(m[2])));
   const bare = Number(budgetField.replace(/[^\d.]/g, ""));
   if (/^\s*[\d,.\s]+\s*$/.test(budgetField) && bare) vals.push(bare);
   const ok = vals.filter((v) => v >= 100000 && v < 1e10);
@@ -278,13 +280,14 @@ export async function ensureLeadPlaybooks(userId: string) {
     .where(and(eq(playbooks.userId, userId), sql`${playbooks.metadata}->>'leadCatalogCode' is not null`));
   const have = new Set(existing.map((e) => e.code));
   const now = new Date();
-  for (const pb of LEAD_PLAYBOOKS.filter((p) => !have.has(p.code))) {
+  const all = [...LEAD_PLAYBOOKS, ...(await import("./re-lead-workflows.js")).CATALOG_PLAYBOOKS]; // dynamic: that module imports this one
+  for (const pb of all.filter((p) => !have.has(p.code))) {
     const id = newId("pb");
     const metadata = { origin: "re_lead_catalog", leadCatalogCode: pb.code, policy: "lead.autonomy.v2" };
     await getDb().insert(playbooks).values({ id, userId, name: pb.name, description: pb.description, status: "active", latestVersion: 1, metadata, createdAt: now, updatedAt: now } as any);
     await getDb().insert(playbookVersions).values({ id: newId("pbv"), playbookId: id, userId, version: 1, name: pb.name, description: pb.description, status: "published", steps: pb.steps, metadata, createdAt: now } as any);
   }
-  if (have.size < LEAD_PLAYBOOKS.length) cacheDel(playbookCacheKey(userId));
+  if (have.size < all.length) cacheDel(playbookCacheKey(userId));
 }
 
 // ---------- follow-up / nurture / recycling cadence (M5) ----------

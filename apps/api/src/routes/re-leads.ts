@@ -355,8 +355,10 @@ reLeadSettingsRouter.patch("/", requireAuth, validateBody(settingsSchema), async
 export const reAnalyticsRouter = Router();
 const median = (xs: number[]) => { if (!xs.length) return null; const v = [...xs].sort((a, b) => a - b); const m = Math.floor(v.length / 2); return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2; };
 reAnalyticsRouter.get("/", requireAuth, async (req, res, next) => {
-  try {
-    const me = req.user!; const days = Math.min(365, Math.max(1, Number(req.query.days) || 30));
+  try { res.json(await leadAnalytics(req.user!, Number(req.query.days) || 30)); } catch (e) { next(e); }
+});
+export async function leadAnalytics(me: Actor, daysIn: number) {
+    const days = Math.min(365, Math.max(1, daysIn || 30));
     const since = new Date(Date.now() - days * 86_400_000); const now = Date.now();
     const all = await listLeads(me); const recent = all.filter((l) => l.createdAt >= since);
     const funnel = Object.fromEntries(LEAD_STAGES.map((st) => [st, all.filter((l) => l.stage === st).length]));
@@ -389,12 +391,11 @@ reAnalyticsRouter.get("/", requireAuth, async (req, res, next) => {
     const sum = (ds: typeof wonDeals) => ds.reduce((t, d) => t + (d.valueAed ?? 0), 0);
     const aiDeals = wonDeals.filter((d) => d.leadId && touched.has(d.leadId));
     const revenue = { wonDeals: wonDeals.length, wonValueAed: sum(wonDeals), aiTouchedDeals: aiDeals.length, aiTouchedValueAed: sum(aiDeals), aiTouchedShare: wonDeals.length ? aiDeals.length / wonDeals.length : null };
-    res.json({ days, leads: { created: recent.length, won, conversionRate: recent.length ? won / recent.length : null, active: all.filter((l) => !["won", "lost", "dormant"].includes(l.stage)).length },
+    return { days, leads: { created: recent.length, won, conversionRate: recent.length ? won / recent.length : null, active: all.filter((l) => !["won", "lost", "dormant"].includes(l.stage)).length },
       funnel,
       speedToLead: { responded: responses.length, medianMinutes: median(responses), withinSlaRate: responses.length ? responses.filter((m) => m <= LEAD_SLA_MINUTES).length / responses.length : null,
         openBreaches: all.filter((l) => !l.firstResponseAt && l.slaDueAt && l.slaDueAt.getTime() < now && !["won", "lost", "dormant"].includes(l.stage)).length },
       aiVsHuman: { aiActions: by("ai"), humanActions: by("human"), sends },
       workflows: { runs: runs.length, succeeded: runs.filter((r) => r.status === "succeeded").length, failed: runs.filter((r) => r.status === "failed").length },
-      sources, team, delivery, trends, revenue });
-  } catch (e) { next(e); }
-});
+      sources, team, delivery, trends, revenue };
+}

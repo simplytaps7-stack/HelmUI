@@ -18,7 +18,7 @@ const fmt = (d: Date | null) => (d ? d.toLocaleString("en-GB", { day: "numeric",
 const table = (title: string, columns: string[], rows: string[][]): LeadCommandResult["card"] => ({ kind: "table", title, columns, rows: rows.length ? rows : [columns.map((_, i) => (i ? "" : "None"))] });
 
 // Name lookup: exact (case-insensitive) beats contains; ambiguity is reported, never guessed.
-function findLead(leads: Lead[], q: string): Lead | { ambiguous: Lead[] } | null {
+export function findLead(leads: Lead[], q: string): Lead | { ambiguous: Lead[] } | null {
   const n = q.trim().toLowerCase().replace(/^lead\s+/, "");
   const exact = leads.filter((l) => l.name.toLowerCase() === n);
   if (exact.length === 1) return exact[0];
@@ -34,6 +34,9 @@ export async function runLeadCommand(actor: Actor, prompt: string): Promise<Lead
   const p = prompt.trim().replace(/[.!]+$/, "");
   const low = p.toLowerCase();
   const now = new Date();
+  // Catalog codes run as playbooks (live workflow card), except the ones answered directly below.
+  const code = p.match(/^(?:run|execute|\/?workflow)\s+([ab]\d{1,2})\b/i)?.[1]?.toUpperCase();
+  if (code && !["B2", "B10", "A7"].includes(code)) return null;
 
   // morning brief (B10)
   if (/^\/?(?:workflow\s+|run\s+)?(?:morning[- ]brief|b10)\b/.test(low) || /\b(lead dashboard|morning brief)\b/.test(low)) {
@@ -176,6 +179,34 @@ export async function runLeadCommand(actor: Actor, prompt: string): Promise<Lead
       card: table("Due follow-ups", ["Lead", "Outcome", "Detail"], r.results.map((x) => [leads.get(x.leadId) ?? x.leadId, x.outcome, x.detail])) };
   }
 
-  if (/^\/?(?:lead commands(?: help)?|leads? help|help with leads)$/.test(low)) return { text: "Lead commands: morning brief · show high-priority leads · route unassigned leads (run B2) · assign <lead> to <agent> for <task> · pause / resume follow-ups · show blocked and failed actions · show audit trail for <lead> · my day · which agent has overdue follow-ups · show leads assigned today · mark <lead> as lost, reason: <why> · take over <lead> / hand <lead> back · /workflow follow-up-due · run A1 for new lead: <details>." };
+  // B14 decisions (lead owner only; enforced in the tool)
+  const exc = p.match(/^(approve|reject)\s+exception\s+(exc_[a-z0-9]+)\b[\s,:-]*(?:reason\s*[:\-]?\s*)?(.*)$/i);
+  if (exc) {
+    const { dealExceptionDecide } = await import("./re-lead-workflows.js");
+    const r = await dealExceptionDecide(actor.id, { exceptionId: exc[2], decision: /^approve/i.test(exc[1]) ? "approved" : "rejected", ...(exc[3].trim() ? { note: exc[3].trim() } : {}) });
+    return { text: `Exception ${r.exceptionId} ${r.status}. The requester has been notified and the deal notes updated.` };
+  }
+  if (/^(?:show\s+)?pending exceptions?$/.test(low)) {
+    const rows = await getDb().select().from(activityEntries).where(and(eq(activityEntries.userId, actor.id), sql`${activityEntries.metadata}->>'kind' = 're_deal_exception'`, sql`${activityEntries.metadata}->>'status' = 'pending'`)).orderBy(desc(activityEntries.createdAt)).limit(50);
+    return { text: rows.length ? `${rows.length} exception${rows.length > 1 ? "s" : ""} waiting for your decision.` : "No pending exceptions.", card: table("Pending exceptions", ["Id", "Requested", "By", "Request"], rows.map((r) => [r.id, fmt(r.createdAt), String((r.metadata as any).requestedByName ?? ""), r.detail])) };
+  }
+  // B15 soft merge / unmerge (ids or names)
+  const mg = p.match(/^merge\s+(?:lead\s+)?(.+?)\s+into\s+(?:lead\s+)?(.+)$/i); const um = p.match(/^unmerge\s+(?:lead\s+)?(.+)$/i);
+  if (mg || um) {
+    const leads = await listLeads(actor);
+    const pick = (q: string) => leads.find((l) => l.id === q.trim()) ?? findLead(leads, q);
+    const w = await import("./re-lead-workflows.js");
+    if (mg) {
+      const a = pick(mg[1]), b = pick(mg[2]);
+      if (!a || "ambiguous" in a) return leadNotFound(mg[1], a as any); if (!b || "ambiguous" in b) return leadNotFound(mg[2], b as any);
+      const r = await w.leadMerge(actor.id, { fromLeadId: a.id, intoLeadId: b.id });
+      return { text: `Merged ${a.name} into ${b.name} (copied: ${r.copied.join(", ") || "nothing"}). ${a.name} is closed as merged. Undo with: ${r.undo}` };
+    }
+    const a = pick(um![1]); if (!a || "ambiguous" in a) return leadNotFound(um![1], a as any);
+    await w.leadUnmerge(actor.id, { leadId: a.id });
+    return { text: `Restored ${a.name} and reverted the fields copied into the surviving lead.` };
+  }
+
+  if (/^\/?(?:lead commands(?: help)?|leads? help|help with leads)$/.test(low)) return { text: "Lead commands: morning brief · show high-priority leads · route unassigned leads (run B2) · assign <lead> to <agent> for <task> · pause / resume follow-ups · show blocked and failed actions · show audit trail for <lead> · my day · which agent has overdue follow-ups · show leads assigned today · mark <lead> as lost, reason: <why> · take over <lead> / hand <lead> back · /workflow follow-up-due · approve/reject exception <id> · show pending exceptions · merge <lead> into <lead> / unmerge <lead> · run A1..A14 / B1..B15 (e.g. run A2 for <lead>)." };
   return null;
 }
