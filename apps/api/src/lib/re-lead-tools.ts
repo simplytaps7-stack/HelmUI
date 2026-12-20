@@ -508,7 +508,8 @@ export async function handleTelegramUpdate(u: any): Promise<{ leadId?: string; o
     return out.length ? out : [{ outcome: "unknown_chat" }];
   }
   if (await seenRef(ref)) return [{ outcome: "duplicate" }];
-  const p = readTelegramPayload(start[1] ?? "");
+  if (!start[1]) { await sendTelegram(chatId, "Hi! To chat with an agent, please open the Telegram link they shared with you."); return [{ outcome: "start_without_link" }]; } // bare Start: no owner to attach the lead to
+  const p = readTelegramPayload(start[1]);
   let lead: typeof reLeads.$inferSelect | undefined; let created = false;
   if (p?.kind === "l") [lead] = await getDb().select().from(reLeads).where(eq(reLeads.id, p.id)).limit(1);
   else if (p?.kind === "o" && (await getDb().select({ id: users.id }).from(users).where(eq(users.id, p.id)).limit(1))[0]) {
@@ -538,13 +539,14 @@ export async function leadTelegramLink(userId: string, input: any) {
 let tgOffset = 0, tgLastPoll = 0;
 // Worker polling for setups without a public webhook URL (Telegram refuses getUpdates while a webhook is set, so polling runs only without TELEGRAM_WEBHOOK_SECRET).
 export async function pollTelegram() {
-  if (!telegramConfigured() || env.TELEGRAM_WEBHOOK_SECRET || Date.now() - tgLastPoll < 5_000) return 0;
+  if (!telegramConfigured() || env.TELEGRAM_WEBHOOK_SECRET || Date.now() - tgLastPoll < 5_000) return [];
   tgLastPoll = Date.now();
   const r = await fetch(`${env.TELEGRAM_API_BASE}/bot${env.TELEGRAM_BOT_TOKEN}/getUpdates?timeout=0&offset=${tgOffset}&allowed_updates=${encodeURIComponent('["message","edited_message"]')}`, { signal: AbortSignal.timeout(15_000) });
   const j: any = await r.json().catch(() => ({}));
   if (!j?.ok) throw new Error(`Telegram getUpdates ${r.status}: ${j?.description || "failed"}`);
-  for (const u of j.result ?? []) { await handleTelegramUpdate(u); tgOffset = Math.max(tgOffset, Number(u.update_id) + 1); } // replays after a restart are deduped by inboundRef
-  return (j.result ?? []).length;
+  const outcomes: string[] = [];
+  for (const u of j.result ?? []) { outcomes.push(...(await handleTelegramUpdate(u)).map((o) => o.outcome)); tgOffset = Math.max(tgOffset, Number(u.update_id) + 1); } // replays after a restart are deduped by inboundRef
+  return outcomes;
 }
 
 // ---------- M22 Twilio: SMS send + click-to-call (agent's phone rings first, then Twilio dials the lead) ----------

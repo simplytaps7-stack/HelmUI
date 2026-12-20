@@ -135,7 +135,7 @@ ok("blocked bot: chat unlinked, person asked to act, no other channel used", l2[
 # 14) Polling mode (no webhook): the worker's getUpdates loop handles replies, replays are deduped.
 UPDATES.append(msg(chat, "What's the price of the Marina one?"))
 env = {**os.environ, "TELEGRAM_BOT_TOKEN": TOKEN, "TELEGRAM_API_BASE": "http://127.0.0.1:8798", "TELEGRAM_WEBHOOK_SECRET": "", "COMPOSIO_API_KEY": ""}
-code = "import('./src/lib/re-lead-tools.ts').then(async m=>{const a=await m.pollTelegram();await new Promise(r=>setTimeout(r,5100));const b=await m.pollTelegram();console.log(JSON.stringify([a,b]));process.exit(0)})"
+code = "import('./src/lib/re-lead-tools.ts').then(async m=>{const a=await m.pollTelegram();await new Promise(r=>setTimeout(r,5100));const b=await m.pollTelegram();console.log(JSON.stringify([a.length,b.length]));process.exit(0)})"
 before = len(to(chat)); p = subprocess.run(["pnpm", "exec", "tsx", "-e", code], cwd=API_DIR, env=env, capture_output=True, text=True, timeout=120)
 got = (p.stdout.strip().splitlines() or [""])[-1]
 ok("polling: update fetched and answered once", got == "[1,0]" and len(to(chat)) == before + 1 and "AED" in to(chat)[-1]["body"]["text"], f"{got} sent={len(to(chat)) - before} last={to(chat)[-1]['body']['text'][:120]!r}" if to(chat) else got or p.stderr[-200:])
