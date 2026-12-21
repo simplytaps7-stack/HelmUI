@@ -46,6 +46,7 @@ import { reAnalyticsRouter, reLeadSettingsRouter, reLeadsRouter } from "./routes
 import { reWebhooksRouter } from "./routes/re-webhooks.js";
 import { rePropertiesRouter } from "./routes/re-properties.js";
 import { reDealsRouter } from "./routes/re-deals.js";
+import { taxNoticesRouter } from "./routes/tax-notices.js";
 import { reTeamRouter } from "./routes/re-team.js";
 import { goalsRouter } from "./routes/goals.js";
 import { meRouter } from "./routes/me.js";
@@ -103,6 +104,7 @@ export function createApp() {
   app.use("/v1/workspace", workspaceSettingsRouter);
   app.use("/v1/re/properties", rePropertiesRouter);
   app.use("/v1/re/deals", reDealsRouter);
+  app.use("/v1/tax/notices", taxNoticesRouter);
   app.use("/v1/re/team", reTeamRouter);
   app.use("/v1/goals", goalsRouter);
   app.use("/v1/playbooks/:id/runs", playbookRunsRouter);

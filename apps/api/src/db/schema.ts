@@ -1108,3 +1108,38 @@ export const aiUsage = pgTable("ai_usage", {
   userCreatedIdx: index("ai_usage_user_created_idx").on(table.userId, table.createdAt),
   threadIdx: index("ai_usage_thread_idx").on(table.threadId),
 }));
+
+// Tax notice workspace (TN-0). shortcut: issues/evidence/reconcile/draft/approval live in `data` jsonb, split into tables when a WU step needs to query them.
+export const taxNotices = pgTable("tax_notices", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  ref: varchar("ref", { length: 64 }).notNull(),
+  client: varchar("client", { length: 200 }).notNull(),
+  dept: varchar("dept", { length: 20 }).notNull(),
+  section: varchar("section", { length: 40 }).notNull(),
+  title: varchar("title", { length: 300 }).notNull().default(""),
+  din: varchar("din", { length: 120 }),
+  period: varchar("period", { length: 40 }).notNull(),
+  received: varchar("received", { length: 40 }).notNull().default(""),
+  deadline: varchar("deadline", { length: 10 }).notNull(),
+  priority: varchar("priority", { length: 20 }).notNull().default("Normal"),
+  status: varchar("status", { length: 40 }).notNull().default("Investigation"),
+  assignedCA: varchar("assigned_ca", { length: 200 }).notNull().default(""),
+  data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  userRefIdx: uniqueIndex("tax_notices_user_ref_idx").on(table.userId, table.ref),
+  userDeadlineIdx: index("tax_notices_user_deadline_idx").on(table.userId, table.deadline),
+}));
+
+export const taxNoticeEvents = pgTable("tax_notice_events", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  noticeId: varchar("notice_id", { length: 64 }).notNull().references(() => taxNotices.id, { onDelete: "cascade" }),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  actor: varchar("actor", { length: 200 }).notNull().default(""),
+  text: text("text").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  noticeIdx: index("tax_notice_events_notice_idx").on(table.noticeId, table.createdAt),
+}));
