@@ -97,6 +97,12 @@ Source: `Docs/Tax_notice/tax_notice_response_reply.md` (WU-01..WU-16), `Docs/Tax
 
 ## Step Evidence
 
+### Real AI hardening (2026-12-21)
+- **Verified:** 2026-12-21 against the Kilo gateway (`kilo-auto/free`, a reasoning model) from this cloud session, key passed as process environment only (never committed); plus fake model for repeatable tests.
+- **Findings and fixes:** Node needs `NODE_USE_ENV_PROXY=1` behind an HTTPS proxy; reasoning model needs a large `max_tokens` (12000) and up to ~4 min per letter -> drafts/returns run in the background (`working`, case locked, page polls); validation false failures fixed (AY written out, curly quotes, words ending in "rs" read as Rs); missing docs cited as "Annexure X (doc)" now blocked; assistant prompt lists the real tabs/buttons.
+- **Evidence:** `test_tax_background.py` 7/7; `tax-case-check.ts` 22/22; all earlier suites re-run green.
+- **Known limits:** free model is slow (minutes per draft) and its letters may still fail checks -> Helm falls back to the rule template and says so; in-memory job tracking (one API process).
+
 ### TN-3..6 - Investigation, drafting, CA loop, submission, follow-up, firm roles, case assistant (2026-12-21)
 - **Verified:** 2026-12-21, local dev (Postgres, dev session, Chromium desktop + phone width); AI path with `payload_api/tax/fake_llm.py` (no real model here).
 - **Evidence:** `apps/api/scripts/tax-case-check.ts` 18/18; `payload_api/tax/test_tax_tn3_6.py` 56/56; `test_tax_assistant.py` 11/11 (+2/2 with AI=1); `ui_tn3_6.cjs` 16/16; `ui_assistant.cjs` 6/6; earlier suites re-run green (TN-0 26/26, TN-1 15/15, TN-2 24/24, memory 12/12, ui_tn0 15/15, ui_tn1 15/15, ui_tn2 12/12, retention 6/6); api + web typecheck/build pass; migration `0038_tax_firm_members` applied.

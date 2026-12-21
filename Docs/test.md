@@ -40,6 +40,7 @@
 | TN-20 | G3 | Reset keeps tax cases | reset preview lists tax cases as kept; full reset leaves every tax case untouched | ✅ 2026-12-21: `test_tax_tn0.py` reset checks (preview lists tax cases with count; full reset keeps cases + timelines) |
 | TN-21 | G4/G5/G6 | Firm roles, citation verification, client upload | covered in TN-5 / TN-3 / TN-2 | ✅ 2026-12-21: G6 (TN-2); G5 citation verification (TN-09); G4 firm roles owner/CA/associate — members see firm cases, associate 403 on approve/return/verify/validate/submit, one firm per email, removal revokes — `test_tax_tn3_6.py`, `ui_tn3_6.cjs` |
 | TN-22 | Assistant | Case assistant ("Ask AI" chat dock) | CA asks in chat; Helm runs evidence match / investigation / draft (same code as the buttons), says what is next; never approves, verifies, validates, sends or submits; works without an AI model by keyword; AI tool calls run the real steps | ✅ 2026-12-21: `test_tax_assistant.py` 11/11 (no AI) + `AI=1` 2/2 (fake model tool call), `ui_assistant.cjs` 6/6 incl. phone width |
+| TN-23 | Real AI | Slow AI work runs in the background | draft/return answer within ~20s with `working`; case locked (409) while Helm works; page refreshes itself; single long AI call (240s, no retries); empty or failed AI -> rule template, logged | ✅ 2026-12-21: `test_tax_background.py` 7/7 (fake model, 25s delay); real Kilo gateway model run by hand: assistant calls tools and names real buttons; draft request 20s, finished in background |
 
 ## Immediate testing workflow (after implementation)
 
