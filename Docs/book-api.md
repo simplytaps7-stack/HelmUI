@@ -66,15 +66,30 @@
 **Step 3 close note:** Closed for sequencing by explicit user decision on 2026-11-29; P3-04/05/06/07 UI redesign/re-verification deferred.
 
 
-## Domain: Tax Notice (planned; no endpoints implemented yet)
+## Domain: Tax Notice (TN-0 endpoints live; WU-01..16 planned)
 
 Source: `Docs/Tax_notice/tax_notice_response_reply.md` (WU-01..WU-16), `Docs/Tax_notice/tax_notice_planning.md`.
 
 | Step | Method | Path | Purpose | Status | Verified | Notes |
 |---|---|---|---|---|---|---|
-| TN-0 | TBD | `/v1/tax/notices*` | Notice/case CRUD + issues/evidence/recon/legal/draft/approval/submission/timeline | Planned | No | Define exact contract during TN-0 implementation; owner-scoped + audit required. |
+| TN-0 | GET | `/v1/tax/notices` | List own notices (by deadline) with timeline (newest first) | Done | Yes | `{notices: Notice[]}`; 401 logged out |
+| TN-0 | GET | `/v1/tax/notices/:id` | One notice | Done | Yes | other user -> 404 |
+| TN-0 | POST | `/v1/tax/notices` | Register notice; optional imported timeline | Done | Yes | strict zod; ref unique per user (409); deadline YYYY-MM-DD; dept Income Tax/GST; 201 `{notice}` id `txn_*` |
+| TN-0 | PATCH | `/v1/tax/notices/:id` | Partial update + optional `event` timeline text; data keys issues/evidence/reconcile/draft/approval (null deletes) | Done | Yes | unknown status 400; ref clash 409; other user 404 |
 
 ## Step Evidence
+
+### TN-0 - Tax notice storage + API + G1/G2/G3 (2026-12-21)
+- **Verified:** 2026-12-21, local dev (Postgres, dev session, fake OpenAI-compatible stub for chat).
+- **Evidence:**
+  - `payload_api/tax/test_tax_tn0.py` 25/25 (CRUD, validation, 409s, owner scope 404, reset preview keeps tax cases, full reset leaves cases + timelines)
+  - `payload_api/tax/ui_tn0_persistence.cjs` 15/15 (workspace saves to server, browser cases moved once, failed save shows 'Not saved', other user isolated)
+  - `apps/api/scripts/tax-retention-check.ts` 5/5 (old tax notice + live memory kept; expired memory + old generic rows purged); `check-lead-retention.ts` PASS
+  - `payload_api/tax/test_tax_memory_recall.py` 12/12 (saved + candidate memory in chat system prompt; sensitive/forgotten excluded; framed as data)
+  - `pnpm --filter @helm/api typecheck/build`, `pnpm --filter @helm/web typecheck/build` pass
+- **Key files:** `apps/api/src/db/migrations/0036_tax_notices.sql`, `db/schema.ts`, `routes/tax-notices.ts`, `lib/data-retention.ts`, `routes/workspace-settings.ts`, `lib/self-improve.ts` (`memoryRecall`), `routes/chat-v1.ts`, `apps/web/src/tax/Workspace.tsx`.
+- **Known gaps:** generic chats/actions still purge after 7 days; the tax case chat (TN-4/TN-5) must be exempted when built. Legal/submission fields arrive with TN-3/TN-5.
+
 
 ### Step 0 - Backend Installation and Setup
 - **Verified:** 2026-11-28 (dev server smoke test).

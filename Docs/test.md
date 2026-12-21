@@ -16,7 +16,7 @@
 
 | ID | Work unit | Test | Expected | Status |
 |---|---|---|---|---|
-| TN-00 | TN-0 | Notice/case schema + CRUD + owner-scope negative | persisted notice/issues/evidence/recon/legal/draft/approval/submission/timeline; cross-user 404/no leak | [ ] |
+| TN-00 | TN-0 | Notice/case schema + CRUD + owner-scope negative | persisted notice/issues/evidence/recon/legal/draft/approval/submission/timeline; cross-user 404/no leak | ◐ 2026-12-21: `test_tax_tn0.py` 25/25 + UI `ui_tn0_persistence.cjs` 15/15 (notice/issues/evidence/reconcile/draft/approval/timeline; cross-user 404). Legal + submission details land with TN-3/TN-5 |
 | TN-01 | WU-01 | Notice intake extraction | DIN/taxpayer/section/period/dates/questions extracted with source refs; identity/deadline verification checkpoint recorded | [ ] |
 | TN-02 | WU-02 | Notice classification | dept/Act/section/category/period/urgency/workflow template assigned | [ ] |
 | TN-03 | WU-03 | Question decomposition | one row per issue with original text/page/amount/period/expected evidence | [ ] |
@@ -35,9 +35,9 @@
 | TN-15 | WU-15 | Submission record | only approved version submittable; acknowledgement/ref/date/submitted files stored; unconfirmed => not marked submitted | [ ] |
 | TN-16 | WU-16 | Follow-up/closure | subsequent notice/hearing/order tracked; case status transitions valid; lifecycle reusable for GST notice | [ ] |
 | TN-17 | RULE | Safety rules (WU plan §4) | missing doc/unreadable/wrong client/uncertain deadline/mismatch/conflict/unverified citation/unsupported claim/incomplete draft block or escalate as specified | [ ] |
-| TN-18 | G1 | Memory recall | memory saved via `remember`/candidate appears in the chat instructions; secrets still refused | [ ] |
-| TN-19 | G2 | Tax data retention | after a retention purge, tax cases, case chats, approvals, audit and memory older than 7 days still exist | [ ] |
-| TN-20 | G3 | Reset keeps tax cases | reset preview lists tax cases as kept; full reset leaves every tax case untouched | [ ] |
+| TN-18 | G1 | Memory recall | memory saved via `remember`/candidate appears in the chat instructions; secrets still refused | ✅ 2026-12-21: `test_tax_memory_recall.py` 12/12 (fake LLM stub); secrets still refused by memory tools |
+| TN-19 | G2 | Tax data retention | after a retention purge, tax cases, case chats, approvals, audit and memory older than 7 days still exist | ◐ 2026-12-21: tax cases, timelines, approvals and memory kept (`tax-retention-check.ts` 5/5). Case chat not built yet — exempt it in TN-4/TN-5 |
+| TN-20 | G3 | Reset keeps tax cases | reset preview lists tax cases as kept; full reset leaves every tax case untouched | ✅ 2026-12-21: `test_tax_tn0.py` reset checks (preview lists tax cases with count; full reset keeps cases + timelines) |
 | TN-21 | G4/G5/G6 | Firm roles, citation verification, client upload | covered in TN-5 / TN-3 / TN-2 | [ ] |
 
 ## Immediate testing workflow (after implementation)

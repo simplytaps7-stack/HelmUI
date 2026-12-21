@@ -13,7 +13,7 @@
 | Tool registry | ✅ Works | 91 tools; approval-gated: `send_email`, `propose_event` | Tax tools plug in here |
 | Memory — `remember` | ✅ Saves | Tool call + chat command "remember: deadline_buffer = 3 days" both saved | CA preferences |
 | Memory — candidates | ✅ Works | Candidate saved with provenance/confidence; "my password is …" refused (`secret_rejected`) | Firm facts |
-| Memory — recall | ❌ Not wired | Only agent identity reaches the chat prompt; saved memories are never read back | Gap G1 |
+| Memory — recall | ✅ Wired (TN-0) | Up to 20 newest memories go into the chat prompt as data; sensitive/forgotten/expired left out (`test_tax_memory_recall.py` 12/12) | G1 closed |
 | Chat (threads, runs) | ⚠️ No AI | Works and persists; without an AI key replies are scripted | Case chat (WU-14 loop) |
 | Agent runs (autonomous) | ✅ Works | "List my tasks" → 1 cycle, `list_tasks`, completed (keyword fallback without AI) | AI does the CA's task |
 | File upload + text extraction | ✅ Works | Sample 142(1) notice → background job → markdown, 1 page | WU-01, WU-05 |
@@ -44,9 +44,9 @@ Also present (code-read, not run here): AI fallback provider + token caps + usag
 
 | ID | Gap | Why it matters for tax | Phase |
 |---|---|---|---|
-| G1 | Saved memory never reaches the chat | CA preferences/firm facts are not used | TN-0 |
-| G2 | 7-day auto-delete covers chats, approvals, audit, memory | Tax cases, CA approvals and history must be kept for years | TN-0 |
-| G3 | Reset is real-estate worded; tax cases not in "always keep" | A reset must never touch tax cases | TN-0 |
+| G1 | ✅ Closed 2026-12-21 — saved memory reaches the chat | CA preferences/firm facts are used | TN-0 |
+| G2 | ◐ Partly closed 2026-12-21 — tax cases, timelines, approvals and memory are kept; the tax case chat (TN-4/5) still needs exempting when built | Tax cases, CA approvals and history must be kept for years | TN-0 → TN-4/5 |
+| G3 | ✅ Closed 2026-12-21 — reset preview lists tax cases as kept (with count); full reset leaves them untouched | A reset must never touch tax cases | TN-0 |
 | G4 | No CA firm roles (only real-estate team roles) | Who may draft vs approve | TN-5 |
 | G5 | No legal-citation verification against official sources | WU-09 rule: unverified law never shown as verified | TN-3 |
 | G6 | Only the signed-in user can upload documents | Clients must send missing documents (WU-05) | TN-2 |
