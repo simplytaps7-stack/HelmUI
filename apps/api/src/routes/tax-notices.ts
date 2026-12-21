@@ -2,7 +2,12 @@ import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
 import { getDb } from "../db/client.js";
-import { files, taxNoticeEvents, taxNotices } from "../db/schema.js";
+import { createHash, randomBytes } from "node:crypto";
+import { fileDerivatives, files, taxDocRequests, taxNoticeEvents, taxNotices } from "../db/schema.js";
+import { readStoredFile } from "../lib/file-storage.js";
+import { matchEvidence, requestMessage, type Candidate } from "../lib/tax-evidence.js";
+import { rateLimit } from "../middleware/rate-limit.js";
+import { storeUpload } from "./files.js";
 import fs from "node:fs/promises";
 import { getFileProcessingState } from "../lib/document-processing.js";
 import { resolveStoragePath } from "../lib/file-storage.js";
@@ -16,7 +21,7 @@ export const taxNoticesRouter = Router();
 
 const s = (max: number) => z.string().trim().max(max);
 const issue = z.object({ ask: s(1000).min(1), action: s(4000), status: s(60), ref: s(60).optional(), amount: s(60).nullable().optional(), period: s(40).nullable().optional(), expectedEvidence: z.array(s(120)).max(10).optional() }).strict();
-const evidence = z.object({ doc: s(300).min(1), issue: s(120), availability: z.enum(["Available", "Partial", "Missing"]), verification: s(120) }).strict();
+const evidence = z.object({ doc: s(300).min(1), issue: s(120), availability: z.enum(["Available", "Partial", "Missing"]), verification: s(120), reason: s(500).optional(), fileId: s(64).optional(), fileName: s(500).optional(), auto: z.boolean().optional() }).strict();
 const reconcile = z.object({ particular: s(300), amount: s(60), result: s(300) }).strict();
 const check = z.object({ id: s(60), label: s(300), ok: z.boolean(), fix: s(1000) }).strict();
 const attempt = z.object({ n: z.number().int().min(1), at: s(40), source: s(200), failed: z.array(s(300)).max(50) }).strict();
@@ -158,5 +163,104 @@ taxNoticesRouter.patch("/:id", requireAuth, validateBody(patchSchema), async (re
     const [row] = await getDb().update(taxNotices).set(set).where(and(eq(taxNotices.id, prev.id), eq(taxNotices.userId, userId))).returning();
     if (event) await getDb().insert(taxNoticeEvents).values({ id: newId("txe"), noticeId: row.id, userId, actor: req.user!.name || req.user!.email || "", text: event });
     res.json({ notice: dto(row, await eventsFor([row.id])) });
+  } catch (e) { next(e); }
+});
+
+// ---------- TN-2: evidence matching (WU-04..06) and client document requests (G6) ----------
+const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
+async function addEvent(noticeId: string, userId: string, actor: string, text: string) {
+  await getDb().insert(taxNoticeEvents).values({ id: newId("txe"), noticeId, userId, actor, text });
+}
+
+taxNoticesRouter.post("/:id/evidence/match", requireAuth, async (req, res, next) => {
+  try {
+    const userId = req.user!.id; const row = await own(userId, String(req.params.id)); const n = dto(row, []);
+    // shortcut: newest 200 files of the user are searched; add folder/period filters when firms keep thousands.
+    const fl = await getDb().select().from(files).where(eq(files.userId, userId)).orderBy(desc(files.createdAt)).limit(200);
+    const ders = fl.length ? await getDb().select().from(fileDerivatives).where(and(eq(fileDerivatives.userId, userId), eq(fileDerivatives.kind, "markdown"), inArray(fileDerivatives.fileId, fl.map((f) => f.id)))) : [];
+    const cands: Candidate[] = [], sizes = new Map<number, number>();
+    for (const f of fl) sizes.set(f.sizeBytes, (sizes.get(f.sizeBytes) ?? 0) + 1);
+    for (const f of fl) {
+      const d = ders.find((x) => x.fileId === f.id); const m = (f.metadata || {}) as any;
+      let text: string | null = null, hash = f.id;
+      if (sizes.get(f.sizeBytes)! > 1) try { hash = sha(await readStoredFile(f.storageKey)); } catch { /* file gone from disk: treated as unique */ } // only same-size files can be duplicates
+      if (d?.status === "succeeded" && d.storageKey) text = await fs.readFile(resolveStoragePath(d.storageKey), "utf8").then((t) => t.slice(0, 200_000)).catch(() => null);
+      cands.push({ id: f.id, name: f.name, text, readable: text !== null, hash, createdAt: f.createdAt.toISOString(), forNotice: m.taxNoticeId, forDoc: m.taxDoc });
+    }
+    const fields = (n.intake as any)?.fields ?? {};
+    const r = matchEvidence({ id: row.id, client: row.client, period: row.period, pan: fields.pan?.value, gstin: fields.gstin?.value, noticeFileId: (n.intake as any)?.fileId, issues: n.issues, evidence: n.evidence }, cands);
+    const prior = (await getDb().select({ ref: taxNotices.ref, section: taxNotices.section, period: taxNotices.period }).from(taxNotices).where(and(eq(taxNotices.userId, userId), eq(taxNotices.client, row.client))))
+      .filter((p) => p.ref !== row.ref);
+    const count = (st: string) => r.evidence.filter((e) => e.auto && e.verification === st).length;
+    const [upd] = await getDb().update(taxNotices).set({ data: { ...(row.data as any), evidence: r.evidence }, updatedAt: new Date() }).where(and(eq(taxNotices.id, row.id), eq(taxNotices.userId, userId))).returning();
+    await addEvent(row.id, userId, req.user!.name || req.user!.email || "", `Evidence matched: ${count("Verified")} verified, ${count("Extracted, not verified") + count("Incomplete") + count("Conflicting")} to check, ${count("Missing")} missing`);
+    res.json({ notice: dto(upd, await eventsFor([row.id])), report: { ...r.report, priorNotices: prior, searched: cands.length } });
+  } catch (e) { next(e); }
+});
+
+const MISSING = ["Missing", "Incomplete", "Conflicting"];
+const reqSchema = z.object({ docs: z.array(z.object({ doc: s(300).min(1), issue: s(120) }).strict()).min(1).max(30).optional(), days: z.number().int().min(1).max(30).default(14) }).strict();
+const reqDto = (r: typeof taxDocRequests.$inferSelect) => ({ id: r.id, docs: r.docs.map((d) => ({ doc: d.doc, issue: d.issue, received: d.received?.length ?? 0 })), message: r.message, expiresAt: r.expiresAt.toISOString(), revoked: !!r.revokedAt, createdAt: r.createdAt.toISOString() });
+
+taxNoticesRouter.post("/:id/requests", requireAuth, validateBody(reqSchema), async (req, res, next) => {
+  try {
+    const userId = req.user!.id; const row = await own(userId, String(req.params.id)); const b = req.body as z.infer<typeof reqSchema>;
+    const docs = b.docs ?? (((row.data as any).evidence ?? []) as any[]).filter((e) => e.auto && MISSING.includes(e.verification)).map((e) => ({ doc: e.doc, issue: e.issue })).slice(0, 30);
+    if (!docs.length) throw new AppError({ code: "nothing_missing", message: "No missing documents — run Find & verify first, or pick documents", status: 400, retryable: false });
+    const token = randomBytes(24).toString("base64url"), expiresAt = new Date(Date.now() + b.days * 864e5);
+    const message = requestMessage(row.client, row.ref, row.period, docs);
+    const [r] = await getDb().insert(taxDocRequests).values({ id: newId("txr"), noticeId: row.id, userId, tokenHash: sha(token), docs, message, expiresAt }).returning();
+    await addEvent(row.id, userId, req.user!.name || req.user!.email || "", `Upload link created for ${docs.length} document(s), valid until ${expiresAt.toISOString().slice(0, 10)} — not sent; share it with the client`);
+    res.status(201).json({ request: { ...reqDto(r), token, path: `/r/${token}` } }); // the token is shown once; only its hash is stored
+  } catch (e) { next(e); }
+});
+taxNoticesRouter.get("/:id/requests", requireAuth, async (req, res, next) => {
+  try {
+    const row = await own(req.user!.id, String(req.params.id));
+    const rs = await getDb().select().from(taxDocRequests).where(and(eq(taxDocRequests.noticeId, row.id), eq(taxDocRequests.userId, req.user!.id))).orderBy(desc(taxDocRequests.createdAt));
+    res.json({ requests: rs.map(reqDto) });
+  } catch (e) { next(e); }
+});
+taxNoticesRouter.post("/:id/requests/:rid/revoke", requireAuth, async (req, res, next) => {
+  try {
+    const row = await own(req.user!.id, String(req.params.id));
+    const [r] = await getDb().update(taxDocRequests).set({ revokedAt: new Date() }).where(and(eq(taxDocRequests.id, String(req.params.rid)), eq(taxDocRequests.noticeId, row.id), eq(taxDocRequests.userId, req.user!.id))).returning();
+    if (!r) throw notFound();
+    await addEvent(row.id, req.user!.id, req.user!.name || req.user!.email || "", "Upload link revoked");
+    res.json({ request: reqDto(r) });
+  } catch (e) { next(e); }
+});
+
+// Public: the client opens /r/<token> without logging in. The token is the only credential.
+export const taxRequestsRouter = Router();
+taxRequestsRouter.use(rateLimit("tax_requests", { windowMs: 60_000, max: 30 }));
+async function openRequest(token: string) {
+  const [r] = await getDb().select().from(taxDocRequests).where(eq(taxDocRequests.tokenHash, sha(token))).limit(1);
+  if (!r) throw new AppError({ code: "not_found", message: "This link is not valid", status: 404, retryable: false });
+  if (r.revokedAt || r.expiresAt.getTime() < Date.now()) throw new AppError({ code: "link_expired", message: "This link has expired — ask your consultant for a new one", status: 410, retryable: false });
+  const [n] = await getDb().select().from(taxNotices).where(eq(taxNotices.id, r.noticeId)).limit(1);
+  if (!n) throw new AppError({ code: "not_found", message: "This link is not valid", status: 404, retryable: false });
+  return { r, n };
+}
+taxRequestsRouter.get("/:token", async (req, res, next) => {
+  try {
+    const { r, n } = await openRequest(String(req.params.token));
+    res.json({ request: { ref: n.ref, client: n.client, period: n.period, expiresAt: r.expiresAt.toISOString(), docs: r.docs.map((d) => ({ doc: d.doc, issue: d.issue, received: d.received?.length ?? 0 })) } });
+  } catch (e) { next(e); }
+});
+const clientUpload = z.object({ index: z.number().int().min(0).max(29), name: s(200).min(1), mimeType: s(200).optional(), contentBase64: z.string().min(1) }).strict();
+taxRequestsRouter.post("/:token/upload", validateBody(clientUpload), async (req, res, next) => {
+  try {
+    const { r, n } = await openRequest(String(req.params.token)); const b = req.body as z.infer<typeof clientUpload>;
+    const d = r.docs[b.index]; if (!d) throw new AppError({ code: "validation_error", message: "Unknown document", status: 400, retryable: false });
+    if (r.docs.reduce((k, x) => k + (x.received?.length ?? 0), 0) >= 50) throw new AppError({ code: "limit_reached", message: "Upload limit for this link reached — contact your consultant", status: 429, retryable: false });
+    const f = await storeUpload(n.userId, { name: b.name, mimeType: b.mimeType, contentBase64: b.contentBase64, source: "client_upload", folder: `Tax notices/${n.ref}`.slice(0, 120), metadata: { taxNoticeId: n.id, taxDoc: d.doc, taxRequestId: r.id } });
+    const docs = r.docs.map((x, i) => i === b.index ? { ...x, received: [...(x.received ?? []), { fileId: f.id, name: f.name, at: new Date().toISOString() }] } : x);
+    await getDb().update(taxDocRequests).set({ docs }).where(eq(taxDocRequests.id, r.id));
+    const ev = (((n.data as any).evidence ?? []) as any[]).map((e) => e.auto && e.doc === d.doc && e.issue === d.issue && e.verification !== "Verified"
+      ? { ...e, availability: "Partial", verification: "Extracted, not verified", reason: "received from the client — run Find & verify", fileId: f.id, fileName: f.name } : e);
+    await getDb().update(taxNotices).set({ data: { ...(n.data as any), evidence: ev }, updatedAt: new Date() }).where(eq(taxNotices.id, n.id));
+    await addEvent(n.id, n.userId, "Client", `Client uploaded "${f.name}" for ${d.doc} (${d.issue})`);
+    res.status(201).json({ ok: true, doc: d.doc, received: docs[b.index].received!.length });
   } catch (e) { next(e); }
 });

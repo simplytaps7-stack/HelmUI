@@ -1143,3 +1143,19 @@ export const taxNoticeEvents = pgTable("tax_notice_events", {
 }, (table) => ({
   noticeIdx: index("tax_notice_events_notice_idx").on(table.noticeId, table.createdAt),
 }));
+
+// TN-2 / G6: client upload links for missing documents; only the SHA-256 of the token is stored.
+export const taxDocRequests = pgTable("tax_doc_requests", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  noticeId: varchar("notice_id", { length: 64 }).notNull().references(() => taxNotices.id, { onDelete: "cascade" }),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  tokenHash: varchar("token_hash", { length: 64 }).notNull(),
+  docs: jsonb("docs").$type<{ doc: string; issue: string; received?: { fileId: string; name: string; at: string }[] }[]>().notNull().default([]),
+  message: text("message").notNull().default(""),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  tokenIdx: uniqueIndex("tax_doc_requests_token_idx").on(table.tokenHash),
+  noticeIdx: index("tax_doc_requests_notice_idx").on(table.noticeId, table.createdAt),
+}));

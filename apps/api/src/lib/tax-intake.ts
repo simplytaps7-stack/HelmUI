@@ -26,12 +26,16 @@ const CATEGORY: Record<string, [string, string]> = {
   "61": ["Return scrutiny", "Explain the discrepancies in Form GST ASMT-11"],
   "16": ["Input tax credit eligibility", "Show the credit meets every condition"],
 };
-const EVIDENCE: [RegExp, string][] = [
-  [/invoice|bill/i, "Invoices"], [/bank|deposit|cash/i, "Bank statements"], [/expen/i, "Expense ledger"],
-  [/26AS|AIS|TDS|TIS/i, "Form 26AS / AIS"], [/reconcil/i, "Reconciliation statement"], [/input tax|ITC|credit/i, "GSTR-2B and purchase invoices"],
-  [/GSTR|return/i, "Filed returns"], [/loan|unsecured/i, "Loan confirmations"], [/capital gain|sale|property/i, "Sale / purchase deeds"],
-  [/salary|form 16/i, "Form 16"], [/audit/i, "Audit report"], [/stock|inventory/i, "Stock register"],
+// WU-04: documents each kind of question needs (spec table in tax_notice_response_reply.md); only matching rows apply.
+export const EVIDENCE: [RegExp, string[]][] = [
+  [/expen/i, ["Expense ledger", "Invoices", "Payment proofs"]], [/invoice|bill/i, ["Invoices"]],
+  [/bank|deposit|cash/i, ["Bank statements", "Cash book", "Transaction explanations"]],
+  [/26AS|\bAIS\b|\bTIS\b|TDS|turnover|reported income|income mismatch/i, ["ITR", "AIS / TIS", "Form 26AS"]], [/reconcil/i, ["Reconciliation statement"]],
+  [/input tax|\bITC\b|credit/i, ["GSTR-2B", "GSTR-3B", "Purchase register", "Invoices"]], [/GSTR-1|outward/i, ["GSTR-1", "GSTR-3B"]],
+  [/loan|unsecured/i, ["Loan confirmations", "Lender bank statements"]], [/capital gain|sale deed|property/i, ["Sale / purchase deeds"]],
+  [/salary|form 16/i, ["Form 16"]], [/audit/i, ["Audit report"]], [/stock|inventory/i, ["Stock register"]], [/books of account/i, ["Books of account"]],
 ];
+export const requiredDocs = (ask: string) => [...new Set(EVIDENCE.filter(([re]) => re.test(ask)).flatMap(([, d]) => d))].slice(0, 6);
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const DATE = String.raw`(\d{4}-\d{2}-\d{2}|\d{1,2}[\/.-]\d{1,2}[\/.-]\d{4}|\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9},?\s+\d{4}|[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4})`;
 
@@ -102,7 +106,7 @@ export function extractNotice(text: string, today = new Date()): Extraction {
     if (/^(?:enclosure|copy to|place|signature)/i.test(ask)) continue;
     const amt = ask.match(/(?:Rs\.?|INR|₹)\s*([\d,]+(?:\.\d+)?)/i);
     const per = ask.match(/(?:A\.?Y\.?|F\.?Y\.?|year)\s*(20\d{2}-\d{2,4})/i);
-    const ev = EVIDENCE.filter(([re]) => re.test(ask)).map(([, d]) => d).slice(0, 4);
+    const ev = requiredDocs(ask);
     issues.push({ n: m[1], ask: ask.slice(0, 1000), ...at, amount: amt ? amt[1] : null, period: per ? per[1] : f.period?.value ?? null, expectedEvidence: ev.length ? ev : ["Supporting documents (CA to specify)"] });
   }
 

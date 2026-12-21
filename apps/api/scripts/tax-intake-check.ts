@@ -42,7 +42,7 @@ ok("142(1): issues decomposed with amount, period, evidence", () => {
   assert.equal(a.issues.length, 3);
   assert.match(a.issues[0].ask, /cash deposits .* bank statements/); assert.equal(a.issues[0].amount, "18,40,000"); assert.equal(a.issues[0].line, 17);
   assert.ok(a.issues[0].expectedEvidence.includes("Bank statements")); assert.ok(a.issues[1].expectedEvidence.includes("Invoices"));
-  assert.ok(a.issues[2].expectedEvidence.includes("Form 26AS / AIS")); assert.equal(a.issues[2].period, "AY 2025-26");
+  assert.ok(a.issues[2].expectedEvidence.includes("Form 26AS")); assert.equal(a.issues[2].period, "AY 2025-26");
 });
 ok("142(1): clean notice has no flags", () => assert.deepEqual(a.flags, []));
 
@@ -52,7 +52,7 @@ ok("GST 73: fields + 'within 30 days' deadline flagged for verification", () => 
   assert.equal(g.fields.din?.value, "ZD2712260012345"); assert.equal(g.fields.section?.value, "73"); assert.equal(g.fields.period?.value, "FY 2023-24");
   assert.equal(g.fields.noticeDate?.value, "2026-12-05"); assert.equal(g.fields.deadline?.value, "2027-01-04");
   assert.ok(g.flags.some((f) => /notice date \+ 30 days/.test(f))); assert.equal(g.classification.template, "73");
-  assert.equal(g.issues.length, 2); assert.equal(g.issues[0].amount, "4,25,000"); assert.ok(g.issues[0].expectedEvidence.includes("GSTR-2B and purchase invoices"));
+  assert.equal(g.issues.length, 2); assert.equal(g.issues[0].amount, "4,25,000"); assert.ok(g.issues[0].expectedEvidence.includes("GSTR-2B"));
 });
 ok("risky notice: no DIN, two PANs, passed deadline, unknown section pack", () => {
   const r = extractNotice("Income-tax Act notice u/s 143(2) for AY 2024-25\nPAN AABCA1234K and AAACB5678L\nReply on or before 01/12/2026\n1. Produce books of account for audit", today);
@@ -73,5 +73,10 @@ ok("extracted PDF markdown: page + line within the page", () => {
 ok("markdown-wrapped notice reads the same (line refs kept)", () => {
   const m = extractNotice(SAMPLE_142.replace("DIN:", "**DIN:**").replace("GOVERNMENT OF INDIA", "# GOVERNMENT OF INDIA"), today);
   assert.equal(m.fields.din?.value, a.fields.din?.value); assert.equal(m.fields.din?.line, 6); assert.equal(m.issues.length, 3);
+});
+ok("WU-04: lists are specific to the question", () => {
+  assert.deepEqual(a.issues[0].expectedEvidence, ["Bank statements", "Cash book", "Transaction explanations"]);
+  assert.deepEqual(a.issues[1].expectedEvidence, ["Expense ledger", "Invoices", "Payment proofs"]);
+  assert.deepEqual(g.issues[0].expectedEvidence, ["GSTR-2B", "GSTR-3B", "Purchase register", "Invoices"]);
 });
 console.log(`\n${n}/${n} PASS`);
