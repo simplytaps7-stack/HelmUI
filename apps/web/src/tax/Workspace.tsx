@@ -1,0 +1,241 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { checkDraft, draftUntilValid, packFor, PACKS, type Notice } from './rules';
+import { SEED } from './seed';
+import './tax-workspace.css';
+
+// shortcut: cases live in this browser's localStorage, move to a tax notices API when the backend step lands.
+const KEY = 'helm:tax:notices';
+const load = (): Notice[] => { try { const v = JSON.parse(localStorage.getItem(KEY) || ''); if (Array.isArray(v)) return v; } catch {} return SEED; };
+
+type Page = 'dashboard' | 'case' | 'approvals';
+type Tab = 'overview' | 'issues' | 'evidence' | 'reconcile' | 'legal' | 'draft' | 'approval' | 'timeline';
+const TABS: [Tab, string][] = [['overview', 'Overview'], ['issues', 'Issues & questions'], ['evidence', 'Documents & evidence'], ['reconcile', 'Reconciliation'], ['legal', 'Legal rules'], ['draft', 'Response draft'], ['approval', 'Review & approval'], ['timeline', 'Activity timeline']];
+const DONE = ['Approved', 'Submitted'];
+const MARKS = [['#edf3ee', '#416d5b'], ['#f2eee7', '#947348'], ['#eeeefa', '#68669b'], ['#f8eeee', '#a15d5b'], ['#eaf0f6', '#53728d']];
+
+const today = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
+const daysLeft = (iso: string) => Math.round((new Date(`${iso}T00:00:00`).getTime() - today().getTime()) / 86400000);
+const fmtDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+const ago = (iso: string) => { const m = Math.max(1, Math.round((Date.now() - new Date(iso).getTime()) / 60000)); return m < 60 ? `${m} minutes ago` : m < 1440 ? `${Math.round(m / 60)} hours ago` : `${Math.round(m / 1440)} days ago`; };
+const initials = (s: string) => s.split(/\s+/).filter((w) => /^[A-Za-z]/.test(w)).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+
+export default function TaxWorkspace(props: { userName: string; onSignOut: () => void }) {
+  const [notices, setNotices] = useState(load as () => Notice[]);
+  const [page, setPage] = useState("dashboard" as Page);
+  const [caseId, setCaseId] = useState(notices[0]?.id || '');
+  const [tab, setTab] = useState("overview" as Tab);
+  const [dept, setDept] = useState(''); const [prio, setPrio] = useState(''); const [stat, setStat] = useState(''); const [q, setQ] = useState('');
+  const [modal, setModal] = useState(false);
+  const [busy, setBusy] = useState('');
+  const [note, setNote] = useState('');
+  const [toastMsg, setToastMsg] = useState('');
+  const timer = useRef(0);
+
+  useEffect(() => { localStorage.setItem(KEY, JSON.stringify(notices)); }, [notices]);
+  useEffect(() => { document.title = 'Helm — Notice & Response'; }, []);
+
+  const toast = (m: string) => { setToastMsg(m); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setToastMsg(''), 2600); };
+  const n = notices.find((x) => x.id === caseId) || notices[0];
+  const update = (id: string, fn: (x: Notice) => Notice) => setNotices((all) => all.map((x) => (x.id === id ? fn(x) : x)));
+  const log = (x: Notice, text: string): Notice => ({ ...x, timeline: [{ at: new Date().toISOString(), text }, ...x.timeline] });
+  const go = (p: Page, id?: string, t: Tab = 'overview') => { if (id) setCaseId(id); setPage(p); setTab(t); setNote(''); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+
+  const open = notices.filter((x) => !DONE.includes(x.status));
+  const stats = [
+    ['Total notices', '▣', notices.length, 'Across all active clients'],
+    ['Action required', '↗', open.length, 'Not yet approved'],
+    ['Urgent', '!', open.filter((x) => daysLeft(x.deadline) <= 3).length, 'Deadline within 3 days'],
+    ['Drafting', '✎', open.filter((x) => !['Pending approval'].includes(x.status)).length, 'Investigation or rebuild in progress'],
+    ['Pending approval', '◉', notices.filter((x) => x.status === 'Pending approval').length, 'Draft matches every rule'],
+    ['Approved', '✓', notices.filter((x) => DONE.includes(x.status)).length, 'Approved or submitted'],
+  ] as const;
+  const rows = notices.filter((x) => (!dept || x.dept === dept) && (!prio || x.priority === prio) && (!stat || x.status === stat) && (!q || `${x.client} ${x.id} ${x.section} ${x.dept} ${x.status}`.toLowerCase().includes(q.toLowerCase())));
+  const statuses = useMemo(() => [...new Set(notices.map((x) => x.status))], [notices]);
+  const deadlines = [...open].sort((a, b) => a.deadline.localeCompare(b.deadline)).slice(0, 3);
+  const activity = notices.flatMap((x) => x.timeline.map((t) => ({ ...t, client: x.client }))).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 3);
+  const review = notices.filter((x) => x.status === 'Pending approval' || x.status === 'Needs consultant input');
+
+  async function generate(x: Notice, instruction = '') {
+    setBusy(x.id);
+    update(x.id, (c) => log({ ...c, status: 'Drafting' }, instruction ? `Consultant asked for a rebuild: ${instruction}` : 'AI drafting started'));
+    try {
+      const draft = await draftUntilValid(x, instruction);
+      const ok = draft.checks.every((c) => c.ok);
+      const tries = draft.attempts.length - (x.draft?.attempts.length || 0);
+      update(x.id, (c) => log({ ...c, draft, approval: undefined, status: ok ? 'Pending approval' : 'Needs consultant input' },
+        ok ? `Draft matches all ${draft.checks.length} rules after ${tries} attempt(s) — sent for CA approval` : `Draft still fails ${draft.checks.filter((k) => !k.ok).length} rule(s) after ${tries} attempt(s) — consultant input needed`));
+      toast(ok ? 'Draft matches every rule — ready for your approval' : 'Some rules need your input — see the rule check');
+      setTab('draft');
+    } catch (e: any) {
+      update(x.id, (c) => log({ ...c, status: 'Investigation' }, `Drafting failed: ${e?.message || e}`));
+      toast('Drafting failed — try again');
+    } finally { setBusy(''); setNote(''); }
+  }
+
+  function editDraft(x: Notice, text: string) {
+    update(x.id, (c) => {
+      const checks = checkDraft(text, c);
+      const ok = checks.every((k) => k.ok);
+      const next = { ...c, draft: { ...c.draft!, text, checks }, status: ok ? 'Pending approval' : 'Needs consultant input' };
+      // Any change after approval invalidates it.
+      return c.approval ? log({ ...next, approval: undefined }, 'Draft edited after approval — approval withdrawn') : next;
+    });
+  }
+
+  function approve(x: Notice, exception = '') {
+    update(x.id, (c) => log({ ...c, status: 'Approved', approval: { by: props.userName, at: new Date().toISOString(), exception: exception || undefined } }, exception ? `Approved with recorded exception: ${exception}` : `Approved by ${props.userName}`));
+    setNote(''); toast('Response approved');
+  }
+
+  function register(form: HTMLFormElement) {
+    const f = new FormData(form);
+    const [d, section] = String(f.get('pack')).split('|');
+    const file = (f.get('file') as File | null)?.name;
+    const asks = String(f.get('issues') || '').split('\n').map((s) => s.trim()).filter(Boolean);
+    if (!file) { toast('Choose a notice file first'); return; }
+    if (!asks.length) { toast('Add at least one point the notice raises'); return; }
+    const id = `NTC-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`;
+    const x: Notice = {
+      id, client: String(f.get('client')).trim(), dept: d as Notice['dept'], section, title: String(f.get('title')).trim() || `Notice under Section ${section}`,
+      received: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }), deadline: String(f.get('deadline')), priority: f.get('priority') as Notice['priority'],
+      status: 'Investigation', din: String(f.get('din')).trim() || undefined, period: String(f.get('period')).trim(), assignedCA: props.userName,
+      issues: asks.map((ask) => ({ ask, action: 'Explanation to be confirmed from client records', status: 'Not started' })),
+      evidence: [{ doc: `Original notice (${file})`, issue: 'All', availability: 'Available', verification: 'Uploaded' }], reconcile: [],
+      timeline: [{ at: new Date().toISOString(), text: 'Notice registered' }],
+    };
+    setNotices((all) => [x, ...all]); setModal(false); go('case', id); toast('Notice registered — generate the AI draft when ready');
+  }
+
+  const pill = (p: string) => <span className={`tx-pill tx-${p.toLowerCase()}`}>{p}</span>;
+  const crumb = page === 'case' ? 'Notice Investigation' : page === 'approvals' ? 'Review & Approval' : 'Notice & Response';
+  const userInitials = initials(props.userName) || 'ME';
+  const allOk = !!n?.draft && n.draft.checks.every((c) => c.ok);
+  const pack = n && packFor(n);
+
+  const caseTab = !n ? null : {
+    overview: <div className="tx-issue-grid">
+      <div className="tx-panel tx-issue"><div className="tx-eyebrow">Notice understanding</div><h4>What the department is asking</h4><p>{n.title}. The notice raises {n.issues.length} point(s): {n.issues.map((i) => i.ask).join('; ')}.</p><div className="tx-evidence">Source: original notice · {n.din ? `DIN ${n.din}` : 'DIN not captured yet'}</div></div>
+      <div className="tx-panel tx-issue"><div className="tx-eyebrow">Next best action</div><h4>{n.draft ? (allOk ? 'Review and approve the draft' : 'Resolve failing rules') : 'Generate the AI draft'}</h4><p>{n.draft ? `Draft attempt ${n.draft.attempts.length} — ${n.draft.checks.filter((c) => c.ok).length}/${n.draft.checks.length} rules matched.` : 'Helm drafts a point-wise reply from the case facts and checks it against the rules for this section.'}</p><div className="tx-evidence">{n.evidence.filter((e) => e.availability !== 'Available').length} evidence gap(s) flagged</div></div>
+      <div className="tx-panel tx-issue"><div className="tx-eyebrow">Rule pack</div><h4>{pack ? `${n.dept} · Section ${n.section}` : 'No rule pack'}</h4><p>{pack ? `${pack.rules.length} rules from the ${pack.act} must hold before the reply can be approved.` : 'This section has no rule pack yet; the consultant reviews the draft manually.'}</p><div className="tx-evidence">Rules are checked on every draft and every edit</div></div>
+      <div className="tx-panel tx-issue"><div className="tx-eyebrow">Professional control</div><h4>Approval remains with the CA</h4><p>Helm prepares and rebuilds the draft. A draft that fails a rule cannot be approved unless an authorised reviewer records an exception.</p><div className="tx-evidence">No automatic submission</div></div>
+    </div>,
+    issues: <div className="tx-panel" style={{ padding: 18 }}><h3 className="tx-h">Issue register</h3><div className="tx-table-wrap"><table><thead><tr><th>#</th><th>Department request</th><th>Proposed explanation</th><th>Status</th></tr></thead><tbody>{n.issues.map((i, k) => <tr key={k}><td>{String(k + 1).padStart(2, '0')}</td><td>{i.ask}</td><td style={{ whiteSpace: 'normal' }}>{i.action}</td><td>{i.status}</td></tr>)}</tbody></table></div></div>,
+    evidence: <div className="tx-panel" style={{ padding: 18 }}><h3 className="tx-h">Evidence register</h3><p className="tx-sub">Documents that are partial or missing are written into the reply as "to be furnished" — never asserted.</p><div className="tx-table-wrap"><table><thead><tr><th>Document</th><th>Related issue</th><th>Availability</th><th>Verification</th></tr></thead><tbody>{n.evidence.map((e, k) => <tr key={k}><td>{e.doc}</td><td>{e.issue}</td><td>{e.availability}</td><td>{e.verification}</td></tr>)}</tbody></table></div></div>,
+    reconcile: <div className="tx-panel" style={{ padding: 18 }}><h3 className="tx-h">Financial reconciliation</h3><p className="tx-sub">Sample figures — not client-verified.</p>{n.reconcile.length ? <div className="tx-table-wrap"><table><thead><tr><th>Particular</th><th>Amount</th><th>Investigation result</th></tr></thead><tbody>{n.reconcile.map((r, k) => <tr key={k}><td>{r.particular}</td><td>{r.amount}</td><td>{r.result}</td></tr>)}</tbody></table></div> : <p className="tx-sub">No reconciliation recorded yet.</p>}</div>,
+    legal: <div className="tx-panel tx-issue"><h4>{pack ? `${pack.heading} · ${pack.act}` : 'No rule pack for this section'}</h4>{pack && <><p>Legal position used in the draft:</p><ul className="tx-list">{pack.basis.map((b) => <li key={b}>{b}</li>)}</ul><p>Rules every reply must meet:</p><ul className="tx-list">{pack.rules.map((r) => <li key={r.id}><b>{r.label}</b> — {r.fix}</li>)}</ul></>}<div className="tx-evidence">Verify each provision against the official source for the relevant period before approval.</div></div>,
+    draft: <div className="tx-draft">
+      <div className="tx-panel tx-issue">
+        <div className="tx-panel-row"><h4>Response draft · {n.status === 'Approved' ? 'Approved' : 'Not final'}</h4><button className="tx-btn tx-primary" disabled={!!busy} onClick={() => generate(n)}>{busy === n.id ? 'Drafting…' : n.draft ? '↻ Rebuild draft' : '✦ Generate AI draft'}</button></div>
+        {n.draft ? <textarea className="tx-editor" value={n.draft.text} onChange={(e) => editDraft(n, e.target.value)} aria-label="Response draft" spellCheck /> : <p>No draft yet. Helm will draft a reply from the issues, evidence and the {pack ? `Section ${n.section}` : 'notice'} rules, check it, and rebuild it until every rule is met.</p>}
+      </div>
+      <div className="tx-panel tx-issue">
+        <h4>Rule check {n.draft && `· ${n.draft.checks.filter((c) => c.ok).length}/${n.draft.checks.length}`}</h4>
+        {n.draft ? <ul className="tx-rules">{n.draft.checks.map((c) => <li key={c.id} className={c.ok ? 'tx-ok' : 'tx-bad'}><span>{c.ok ? '✓' : '✕'}</span><div><b>{c.label}</b>{!c.ok && <small>{c.fix}</small>}</div></li>)}</ul> : <p>Rules are checked as soon as a draft exists.</p>}
+        {n.draft && <><h4 style={{ marginTop: 14 }}>Draft attempts</h4><ul className="tx-rules">{n.draft.attempts.map((a) => <li key={a.n} className={a.failed.length ? 'tx-bad' : 'tx-ok'}><span>{a.n}</span><div><b>{a.source}</b><small>{a.failed.length ? `Failed: ${a.failed.join('; ')}` : 'All rules matched'} · {ago(a.at)}</small></div></li>)}</ul></>}
+      </div>
+    </div>,
+    approval: <div className="tx-panel tx-issue">
+      <h4>Approval controls</h4>
+      {n.approval ? <p>Approved by <b>{n.approval.by}</b> {ago(n.approval.at)}{n.approval.exception && <> with recorded exception: <i>{n.approval.exception}</i></>}. Any edit to the draft withdraws this approval.</p>
+        : !n.draft ? <p>Generate the draft first — there is nothing to approve yet.</p>
+        : <p>{allOk ? 'The draft matches every rule for this section. Approve it, or send it back with an instruction to rebuild.' : `The draft fails ${n.draft.checks.filter((c) => !c.ok).length} rule(s). Send it back to rebuild with an instruction, edit it directly, or approve with a recorded exception.`}</p>}
+      {n.draft && !n.approval && <>
+        <textarea className="tx-note" placeholder="Instruction for the rebuild, or the reason for an exception…" value={note} onChange={(e) => setNote(e.target.value)} />
+        <div className="tx-actions">
+          <button className="tx-btn tx-primary" disabled={!allOk || !!busy} onClick={() => approve(n)}>✓ Approve response</button>
+          <button className="tx-btn" disabled={!note.trim() || !!busy} onClick={() => generate(n, note.trim())}>{busy === n.id ? 'Rebuilding…' : '↻ Request changes & rebuild'}</button>
+          {!allOk && <button className="tx-btn" disabled={!note.trim() || !!busy} onClick={() => approve(n, note.trim())}>Approve with exception</button>}
+        </div>
+      </>}
+      {n.status === 'Approved' && <div className="tx-actions" style={{ marginTop: 12 }}><button className="tx-btn" onClick={() => { navigator.clipboard?.writeText(n.draft?.text || ''); toast('Approved reply copied'); }}>Copy reply</button><button className="tx-btn tx-primary" onClick={() => { update(n.id, (c) => log({ ...c, status: 'Submitted' }, 'Marked as submitted on the portal by the consultant')); toast('Marked as submitted'); }}>Mark as submitted</button></div>}
+      <div className="tx-evidence" style={{ marginTop: 12 }}>Helm never files on the portal. The consultant submits the approved reply.</div>
+    </div>,
+    timeline: <div className="tx-panel tx-issue"><h4>Case activity timeline</h4><div className="tx-activity" style={{ padding: 0 }}>{n.timeline.map((t, k) => <div className="tx-activity-row" key={k}><div className="tx-activity-dot">•</div><div><b>{t.text}</b><small>{new Date(t.at).toLocaleString('en-GB')}</small></div></div>)}</div></div>,
+  }[tab];
+
+  return (
+    <div className="txw">
+      <div className="tx-app">
+        <aside className="tx-sidebar">
+          <div className="tx-brand"><div className="tx-brandmark">H</div><div className="tx-brandname">helm<small>TAX CONSULTANT</small></div></div>
+          <div className="tx-workspace-label">Workspace</div>
+          <nav className="tx-nav">
+            {[['⌂', 'Overview'], ['♙', 'Clients'], ['▤', 'Documents'], ['▦', 'Tax Computation'], ['◷', 'Advance Tax'], ['✓', 'Tax Verification']].map(([i, l]) => <button key={l} onClick={() => toast(`${l} is not part of this release yet`)}><span className="tx-ico">{i}</span>{l}</button>)}
+            <button className={page !== 'approvals' ? 'tx-active' : ''} onClick={() => go('dashboard')}><span className="tx-ico">▣</span>Notice &amp; Response <span className="tx-count">{open.length}</span></button>
+            <button className={page === 'approvals' ? 'tx-active' : ''} onClick={() => go('approvals')}><span className="tx-ico">◉</span>Review &amp; Approval</button>
+            <button onClick={() => toast('Reports & Export is not part of this release yet')}><span className="tx-ico">▥</span>Reports &amp; Export</button>
+          </nav>
+          <div className="tx-side-bottom"><div className="tx-help-card"><b>Need a hand with a case?</b><p>Get guidance on evidence, deadlines and your next best action.</p><button onClick={() => go('approvals')}>Open review queue ↗</button></div>
+            <div className="tx-profile"><div className="tx-avatar">{userInitials}</div><div><b>{props.userName}</b><small>Tax Consultant</small></div><button style={{ marginLeft: 'auto', border: 0, background: 'none', color: '#8da99c', fontSize: 11 }} onClick={props.onSignOut} title="Sign out">Sign out</button></div></div>
+        </aside>
+        <main>
+          <header className="tx-topbar"><div className="tx-crumb">Helm Workspace <span style={{ padding: '0 8px', color: '#c1c9c3' }}>/</span> <strong>{crumb}</strong></div><div className="tx-top-actions"><input className="tx-search" placeholder="⌕  Search notices, clients..." value={q} onChange={(e) => { setQ(e.target.value); if (page !== 'dashboard') go('dashboard'); }} aria-label="Search notices" /><button className="tx-iconbtn" onClick={() => go('approvals')} aria-label="Review queue">♧{review.length > 0 && <i className="tx-dot"></i>}</button><button className="tx-iconbtn" onClick={props.onSignOut} aria-label="Sign out" title="Sign out">⎋</button><div className="tx-avatar" style={{ width: 32, height: 32, fontSize: 11 }}>{userInitials}</div></div></header>
+          <div className="tx-content">
+            {page === 'dashboard' && <section className="tx-page tx-active">
+              <div className="tx-pagehead"><div><div className="tx-eyebrow">Your case command centre</div><h1>Notice &amp; Response</h1><p>Every notice gets an AI-drafted reply, checked rule by rule against its section and rebuilt until it holds. You approve.</p></div><div className="tx-actions"><button className="tx-btn" onClick={() => go('approvals')}>◉ &nbsp;Review queue ({review.length})</button><button className="tx-btn tx-primary" onClick={() => setModal(true)}>＋ &nbsp;New notice</button></div></div>
+              <div className="tx-hero"><div className="tx-hero-copy"><div className="tx-hero-tag">Clarity at every stage</div><h2>Every notice deserves a well-founded response.</h2><p>Bring client records, financial evidence and the section's rules together in one controlled workspace.</p><button className="tx-hero-btn" onClick={() => go('case', deadlines[0]?.id || n?.id)}>Open the most urgent case &nbsp;→</button></div><div className="tx-hero-art"><img src="/tax/consultant.webp" alt="Consultant reviewing documents with clients" /><img src="/tax/tax-books.jpg" alt="Tax law books and income tax return" /></div></div>
+              <div className="tx-stats">{stats.map(([l, i, v, s]) => <div className="tx-stat" key={l}><div className="tx-stat-top">{l} <span className="tx-stat-icon" style={i === '!' ? { background: '#fff0ed', color: '#b84c47' } : undefined}>{i}</span></div><strong>{String(v).padStart(2, '0')}</strong><small>{s}</small></div>)}</div>
+              <div className="tx-grid-main">
+                <section className="tx-panel"><div className="tx-panel-head"><div><h3>Notice register</h3><p>Track every case from receipt to approval</p></div><button className="tx-textlink" onClick={() => setModal(true)}>Register notice →</button></div>
+                  <div className="tx-table-tools">
+                    <select className="tx-filter" value={dept} onChange={(e) => setDept(e.target.value)} aria-label="Department"><option value="">All departments</option><option>Income Tax</option><option>GST</option></select>
+                    <select className="tx-filter" value={prio} onChange={(e) => setPrio(e.target.value)} aria-label="Priority"><option value="">All priorities</option><option>Critical</option><option>High</option><option>Normal</option></select>
+                    <select className="tx-filter" value={stat} onChange={(e) => setStat(e.target.value)} aria-label="Status"><option value="">All statuses</option>{statuses.map((s) => <option key={s}>{s}</option>)}</select>
+                  </div>
+                  <div className="tx-table-wrap"><table><thead><tr><th>Client / Case ID</th><th>Department</th><th>Section</th><th>Deadline</th><th>Priority</th><th>Status</th></tr></thead><tbody>
+                    {rows.map((x, k) => <tr key={x.id} onClick={() => go('case', x.id)} style={{ cursor: 'pointer' }}><td><div className="tx-client"><div className="tx-clientmark" style={{ background: MARKS[k % 5][0], color: MARKS[k % 5][1] }}>{initials(x.client)}</div><div><b>{x.client}</b><small>{x.id}</small></div></div></td><td>{x.dept}</td><td>{x.section}</td><td className={daysLeft(x.deadline) <= 3 && !DONE.includes(x.status) ? 'tx-deadline' : ''}>{fmtDate(x.deadline)}</td><td>{pill(x.priority)}</td><td className="tx-status">{x.status}</td></tr>)}
+                    {!rows.length && <tr><td colSpan={6}>No notices match these filters.</td></tr>}
+                  </tbody></table></div>
+                </section>
+                <div className="tx-rightcol">
+                  <section className="tx-panel"><div className="tx-panel-head"><div><h3>Upcoming deadlines</h3><p>Prioritise what needs attention next</p></div></div><div className="tx-deadline-list">
+                    {deadlines.map((x) => { const d = daysLeft(x.deadline); const dt = new Date(`${x.deadline}T00:00:00`); return <div className="tx-deadline-item" key={x.id} onClick={() => go('case', x.id)} style={{ cursor: 'pointer' }}><div className="tx-datebox"><b>{dt.getDate()}</b><small>{dt.toLocaleString('en-GB', { month: 'short' })}</small></div><div className="tx-detail"><b>{x.client}</b><small>{x.dept} · {x.section}</small></div><span className="tx-days" style={d > 3 ? { color: '#a66b22' } : undefined}>{d < 0 ? `${-d} days overdue` : `${d} days`}</span></div>; })}
+                    {!deadlines.length && <p className="tx-sub">Nothing due.</p>}
+                  </div></section>
+                  <section className="tx-panel"><div className="tx-panel-head"><div><h3>Workspace activity</h3><p>Recent case events</p></div></div><div className="tx-activity">
+                    {activity.map((a, k) => <div className="tx-activity-row" key={k}><div className="tx-activity-dot">✓</div><div><b>{a.text}</b><small>{a.client} · {ago(a.at)}</small></div></div>)}
+                  </div></section>
+                </div>
+              </div>
+              <div className="tx-bottom-note"><span>✦</span><span><strong>Rules-first by design.</strong> Helm separates verified facts from AI inferences, writes missing evidence as "to be furnished", and blocks approval until every rule of the section holds. Final legal and factual decisions remain with the authorised tax professional.</span></div>
+            </section>}
+
+            {page === 'case' && n && <section className="tx-page tx-active">
+              <div className="tx-pagehead"><div><div className="tx-eyebrow">Notice investigation · {n.id}</div><h1>{n.client}</h1><p>{n.dept} · Notice under Section {n.section} · {n.period}</p></div><div className="tx-actions"><button className="tx-btn" onClick={() => go('dashboard')}>← Back to register</button><button className="tx-btn tx-primary" disabled={!!busy} onClick={() => { setTab('draft'); generate(n); }}>{busy === n.id ? 'Drafting…' : n.draft ? '↻ Rebuild AI draft' : '✦ Generate AI draft'}</button></div></div>
+              <div className="tx-case-hero"><div>{pill(n.priority)}<h3 className="tx-case-title">{n.title}</h3><div className="tx-sub">Notice received {n.received} · {n.din ? `DIN ${n.din}` : 'DIN not captured'}</div><div className="tx-case-meta"><span>Response deadline<b>{fmtDate(n.deadline)}</b></span><span>Assigned CA<b>{n.assignedCA}</b></span><span>Case status<b>{n.status}</b></span><span>Rule check<b>{n.draft ? `${n.draft.checks.filter((c) => c.ok).length}/${n.draft.checks.length} matched` : 'No draft yet'}</b></span></div></div><div style={{ textAlign: 'right' }}><div className="tx-sub">TIME REMAINING</div><div className="tx-countdown" style={{ color: daysLeft(n.deadline) <= 3 ? '#b84c47' : '#a66b22' }}>{daysLeft(n.deadline) < 0 ? 'Overdue' : `${String(daysLeft(n.deadline)).padStart(2, '0')} days`}</div><div className="tx-sub">Deadline requires verification</div></div></div>
+              <div className="tx-tabs" role="tablist">{TABS.map(([id, l]) => <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'tx-active' : ''} onClick={() => setTab(id)}>{l}</button>)}</div>
+              {caseTab}
+            </section>}
+
+            {page === 'approvals' && <section className="tx-page tx-active">
+              <div className="tx-pagehead"><div><div className="tx-eyebrow">Professional oversight</div><h1>Review &amp; Approval</h1><p>Drafts that match every rule wait here for your approval. Drafts that could not be fixed by rebuilding need your input.</p></div></div>
+              <div className="tx-panel"><div className="tx-table-wrap"><table><thead><tr><th>Client / Case ID</th><th>Section</th><th>Rule check</th><th>Attempts</th><th>Deadline</th><th>Status</th><th></th></tr></thead><tbody>
+                {review.map((x) => <tr key={x.id}><td><div className="tx-client"><div className="tx-clientmark">{initials(x.client)}</div><div><b>{x.client}</b><small>{x.id}</small></div></div></td><td>{x.dept} · {x.section}</td><td>{x.draft ? `${x.draft.checks.filter((c) => c.ok).length}/${x.draft.checks.length}` : '—'}</td><td>{x.draft?.attempts.length || 0}</td><td>{fmtDate(x.deadline)}</td><td><span className={`tx-pill ${x.status === 'Pending approval' ? 'tx-normal' : 'tx-high'}`}>{x.status}</span></td><td><button className="tx-btn tx-primary" onClick={() => go('case', x.id, x.status === 'Pending approval' ? 'approval' : 'draft')}>Review →</button></td></tr>)}
+                {!review.length && <tr><td colSpan={7}>Nothing waiting. Generate a draft from any notice to start.</td></tr>}
+              </tbody></table></div></div>
+            </section>}
+          </div>
+        </main>
+      </div>
+      <nav className="tx-mobile-nav"><button className={page === 'dashboard' ? 'tx-active' : ''} onClick={() => go('dashboard')}><span>▣</span>Notices</button><button className={page === 'case' ? 'tx-active' : ''} onClick={() => go('case', n?.id)}><span>⌕</span>Investigate</button><button className={page === 'approvals' ? 'tx-active' : ''} onClick={() => go('approvals')}><span>◉</span>Approval</button><button onClick={() => setModal(true)}><span>＋</span>New</button><button onClick={props.onSignOut}><span>⎋</span>Sign out</button></nav>
+      <div className={`tx-overlay${modal ? ' tx-show' : ''}`} onClick={(e) => { if (e.target === e.currentTarget) setModal(false); }}>
+        <form className="tx-modal" onSubmit={(e) => { e.preventDefault(); register(e.currentTarget); }}>
+          <h3>Register a new notice</h3><p>Upload the original notice and capture what the rule check needs.</p>
+          <div className="tx-drop">＋<br /><b style={{ fontSize: 12 }}>Choose a notice file</b><br /><small style={{ fontSize: 10 }}>PDF, scanned PDF or image</small><br /><input type="file" name="file" accept=".pdf,image/*" /></div>
+          <div className="tx-form">
+            <label>Client<input name="client" required /></label>
+            <label>Notice type<select name="pack">{Object.entries(PACKS).map(([k, p]) => <option key={k} value={k}>{k.split('|')[0]} · Section {p.key}</option>)}</select></label>
+            <label>DIN / reference<input name="din" placeholder="As printed on the notice" /></label>
+            <label>AY / tax period<input name="period" required placeholder="AY 2025-26 or FY 2023-24" /></label>
+            <label>Response deadline<input name="deadline" type="date" required /></label>
+            <label>Priority<select name="priority" defaultValue="Normal"><option>Critical</option><option>High</option><option>Normal</option></select></label>
+            <label className="tx-wide">Subject<input name="title" placeholder="What the notice is about" /></label>
+            <label className="tx-wide">Points raised (one per line)<textarea name="issues" rows={3} required /></label>
+          </div>
+          <div className="tx-modal-actions"><button type="button" className="tx-btn" onClick={() => setModal(false)}>Cancel</button><button className="tx-btn tx-primary">Continue →</button></div>
+        </form>
+      </div>
+      <div className="tx-toast" style={{ opacity: toastMsg ? 1 : 0 }} role="status">{toastMsg}</div>
+    </div>
+  );
+}
