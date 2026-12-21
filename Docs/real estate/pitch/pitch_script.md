@@ -2,11 +2,12 @@
 
 | File | What it is |
 |---|---|
-| `Helm_demo_2min.mp4` | 1:55 demo, 1920×1080 H.264, silent track. It's a real screen recording of the working app, with captions on screen. |
+| `Helm_demo_2min.mp4` | 1:56 demo, 1920×1080 H.264, silent track. It's a real screen recording of the working app, which is shown unmodified (the full-page AI workspace). The captions and step list sit in a side panel next to it. |
 | `Helm_pitch_deck.pptx` | 15 slides in the requested order. The demo is embedded on slide 7, and each slide has a speaker script in its notes. |
 | `src/` | The scripts that produced both files (Playwright recording + pptxgenjs deck). |
 
-Honest labels already in the video:
+What is real and what is simulated (both are labelled in the video):
+- **Real:** the HelmUI screens with no UI changes, the backend, the database, the live AI model, workflows A1/A5, the guardrails, Approve/Decline and the audit trail
 - sample client data
 - live Helm app and live AI model
 - Telegram is a **simulated** local Bot API, so nothing reached real Telegram

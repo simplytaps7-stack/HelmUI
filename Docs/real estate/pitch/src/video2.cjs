@@ -6,10 +6,10 @@ const LOG = []; let t0 = 0; const mark = (s) => { const t = ((Date.now() - t0) /
 
 // ---------- overlays (pointer-events:none so the real UI stays clickable) ----------
 const OVERLAY_CSS = `
-#dv-cap{position:fixed;left:400px;right:600px;bottom:22px;z-index:99990;pointer-events:none;background:rgba(32,18,60,.94);color:#fff;font:600 22px/1.35 'Inter',system-ui;padding:14px 20px;border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.28);transition:opacity .3s}
+#dv-cap{position:fixed;right:22px;top:430px;width:430px;z-index:99990;pointer-events:none;background:rgba(32,18,60,.94);color:#fff;font:600 22px/1.35 'Inter',system-ui;padding:14px 20px;border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.28);transition:opacity .3s}
 #dv-cap small{display:block;font:500 13px system-ui;opacity:.75;margin-top:6px}
 #dv-cap b.k{display:inline-block;background:#C9A7F2;color:#20123C;border-radius:8px;padding:1px 9px;margin-right:8px;font-size:17px;vertical-align:2px}
-#dv-steps{position:fixed;top:80px;left:420px;z-index:99990;pointer-events:none;display:flex;gap:6px;font:700 19px system-ui}
+#dv-steps{position:fixed;top:84px;right:22px;width:430px;z-index:99990;pointer-events:none;display:flex;flex-direction:column;gap:6px;background:rgba(252,250,252,.96);padding:12px;border-radius:16px;box-shadow:0 8px 28px rgba(0,0,0,.14);font:700 19px system-ui}
 #dv-steps span{padding:7px 13px;border-radius:999px;background:#EEE7F5;color:#6B5A7A;border:1px solid #DCCDE6;transition:all .25s}
 #dv-steps span.on{background:#20123C;color:#fff;border-color:#20123C;transform:scale(1.08)}
 #dv-steps span.done{background:#D9F2E3;color:#1D6B3F;border-color:#A9DDBF}
@@ -33,8 +33,6 @@ const OVERLAY_CSS = `
 #dv-slide .card span{font:500 19px/1.4 system-ui;color:#E4D9F3}
 #dv-slide .foot{position:absolute;left:150px;bottom:40px;font:500 16px system-ui;color:#BFAAD8}
 #dv-slide .big{font:800 54px system-ui;color:#fff}
-.re21 .ai-dock{width:600px !important;height:900px !important;max-height:none !important;bottom:20px !important;right:20px !important}
-.re21 .ai-dock *{font-size:15px}
 `;
 const PHASES = ['Received', 'Understand', 'Check', 'Prepare', 'Ask', 'Execute'];
 async function install(p) {
@@ -95,9 +93,9 @@ const W = (p, ms) => p.waitForTimeout(ms);
   await cap(p, '<b class="k">1 · Received</b> Helm creates the lead from Telegram and confirms the opt-in, with an AI disclosure.');
   await W(p, 3800);
   // 4 · understand/check/prepare/ask in chat
-  await p.click('.ai-fab'); await W(p, 700);
+  await p.getByText('AI workspace').first().click(); await W(p, 900);
   await cap(p, '<b class="k">Trigger</b> The broker adds the details in chat and runs the intake workflow (A1).');
-  await p.locator('.ai-dock textarea').pressSequentially('run A1 for new Telegram lead: Huda Qasim, +971 54 902 1166, 2BR Dubai Marina, budget 2.5M, moving in March', { delay: 14 });
+  await p.locator('textarea').first().pressSequentially('run A1 for new Telegram lead: Huda Qasim, +971 54 902 1166, 2BR Dubai Marina, budget 2.5M, moving in March', { delay: 14 });
   await W(p, 300); await p.keyboard.press('Enter'); mark('A1 sent');
   const card = p.locator('[data-testid="workflow-run-card"]').last();
   await phase(p, 1); await cap(p, '<b class="k">2 · Understand</b> Matches the Telegram lead, adds the phone and needs, qualifies and scores it.');
@@ -115,22 +113,22 @@ const W = (p, ms) => p.waitForTimeout(ms);
   // 5 · lead to deal: viewing
   await p.evaluate(() => { document.getElementById('dv-steps').style.opacity = 0; });
   await cap(p, '<b class="k">Lead → Deal</b> Next step in one line: book the viewing (A5). The lead moves to the "viewing" stage.');
-  await p.locator('.ai-dock textarea').pressSequentially('run A5 for Huda Qasim', { delay: 20 }); await p.keyboard.press('Enter');
+  await p.locator('textarea').first().pressSequentially('run A5 for Huda Qasim', { delay: 20 }); await p.keyboard.press('Enter');
   await W(p, 5200); mark('A5');
   // 6 · limits: decline + STOP
   await phase(p, 4); await cap(p, '<b class="k">Limit</b> A second lead. The broker declines this draft, and nothing is sent to the client.');
-  await p.locator('.ai-dock textarea').pressSequentially('run A1 for new email lead: Omar Khan, omar.k@example.com, villa in Arabian Ranches, budget 6M', { delay: 12 }); await p.keyboard.press('Enter');
+  await p.locator('textarea').first().pressSequentially('run A1 for new email lead: Omar Khan, omar.k@example.com, villa in Arabian Ranches, budget 6M', { delay: 12 }); await p.keyboard.press('Enter');
   const ask2 = p.locator('[data-testid="ask-approval"]').last();
   for (let i = 0; i < 40; i++) { if ((await p.locator('[data-testid="ask-approval"]').count()) >= 1 && /Omar/.test(await ask2.innerText().catch(() => ''))) break; await W(p, 250); }
   await ask2.scrollIntoViewIfNeeded(); await W(p, 2200); await ask2.getByRole('button', { name: 'Decline' }).click(); mark('declined');
   await W(p, 3000);
   await cap(p, '<b class="k">Limit</b> The client replies STOP on Telegram. Helm opts them out and blocks every future automated message.');
   await p.evaluate(() => window.__client('STOP')); await hook(n + 1, 'STOP'); await W(p, 1200);
-  await p.locator('.ai-dock textarea').pressSequentially('show audit trail for Huda Qasim', { delay: 18 }); await p.keyboard.press('Enter');
+  await p.locator('textarea').first().pressSequentially('show audit trail for Huda Qasim', { delay: 18 }); await p.keyboard.press('Enter');
   await W(p, 4200); mark('audit');
   await p.evaluate(() => { document.getElementById('dv-steps').style.opacity = 0; });
   await cap(p, '<b class="k">Audit</b> Every step is logged: who acted (AI or human), what was checked, what was sent.'); await W(p, 3500);
-  await p.locator('.ai-dock-mini[title=Close]').click({ timeout: 3000 }).catch(() => {}); await phone(p, false); await p.reload(); await install(p); await p.getByText('Leads & Clients').first().click(); await W(p, 600);
+  await phone(p, false); await p.reload(); await install(p); await p.getByText('Leads & Clients').first().click(); await W(p, 600);
   await cap(p, '<b class="k">Result</b> The pipeline updates on its own: Huda is at viewing and opted out; Omar is waiting with nothing sent.'); mark('leads'); await W(p, 5500);
   // 7 · security + evidence slides
   await slide(p, `<h2>Security & trust: how it keeps you safe</h2><div class="grid">
