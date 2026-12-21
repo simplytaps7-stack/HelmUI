@@ -6,7 +6,7 @@ export type Evidence = { doc: string; issue: string; availability: 'Available' |
 export type Check = { id: string; label: string; ok: boolean; fix: string };
 export type Attempt = { n: number; at: string; source: string; failed: string[] };
 export type Notice = {
-  id: string; client: string; dept: 'Income Tax' | 'GST'; section: string; title: string;
+  id: string; ref?: string; client: string; dept: 'Income Tax' | 'GST'; section: string; title: string;
   received: string; deadline: string; priority: 'Critical' | 'High' | 'Normal'; status: string;
   din?: string; period: string; assignedCA: string;
   issues: Issue[]; evidence: Evidence[]; reconcile: { particular: string; amount: string; result: string }[];

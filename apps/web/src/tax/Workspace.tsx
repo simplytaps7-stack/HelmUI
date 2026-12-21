@@ -1,11 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { checkDraft, draftUntilValid, packFor, PACKS, type Notice } from './rules';
 import { SEED } from './seed';
+import { api, ApiClientError } from '../api';
 import './tax-workspace.css';
 
-// shortcut: cases live in this browser's localStorage, move to a tax notices API when the backend step lands.
+// Cases are stored by the API (/v1/tax/notices). Older builds kept them in this browser under KEY; they are moved to the account once.
 const KEY = 'helm:tax:notices';
-const load = (): Notice[] => { try { const v = JSON.parse(localStorage.getItem(KEY) || ''); if (Array.isArray(v)) return v; } catch {} return SEED; };
+const localCases = (): Notice[] => { try { const v = JSON.parse(localStorage.getItem(KEY) || ''); return Array.isArray(v) ? v : []; } catch { return []; } };
+const toCreate = (x: Notice) => ({
+  ref: x.ref || x.id, client: x.client, dept: x.dept, section: x.section, title: x.title, din: x.din || null, period: x.period, received: x.received,
+  deadline: x.deadline, priority: x.priority, status: x.status, assignedCA: x.assignedCA, issues: x.issues, evidence: x.evidence, reconcile: x.reconcile,
+  draft: x.draft || null, approval: x.approval || null, timeline: [...x.timeline].slice(0, 200).reverse(),
+});
 
 type Page = 'dashboard' | 'case' | 'approvals';
 type Tab = 'overview' | 'issues' | 'evidence' | 'reconcile' | 'legal' | 'draft' | 'approval' | 'timeline';
@@ -20,9 +26,11 @@ const ago = (iso: string) => { const m = Math.max(1, Math.round((Date.now() - ne
 const initials = (s: string) => s.split(/\s+/).filter((w) => /^[A-Za-z]/.test(w)).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 
 export default function TaxWorkspace(props: { userName: string; onSignOut: () => void }) {
-  const [notices, setNotices] = useState(load as () => Notice[]);
+  const [notices, setNotices] = useState([] as Notice[]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [page, setPage] = useState("dashboard" as Page);
-  const [caseId, setCaseId] = useState(notices[0]?.id || '');
+  const [caseId, setCaseId] = useState('');
   const [tab, setTab] = useState("overview" as Tab);
   const [dept, setDept] = useState(''); const [prio, setPrio] = useState(''); const [stat, setStat] = useState(''); const [q, setQ] = useState('');
   const [modal, setModal] = useState(false);
@@ -30,14 +38,41 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
   const [note, setNote] = useState('');
   const [toastMsg, setToastMsg] = useState('');
   const timer = useRef(0);
+  const saveTimer = useRef(0);
+  const pendingEvent = useRef('');
 
-  useEffect(() => { localStorage.setItem(KEY, JSON.stringify(notices)); }, [notices]);
+  const reload = async (): Promise<Notice[]> => { const r = (await api.get('/v1/tax/notices')) as { notices: Notice[] }; setNotices(r.notices); return r.notices; };
+  const importCases = async (list: Notice[]) => { for (const x of list) await api.post('/v1/tax/notices', toCreate(x)); return reload(); };
+  useEffect(() => {
+    (async () => {
+      try {
+        const list = await reload();
+        const local = localCases();
+        if (!list.length && local.length) {
+          await importCases(local);
+          localStorage.removeItem(KEY); // only after every case reached the server
+          toast(`Moved ${local.length} case(s) from this browser to your account`);
+        }
+      } catch (e: any) { setLoadError(e?.message || 'Could not load notices'); }
+      finally { setLoading(false); }
+    })();
+  }, []);
   useEffect(() => { document.title = 'Helm — Notice & Response'; }, []);
 
   const toast = (m: string) => { setToastMsg(m); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setToastMsg(''), 2600); };
   const n = notices.find((x) => x.id === caseId) || notices[0];
-  const update = (id: string, fn: (x: Notice) => Notice) => setNotices((all) => all.map((x) => (x.id === id ? fn(x) : x)));
-  const log = (x: Notice, text: string): Notice => ({ ...x, timeline: [{ at: new Date().toISOString(), text }, ...x.timeline] });
+  // Every change goes to the API; the server's copy replaces ours, so the screen never shows unsaved state as saved.
+  async function save(id: string, patch: Record<string, unknown>, event?: string, apply = true) {
+    try {
+      const r = (await api.patch(`/v1/tax/notices/${id}`, event ? { ...patch, event } : patch)) as { notice: Notice };
+      if (apply) setNotices((all) => all.map((x) => (x.id === id ? r.notice : x)));
+      return r.notice as Notice;
+    } catch (e: any) {
+      toast(`Not saved: ${e?.message || 'server unavailable'} — reloading`);
+      reload().catch(() => {});
+      throw e;
+    }
+  }
   const go = (p: Page, id?: string, t: Tab = 'overview') => { if (id) setCaseId(id); setPage(p); setTab(t); setNote(''); window.scrollTo({ top: 0, behavior: 'smooth' }); };
 
   const open = notices.filter((x) => !DONE.includes(x.status));
@@ -49,7 +84,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
     ['Pending approval', '◉', notices.filter((x) => x.status === 'Pending approval').length, 'Draft matches every rule'],
     ['Approved', '✓', notices.filter((x) => DONE.includes(x.status)).length, 'Approved or submitted'],
   ] as const;
-  const rows = notices.filter((x) => (!dept || x.dept === dept) && (!prio || x.priority === prio) && (!stat || x.status === stat) && (!q || `${x.client} ${x.id} ${x.section} ${x.dept} ${x.status}`.toLowerCase().includes(q.toLowerCase())));
+  const rows = notices.filter((x) => (!dept || x.dept === dept) && (!prio || x.priority === prio) && (!stat || x.status === stat) && (!q || `${x.client} ${x.ref || x.id} ${x.section} ${x.dept} ${x.status}`.toLowerCase().includes(q.toLowerCase())));
   const statuses = useMemo(() => [...new Set(notices.map((x) => x.status))], [notices]);
   const deadlines = [...open].sort((a, b) => a.deadline.localeCompare(b.deadline)).slice(0, 3);
   const activity = notices.flatMap((x) => x.timeline.map((t) => ({ ...t, client: x.client }))).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 3);
@@ -57,53 +92,62 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
 
   async function generate(x: Notice, instruction = '') {
     setBusy(x.id);
-    update(x.id, (c) => log({ ...c, status: 'Drafting' }, instruction ? `Consultant asked for a rebuild: ${instruction}` : 'AI drafting started'));
     try {
+      await save(x.id, { status: 'Drafting' }, instruction ? `Consultant asked for a rebuild: ${instruction}` : 'AI drafting started');
       const draft = await draftUntilValid(x, instruction);
       const ok = draft.checks.every((c) => c.ok);
       const tries = draft.attempts.length - (x.draft?.attempts.length || 0);
-      update(x.id, (c) => log({ ...c, draft, approval: undefined, status: ok ? 'Pending approval' : 'Needs consultant input' },
-        ok ? `Draft matches all ${draft.checks.length} rules after ${tries} attempt(s) — sent for CA approval` : `Draft still fails ${draft.checks.filter((k) => !k.ok).length} rule(s) after ${tries} attempt(s) — consultant input needed`));
+      await save(x.id, { draft, approval: null, status: ok ? 'Pending approval' : 'Needs consultant input' },
+        ok ? `Draft matches all ${draft.checks.length} rules after ${tries} attempt(s) — sent for CA approval` : `Draft still fails ${draft.checks.filter((k) => !k.ok).length} rule(s) after ${tries} attempt(s) — consultant input needed`);
       toast(ok ? 'Draft matches every rule — ready for your approval' : 'Some rules need your input — see the rule check');
       setTab('draft');
     } catch (e: any) {
-      update(x.id, (c) => log({ ...c, status: 'Investigation' }, `Drafting failed: ${e?.message || e}`));
+      if (e instanceof ApiClientError) return; // save() already told the user and reloaded
+      await save(x.id, { status: 'Investigation' }, `Drafting failed: ${e?.message || e}`).catch(() => {});
       toast('Drafting failed — try again');
     } finally { setBusy(''); setNote(''); }
   }
 
   function editDraft(x: Notice, text: string) {
-    update(x.id, (c) => {
-      const checks = checkDraft(text, c);
-      const ok = checks.every((k) => k.ok);
-      const next = { ...c, draft: { ...c.draft!, text, checks }, status: ok ? 'Pending approval' : 'Needs consultant input' };
-      // Any change after approval invalidates it.
-      return c.approval ? log({ ...next, approval: undefined }, 'Draft edited after approval — approval withdrawn') : next;
-    });
+    const checks = checkDraft(text, x);
+    const next: Notice = { ...x, draft: { ...x.draft!, text, checks }, status: checks.every((k) => k.ok) ? 'Pending approval' : 'Needs consultant input', approval: undefined };
+    // Any change after approval invalidates it.
+    if (x.approval) { pendingEvent.current = 'Draft edited after approval — approval withdrawn'; next.timeline = [{ at: new Date().toISOString(), text: pendingEvent.current }, ...x.timeline]; }
+    setNotices((all) => all.map((c) => (c.id === x.id ? next : c)));
+    // Typing is saved after a short pause; the reply is not applied so it cannot overwrite newer keystrokes.
+    window.clearTimeout(saveTimer.current);
+    saveTimer.current = window.setTimeout(() => {
+      const ev = pendingEvent.current; pendingEvent.current = '';
+      save(x.id, { draft: next.draft, status: next.status, approval: null }, ev || undefined, false).catch(() => {});
+    }, 700);
   }
 
-  function approve(x: Notice, exception = '') {
-    update(x.id, (c) => log({ ...c, status: 'Approved', approval: { by: props.userName, at: new Date().toISOString(), exception: exception || undefined } }, exception ? `Approved with recorded exception: ${exception}` : `Approved by ${props.userName}`));
+  async function approve(x: Notice, exception = '') {
+    const approval = { by: props.userName, at: new Date().toISOString(), ...(exception ? { exception } : {}) };
+    await save(x.id, { status: 'Approved', approval }, exception ? `Approved with recorded exception: ${exception}` : `Approved by ${props.userName}`).catch(() => {});
     setNote(''); toast('Response approved');
   }
 
-  function register(form: HTMLFormElement) {
+  async function register(form: HTMLFormElement) {
     const f = new FormData(form);
     const [d, section] = String(f.get('pack')).split('|');
     const file = (f.get('file') as File | null)?.name;
     const asks = String(f.get('issues') || '').split('\n').map((s) => s.trim()).filter(Boolean);
     if (!file) { toast('Choose a notice file first'); return; }
     if (!asks.length) { toast('Add at least one point the notice raises'); return; }
-    const id = `NTC-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`;
+    const ref = `NTC-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`;
     const x: Notice = {
-      id, client: String(f.get('client')).trim(), dept: d as Notice['dept'], section, title: String(f.get('title')).trim() || `Notice under Section ${section}`,
+      id: ref, ref, client: String(f.get('client')).trim(), dept: d as Notice['dept'], section, title: String(f.get('title')).trim() || `Notice under Section ${section}`,
       received: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }), deadline: String(f.get('deadline')), priority: f.get('priority') as Notice['priority'],
       status: 'Investigation', din: String(f.get('din')).trim() || undefined, period: String(f.get('period')).trim(), assignedCA: props.userName,
       issues: asks.map((ask) => ({ ask, action: 'Explanation to be confirmed from client records', status: 'Not started' })),
       evidence: [{ doc: `Original notice (${file})`, issue: 'All', availability: 'Available', verification: 'Uploaded' }], reconcile: [],
       timeline: [{ at: new Date().toISOString(), text: 'Notice registered' }],
     };
-    setNotices((all) => [x, ...all]); setModal(false); go('case', id); toast('Notice registered — generate the AI draft when ready');
+    try {
+      const r = (await api.post('/v1/tax/notices', toCreate(x))) as { notice: Notice };
+      setNotices((all) => [r.notice, ...all]); setModal(false); go('case', r.notice.id); toast('Notice registered — generate the AI draft when ready');
+    } catch (e: any) { toast(`Not registered: ${e?.message || 'server unavailable'}`); }
   }
 
   const pill = (p: string) => <span className={`tx-pill tx-${p.toLowerCase()}`}>{p}</span>;
@@ -147,7 +191,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
           {!allOk && <button className="tx-btn" disabled={!note.trim() || !!busy} onClick={() => approve(n, note.trim())}>Approve with exception</button>}
         </div>
       </>}
-      {n.status === 'Approved' && <div className="tx-actions" style={{ marginTop: 12 }}><button className="tx-btn" onClick={() => { navigator.clipboard?.writeText(n.draft?.text || ''); toast('Approved reply copied'); }}>Copy reply</button><button className="tx-btn tx-primary" onClick={() => { update(n.id, (c) => log({ ...c, status: 'Submitted' }, 'Marked as submitted on the portal by the consultant')); toast('Marked as submitted'); }}>Mark as submitted</button></div>}
+      {n.status === 'Approved' && <div className="tx-actions" style={{ marginTop: 12 }}><button className="tx-btn" onClick={() => { navigator.clipboard?.writeText(n.draft?.text || ''); toast('Approved reply copied'); }}>Copy reply</button><button className="tx-btn tx-primary" onClick={() => { save(n.id, { status: 'Submitted' }, 'Marked as submitted on the portal by the consultant').then(() => toast('Marked as submitted')).catch(() => {}); }}>Mark as submitted</button></div>}
       <div className="tx-evidence" style={{ marginTop: 12 }}>Helm never files on the portal. The consultant submits the approved reply.</div>
     </div>,
     timeline: <div className="tx-panel tx-issue"><h4>Case activity timeline</h4><div className="tx-activity" style={{ padding: 0 }}>{n.timeline.map((t, k) => <div className="tx-activity-row" key={k}><div className="tx-activity-dot">•</div><div><b>{t.text}</b><small>{new Date(t.at).toLocaleString('en-GB')}</small></div></div>)}</div></div>,
@@ -183,8 +227,8 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
                     <select className="tx-filter" value={stat} onChange={(e) => setStat(e.target.value)} aria-label="Status"><option value="">All statuses</option>{statuses.map((s) => <option key={s}>{s}</option>)}</select>
                   </div>
                   <div className="tx-table-wrap"><table><thead><tr><th>Client / Case ID</th><th>Department</th><th>Section</th><th>Deadline</th><th>Priority</th><th>Status</th></tr></thead><tbody>
-                    {rows.map((x, k) => <tr key={x.id} onClick={() => go('case', x.id)} style={{ cursor: 'pointer' }}><td><div className="tx-client"><div className="tx-clientmark" style={{ background: MARKS[k % 5][0], color: MARKS[k % 5][1] }}>{initials(x.client)}</div><div><b>{x.client}</b><small>{x.id}</small></div></div></td><td>{x.dept}</td><td>{x.section}</td><td className={daysLeft(x.deadline) <= 3 && !DONE.includes(x.status) ? 'tx-deadline' : ''}>{fmtDate(x.deadline)}</td><td>{pill(x.priority)}</td><td className="tx-status">{x.status}</td></tr>)}
-                    {!rows.length && <tr><td colSpan={6}>No notices match these filters.</td></tr>}
+                    {rows.map((x, k) => <tr key={x.id} onClick={() => go('case', x.id)} style={{ cursor: 'pointer' }}><td><div className="tx-client"><div className="tx-clientmark" style={{ background: MARKS[k % 5][0], color: MARKS[k % 5][1] }}>{initials(x.client)}</div><div><b>{x.client}</b><small>{x.ref || x.id}</small></div></div></td><td>{x.dept}</td><td>{x.section}</td><td className={daysLeft(x.deadline) <= 3 && !DONE.includes(x.status) ? 'tx-deadline' : ''}>{fmtDate(x.deadline)}</td><td>{pill(x.priority)}</td><td className="tx-status">{x.status}</td></tr>)}
+                    {!rows.length && <tr><td colSpan={6}>{loading ? 'Loading notices…' : loadError ? `Could not load notices: ${loadError}` : notices.length ? 'No notices match these filters.' : <>No notices yet. Register one, or <button className="tx-textlink" onClick={() => importCases(SEED).then(() => toast('Sample cases loaded')).catch((e) => toast(`Not loaded: ${e?.message || e}`))}>load the 5 sample cases</button>.</>}</td></tr>}
                   </tbody></table></div>
                 </section>
                 <div className="tx-rightcol">
@@ -201,7 +245,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
             </section>}
 
             {page === 'case' && n && <section className="tx-page tx-active">
-              <div className="tx-pagehead"><div><div className="tx-eyebrow">Notice investigation · {n.id}</div><h1>{n.client}</h1><p>{n.dept} · Notice under Section {n.section} · {n.period}</p></div><div className="tx-actions"><button className="tx-btn" onClick={() => go('dashboard')}>← Back to register</button><button className="tx-btn tx-primary" disabled={!!busy} onClick={() => { setTab('draft'); generate(n); }}>{busy === n.id ? 'Drafting…' : n.draft ? '↻ Rebuild AI draft' : '✦ Generate AI draft'}</button></div></div>
+              <div className="tx-pagehead"><div><div className="tx-eyebrow">Notice investigation · {n.ref || n.id}</div><h1>{n.client}</h1><p>{n.dept} · Notice under Section {n.section} · {n.period}</p></div><div className="tx-actions"><button className="tx-btn" onClick={() => go('dashboard')}>← Back to register</button><button className="tx-btn tx-primary" disabled={!!busy} onClick={() => { setTab('draft'); generate(n); }}>{busy === n.id ? 'Drafting…' : n.draft ? '↻ Rebuild AI draft' : '✦ Generate AI draft'}</button></div></div>
               <div className="tx-case-hero"><div>{pill(n.priority)}<h3 className="tx-case-title">{n.title}</h3><div className="tx-sub">Notice received {n.received} · {n.din ? `DIN ${n.din}` : 'DIN not captured'}</div><div className="tx-case-meta"><span>Response deadline<b>{fmtDate(n.deadline)}</b></span><span>Assigned CA<b>{n.assignedCA}</b></span><span>Case status<b>{n.status}</b></span><span>Rule check<b>{n.draft ? `${n.draft.checks.filter((c) => c.ok).length}/${n.draft.checks.length} matched` : 'No draft yet'}</b></span></div></div><div style={{ textAlign: 'right' }}><div className="tx-sub">TIME REMAINING</div><div className="tx-countdown" style={{ color: daysLeft(n.deadline) <= 3 ? '#b84c47' : '#a66b22' }}>{daysLeft(n.deadline) < 0 ? 'Overdue' : `${String(daysLeft(n.deadline)).padStart(2, '0')} days`}</div><div className="tx-sub">Deadline requires verification</div></div></div>
               <div className="tx-tabs" role="tablist">{TABS.map(([id, l]) => <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'tx-active' : ''} onClick={() => setTab(id)}>{l}</button>)}</div>
               {caseTab}
@@ -210,7 +254,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
             {page === 'approvals' && <section className="tx-page tx-active">
               <div className="tx-pagehead"><div><div className="tx-eyebrow">Professional oversight</div><h1>Review &amp; Approval</h1><p>Drafts that match every rule wait here for your approval. Drafts that could not be fixed by rebuilding need your input.</p></div></div>
               <div className="tx-panel"><div className="tx-table-wrap"><table><thead><tr><th>Client / Case ID</th><th>Section</th><th>Rule check</th><th>Attempts</th><th>Deadline</th><th>Status</th><th></th></tr></thead><tbody>
-                {review.map((x) => <tr key={x.id}><td><div className="tx-client"><div className="tx-clientmark">{initials(x.client)}</div><div><b>{x.client}</b><small>{x.id}</small></div></div></td><td>{x.dept} · {x.section}</td><td>{x.draft ? `${x.draft.checks.filter((c) => c.ok).length}/${x.draft.checks.length}` : '—'}</td><td>{x.draft?.attempts.length || 0}</td><td>{fmtDate(x.deadline)}</td><td><span className={`tx-pill ${x.status === 'Pending approval' ? 'tx-normal' : 'tx-high'}`}>{x.status}</span></td><td><button className="tx-btn tx-primary" onClick={() => go('case', x.id, x.status === 'Pending approval' ? 'approval' : 'draft')}>Review →</button></td></tr>)}
+                {review.map((x) => <tr key={x.id}><td><div className="tx-client"><div className="tx-clientmark">{initials(x.client)}</div><div><b>{x.client}</b><small>{x.ref || x.id}</small></div></div></td><td>{x.dept} · {x.section}</td><td>{x.draft ? `${x.draft.checks.filter((c) => c.ok).length}/${x.draft.checks.length}` : '—'}</td><td>{x.draft?.attempts.length || 0}</td><td>{fmtDate(x.deadline)}</td><td><span className={`tx-pill ${x.status === 'Pending approval' ? 'tx-normal' : 'tx-high'}`}>{x.status}</span></td><td><button className="tx-btn tx-primary" onClick={() => go('case', x.id, x.status === 'Pending approval' ? 'approval' : 'draft')}>Review →</button></td></tr>)}
                 {!review.length && <tr><td colSpan={7}>Nothing waiting. Generate a draft from any notice to start.</td></tr>}
               </tbody></table></div></div>
             </section>}
