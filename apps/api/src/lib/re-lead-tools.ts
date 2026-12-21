@@ -60,6 +60,14 @@ export async function leadCapture(userId: string, input: unknown) {
     return { duplicate: true, lead: leadDto(dup, userId) };
   }
   const interest = b.interest ?? parsed?.interest ?? "";
+  // A client who started on Telegram has only a name: the broker's details in chat complete that lead instead of duplicating it.
+  const name = (b.name || parsed?.name || "").trim();
+  const [tg] = name ? await getDb().select().from(reLeads).where(and(eq(reLeads.userId, userId), sql`lower(${reLeads.name}) = lower(${name})`, sql`${reLeads.telegramChatId} is not null`, eq(reLeads.phone, ""), eq(reLeads.email, ""))).limit(1) : [];
+  if (tg) {
+    const row = await updateLead(actor, tg.id, { ...(phone ? { phone } : {}), ...(validEmail ? { email: validEmail } : {}), ...(interest ? { interest } : {}), ...(b.budget ? { budget: b.budget } : {}) } as any, "ai");
+    await logLead(userId, tg.id, `Details added · ${tg.name}`, "Matched the Telegram lead by name; contact details and requirements filled in", { tool: "lead_capture" });
+    return { duplicate: true, lead: leadDto(row, userId) };
+  }
   const row = await createLead(actor, { name: b.name || parsed?.name || "Unknown lead", email: validEmail, phone, interest, budget: b.budget ?? "", source: b.source ?? parsed?.source ?? "chat",
     notes: (b.message ?? parsed?.message ?? "").slice(0, 5000) }, "ai");
   const enriched = await leadEnrich(userId, { leadId: row.id });
@@ -216,7 +224,8 @@ export async function leadSendMessage(userId: string, input: unknown, idempotenc
   const [prior] = await getDb().select().from(actions).where(and(eq(actions.id, actionId), eq(actions.userId, userId))).limit(1);
   if (prior && prior.status !== "executing") return { status: mapActionStatus(prior.status, prior.result), channel: b.channel, actionId, result: prior.result, duplicatePrevented: true, guardrails: [] };
   const guardrails = await sendGuardrails(lead, b.channel, new Date(), opts.reply ? "reply" : "proactive");
-  if ((await getLeadSettings(lead.userId)).askBeforeSend) guardrails.push(await sendApproved(userId, idempotencyKey) ? { check: "owner_approval", pass: true, detail: "Approved by the owner in chat" } as any : { check: "owner_approval", pass: false, detail: "Approval mode is on: this message waits for your OK. Run the lead's workflow (e.g. run A1) and press Approve." } as any);
+  // The fixed Telegram opt-in welcome (no AI content) confirms the client's own Start, so it is not held.
+  if (!idempotencyKey?.startsWith("tg-welcome:") && (await getLeadSettings(lead.userId)).askBeforeSend) guardrails.push(await sendApproved(userId, idempotencyKey) ? { check: "owner_approval", pass: true, detail: "Approved by the owner in chat" } as any : { check: "owner_approval", pass: false, detail: "Approval mode is on: this message waits for your OK. Run the lead's workflow (e.g. run A1) and press Approve." } as any);
   const failed = guardrails.filter((g) => !g.pass);
   if (failed.length) {
     await logLead(lead.userId, lead.id, `Lead message blocked · ${lead.name}`, failed.map((g) => `${g.check}: ${g.detail}`).join("; "), { send: "blocked", channel: b.channel, guardrails }, "blocked");

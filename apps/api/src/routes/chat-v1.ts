@@ -557,7 +557,7 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
           if (wantsStream) emit('message.delta', { runId, assistantMessageId, delta });
           await getDb().update(threadMessages).set({ text: full, cards, updatedAt: new Date() }).where(eq(threadMessages.id, assistantMessageId));
         }
-        if (terminal.has(String(latest.status))) break;
+        if (terminal.has(String(latest.status)) || running?.status === 'waiting_approval') break; // the live card carries the Approve button
         await new Promise((r) => setTimeout(r, 1500));
       }
 
