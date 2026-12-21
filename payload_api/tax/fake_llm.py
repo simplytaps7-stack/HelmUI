@@ -8,6 +8,13 @@ class H(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
         with open(LOG, "a") as f: f.write(json.dumps(body) + "\n")
         msg = {"role": "assistant", "content": "ok"}
+        last = (body.get("messages") or [{}])[-1]
+        # "[[call:NAME]]" in the last user message -> one tool call (tests the assistant's tool loop); after the tool result -> text.
+        if body.get("tools") and last.get("role") == "user" and "[[call:" in str(last.get("content")):
+            name = str(last["content"]).split("[[call:")[1].split("]]")[0]
+            msg = {"role": "assistant", "content": None, "tool_calls": [{"id": "call_1", "type": "function", "function": {"name": name, "arguments": "{}"}}]}
+        elif last.get("role") == "tool":
+            msg = {"role": "assistant", "content": f"Done: {last.get('content')}"}
         if body.get("stream"):
             self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
             for d in ({"role": "assistant", "content": "ok"}, {}):

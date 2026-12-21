@@ -256,13 +256,17 @@ async function runMatch(c: Ctx, row: Row) {
   return { evidence: r.evidence, report: { ...r.report, priorNotices: prior, searched: cands.length }, summary };
 }
 
+// Case steps shared by the buttons and the assistant. Each re-checks its own preconditions.
+async function stepMatch(c: Ctx, row: Row) {
+  if (isSubmitted(row)) throw bad("submitted", "This reply was submitted — evidence is frozen", 409);
+  const m = await runMatch(c, row);
+  const data: any = { ...(row.data as any), evidence: m.evidence }; refreshDraft(data, row);
+  return { notice: await store(c, row, data, {}, `Evidence matched: ${m.summary}`), report: m.report, text: `Evidence matched: ${m.summary}.` };
+}
 taxNoticesRouter.post("/:id/evidence/match", requireAuth, async (req, res, next) => {
   try {
-    const c = await firm(req); const row = await own(c, String(req.params.id));
-    if (isSubmitted(row)) throw bad("submitted", "This reply was submitted — evidence is frozen", 409);
-    const m = await runMatch(c, row);
-    const data: any = { ...(row.data as any), evidence: m.evidence }; refreshDraft(data, row);
-    res.json({ notice: await store(c, row, data, {}, `Evidence matched: ${m.summary}`), report: m.report });
+    const c = await firm(req); const r = await stepMatch(c, await own(c, String(req.params.id)));
+    res.json({ notice: r.notice, report: r.report });
   } catch (e) { next(e); }
 });
 
@@ -314,13 +318,16 @@ function investigateInto(data: any, row: Row) {
   refreshDraft(data, row);
   return inv;
 }
+async function stepInvestigate(c: Ctx, row: Row) {
+  if (isSubmitted(row)) throw bad("submitted", "This reply was submitted — investigation is frozen", 409);
+  const data: any = { ...(row.data as any) }; const inv = investigateInto(data, row);
+  const tally = (x: string) => inv.findings.filter((f) => f.support === x).length;
+  const text = `Investigation: ${tally("Fully supported")} fully supported, ${tally("Partially supported")} partly, ${inv.findings.length - tally("Fully supported") - tally("Partially supported")} need evidence / clarification / CA decision`;
+  return { notice: await store(c, row, data, {}, text), text: text + "." };
+}
 taxNoticesRouter.post("/:id/investigate", requireAuth, async (req, res, next) => {
   try {
-    const c = await firm(req); const row = await own(c, String(req.params.id));
-    if (isSubmitted(row)) throw bad("submitted", "This reply was submitted — investigation is frozen", 409);
-    const data: any = { ...(row.data as any) }; const inv = investigateInto(data, row);
-    const tally = (x: string) => inv.findings.filter((f) => f.support === x).length;
-    res.json({ notice: await store(c, row, data, {}, `Investigation: ${tally("Fully supported")} fully supported, ${tally("Partially supported")} partly, ${inv.findings.length - tally("Fully supported") - tally("Partially supported")} need evidence / clarification / CA decision`) });
+    const c = await firm(req); res.json({ notice: (await stepInvestigate(c, await own(c, String(req.params.id)))).notice });
   } catch (e) { next(e); }
 });
 
@@ -390,18 +397,21 @@ async function draftVersion(c: Ctx, row: Row, data: any, instruction: string, ta
   delete data.approval;
   return { v, ok: checks.every((x) => x.ok) && validation.ready, checks, validation, prevText, text };
 }
+async function stepDraft(c: Ctx, row: Row, instruction: string) {
+  const data: any = { ...(row.data as any) };
+  if (isSubmitted(row)) throw bad("submitted", "This reply was submitted — register a follow-up notice for a new reply", 409);
+  if (data.approval) throw bad("approved_locked", "The approved version is locked — return it to the AI with a task to change it", 409);
+  if (data.issues?.length && !data.strategy?.validatedBy) throw bad("strategy_not_validated", "Run the investigation and have a CA validate the response strategy before drafting (WU-10)", 409);
+  const r = await draftVersion(c, row, data, instruction);
+  const fails = r.checks.filter((x) => !x.ok).length + r.validation.checks.filter((x: any) => !x.ok && x.blocking).length;
+  const text = r.ok ? `Draft v${r.v} passes every rule and validation check — sent for CA approval` : `Draft v${r.v}: ${fails} check(s) still fail — consultant input needed`;
+  return { notice: await store(c, row, data, { status: r.ok ? "Pending approval" : "Needs consultant input" }, text), text: text + "." };
+}
 const draftSchema = z.object({ instruction: s(2000).optional() }).strict();
 taxNoticesRouter.post("/:id/draft", requireAuth, validateBody(draftSchema), async (req, res, next) => {
   try {
-    const c = await firm(req); const row = await own(c, String(req.params.id)); const data: any = { ...(row.data as any) };
-    if (isSubmitted(row)) throw bad("submitted", "This reply was submitted — register a follow-up notice for a new reply", 409);
-    if (data.approval) throw bad("approved_locked", "The approved version is locked — return it to the AI with a task to change it", 409);
-    if (data.issues?.length && !data.strategy?.validatedBy) throw bad("strategy_not_validated", "Run the investigation and have a CA validate the response strategy before drafting (WU-10)", 409);
-    const instruction = (req.body as z.infer<typeof draftSchema>).instruction ?? "";
-    const r = await draftVersion(c, row, data, instruction);
-    const fails = r.checks.filter((x) => !x.ok).length + r.validation.checks.filter((x: any) => !x.ok && x.blocking).length;
-    res.json({ notice: await store(c, row, data, { status: r.ok ? "Pending approval" : "Needs consultant input" },
-      r.ok ? `Draft v${r.v} passes every rule and validation check — sent for CA approval` : `Draft v${r.v}: ${fails} check(s) still fail — consultant input needed`) });
+    const c = await firm(req);
+    res.json({ notice: (await stepDraft(c, await own(c, String(req.params.id)), (req.body as z.infer<typeof draftSchema>).instruction ?? "")).notice });
   } catch (e) { next(e); }
 });
 
@@ -513,6 +523,85 @@ taxNoticesRouter.post("/:id/followups", requireAuth, validateBody(followSchema),
     const set: Record<string, unknown> = { status: b.outcome };
     if (b.deadline) set.deadline = b.deadline;
     res.json({ notice: await store(c, row, d, set, `${b.outcome}${b.deadline ? ` — next date ${b.deadline}` : ""}${b.demand ? ` — demand ₹${b.demand}` : ""}${b.note ? `: ${b.note}` : ""} (recorded by ${c.actor})`) });
+  } catch (e) { next(e); }
+});
+
+// ---------- Case assistant ("Ask Helm"): runs the preparation steps on request; CA decisions stay with the CA ----------
+const STEPS = {
+  match_evidence: { about: "Search the firm's files for the documents each issue needs and verify them", run: stepMatch },
+  investigate: { about: "Compare each issue with the matched records; build findings, response strategy, reconciliation and legal list", run: stepInvestigate },
+  draft_reply: { about: "Draft the reply and check it against the section rules and validation (needs a CA-validated strategy)", run: (c: Ctx, r: Row) => stepDraft(c, r, "") },
+} as const;
+type Step = keyof typeof STEPS;
+/** Where the case stands and what the CA or Helm does next. */
+function nextStep(row: Row) {
+  const d = row.data as any, out: string[] = [];
+  if (isSubmitted(row)) return `Submitted (acknowledgement ${d.submission?.ackNumber ?? "—"}); status ${row.status}. Record hearings, demands or closure under Submission & follow-up.`;
+  if (!((d.evidence ?? []) as any[]).some((e) => e.auto)) return "Next: find and verify the evidence — say \"find evidence\".";
+  const gaps = ((d.evidence ?? []) as any[]).filter((e) => e.auto && ["Missing", "Incomplete", "Conflicting"].includes(e.verification));
+  if (gaps.length) out.push(`${gaps.length} document(s) still missing or doubtful (${gaps.slice(0, 3).map((e) => e.doc).join(", ")}${gaps.length > 3 ? "…" : ""}) — use "Request missing documents" on the Documents tab to send the client a link.`);
+  if (!d.findings?.length) return [...out, "Next: run the investigation — say \"investigate\"."].join(" ");
+  if (!d.strategy?.validatedBy) return [...out, "Next: a CA must review and validate the response strategy (Issues tab → Validate strategy). Then I can draft."].join(" ");
+  const unv = ((d.legal ?? []) as any[]).filter((l) => l.status !== "Verified");
+  if (unv.length) out.push(`${unv.length} legal citation(s) unverified — they stay out of the reply until a CA verifies them (Legal rules tab).`);
+  if (!d.draft?.text) return [...out, "Next: say \"draft the reply\"."].join(" ");
+  if (d.approval) return `Version ${d.approval.version} is approved and locked. Next: submit it on the portal and record the acknowledgement (Submission & follow-up tab).`;
+  const fails = [...(d.draft.checks ?? []).filter((x: any) => !x.ok).map((x: any) => x.label), ...(d.draft.validation?.checks ?? []).filter((x: any) => !x.ok && x.blocking).map((x: any) => x.label)];
+  return [...out, fails.length ? `Draft v${d.draft.version ?? 1} still fails: ${fails.slice(0, 4).join("; ")}. Edit it, or give me a task from Review & approval.` : `Draft v${d.draft.version ?? 1} passes every check — approve it or return it with a task (Review & approval tab).`].join(" ");
+}
+async function runStep(c: Ctx, id: string, name: Step) {
+  try { return (await STEPS[name].run(c, await own(c, id))).text; }
+  catch (e: any) { if (e instanceof AppError) return `Could not ${name.replace("_", " ")}: ${e.message}.`; throw e; }
+}
+/** Without an AI model the assistant still acts on plain requests. */
+function stepsFor(msg: string): Step[] {
+  const m = msg.toLowerCase();
+  if (/\b(everything|all steps|full|start|prepare|do it|go ahead)\b/.test(m)) return ["match_evidence", "investigate", "draft_reply"];
+  return ([[/evidence|document|find|match|verify|search/, "match_evidence"], [/investigat|analy[sz]|finding|reconcil|strateg/, "investigate"], [/draft|reply|write|letter|rebuild/, "draft_reply"]] as const)
+    .filter(([re]) => re.test(m)).map(([, k]) => k as Step);
+}
+const ASSIST_SYS = "You are Helm, the assistant inside a chartered accountant's tax-notice case. Be brief and concrete. Use the tools to do preparation work when the CA asks. " +
+  "You cannot approve, return, verify legal citations, validate the strategy, send anything to the client or submit: those are the CA's decisions — say which tab and button to use. " +
+  "Use only the case facts given and tool results; never invent amounts, documents or law.";
+async function assistantReply(c: Ctx, id: string, message: string) {
+  const done: string[] = [];
+  if (aiConfig.apiKey) {
+    try {
+      const row = await own(c, id); const d = row.data as any;
+      const facts = { ref: row.ref, client: row.client, dept: row.dept, section: row.section, period: row.period, deadline: row.deadline, status: row.status, issues: (d.issues ?? []).map((i: any) => i.ask),
+        evidence: ((d.evidence ?? []) as any[]).filter((e) => e.auto).map((e) => `${e.doc}: ${e.verification}`), findings: (d.findings ?? []).map((f: any) => `${f.issue}: ${f.support}`),
+        strategyValidated: !!d.strategy?.validatedBy, draft: d.draft ? { version: d.draft.version, ready: draftReady(d.draft) } : null, approved: !!d.approval, nextStep: nextStep(row) };
+      const messages: any[] = [{ role: "system", content: `${ASSIST_SYS}\nCase: ${JSON.stringify(facts)}` },
+        ...((d.chat ?? []) as any[]).slice(-10).map((m) => ({ role: m.who === "AI" ? "assistant" : "user", content: m.text })), { role: "user", content: message }];
+      const tools = Object.entries(STEPS).map(([name, x]) => ({ type: "function", function: { name, description: x.about, parameters: { type: "object", properties: {} } } }));
+      for (let k = 0; k < 4; k++) {
+        const r: any = await aiComplete({ temperature: 0.2, max_tokens: 800, messages, tools, tool_choice: "auto" }, { userId: c.firmId, purpose: "tax_case_assistant", timeoutMs: 60_000 });
+        const msg = r?.choices?.[0]?.message;
+        if (!msg?.tool_calls?.length) { const t = String(msg?.content ?? "").trim(); if (t) return { text: t, done }; break; }
+        messages.push(msg);
+        for (const tc of msg.tool_calls) {
+          const name = tc.function?.name as Step; const out = name in STEPS ? await runStep(c, id, name) : `Unknown tool ${name}`;
+          if (name in STEPS) done.push(name);
+          messages.push({ role: "tool", tool_call_id: tc.id, content: out });
+        }
+      }
+    } catch (e: any) { logger.warn({ err: e?.message }, "case assistant AI failed; answering by keyword"); }
+  }
+  const results: string[] = [];
+  for (const st of done.length ? [] : stepsFor(message)) { results.push(await runStep(c, id, st)); done.push(st); }
+  const now = await own(c, id);
+  const decision = /\b(approve|submit|file it|verify|validate|send)\b/i.test(message) ? ["That is a CA decision — I don't approve, verify, validate, send or submit."] : [];
+  return { text: [...decision, ...results, nextStep(now)].join("\n"), done };
+}
+const askSchema = z.object({ message: s(2000).min(1) }).strict();
+taxNoticesRouter.post("/:id/assistant", requireAuth, validateBody(askSchema), async (req, res, next) => {
+  try {
+    const c = await firm(req); const id = String(req.params.id); await own(c, id);
+    const { message } = req.body as z.infer<typeof askSchema>; const asked = new Date().toISOString();
+    const r = await assistantReply(c, id, message);
+    const row = await own(c, id); const d: any = { ...(row.data as any) };
+    d.chat = [...(d.chat ?? []), { at: asked, who: "CA", name: c.actor, text: message, kind: "assistant" }, { at: new Date().toISOString(), who: "AI", name: "Helm", text: r.text, kind: "assistant", ...(r.done.length ? { did: r.done } : {}) }].slice(-200);
+    res.json({ notice: await store(c, row, d) });
   } catch (e) { next(e); }
 });
 

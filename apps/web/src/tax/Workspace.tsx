@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { packFor, PACKS, type Notice } from './rules';
-import { Approval, draftReady, Investigation, Legal, Reconciliation, Submission, SUBMITTED, Team, Validation } from './CaseWork';
+import { Approval, Assistant, draftReady, Investigation, Legal, Reconciliation, Submission, SUBMITTED, Team, Validation } from './CaseWork';
 import { SEED } from './seed';
 import { api, ApiClientError } from '../api';
 import './tax-workspace.css';
@@ -348,6 +348,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
           <div className="tx-modal-actions"><button type="button" className="tx-btn" onClick={() => { setModal(false); setLinkTo(null); resetIntake(); formRef.current?.reset(); }}>Cancel</button><button className="tx-btn tx-primary" disabled={!!reading}>Continue →</button></div>
         </form>
       </div>
+      {page === 'case' && n && <Assistant key={n.id} n={n} onNotice={putNotice} toast={toast} />}
       {team && <Team onClose={() => setTeam(false)} toast={toast} />}
       <div className="tx-toast" style={{ opacity: toastMsg ? 1 : 0 }} role="status">{toastMsg}</div>
     </div>

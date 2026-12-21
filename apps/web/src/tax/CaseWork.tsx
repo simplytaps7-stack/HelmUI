@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import type { Notice } from './rules';
 
@@ -141,4 +141,32 @@ export function Team({ onClose, toast }: { onClose: () => void; toast: (m: strin
       <input name="email" type="email" required placeholder="colleague@firm.in" aria-label="Member email" style={{ flex: 1 }} /><select name="role" aria-label="Role"><option value="associate">Associate</option><option value="ca">CA</option></select><button className="tx-btn tx-primary">Add</button></form>
       : f && <p className="tx-sub">You are a{f.role === 'ca' ? ' CA' : 'n associate'} in this firm. Only the owner manages members.</p>}
     <div className="tx-modal-actions"><button className="tx-btn" onClick={onClose}>Close</button></div></div></div>;
+}
+
+/** "Ask AI" chat dock on every case: Helm runs preparation steps on request and says what is next. Same thread as the case chat. */
+export function Assistant({ n, onNotice, toast }: { n: Notice; onNotice: (x: Notice) => void; toast: (m: string) => void }) {
+  const [open, setOpen] = useState(false); const [msg, setMsg] = useState(''); const [wait, setWait] = useState(false);
+  const box = useRef(null as HTMLDivElement | null);
+  useEffect(() => { const el = box.current; if (el) el.scrollTop = el.scrollHeight; }, [open, n.chat?.length, wait]);
+  const send = async (text: string) => {
+    if (!text.trim() || wait) return; setWait(true); setMsg('');
+    try { onNotice(((await api.post(`/v1/tax/notices/${n.id}/assistant`, { message: text.trim() })) as { notice: Notice }).notice); }
+    catch (e: any) { toast(e?.message || String(e)); setMsg(text); } finally { setWait(false); }
+  };
+  return <>
+    <button className={'ai-fab' + (open ? ' open' : '')} onClick={() => setOpen((v) => !v)} aria-label={open ? 'Close AI assistant' : 'Open AI assistant'} aria-expanded={open}>
+      <span className="ai-fab-ico">{open ? '×' : '✦'}</span>{!open && <span className="ai-fab-tag">Ask AI</span>}</button>
+    {open && <div className="ai-dock" role="dialog" aria-label="AI assistant">
+      <div className="ai-dock-head"><div className="ai-dock-id"><span className="ai-dock-avatar">✦</span><div><b>Helm Assistant</b><small>{n.ref || n.client} · evidence, investigation, drafting</small></div></div>
+        <button className="ai-dock-mini" onClick={() => setOpen(false)} title="Close" aria-label="Close assistant">×</button></div>
+      <div className="ai-dock-msgs" ref={box} data-testid="assistant-thread">
+        {!n.chat?.length && <div className="ai-dock-msg ai">Ready to help with {n.client}. Ask me to find evidence, investigate, draft the reply, or what's next. Approval, legal verification and submission stay with you.</div>}
+        {(n.chat || []).map((m: any, k: number) => <div key={k} className={'ai-dock-msg ' + (m.who === 'AI' ? 'ai' : 'me')}>{m.text}<small>{m.who === 'AI' ? 'Helm' : m.name} · {when(m.at)}</small></div>)}
+        {wait && <div className="ai-dock-msg ai">Working on it…</div>}
+      </div>
+      <div className="ai-dock-suggest">{["What's next?", 'Find evidence', 'Investigate', 'Draft the reply', 'Do everything'].map((q) => <button key={q} disabled={wait} onClick={() => send(q)}>{q}</button>)}</div>
+      <div className="ai-dock-compose"><textarea rows={2} placeholder="Ask Helm about this case…" aria-label="Message to Helm" value={msg} disabled={wait} onChange={(e) => setMsg(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(msg); } }} />
+        <button className="ai-dock-send" aria-label="Send" onClick={() => send(msg)} disabled={wait || !msg.trim()}>{wait ? '…' : '↑'}</button></div>
+    </div>}
+  </>;
 }
