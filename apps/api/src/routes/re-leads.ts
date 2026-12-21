@@ -6,7 +6,7 @@ import { activityEntries, playbooks, reDeals, reLeads, reProperties, reTeamMembe
 import { getOrCreatePreferences } from "./shell.js";
 import { newId } from "../lib/ids.js";
 import { requireAuth } from "../middleware/auth.js";
-import { aiConfig, env } from "../config/env.js";
+import { aiConfig, aiLimits, env } from "../config/env.js";
 import { areaPoint } from "../lib/re-areas.js";
 import { AppError, validateBody } from "../middleware/errors.js";
 
@@ -335,7 +335,7 @@ async function settingsPayload(userId: string) {
   // What can really deliver right now (email still needs the user's own Gmail connection; voice has no provider yet).
   const channels = { email: env.COMPOSIO_API_KEY ? "gmail_connector" : "not_configured", whatsapp: env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID ? "configured" : "not_configured", inboundWhatsapp: env.WHATSAPP_APP_SECRET ? "configured" : "not_configured", voice: env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN && env.TWILIO_FROM_NUMBER ? "configured" : "not_configured", sms: env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN && env.TWILIO_FROM_NUMBER ? "configured" : "not_configured",
     telegram: env.TELEGRAM_BOT_TOKEN ? "configured" : "not_configured", inboundTelegram: !env.TELEGRAM_BOT_TOKEN ? "not_configured" : env.TELEGRAM_WEBHOOK_SECRET ? "webhook" : "polling",
-    voiceNotes: env.STT_API_KEY ? "configured" : "not_configured", aiCalls: env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN && env.TWILIO_FROM_NUMBER && env.API_PUBLIC_URL ? "configured" : "not_configured", aiReplies: aiConfig.apiKey ? "configured" : "not_configured",
+    voiceNotes: env.STT_API_KEY ? "configured" : "not_configured", aiCalls: env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN && env.TWILIO_FROM_NUMBER && env.API_PUBLIC_URL ? "configured" : "not_configured", aiReplies: aiConfig.apiKey ? "configured" : "not_configured", aiFallback: aiLimits.fallbackModel ? "configured" : "not_configured", aiFallbackProvider: aiLimits.fallbackApiKey ? "configured" : "not_configured",
     crm: { hubspot: env.HUBSPOT_TOKEN ? "configured" : "not_configured", salesforce: env.SALESFORCE_TOKEN && env.SALESFORCE_INSTANCE_URL ? "configured" : "not_configured", zoho: env.ZOHO_TOKEN ? "configured" : "not_configured" } };
   const { telegramLink } = await import("../lib/re-lead-tools.js"); // lazy: re-lead-tools imports this module
   return { settings: await getLeadSettings(userId), assignees: await assignableUsers(userId), channels, telegramLink: telegramLink("o", userId),
