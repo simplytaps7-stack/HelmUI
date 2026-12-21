@@ -1,5 +1,4 @@
 // Notice → AI draft → rule check → rebuild loop → consultant approval.
-import { detectProvider } from '../ai';
 
 export type Issue = { ask: string; action: string; status: string; ref?: string; amount?: string | null; period?: string | null; expectedEvidence?: string[] };
 export type Evidence = { doc: string; issue: string; availability: 'Available' | 'Partial' | 'Missing'; verification: string; reason?: string; fileId?: string; fileName?: string; auto?: boolean };
@@ -9,9 +8,12 @@ export type Notice = {
   id: string; ref?: string; client: string; dept: 'Income Tax' | 'GST'; section: string; title: string;
   received: string; deadline: string; priority: 'Critical' | 'High' | 'Normal'; status: string;
   din?: string; period: string; assignedCA: string;
-  issues: Issue[]; evidence: Evidence[]; reconcile: { particular: string; amount: string; result: string }[];
-  draft?: { text: string; checks: Check[]; attempts: Attempt[] };
-  approval?: { by: string; at: string; exception?: string };
+  issues: Issue[]; evidence: Evidence[]; reconcile: { particular: string; amount: string; result: string; [k: string]: any }[];
+  draft?: { text: string; checks: Check[]; attempts: Attempt[]; validation?: { checks: { id: string; group: string; label: string; ok: boolean; detail: string; blocking: boolean }[]; ready: boolean }; version?: number };
+  approval?: { by: string; at: string; exception?: string; version?: number };
+  // TN-3..6 server fields (shapes documented in Docs/book-api.md)
+  findings?: any[]; strategy?: any; legal?: any[]; annexures?: any[]; versions?: any[]; chat?: any[]; rounds?: number; loopFlag?: any;
+  submission?: any; followups?: any[]; linkedTo?: any; related?: any[]; updatedAt?: string;
   intake?: { fileId: string | null; fileName: string | null; summary: string; flags: string[]; checkpoint: { by: string; at: string } };
   timeline: { at: string; text: string }[];
 };
@@ -77,85 +79,4 @@ export const PACKS: Record<string, RulePack> = {
 };
 
 export const packFor = (n: Notice) => PACKS[`${n.dept}|${n.section}`];
-
-export function checkDraft(text: string, n: Notice): Check[] {
-  const pack = packFor(n);
-  if (!pack) return [{ id: 'pack', label: `Rule pack for ${n.dept} ${n.section}`, ok: false, fix: 'No rule pack for this section yet — the consultant must review the draft manually.' }];
-  return pack.rules.map((r) => ({ id: r.id, label: r.label, ok: r.test(text, n), fix: r.fix }));
-}
-
-/** Rule-based letter built only from facts on the case; used when no AI model is reachable. */
-export function templateDraft(n: Notice): string {
-  const pack = packFor(n);
-  const avail = n.evidence.filter((e) => e.availability === 'Available');
-  const pending = n.evidence.filter((e) => e.availability !== 'Available');
-  const lines = [
-    `To,\n${pack?.authority || 'The Proper Officer'},\n${n.dept === 'GST' ? 'GST Department' : 'Income Tax Department'}`,
-    '',
-    `Subject: ${pack?.heading || `Reply to notice under Section ${n.section}`} of the ${pack?.act || ''} — ${n.client}`,
-    `DIN / Reference: ${n.din || '[to be confirmed from notice]'}`,
-    `${n.dept === 'GST' ? 'Tax period' : 'Assessment year'}: ${n.period}`,
-    '',
-    'Respected Sir/Madam,',
-    '',
-    `This reply is submitted on behalf of ${n.client} to the notice dated ${n.received} issued under Section ${n.section} of the ${pack?.act || 'applicable Act'}.`,
-    '',
-    'Legal position',
-    ...(pack?.basis || []).map((b) => `• ${b}`),
-    '',
-    'Point-wise reply',
-    ...n.issues.map((i, k) => `${k + 1}. ${i.ask}: ${i.action}. ${n.dept === 'GST' && pack?.key === '73' ? 'The GSTR-1, GSTR-3B and GSTR-2B figures are reconciled in the annexure. ' : ''}${pack?.key === '143(1)(a)' ? 'The assessee disagrees with the adjustment; the figure matches Form 26AS / AIS as shown in the annexure. ' : ''}`),
-    '',
-    'Documents enclosed',
-    ...avail.map((e, k) => `Annexure ${k + 1}: ${e.doc} (${e.issue})`),
-    ...pending.map((e) => `• ${e.doc}: to be furnished — ${e.availability.toLowerCase()} at the time of this reply.`),
-    ...(pending.length && pack?.key === '142(1)' ? ['', 'A short adjournment is requested for the documents still to be furnished.'] : []),
-    ...(pack?.key === '148A(b)' ? ['', 'The assessee requests a copy of the information relied upon, if not already supplied, and reserves all objections under Section 149.'] : []),
-    ...(pack?.key === '73' ? ['', 'This reply is filed in Form GST DRC-06.'] : []),
-    ...(pack?.key === '16' ? ['', 'Each condition of Section 16(2)(a)-(d) is met for the credit in question, the credit was availed within Section 16(4), and it matches GSTR-2B.'] : []),
-    '',
-    pack?.closing || 'The noticee requests that the above be taken on record.',
-    '',
-    `For ${n.client}`,
-    `${n.assignedCA}, Authorised Representative`,
-  ];
-  return lines.join('\n');
-}
-
-let provider: Promise<Awaited<ReturnType<typeof detectProvider>>> | null = null;
-
-async function aiDraft(n: Notice, previous: string, failed: Check[], note: string): Promise<{ text: string; source: string } | null> {
-  provider ||= detectProvider().catch(() => null);
-  const p = await provider;
-  if (!p) return null;
-  const pack = packFor(n);
-  const instructions = `You draft replies to Indian tax notices for a chartered accountant. Use ONLY the facts given; never invent amounts, dates, DINs or documents. Mark any document not available as "to be furnished". Output the letter text only.\nThe reply must satisfy every rule:\n${checkDraft('', n).map((c) => `- ${c.label}: ${c.fix}`).join('\n')}${pack ? `\nLegal position to rely on:\n${pack.basis.join('\n')}` : ''}`;
-  const facts = JSON.stringify({ client: n.client, dept: n.dept, section: n.section, title: n.title, din: n.din || null, period: n.period, received: n.received, deadline: n.deadline, assignedCA: n.assignedCA, issues: n.issues, evidence: n.evidence, reconciliation: n.reconcile });
-  const ask = previous
-    ? `Rebuild this draft. It failed these rules:\n${failed.map((c) => `- ${c.label}: ${c.fix}`).join('\n')}${note ? `\nConsultant instruction: ${note}` : ''}\n\nCase facts: ${facts}\n\nPrevious draft:\n${previous}`
-    : `Draft the reply.${note ? ` Consultant instruction: ${note}` : ''}\n\nCase facts: ${facts}`;
-  try {
-    const text = (await p.chat({ instructions, history: [{ role: 'user', content: ask }], tools: [] })).trim();
-    return text ? { text, source: `AI · ${p.label}` } : null;
-  } catch { return null; }
-}
-
-export const MAX_ATTEMPTS = 3;
-
-/** Draft, check against the section's rules, and rebuild until every rule passes or attempts run out. */
-export async function draftUntilValid(n: Notice, note = ''): Promise<NonNullable<Notice['draft']>> {
-  const attempts: Attempt[] = [...(n.draft?.attempts || [])];
-  let text = n.draft?.text || '';
-  let checks = text ? checkDraft(text, n) : [];
-  for (let k = 0; k < MAX_ATTEMPTS; k++) {
-    const failed = checks.filter((c) => !c.ok);
-    const ai = await aiDraft(n, text, failed, note);
-    const next = ai || { text: templateDraft(n), source: 'Rule template (no AI model connected)' };
-    text = next.text;
-    checks = checkDraft(text, n);
-    attempts.push({ n: attempts.length + 1, at: new Date().toISOString(), source: next.source, failed: checks.filter((c) => !c.ok).map((c) => c.label) });
-    // A template rebuild gives the same letter again, so stop: what still fails needs facts only the consultant has.
-    if (checks.every((c) => c.ok) || !ai) break;
-  }
-  return { text, checks, attempts };
-}
+// Drafting, checking and rebuilding moved to the API (apps/api/src/lib/tax-case.ts, TN-4); these packs only label the UI.

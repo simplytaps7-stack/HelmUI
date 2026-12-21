@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { checkDraft, draftUntilValid, packFor, PACKS, type Notice } from './rules';
+import { packFor, PACKS, type Notice } from './rules';
+import { Approval, draftReady, Investigation, Legal, Reconciliation, Submission, SUBMITTED, Team, Validation } from './CaseWork';
 import { SEED } from './seed';
 import { api, ApiClientError } from '../api';
 import './tax-workspace.css';
@@ -14,9 +15,9 @@ const toCreate = (x: Notice) => ({
 });
 
 type Page = 'dashboard' | 'case' | 'approvals';
-type Tab = 'overview' | 'issues' | 'evidence' | 'reconcile' | 'legal' | 'draft' | 'approval' | 'timeline';
-const TABS: [Tab, string][] = [['overview', 'Overview'], ['issues', 'Issues & questions'], ['evidence', 'Documents & evidence'], ['reconcile', 'Reconciliation'], ['legal', 'Legal rules'], ['draft', 'Response draft'], ['approval', 'Review & approval'], ['timeline', 'Activity timeline']];
-const DONE = ['Approved', 'Submitted'];
+type Tab = 'overview' | 'issues' | 'evidence' | 'reconcile' | 'legal' | 'draft' | 'approval' | 'submission' | 'timeline';
+const TABS: [Tab, string][] = [['overview', 'Overview'], ['issues', 'Issues & questions'], ['evidence', 'Documents & evidence'], ['reconcile', 'Reconciliation'], ['legal', 'Legal rules'], ['draft', 'Response draft'], ['approval', 'Review & approval'], ['submission', 'Submission & follow-up'], ['timeline', 'Activity timeline']];
+const DONE = ['Approved', ...SUBMITTED.filter((x) => !['Further information requested', 'Hearing scheduled', 'Demand raised', 'Appeal required'].includes(x))];
 const MARKS = [['#edf3ee', '#416d5b'], ['#f2eee7', '#947348'], ['#eeeefa', '#68669b'], ['#f8eeee', '#a15d5b'], ['#eaf0f6', '#53728d']];
 
 const today = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
@@ -45,9 +46,12 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
   const [intake, setIntake] = useState(null as any);
   const [confirm, setConfirm] = useState({ identity: false, authenticity: false, dates: false });
   const saveTimer = useRef(0);
-  const pendingEvent = useRef('');
+  const typed = useRef('');
+  const [role, setRole] = useState('owner');
+  const [team, setTeam] = useState(false);
+  const [linkTo, setLinkTo] = useState(null as null | Notice);
 
-  const reload = async (): Promise<Notice[]> => { const r = (await api.get('/v1/tax/notices')) as { notices: Notice[] }; setNotices(r.notices); return r.notices; };
+  const reload = async (): Promise<Notice[]> => { const r = (await api.get('/v1/tax/notices')) as { notices: Notice[]; role: string }; setNotices(r.notices); setRole(r.role); return r.notices; };
   const importCases = async (list: Notice[]) => { for (const x of list) await api.post('/v1/tax/notices', toCreate(x)); return reload(); };
   useEffect(() => {
     (async () => {
@@ -121,42 +125,29 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
   const activity = notices.flatMap((x) => x.timeline.map((t) => ({ ...t, client: x.client }))).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 3);
   const review = notices.filter((x) => x.status === 'Pending approval' || x.status === 'Needs consultant input');
 
-  async function generate(x: Notice, instruction = '') {
-    setBusy(x.id);
+  // TN-3..6: one call per step; the server checks, records and answers with the case.
+  async function act(x: Notice, path: string, body: any = {}) {
+    setBusy(path.split('/')[0]);
     try {
-      await save(x.id, { status: 'Drafting' }, instruction ? `Consultant asked for a rebuild: ${instruction}` : 'AI drafting started');
-      const draft = await draftUntilValid(x, instruction);
-      const ok = draft.checks.every((c) => c.ok);
-      const tries = draft.attempts.length - (x.draft?.attempts.length || 0);
-      await save(x.id, { draft, approval: null, status: ok ? 'Pending approval' : 'Needs consultant input' },
-        ok ? `Draft matches all ${draft.checks.length} rules after ${tries} attempt(s) — sent for CA approval` : `Draft still fails ${draft.checks.filter((k) => !k.ok).length} rule(s) after ${tries} attempt(s) — consultant input needed`);
-      toast(ok ? 'Draft matches every rule — ready for your approval' : 'Some rules need your input — see the rule check');
-      setTab('draft');
+      const r = (await api.post(`/v1/tax/notices/${x.id}/${path}`, body)) as { notice: Notice };
+      putNotice(r.notice); toast(r.notice.timeline[0]?.text || 'Done'); return r.notice;
     } catch (e: any) {
-      if (e instanceof ApiClientError) return; // save() already told the user and reloaded
-      await save(x.id, { status: 'Investigation' }, `Drafting failed: ${e?.message || e}`).catch(() => {});
-      toast('Drafting failed — try again');
-    } finally { setBusy(''); setNote(''); }
+      toast(e?.message || String(e));
+      if (e?.code === 'strategy_not_validated') setTab('issues');
+      return null;
+    } finally { setBusy(''); }
   }
+  const generate = (x: Notice) => act(x, 'draft').then((r) => r && setTab('draft'));
 
   function editDraft(x: Notice, text: string) {
-    const checks = checkDraft(text, x);
-    const next: Notice = { ...x, draft: { ...x.draft!, text, checks }, status: checks.every((k) => k.ok) ? 'Pending approval' : 'Needs consultant input', approval: undefined };
-    // Any change after approval invalidates it.
-    if (x.approval) { pendingEvent.current = 'Draft edited after approval — approval withdrawn'; next.timeline = [{ at: new Date().toISOString(), text: pendingEvent.current }, ...x.timeline]; }
-    setNotices((all) => all.map((c) => (c.id === x.id ? next : c)));
-    // Typing is saved after a short pause; the reply is not applied so it cannot overwrite newer keystrokes.
+    typed.current = text;
+    setNotices((all) => all.map((c) => (c.id === x.id ? { ...c, draft: { ...c.draft!, text } } : c)));
+    // Saved after a short pause; the server re-checks it (and withdraws an approval). Its answer is shown only if no newer typing happened.
     window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(() => {
-      const ev = pendingEvent.current; pendingEvent.current = '';
-      save(x.id, { draft: next.draft, status: next.status, approval: null }, ev || undefined, false).catch(() => {});
+      api.patch(`/v1/tax/notices/${x.id}`, { draft: { text } }).then((r: any) => { if (typed.current === text) putNotice(r.notice); },
+        (e: any) => { toast(`Not saved: ${e?.message || 'server unavailable'} — reloading`); reload().catch(() => {}); });
     }, 700);
-  }
-
-  async function approve(x: Notice, exception = '') {
-    const approval = { by: props.userName, at: new Date().toISOString(), ...(exception ? { exception } : {}) };
-    await save(x.id, { status: 'Approved', approval }, exception ? `Approved with recorded exception: ${exception}` : `Approved by ${props.userName}`).catch(() => {});
-    setNote(''); toast('Response approved');
   }
 
   function resetIntake() { setUpload(null); setIntake(null); setReading(''); setConfirm({ identity: false, authenticity: false, dates: false }); }
@@ -207,16 +198,17 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
     };
     try {
       const checkpoint = { identity: true, authenticity: true, dates: true, by: props.userName, at: new Date().toISOString() };
+      const link = linkTo ? { linkedTo: linkTo.id } : {};
       const withIntake = intake ? { timeline: undefined, intake: { fileId: upload?.fileId ?? null, fileName: upload?.fileName ?? null, extractedAt: intake.extractedAt, summary: intake.summary, flags: intake.flags, fields: intake.fields, category: intake.classification.category, template: intake.classification.template, checkpoint } } : {};
-      const r = (await api.post('/v1/tax/notices', { ...toCreate(x), ...withIntake })) as { notice: Notice };
-      setNotices((all) => [r.notice, ...all]); setModal(false); resetIntake(); form.reset(); go('case', r.notice.id); toast('Notice registered — generate the AI draft when ready');
+      const r = (await api.post('/v1/tax/notices', { ...toCreate(x), ...withIntake, ...link })) as { notice: Notice };
+      setNotices((all) => [r.notice, ...all]); if (linkTo) { setLinkTo(null); reload().catch(() => {}); } setModal(false); resetIntake(); form.reset(); go('case', r.notice.id); toast('Notice registered — generate the AI draft when ready');
     } catch (e: any) { toast(`Not registered: ${e?.message || 'server unavailable'}`); }
   }
 
   const pill = (p: string) => <span className={`tx-pill tx-${p.toLowerCase()}`}>{p}</span>;
   const crumb = page === 'case' ? 'Notice Investigation' : page === 'approvals' ? 'Review & Approval' : 'Notice & Response';
   const userInitials = initials(props.userName) || 'ME';
-  const allOk = !!n?.draft && n.draft.checks.every((c) => c.ok);
+  const allOk = !!n && draftReady(n);
   const pack = n && packFor(n);
 
   const caseTab = !n ? null : {
@@ -226,7 +218,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
       <div className="tx-panel tx-issue"><div className="tx-eyebrow">Rule pack</div><h4>{pack ? `${n.dept} · Section ${n.section}` : 'No rule pack'}</h4><p>{pack ? `${pack.rules.length} rules from the ${pack.act} must hold before the reply can be approved.` : 'This section has no rule pack yet; the consultant reviews the draft manually.'}</p><div className="tx-evidence">Rules are checked on every draft and every edit</div></div>
       <div className="tx-panel tx-issue"><div className="tx-eyebrow">Professional control</div><h4>Approval remains with the CA</h4><p>Helm prepares and rebuilds the draft. A draft that fails a rule cannot be approved unless an authorised reviewer records an exception.</p><div className="tx-evidence">No automatic submission</div></div>
     </div>,
-    issues: <div className="tx-panel" style={{ padding: 18 }}><h3 className="tx-h">Issue register</h3><div className="tx-table-wrap"><table><thead><tr><th>#</th><th>Department request</th><th>Amount · period</th><th>Expected evidence</th><th>Proposed explanation</th><th>Status</th></tr></thead><tbody>{n.issues.map((i, k) => <tr key={k}><td>{String(k + 1).padStart(2, '0')}</td><td style={{ whiteSpace: 'normal', width: '38%' }}>{i.ask}{i.ref && <div className="tx-sub" style={{ fontSize: 10 }}>{i.ref}</div>}</td><td>{[i.amount && `₹ ${i.amount}`, i.period].filter(Boolean).join(' · ') || '—'}</td><td style={{ whiteSpace: 'normal', minWidth: 140 }}>{i.expectedEvidence?.join(', ') || '—'}</td><td style={{ whiteSpace: 'normal', minWidth: 180 }}>{i.action}</td><td>{i.status}</td></tr>)}</tbody></table></div></div>,
+    issues: <div className="tx-panel" style={{ padding: 18 }}><h3 className="tx-h">Issue register</h3><div className="tx-table-wrap"><table><thead><tr><th>#</th><th>Department request</th><th>Amount · period</th><th>Expected evidence</th><th>Proposed explanation</th><th>Status</th></tr></thead><tbody>{n.issues.map((i, k) => <tr key={k}><td>{String(k + 1).padStart(2, '0')}</td><td style={{ whiteSpace: 'normal', width: '38%' }}>{i.ask}{i.ref && <div className="tx-sub" style={{ fontSize: 10 }}>{i.ref}</div>}</td><td>{[i.amount && `₹ ${i.amount}`, i.period].filter(Boolean).join(' · ') || '—'}</td><td style={{ whiteSpace: 'normal', minWidth: 140 }}>{i.expectedEvidence?.join(', ') || '—'}</td><td style={{ whiteSpace: 'normal', minWidth: 180 }}>{i.action}</td><td>{i.status}</td></tr>)}</tbody></table></div><Investigation n={n} role={role} act={(p) => act(n, p)} save={save} busy={busy} /></div>,
     evidence: <div className="tx-panel" style={{ padding: 18 }}>
       <div className="tx-panel-head" style={{ padding: 0 }}><div><h3 className="tx-h">Evidence register</h3><p className="tx-sub">Documents each issue needs, matched to the client's files and verified. Partial or missing documents go into the reply as "to be furnished" — never asserted.</p></div>
         <div className="tx-actions"><button className="tx-btn" disabled={busy === 'ev'} onClick={() => findEvidence(n)}>{busy === 'ev' ? 'Matching…' : '⌕ Find & verify evidence'}</button><button className="tx-btn tx-primary" onClick={() => requestDocs(n)}>✉ Request missing documents</button></div></div>
@@ -246,35 +238,22 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
         <button className="tx-btn" onClick={() => navigator.clipboard?.writeText(`${newLink.message}\n\n${newLink.url}`).then(() => toast('Message and link copied'), () => toast('Copy failed — select the text instead'))}>Copy message + link</button></div>}
       {links.length > 0 && <div style={{ marginTop: 12 }}><b style={{ fontSize: 12 }}>Upload links</b><ul style={{ fontSize: 11, paddingLeft: 18 }}>{links.map((l) => <li key={l.id}>{l.docs.length} document(s), {l.docs.reduce((a: number, d: any) => a + d.received, 0)} file(s) received · {l.revoked ? 'revoked' : new Date(l.expiresAt) < new Date() ? 'expired' : `valid until ${l.expiresAt.slice(0, 10)}`} {!l.revoked && <button className="tx-textlink" onClick={() => api.post(`/v1/tax/notices/${n.id}/requests/${l.id}/revoke`, {}).then(() => { loadLinks(n.id); reload(); toast('Link revoked'); }, (e: any) => toast(e?.message || String(e)))}>Revoke</button>}</li>)}</ul></div>}
     </div>,
-    reconcile: <div className="tx-panel" style={{ padding: 18 }}><h3 className="tx-h">Financial reconciliation</h3><p className="tx-sub">Sample figures — not client-verified.</p>{n.reconcile.length ? <div className="tx-table-wrap"><table><thead><tr><th>Particular</th><th>Amount</th><th>Investigation result</th></tr></thead><tbody>{n.reconcile.map((r, k) => <tr key={k}><td>{r.particular}</td><td>{r.amount}</td><td>{r.result}</td></tr>)}</tbody></table></div> : <p className="tx-sub">No reconciliation recorded yet.</p>}</div>,
-    legal: <div className="tx-panel tx-issue"><h4>{pack ? `${pack.heading} · ${pack.act}` : 'No rule pack for this section'}</h4>{pack && <><p>Legal position used in the draft:</p><ul className="tx-list">{pack.basis.map((b) => <li key={b}>{b}</li>)}</ul><p>Rules every reply must meet:</p><ul className="tx-list">{pack.rules.map((r) => <li key={r.id}><b>{r.label}</b> — {r.fix}</li>)}</ul></>}<div className="tx-evidence">Verify each provision against the official source for the relevant period before approval.</div></div>,
+    reconcile: <Reconciliation n={n} save={save} />,
+    legal: <Legal n={n} role={role} act={(p, body) => act(n, p, body)} save={save} pack={pack} />,
     draft: <div className="tx-draft">
       <div className="tx-panel tx-issue">
-        <div className="tx-panel-row"><h4>Response draft · {n.status === 'Approved' ? 'Approved' : 'Not final'}</h4><button className="tx-btn tx-primary" disabled={!!busy} onClick={() => generate(n)}>{busy === n.id ? 'Drafting…' : n.draft ? '↻ Rebuild draft' : '✦ Generate AI draft'}</button></div>
-        {n.draft ? <textarea className="tx-editor" value={n.draft.text} onChange={(e) => editDraft(n, e.target.value)} aria-label="Response draft" spellCheck /> : <p>No draft yet. Helm will draft a reply from the issues, evidence and the {pack ? `Section ${n.section}` : 'notice'} rules, check it, and rebuild it until every rule is met.</p>}
+        <div className="tx-panel-row"><h4>Response draft{n.draft?.version ? ` v${n.draft.version}` : ''} · {n.approval ? 'Approved' : 'Not final'}</h4>{!n.approval && !SUBMITTED.includes(n.status) && <button className="tx-btn tx-primary" disabled={!!busy} onClick={() => generate(n)}>{busy === 'draft' ? 'Drafting…' : n.draft ? '↻ Rebuild draft' : '✦ Generate AI draft'}</button>}</div>
+        {n.draft ? <textarea className="tx-editor" value={n.draft.text} readOnly={SUBMITTED.includes(n.status)} onChange={(e) => editDraft(n, e.target.value)} aria-label="Response draft" spellCheck /> : <p>No draft yet. Helm will draft a reply from the issues, evidence and the {pack ? `Section ${n.section}` : 'notice'} rules, check it, and rebuild it until every rule is met. Run the investigation and validate the strategy first.</p>}
       </div>
       <div className="tx-panel tx-issue">
         <h4>Rule check {n.draft && `· ${n.draft.checks.filter((c) => c.ok).length}/${n.draft.checks.length}`}</h4>
         {n.draft ? <ul className="tx-rules">{n.draft.checks.map((c) => <li key={c.id} className={c.ok ? 'tx-ok' : 'tx-bad'}><span>{c.ok ? '✓' : '✕'}</span><div><b>{c.label}</b>{!c.ok && <small>{c.fix}</small>}</div></li>)}</ul> : <p>Rules are checked as soon as a draft exists.</p>}
-        {n.draft && <><h4 style={{ marginTop: 14 }}>Draft attempts</h4><ul className="tx-rules">{n.draft.attempts.map((a) => <li key={a.n} className={a.failed.length ? 'tx-bad' : 'tx-ok'}><span>{a.n}</span><div><b>{a.source}</b><small>{a.failed.length ? `Failed: ${a.failed.join('; ')}` : 'All rules matched'} · {ago(a.at)}</small></div></li>)}</ul></>}
+        {n.draft && <><h4 style={{ marginTop: 14 }}>Draft attempts</h4><ul className="tx-rules">{n.draft.attempts.slice(-6).map((a) => <li key={a.n} className={a.failed.length ? 'tx-bad' : 'tx-ok'}><span>{a.n}</span><div><b>{a.source}</b><small>{a.failed.length ? `Failed: ${a.failed.join('; ')}` : 'All rules matched'} · {ago(a.at)}</small></div></li>)}</ul></>}
+        <Validation n={n} />
       </div>
     </div>,
-    approval: <div className="tx-panel tx-issue">
-      <h4>Approval controls</h4>
-      {n.approval ? <p>Approved by <b>{n.approval.by}</b> {ago(n.approval.at)}{n.approval.exception && <> with recorded exception: <i>{n.approval.exception}</i></>}. Any edit to the draft withdraws this approval.</p>
-        : !n.draft ? <p>Generate the draft first — there is nothing to approve yet.</p>
-        : <p>{allOk ? 'The draft matches every rule for this section. Approve it, or send it back with an instruction to rebuild.' : `The draft fails ${n.draft.checks.filter((c) => !c.ok).length} rule(s). Send it back to rebuild with an instruction, edit it directly, or approve with a recorded exception.`}</p>}
-      {n.draft && !n.approval && <>
-        <textarea className="tx-note" placeholder="Instruction for the rebuild, or the reason for an exception…" value={note} onChange={(e) => setNote(e.target.value)} />
-        <div className="tx-actions">
-          <button className="tx-btn tx-primary" disabled={!allOk || !!busy} onClick={() => approve(n)}>✓ Approve response</button>
-          <button className="tx-btn" disabled={!note.trim() || !!busy} onClick={() => generate(n, note.trim())}>{busy === n.id ? 'Rebuilding…' : '↻ Request changes & rebuild'}</button>
-          {!allOk && <button className="tx-btn" disabled={!note.trim() || !!busy} onClick={() => approve(n, note.trim())}>Approve with exception</button>}
-        </div>
-      </>}
-      {n.status === 'Approved' && <div className="tx-actions" style={{ marginTop: 12 }}><button className="tx-btn" onClick={() => { navigator.clipboard?.writeText(n.draft?.text || ''); toast('Approved reply copied'); }}>Copy reply</button><button className="tx-btn tx-primary" onClick={() => { save(n.id, { status: 'Submitted' }, 'Marked as submitted on the portal by the consultant').then(() => toast('Marked as submitted')).catch(() => {}); }}>Mark as submitted</button></div>}
-      <div className="tx-evidence" style={{ marginTop: 12 }}>Helm never files on the portal. The consultant submits the approved reply.</div>
-    </div>,
+    approval: <Approval n={n} role={role} act={(p, body) => act(n, p, body)} busy={busy} />,
+    submission: <Submission n={n} role={role} act={(p, body) => act(n, p, body)} toast={toast} onFollowUpNotice={() => { setLinkTo(n); setModal(true); }} />,
     timeline: <div className="tx-panel tx-issue"><h4>Case activity timeline</h4><div className="tx-activity" style={{ padding: 0 }}>{n.timeline.map((t, k) => <div className="tx-activity-row" key={k}><div className="tx-activity-dot">•</div><div><b>{t.text}</b><small>{new Date(t.at).toLocaleString('en-GB')}</small></div></div>)}</div></div>,
   }[tab];
 
@@ -288,6 +267,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
             {[['⌂', 'Overview'], ['♙', 'Clients'], ['▤', 'Documents'], ['▦', 'Tax Computation'], ['◷', 'Advance Tax'], ['✓', 'Tax Verification']].map(([i, l]) => <button key={l} onClick={() => toast(`${l} is not part of this release yet`)}><span className="tx-ico">{i}</span>{l}</button>)}
             <button className={page !== 'approvals' ? 'tx-active' : ''} onClick={() => go('dashboard')}><span className="tx-ico">▣</span>Notice &amp; Response <span className="tx-count">{open.length}</span></button>
             <button className={page === 'approvals' ? 'tx-active' : ''} onClick={() => go('approvals')}><span className="tx-ico">◉</span>Review &amp; Approval</button>
+            <button onClick={() => setTeam(true)}><span className="tx-ico">♙</span>Team &amp; roles</button>
             <button onClick={() => toast('Reports & Export is not part of this release yet')}><span className="tx-ico">▥</span>Reports &amp; Export</button>
           </nav>
           <div className="tx-side-bottom"><div className="tx-help-card"><b>Need a hand with a case?</b><p>Get guidance on evidence, deadlines and your next best action.</p><button onClick={() => go('approvals')}>Open review queue ↗</button></div>
@@ -326,7 +306,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
             </section>}
 
             {page === 'case' && n && <section className="tx-page tx-active">
-              <div className="tx-pagehead"><div><div className="tx-eyebrow">Notice investigation · {n.ref || n.id}</div><h1>{n.client}</h1><p>{n.dept} · Notice under Section {n.section} · {n.period}</p></div><div className="tx-actions"><button className="tx-btn" onClick={() => go('dashboard')}>← Back to register</button><button className="tx-btn tx-primary" disabled={!!busy} onClick={() => { setTab('draft'); generate(n); }}>{busy === n.id ? 'Drafting…' : n.draft ? '↻ Rebuild AI draft' : '✦ Generate AI draft'}</button></div></div>
+              <div className="tx-pagehead"><div><div className="tx-eyebrow">Notice investigation · {n.ref || n.id}</div><h1>{n.client}</h1><p>{n.dept} · Notice under Section {n.section} · {n.period}</p></div><div className="tx-actions"><button className="tx-btn" onClick={() => go('dashboard')}>← Back to register</button><button className="tx-btn tx-primary" disabled={!!busy || !!n.approval || SUBMITTED.includes(n.status)} onClick={() => generate(n)}>{busy === 'draft' ? 'Drafting…' : n.draft ? '↻ Rebuild AI draft' : '✦ Generate AI draft'}</button></div></div>
               <div className="tx-case-hero"><div>{pill(n.priority)}<h3 className="tx-case-title">{n.title}</h3><div className="tx-sub">Notice received {n.received} · {n.din ? `DIN ${n.din}` : 'DIN not captured'}</div><div className="tx-case-meta"><span>Response deadline<b>{fmtDate(n.deadline)}</b></span><span>Assigned CA<b>{n.assignedCA}</b></span><span>Case status<b>{n.status}</b></span><span>Rule check<b>{n.draft ? `${n.draft.checks.filter((c) => c.ok).length}/${n.draft.checks.length} matched` : 'No draft yet'}</b></span></div></div><div style={{ textAlign: 'right' }}><div className="tx-sub">TIME REMAINING</div><div className="tx-countdown" style={{ color: daysLeft(n.deadline) <= 3 ? '#b84c47' : '#a66b22' }}>{daysLeft(n.deadline) < 0 ? 'Overdue' : `${String(daysLeft(n.deadline)).padStart(2, '0')} days`}</div><div className="tx-sub">Deadline requires verification</div></div></div>
               <div className="tx-tabs" role="tablist">{TABS.map(([id, l]) => <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'tx-active' : ''} onClick={() => setTab(id)}>{l}</button>)}</div>
               {caseTab}
@@ -345,7 +325,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
       <nav className="tx-mobile-nav"><button className={page === 'dashboard' ? 'tx-active' : ''} onClick={() => go('dashboard')}><span>▣</span>Notices</button><button className={page === 'case' ? 'tx-active' : ''} onClick={() => go('case', n?.id)}><span>⌕</span>Investigate</button><button className={page === 'approvals' ? 'tx-active' : ''} onClick={() => go('approvals')}><span>◉</span>Approval</button><button onClick={() => setModal(true)}><span>＋</span>New</button><button onClick={props.onSignOut}><span>⎋</span>Sign out</button></nav>
       <div className={`tx-overlay${modal ? ' tx-show' : ''}`} onClick={(e) => { if (e.target === e.currentTarget) setModal(false); }}>
         <form className="tx-modal" ref={formRef} onSubmit={(e) => { e.preventDefault(); register(e.currentTarget); }}>
-          <h3>Register a new notice</h3><p>Upload the original notice and capture what the rule check needs.</p>
+          <h3>{linkTo ? `Register follow-up notice for ${linkTo.ref}` : 'Register a new notice'}</h3><p>Upload the original notice and capture what the rule check needs.</p>
           <div className="tx-drop">＋<br /><b style={{ fontSize: 12 }}>Choose a notice file</b><br /><small style={{ fontSize: 10 }}>PDF, text or image — Helm reads it and fills the form</small><br /><input type="file" name="file" accept=".pdf,.txt,image/*" aria-label="Notice file" onChange={(e) => { const fl = e.currentTarget.files?.[0]; if (fl) readNotice({ file: fl }); }} />
             <details style={{ marginTop: 6 }}><summary style={{ fontSize: 11, cursor: 'pointer' }}>…or paste the notice text</summary><textarea name="noticeText" rows={4} aria-label="Notice text" style={{ width: '100%' }} /><button type="button" className="tx-btn" onClick={() => { const t = String((formRef.current?.elements as any)?.noticeText?.value || '').trim(); if (t) readNotice({ text: t }); else toast('Paste the notice text first'); }}>Read text</button></details></div>
           {reading && <p role="status" className="tx-sub">{reading}</p>}
@@ -365,9 +345,10 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
             <label className="tx-wide">Subject<input name="title" placeholder="What the notice is about" /></label>
             <label className="tx-wide">Points raised (one per line)<textarea name="issues" rows={3} required /></label>
           </div>
-          <div className="tx-modal-actions"><button type="button" className="tx-btn" onClick={() => { setModal(false); resetIntake(); formRef.current?.reset(); }}>Cancel</button><button className="tx-btn tx-primary" disabled={!!reading}>Continue →</button></div>
+          <div className="tx-modal-actions"><button type="button" className="tx-btn" onClick={() => { setModal(false); setLinkTo(null); resetIntake(); formRef.current?.reset(); }}>Cancel</button><button className="tx-btn tx-primary" disabled={!!reading}>Continue →</button></div>
         </form>
       </div>
+      {team && <Team onClose={() => setTeam(false)} toast={toast} />}
       <div className="tx-toast" style={{ opacity: toastMsg ? 1 : 0 }} role="status">{toastMsg}</div>
     </div>
   );

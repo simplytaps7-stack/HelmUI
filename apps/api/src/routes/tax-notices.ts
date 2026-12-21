@@ -396,7 +396,7 @@ taxNoticesRouter.post("/:id/draft", requireAuth, validateBody(draftSchema), asyn
     const c = await firm(req); const row = await own(c, String(req.params.id)); const data: any = { ...(row.data as any) };
     if (isSubmitted(row)) throw bad("submitted", "This reply was submitted — register a follow-up notice for a new reply", 409);
     if (data.approval) throw bad("approved_locked", "The approved version is locked — return it to the AI with a task to change it", 409);
-    if (data.findings?.length && !data.strategy?.validatedBy) throw bad("strategy_not_validated", "A CA must validate the response strategy before drafting (WU-10)", 409);
+    if (data.issues?.length && !data.strategy?.validatedBy) throw bad("strategy_not_validated", "Run the investigation and have a CA validate the response strategy before drafting (WU-10)", 409);
     const instruction = (req.body as z.infer<typeof draftSchema>).instruction ?? "";
     const r = await draftVersion(c, row, data, instruction);
     const fails = r.checks.filter((x) => !x.ok).length + r.validation.checks.filter((x: any) => !x.ok && x.blocking).length;
@@ -452,7 +452,7 @@ taxNoticesRouter.post("/:id/return", requireAuth, validateBody(returnSchema), as
       ...(data.findings?.length && !data.strategy?.validatedBy ? ["The response strategy changed and needs your validation"] : []),
     ].slice(0, 6);
     const ch = changed(r.prevText, r.text);
-    chat.push({ at: now(), who: "AI", name: "Helm", v: r.v, text: [`Version ${r.v} ready: ${did.length ? did.join("; ") + "; " : ""}redrafted following your task (+${ch.added} / −${ch.removed} lines). ${r.ok ? "All rule and validation checks pass." : `${r.checks.filter((x) => !x.ok).length + r.validation.checks.filter((x: any) => !x.ok && x.blocking).length} check(s) still fail.`}`,
+    chat.push({ at: now(), who: "AI", name: "Helm", v: r.v, text: [`Version ${r.v} ready: ${did.length ? did.join("; ") + "; " : ""}${ch.added + ch.removed ? `redrafted following your task (+${ch.added} / −${ch.removed} lines)` : "the text did not change — the rule template cannot apply a free-text task, so edit the draft yourself or connect an AI model"}. ${r.ok ? "All rule and validation checks pass." : `${r.checks.filter((x) => !x.ok).length + r.validation.checks.filter((x: any) => !x.ok && x.blocking).length} check(s) still fail.`}`,
       ...(unresolved.length ? [`Could not resolve without you: ${unresolved.join(" · ")}`] : [])].join(" ") });
     data.chat = chat.slice(-200); data.rounds = rounds;
     if (rounds === 3) data.loopFlag = { at: now(), rounds };

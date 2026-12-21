@@ -27,12 +27,15 @@ const ts = Date.now();
   ok(await A.p.evaluate(() => localStorage.getItem('helm:tax:notices')) === null, 'browser copy removed after the move');
 
   // Draft → approve → edit withdraws approval, all on the server.
-  await A.p.click('text=Old Local Client'); await A.p.click('.tx-pagehead >> text=Generate AI draft');
+  await A.p.click('text=Old Local Client');
+  // TN-4: investigation + CA-validated strategy come before drafting.
+  await A.p.click('role=tab[name="Issues & questions"]'); await A.p.click('text=Run investigation'); await A.p.click('text=Validate strategy'); await A.p.waitForSelector('text=Validated by Arjun Sharma');
+  await A.p.click('.tx-pagehead >> text=Generate AI draft');
   await A.p.waitForSelector('.tx-editor', { timeout: 20000 }); await A.p.waitForTimeout(500);
   let c = (await A.api('/v1/tax/notices')).notices.find((x) => x.ref === 'NTC-OLD-1');
   ok(c.draft && c.draft.text.includes('142(1)') && c.status === 'Pending approval', `draft + status saved on server (${c.status})`);
-  ok(c.timeline[0].text.startsWith('Draft matches all'), 'draft result logged in server timeline');
-  await A.p.click('role=tab[name="Review & approval"]'); await A.p.click('text=Approve response'); await A.p.waitForTimeout(500);
+  ok(/^Draft v1 passes every rule/.test(c.timeline[0].text), 'draft result logged in server timeline');
+  await A.p.click('role=tab[name="Review & approval"]'); await A.p.click('text=Approve & lock'); await A.p.waitForTimeout(500);
   c = (await A.api('/v1/tax/notices')).notices.find((x) => x.ref === 'NTC-OLD-1');
   ok(c.status === 'Approved' && c.approval && c.approval.by === 'Arjun Sharma', 'approval saved on server');
   await A.p.click('role=tab[name="Response draft"]'); await A.p.fill('.tx-editor', 'Short reply'); await A.p.waitForTimeout(1500);
@@ -55,9 +58,9 @@ const ts = Date.now();
   await shot(A.p, 'tn0-dashboard');
 
   // A failed save is shown and nothing pretends to be saved.
-  await A.p.route('**/v1/tax/notices/*', (r) => r.request().method() === 'PATCH' ? r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'down', message: 'Service unavailable', retryable: true } }) }) : r.continue());
+  await A.p.route('**/v1/tax/notices/**', (r) => r.request().method() !== 'GET' ? r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'down', message: 'Service unavailable', retryable: true } }) }) : r.continue());
   await A.p.click('text=Second Local Client'); await A.p.click('.tx-pagehead >> text=Generate AI draft'); await A.p.waitForTimeout(1500);
-  ok(/Not saved: Service unavailable/.test(await A.p.textContent('.tx-toast')), 'failed save shows "Not saved"');
+  ok(/Service unavailable/.test(await A.p.textContent('.tx-toast')), 'failed server call is shown to the user');
   c = (await A.api('/v1/tax/notices')).notices.find((x) => x.ref === 'NTC-OLD-2');
   ok(!c.draft && c.status === 'Evidence review', 'server unchanged after failed save');
   await A.p.unroute('**/v1/tax/notices/*');
