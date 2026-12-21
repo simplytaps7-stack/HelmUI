@@ -1,4 +1,4 @@
-﻿export type Section = 'chat' | 'activity' | 'workflow' | 'onesphere' | 'ideas' | 'goals' | 'library' | 'tasks' | 'memory' | 're-overview' | 're-leads' | 're-properties' | 're-deals' | 're-marketing' | 're-workflows' | 're-calendar' | 're-team' | 're-documents' | 're-reports' | 'computer' | 'apps' | 'mail' | 'calendar' | 'files' | 'connections' | 'today';
+﻿export type Section = 'tax-overview' | 'tax-notices' | 'tax-case' | 'tax-clients' | 'tax-approvals' | 'tax-research' | 'settings' | 'chat' | 'activity' | 'workflow' | 'onesphere' | 'ideas' | 'goals' | 'library' | 'tasks' | 'memory' | 're-overview' | 're-leads' | 're-properties' | 're-deals' | 're-marketing' | 're-workflows' | 're-calendar' | 're-team' | 're-documents' | 're-reports' | 'computer' | 'apps' | 'mail' | 'calendar' | 'files' | 'connections' | 'today';
 export type WorkspaceMode = 'sample' | 'live';
 export interface Mail {
   id: string; threadId: string; from: string; sender: string; to: string[]; subject: string; body: string; snippet?: string; date: string; unread: boolean; label: string; attachments: string[];
@@ -26,6 +26,7 @@ export interface Artifact {
   id: string; name: string; mimeType: string; size: number; pageCount: number; url: string; createdAt: string; source: string; parentId?: string; folder?: string; fields?: ArtifactField[];
   documentType?: string; classification?: string; detection?: DocumentDetectionInfo;
   businessClassification?: BusinessClassificationInfo;
+  notice?: Record<string, any>;
   processing?: { status: string; markdownGenerated?: boolean; error?: string; pageCount?: number };
 }
 export type ComputeMode = 'browser' | 'desktop';

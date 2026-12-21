@@ -15,7 +15,7 @@ type Ctx = {
   navigate: (s: Section) => void; open: (d?: Detail) => void; close: () => void; notify: (msg: string) => void; ask: (text: string) => void;
   setThreadId: (id: string) => void; newThread: (opts?: { name?: string; select?: boolean }) => Promise<string | null>; renameThread: (id: string, name: string) => void; archiveThread: (id: string, archived: boolean) => void; deleteThread: (id: string) => Promise<void>;
   sendMessage: (text: string, attachmentFileIds?: string[]) => void; chooseOption: (threadId: string, messageId: string, optionId: string) => void;
-  addLocalChat: (command: string, reply: string) => void;
+  addLocalChat: (command: string, reply: string, cards?: any[]) => void;
   clearThreadMessages: () => Promise<void>;
   refresh: () => void; refreshFiles: () => Promise<void>; saveIdentity: (patch: Partial<AgentWorkspace['identity']>) => void; addMemory: (text: string) => void; updateMemory: (id: string, text: string) => void; forgetMemory: (id: string) => void;
   markNotificationRead: (id: string) => void; createGoal: (input: { title: string; description: string; category: string; milestones: string[] }) => void;
@@ -27,11 +27,12 @@ type Ctx = {
   createBrowser: (url: string, mode?: 'browser' | 'desktop') => Promise<BrowserSession>; closeBrowser: (id: string) => Promise<void>; controlBrowser: (id: string, action: 'take_control' | 'return_to_agent') => Promise<void>;
   delegateTask: (input: { title?: string; prompt: string; kind: AgentTask['kind']; goalId?: string; milestoneId?: string }) => Promise<AgentTask>;
   deleteTask: (id: string) => Promise<void>;
-  computeMode: 'browser' | 'desktop'; setComputeMode: (mode: 'browser' | 'desktop') => void;
+  computeMode: 'browser' | 'desktop'; setComputeMode: (mode: 'browser' | 'desktop', forThreadId?: string) => void;
   computerTab: 'Browser' | 'Desktop' | 'Terminal' | 'Files'; setComputerTab: (tab: 'Browser' | 'Desktop' | 'Terminal' | 'Files') => void;
   desktopMinimized: boolean; setDesktopMinimized: (v: boolean) => void;
   desktopWarmed: boolean; warmDesktop: () => void;
   shellReady: boolean; shellError?: string;
+  authRequired: boolean; signInWithGoogle: () => void; signInDev: () => Promise<void>; signOut: () => Promise<void>;
 };
 
 const Store = createContext<Ctx | null>(null);
@@ -106,6 +107,7 @@ function fileFromDto(dto: FileDto): Artifact {
     source: dto.source || 'upload',
     parentId: dto.parentId,
     folder: (dto as any).folder || (typeof meta.folder === 'string' ? meta.folder : 'Unsorted'),
+    notice: (dto as any).notice || meta.notice,
     fields: Array.isArray(dto.fields) ? (dto.fields as any) : [],
     documentType: (dto as any).documentType || meta.documentType || detection?.documentType,
     classification: (dto as any).classification || meta.classification || detection?.classification,
@@ -123,7 +125,7 @@ export function Provider({ children }: { children: ReactNode }) {
   const [threads, setThreads] = useState<Thread[]>(() => initialThreads);
   const [theme, setThemeState] = useState<string>('paper');
   const [autoWorkflowRecording, setAutoWorkflowRecordingState] = useState<boolean>(false);
-  const [section, setSection] = useState<Section>('chat');
+  const [section, setSection] = useState<Section>('tax-overview');
   const [detail, setDetail] = useState<Detail | undefined>();
   const [threadId, setThreadId] = useState('main');
   const [toast, setToast] = useState('');
@@ -218,18 +220,11 @@ export function Provider({ children }: { children: ReactNode }) {
       try {
         me = await api.get<MePayload>('/v1/me');
       } catch (e) {
-        // Dev convenience: auto-create a local dev session when available (no Google login prompt).
-        const dev = await api.post<any>('/v1/auth/dev-session', {}).catch(() => null);
-        if (dev && dev.ok) {
-          me = await api.get<MePayload>('/v1/me').catch(() => null);
-        }
-        if (!me) {
-          // Production/disabled-dev-session fallback: show sign-in screen.
-          setAuthRequired(true);
-          setShellError(undefined);
-          setShellReady(true);
-          return;
-        }
+        // Unauthenticated: the tax landing page offers Google (and dev sign-in where the server allows it).
+        setAuthRequired(true);
+        setShellError(undefined);
+        setShellReady(true);
+        return;
       }
       setAuthRequired(false);
       const [threadsRes, notifsRes, actionsRes, tasksRes, activityRes, mailRes, calRes, filesRes, ideasRes, draftsRes] = await Promise.all([
@@ -552,11 +547,11 @@ export function Provider({ children }: { children: ReactNode }) {
       try { await api.post(`/v1/threads/${tid}/clear-messages`, {}); }
       catch (err) { console.error(err); notify('Failed to clear chat on server.'); void loadThreadMessages(tid); }
     },
-    addLocalChat: (command: string, reply: string) => {
+    addLocalChat: (command: string, reply: string, cards?: any[]) => {
       const tid = threadId;
       const now = Date.now();
       appendMessage(tid, { id: `cmd-${now}`, role: 'user', text: command });
-      appendMessage(tid, { id: `cmdr-${now}`, role: 'assistant', text: reply });
+      appendMessage(tid, { id: `cmdr-${now}`, role: 'assistant', text: reply, cards: cards && cards.length ? cards : undefined });
     },
     chooseOption,
     saveIdentity: (patch) => {
@@ -761,7 +756,7 @@ export function Provider({ children }: { children: ReactNode }) {
       setDetail(d => (d?.type === 'task' && d.taskId === id) ? undefined : d);
     },
     computeMode: computeModeByThread[threadId] || 'browser',
-    setComputeMode: (mode) => setComputeModeByThread(m => ({ ...m, [threadId]: mode })),
+    setComputeMode: (mode: 'browser' | 'desktop', forThreadId?: string) => setComputeModeByThread(m => ({ ...m, [forThreadId || threadId]: mode })),
     computerTab, setComputerTab,
     desktopMinimized, setDesktopMinimized,
     desktopWarmed, warmDesktop,
@@ -816,7 +811,17 @@ export function Provider({ children }: { children: ReactNode }) {
       }
     },
     shellReady, shellError, authRequired,
-  }), [workspace, agent, threads, section, detail, threadId, toast, aiMode, aiLabel, aiBusy, theme, autoWorkflowRecording, shellReady, shellError, authRequired, computerTab, desktopMinimized, desktopWarmed]); // eslint-disable-line react-hooks/exhaustive-deps
+    signInWithGoogle: () => { window.location.href = `/v1/auth/google/start?next=${encodeURIComponent('/')}`; },
+    signInDev: async () => {
+      const dev = await api.post<any>('/v1/auth/dev-session', {}).catch(() => null);
+      if (!dev?.ok) throw new Error('Dev sign-in is disabled on this server. Use Google sign-in.');
+      window.location.reload();
+    },
+    signOut: async () => {
+      try { await api.post('/v1/auth/logout', {}); } catch {}
+      setAuthRequired(true); setDetail(undefined); setSection('tax-overview');
+    },
+  }), [workspace, agent, threads, section, detail, threadId, toast, aiMode, aiLabel, aiBusy, theme, autoWorkflowRecording, shellReady, shellError, authRequired, computerTab, desktopMinimized, desktopWarmed, computeModeByThread]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return createElement(Store.Provider, { value }, children);
 }

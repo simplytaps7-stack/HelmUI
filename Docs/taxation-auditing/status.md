@@ -40,3 +40,21 @@ Source: `Docs/taxation-auditing/tax_plan.md` (canonical). Order requires step do
 
 ## 4. Next execution (when approved)
 - Prepare **Phase 1 / TAX-NR foundation** step docs (data model/entities + notice register/detail contract + traceability IDs) aligned to `tax_plan.md`; get explicit approval before any code/schema/migration/route/test. Then implement Phase 1 vertical slice. Track evidence in step/test/book/approve docs as applicable.
+
+## 5. Frontend replacement — Notice & Response workspace (2026-12-21)
+User explicitly approved a full frontend replacement on this branch ("complete authority and approval").
+
+**What changed**
+- `apps/web/src/App.tsx` now renders: loading → `tax/Landing.tsx` (from `helm_premium_landing_page.html`) when signed out → `tax/Workspace.tsx` (from `helm_premium_notice_workspace.html`) when signed in. Old real-estate shell removed.
+- Workspace: Overview (stats, register, deadlines, activity), Notice register (filters, search, CSV export), Notice investigation (Overview, Issues, Evidence, Reconciliation, Legal research, Response draft, Review & approval, Activity timeline), Clients, Documents, Review & Approval.
+- Assistant (reused, same backends as Domain-Plan-04): AI assistant with sessions + Browser/Computer mode, floating assistant dock, Browser & research, Computer, Activity, Workflows, OneSphere (Ideas/Goals/Tasks), Apps & connectors, Settings & identity (compute mode, memory, sign out). Case buttons send the notice + linked evidence files to the assistant.
+- Persistence: a notice is its uploaded file (folder `Notices`) with a `notice` metadata record. API change: `PATCH /v1/files/:id` accepts `notice` (≤200 KB) and `toPublicFile` returns it. No migration.
+- Rules in the UI: approval is valid only for the draft version it was given on (editing invalidates it and returns status to Drafting); approving with unresolved issues requires a recorded exception note; "Mark submitted" needs a valid approval; Helm never files on the user's behalf; legal refs can only be marked verified with a source URL.
+- Store: no auto dev-session at boot (landing shows); `signInWithGoogle`/`signInDev`/`signOut`; per-session compute mode; Chat session bar ported from Domain-Plan-04.
+
+**Evidence (local run: Postgres 16 + API `node dist/index.js` + Vite, Playwright Chromium)**
+- `pnpm --filter @helm/api typecheck` ✓, `pnpm --filter @helm/api build` ✓, `pnpm --filter @helm/web typecheck` ✓, `pnpm --filter @helm/web build` ✓.
+- `node --experimental-strip-types apps/web/src/tax/notice.test.ts` ✓ (deadline math, case IDs, approval invalidation, stats).
+- E2E: landing → local sign-in → register notice (PDF upload) → add issue → save draft v1 → send for approval → approve with exception → edit to v2 → approval shown invalidated and "Mark submitted" disabled → reload: notice persists in register. All assistant pages rendered; phone layout (iPhone 13) checked with bottom nav + drawer.
+- Not verified: live AI replies (no model key locally), live browser/computer sessions (no browser-worker/KDE container running), Google OAuth.
+- Physical UI sign-off: **pending user sign-off**.

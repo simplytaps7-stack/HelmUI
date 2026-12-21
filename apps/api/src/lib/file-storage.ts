@@ -60,6 +60,7 @@ export function toPublicFile(f: any) {
     fields,
     parentId: typeof meta.parentId === "string" ? meta.parentId : undefined,
     folder,
+    notice: (meta.notice && typeof meta.notice === "object") ? meta.notice : undefined,
     documentType,
     classification,
     detection,

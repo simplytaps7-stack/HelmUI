@@ -206,9 +206,10 @@ function CardView({ card, messageId }: { card: ChatCard; messageId: string }) {
   if (card.type === 'ui') return <UiCardView card={card.card as UiCard} messageId={messageId} />;
   return null;
 }
-export default function ChatScreen() {
-  const { threads, threadId, sendMessage, addLocalChat, clearThreadMessages, newThread, workspace, agent, shellReady, shellError, authRequired, navigate, aiMode, aiLabel, aiBusy, stopReply, computeMode, setComputeMode, saveIdentity, uploadChatFile } = useStore() as any;
-  const thread = threads.find((t) => t.id === threadId) || threads[0];
+export default function ChatScreen({ embedded = false }: { embedded?: boolean }) {
+  const { threads, threadId, setThreadId, sendMessage, addLocalChat, clearThreadMessages, newThread, workspace, agent, shellReady, shellError, authRequired, navigate, aiMode, aiLabel, aiBusy, stopReply, computeMode, setComputeMode, saveIdentity, uploadChatFile, createBrowser } = useStore() as any;
+  const thread = threads.find((t: any) => t.id === threadId) || threads[0];
+  const sessionTabs = (threads || []).filter((t: any) => !t.archived).slice(0, 8);
   const [draft, setDraft] = useState('');
   const [focused, setFocused] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -245,6 +246,30 @@ export default function ChatScreen() {
     } finally {
       setUploading(false);
     }
+  }
+
+  async function startSession(mode: 'browser' | 'desktop') {
+    setComputeMode(mode);
+    const existing = (workspace.browsers || []).find((b: any) => b.threadId === threadId && b.mode === mode && b.status !== 'closed' && b.status !== 'error');
+    if (existing) {
+      const label = mode === 'browser' ? 'Browser' : 'Computer';
+      addLocalChat(`/${mode}-session`, `${label} session active: ${existing.title || existing.url || existing.id}.`, [{ type: 'browser', browserId: existing.id }]);
+      return;
+    }
+    try {
+      const b = await createBrowser('https://www.google.com', mode);
+      const label = mode === 'browser' ? 'Browser' : 'Computer';
+      addLocalChat(`/${mode}-session`, `${label} session ready: ${b?.title || b?.url || b?.id || 'session'}.`, b?.id ? [{ type: 'browser', browserId: b.id }] : []);
+    } catch (err: any) {
+      setUploadError(err?.message || `Failed to start ${mode} session.`);
+    }
+  }
+
+  async function onNewSession() {
+    const n = (threads || []).filter((t: any) => !t.archived).length + 1;
+    const name = `Session ${n}`;
+    const id = await newThread({ name, select: true });
+    if (id) setComputeMode(computeMode || 'browser', id);
   }
 
   function parseIdentityCommand(raw: string): { name?: string; avatar?: string } | null {
@@ -357,9 +382,9 @@ export default function ChatScreen() {
   function submit() { const text = draft.trim(); if (!text || busy || aiBusy || uploading) return; send(text); }
 
   const starters: { label: string; run: () => void }[] = [
-    { label: 'Summarize my property leads', run: () => send('Summarize my property leads and what needs attention today.') },
-    { label: 'Prepare a follow-up plan for today', run: () => send('Prepare a follow-up plan for today for my real-estate leads.') },
-    { label: 'Compare recent listings in Whitefield', run: () => send('Compare recent listings in Whitefield and highlight the best options.') },
+    { label: 'What notices are due this week?', run: () => send('Which of my tax notices are due this week, and what is still open on each?') },
+    { label: 'Draft a client document request', run: () => send('Draft a polite document request to a client for bank statements, the expense ledger and vendor invoices needed to answer a tax notice.') },
+    { label: 'Research a section with sources', run: () => send('Explain what a notice under section 142(1) of the Income-tax Act requires and the usual response steps. Use official sources and cite each URL.') },
     { label: 'Review pending approvals', run: () => send('Show pending approvals and what needs my review.') },
   ];
 
@@ -382,7 +407,7 @@ export default function ChatScreen() {
   return (
     <div className="chat re-chat-page">
       <div className="re-chat-pagehead">
-        <div className="kicker">Your personal teammate</div>
+        <div className="kicker">Your tax practice assistant</div>
         <h1 className="re-chat-h1">What can I help move forward?</h1>
         <div className="re-chat-sub">Ask Helm to plan, research or take action. You stay in control of approvals.</div>
       </div>
@@ -391,6 +416,21 @@ export default function ChatScreen() {
           <div className="re-chat-top">
             <div><div className="re-chat-top-title">Helm assistant</div><div className="small">Ready to help · Professional workspace</div></div>
             <span className="pill green">Connected</span>
+          </div>
+          <div className="chat-session-bar" style={{ padding: '10px 18px', borderBottom: '1px solid var(--line)', display: 'flex', gap: 10, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+            <div className="row" style={{ gap: 6, flexWrap: 'wrap', minWidth: 0, flex: 1 }}>
+              {sessionTabs.map((t: any) => {
+                const active = t.id === threadId;
+                const label = t.name || (t.main ? 'Main chat' : 'Session');
+                return <button key={t.id} type="button" onClick={() => setThreadId(t.id)} title={label} style={{ maxWidth: 170, padding: '6px 10px', borderRadius: 999, border: `1px solid ${active ? 'var(--accent)' : 'var(--line)'}`, background: active ? 'var(--accent-soft)' : 'var(--surface)', color: active ? 'var(--accent)' : 'var(--muted)', fontSize: 11, fontWeight: active ? 700 : 500, cursor: 'pointer', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</button>;
+              })}
+              <button type="button" className="icon-btn" aria-label="New session" title="New session" onClick={() => { void onNewSession(); }} style={{ width: 30, height: 30, borderRadius: 999, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--text)', fontSize: 16, lineHeight: 1 }}>+</button>
+            </div>
+            <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+              <span className="small" style={{ marginRight: 2 }}>Mode</span>
+              <Btn small primary={computeMode !== 'desktop'} onClick={() => { setComputeMode('browser'); void startSession('browser'); }}>Browser</Btn>
+              <Btn small primary={computeMode === 'desktop'} onClick={() => { setComputeMode('desktop'); void startSession('desktop'); }}>Computer</Btn>
+            </div>
           </div>
           <div className="chat-log re-chat-log" aria-live="polite">
             {visible.map((m) => (

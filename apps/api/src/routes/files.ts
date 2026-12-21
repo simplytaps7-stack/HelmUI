@@ -336,7 +336,9 @@ filesRouter.delete("/:id", requireAuth, async (req, res, next) => {
 const patchSchema = z.object({
   folder: z.string().trim().min(1).max(120).optional(),
   name: z.string().trim().min(1).max(500).optional(),
-}).strict().refine((v) => v.folder !== undefined || v.name !== undefined, { message: "folder or name is required" });
+  // Tax notice case record (register fields, issues, evidence links, draft, approval, timeline). Replaced whole.
+  notice: z.record(z.unknown()).refine((v) => JSON.stringify(v).length <= 200_000, { message: "notice record too large" }).optional(),
+}).strict().refine((v) => v.folder !== undefined || v.name !== undefined || v.notice !== undefined, { message: "folder, name or notice is required" });
 
 filesRouter.patch("/:id", requireAuth, validateBody(patchSchema), async (req, res, next) => {
   try {
@@ -345,6 +347,7 @@ filesRouter.patch("/:id", requireAuth, validateBody(patchSchema), async (req, re
     const body = req.body as z.infer<typeof patchSchema>;
     const meta = { ...((row.metadata ?? {}) as Record<string, unknown>) };
     if (body.folder !== undefined) meta.folder = body.folder.trim() || "Unsorted";
+    if (body.notice !== undefined) meta.notice = body.notice;
     const [updated] = await getDb().update(files).set({
       ...(body.name !== undefined ? { name: body.name.trim() } : {}),
       metadata: meta,
