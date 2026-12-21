@@ -33,6 +33,12 @@
 - Updates pushed from `Developement` are incremental additions to improve domain branches; they must not replace or change existing domain-branch work.
 - All branches sync regularly to track status; follow `Docs/implement.md` rules to track changes without conflict and keep development easy.
 
+## Domain workspace baseline (active: Tax Notice)
+- Domain source of truth: `Docs/Tax_notice/tax_notice_response_reply.md` (master workflow WU-01..WU-16) + `Docs/Tax_notice/tax_notice_planning.md` + HTML UI refs in same folder.
+- Current product slice in code: `apps/web/src/tax/*` (landing + notice workspace prototype: register, case workbench, rule-check draft/rebuild, CA review/approval) using localStorage seed; backend/API persistence not implemented yet.
+- Next implementation target (per WU plan): WU-01..WU-13 first complete vertical slice on one realistic Section 142(1) notice, then WU-14/WU-15, then WU-16/reuse for GST & other IT notices.
+- Legacy RE plans/assets are archived under `Docs/Tax_notice/deck/ARCHIVED_RE_DECK.md` and RE doc references in trackers are historical unless explicitly reactivated.
+
 
 ## ✅ Step 4 - Ideas (Plan_Backend.md §4) — signed off (2026-12-06)
 - ✅ Ideas list/refresh/accept/dismiss (`/v1/ideas...`) with persisted, owner-scoped records and task creation on accept. Smoke 11/11 PASS. Signed off by user.

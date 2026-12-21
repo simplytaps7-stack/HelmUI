@@ -65,6 +65,15 @@
 
 **Step 3 close note:** Closed for sequencing by explicit user decision on 2026-11-29; P3-04/05/06/07 UI redesign/re-verification deferred.
 
+
+## Domain: Tax Notice (planned; no endpoints implemented yet)
+
+Source: `Docs/Tax_notice/tax_notice_response_reply.md` (WU-01..WU-16), `Docs/Tax_notice/tax_notice_planning.md`.
+
+| Step | Method | Path | Purpose | Status | Verified | Notes |
+|---|---|---|---|---|---|---|
+| TN-0 | TBD | `/v1/tax/notices*` | Notice/case CRUD + issues/evidence/recon/legal/draft/approval/submission/timeline | Planned | No | Define exact contract during TN-0 implementation; owner-scoped + audit required. |
+
 ## Step Evidence
 
 ### Step 0 - Backend Installation and Setup

@@ -658,3 +658,18 @@ User instruction (chat, 2026-12-20): "Give them sign-off status if they are alre
 | M3 live workflow card + RE dock Browser/Computer toggle | ui_m3_workflow_card.cjs; screenshots m3-*.png; RE-M3-P01 | ✅ signed off |
 
 Still open: M4 broker controls/settings/session history, M5 follow-up/nurture/recycling + reset/retention, M6 viewings/offers/close, M7 dashboard + safety evals, M8 WhatsApp/voice/CRM (needs provider credentials); real Gmail send end-to-end.
+
+## Tax Notice Workspace (WU-01..WU-16) — ⏳ PENDING
+
+**Source:** `Docs/Tax_notice/tax_notice_response_reply.md`, `Docs/Tax_notice/tax_notice_planning.md`.
+**Scope:** Notice intake -> evidence/reconciliation/legal -> draft/validation -> CA approval -> submission -> follow-up.
+**Current state:** UI prototype exists in `apps/web/src/tax/*` (localStorage). No backend tax-notice APIs/migrations verified yet.
+
+| ID | What to verify | Expected | Sign-off |
+|---|---|---|---|
+| TN-P1 | Register notice (WU-01/02/03) | Notice captured with DIN/client/section/period/deadline; issues extracted | [ ] Pass [ ] Fail |
+| TN-P2 | Evidence + reconciliation (WU-04..WU-08) | Evidence states/missing-doc flow; reconciliation rows correct | [ ] Pass [ ] Fail |
+| TN-P3 | Legal + draft + validation (WU-09..WU-13) | Unverified citations blocked; draft covers all issues; annexures/validation shown | [ ] Pass [ ] Fail |
+| TN-P4 | CA approval gate (WU-14) | Approve/revise/request-docs; material edit invalidates approval | [ ] Pass [ ] Fail |
+| TN-P5 | Submission + follow-up (WU-15/16) | Only approved submits; acknowledgement stored; follow-up status tracked | [ ] Pass [ ] Fail |
+

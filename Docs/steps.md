@@ -1,4 +1,43 @@
 
+
+## Domain: Tax Notice (WU-01..WU-16) — active planning
+
+**Source of truth:** `Docs/Tax_notice/tax_notice_response_reply.md` (master workflow) + `Docs/Tax_notice/tax_notice_planning.md` (workspace/data/phase map) + HTML refs in `Docs/Tax_notice/`.
+
+### TN-0 — Data model + API skeleton (planned)
+- DB: notices/cases, issues, evidence items, reconciliations, legal notes/citations, drafts/attempts/checks, approvals, submissions/acknowledgements, timeline events; owner-scope + audit.
+- API: `/v1/tax/notices*` CRUD/detail/subresources with Zod + standard error envelope.
+- Web: replace localStorage-only source with API-backed load/save; keep prototype UX.
+
+### TN-1 — WU-01..WU-03 Notice intake/classification/questions (planned)
+- WU-01 intake: upload/read notice, extract DIN/taxpayer/PAN-GSTIN/authority/section/Act/period/dates/questions; human checkpoint verify identity/authenticity/dates.
+- WU-02 classify: dept/legislation/section/category/period/issue nature/required response/urgency/template.
+- WU-03 decompose: issue rows with original text, page/para ref, amount, info requested, period, expected evidence.
+
+### TN-2 — WU-04..WU-06 Evidence (planned)
+- WU-04 required-doc matrix per issue (notice-specific). WU-05 retrieve/match existing client docs/filings/prior notices; missing/duplicate/expired/irrelevant report; request missing docs.
+- WU-06 verify extracted info; states: Verified / Extracted, not verified / Incomplete / Conflicting / Missing / Not applicable.
+
+### TN-3 — WU-07..WU-09 Investigation/reconciliation/legal (planned)
+- WU-07 issue findings (dept position, records, support/contradiction, difference, missing, preliminary finding, CA questions).
+- WU-08 reconciliations when relevant: ITR/AIS/26AS/books/bank/GST with source A/B, amounts, difference, matched/unmatched, explanation, support.
+- WU-09 legal research: applicable law/rule/circular/case, period-correct, citation verified against source; unverified never marked verified.
+
+### TN-4 — WU-10..WU-13 Strategy/draft/annexures/validation (planned, first complete slice)
+- WU-10 CA-approved response strategy per issue. WU-11 point-wise draft from verified inputs only (no factual-gap assumptions).
+- WU-12 annexure index/numbering/source/traceability check. WU-13 validation (coverage/factual/evidence/legal/submission); unresolved material issues return to investigation/drafting.
+
+### TN-5 — WU-14..WU-15 CA approval + submission (planned)
+- WU-14 CA approve/revise/request docs/change strategy/reject; material change invalidates prior approval.
+- WU-15 final response+annexures+portal checklist; authorised submission; store acknowledgement/ref/date/exact submitted files.
+
+### TN-6 — WU-16 Follow-up/closure + reuse (planned)
+- Monitor subsequent communications/hearings/orders; register additional notices; supplementary replies; final status. Reuse lifecycle for GST and other Income Tax notice categories.
+
+### Execution order
+TN-0 -> TN-1 -> TN-2 -> TN-3 -> TN-4 (complete 142(1) WU-01..WU-13) -> TN-5 -> TN-6.
+
+---
 ## 0. Backend installation and setup (do this first)
 
 **Goal:** get a clean backend skeleton running before implementing §1+ APIs. This is the required install/setup baseline.

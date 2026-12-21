@@ -11,6 +11,30 @@
 - Use local dev environment unless a test explicitly requires cloud/staging.
 - For destructive or external side-effect tests, use mocks/sandbox accounts first.
 
+
+## Domain: Tax Notice (WU-01..WU-16) — planned tests (execute when implementing)
+
+| ID | Work unit | Test | Expected | Status |
+|---|---|---|---|---|
+| TN-00 | TN-0 | Notice/case schema + CRUD + owner-scope negative | persisted notice/issues/evidence/recon/legal/draft/approval/submission/timeline; cross-user 404/no leak | [ ] |
+| TN-01 | WU-01 | Notice intake extraction | DIN/taxpayer/section/period/dates/questions extracted with source refs; identity/deadline verification checkpoint recorded | [ ] |
+| TN-02 | WU-02 | Notice classification | dept/Act/section/category/period/urgency/workflow template assigned | [ ] |
+| TN-03 | WU-03 | Question decomposition | one row per issue with original text/page/amount/period/expected evidence | [ ] |
+| TN-04 | WU-04 | Document requirement generation | notice-specific required-doc list per issue (not generic) | [ ] |
+| TN-05 | WU-05 | Evidence retrieval/match + missing-doc report | existing docs matched; missing/duplicate/expired/irrelevant flagged; request generated | [ ] |
+| TN-06 | WU-06 | Evidence verification states | Verified/Extracted-not-verified/Incomplete/Conflicting/Missing/N-A assigned with reason | [ ] |
+| TN-07 | WU-07 | Issue-wise investigation | finding includes position, support/contradiction, difference, missing info, CA questions | [ ] |
+| TN-08 | WU-08 | Reconciliation worksheet | source A/B, amounts, difference, matched/unmatched, explanation, evidence refs; totals reconcile | [ ] |
+| TN-09 | WU-09 | Legal research verification gate | citation carries source/period; unverified citation cannot be marked verified or used as verified authority | [ ] |
+| TN-10 | WU-10 | Response strategy checkpoint | per-issue strategy state set; CA validation recorded before drafting | [ ] |
+| TN-11 | WU-11 | Draft generation | point-wise draft covers every issue; no unsupported factual gap inserted | [ ] |
+| TN-12 | WU-12 | Annexure generation | every cited annexure exists, numbered, titled, source-linked | [ ] |
+| TN-13 | WU-13 | Validation/rebuild loop | coverage/factual/evidence/legal/submission checks run; material failure returns to draft/investigation | [ ] |
+| TN-14 | WU-14 | CA approval gate | approve/reject/revise/request-docs/change-strategy recorded; material post-approval edit invalidates approval | [ ] |
+| TN-15 | WU-15 | Submission record | only approved version submittable; acknowledgement/ref/date/submitted files stored; unconfirmed => not marked submitted | [ ] |
+| TN-16 | WU-16 | Follow-up/closure | subsequent notice/hearing/order tracked; case status transitions valid; lifecycle reusable for GST notice | [ ] |
+| TN-17 | RULE | Safety rules (WU plan §4) | missing doc/unreadable/wrong client/uncertain deadline/mismatch/conflict/unverified citation/unsupported claim/incomplete draft block or escalate as specified | [ ] |
+
 ## Immediate testing workflow (after implementation)
 
 > **Boundary:** `steps.md` = implementation steps. `test.md` = verification/test execution only. `appprove.md` = physical/manual app verification for the user.
