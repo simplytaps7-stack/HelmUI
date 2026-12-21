@@ -19,21 +19,20 @@
     build:
       context: .
       dockerfile: apps/api/Dockerfile
+    # All keys (Google sign-in, LLM, Groq, Telegram, LiveKit...) come from these files; the lines below only override docker-specific values.
+    env_file:
+      - path: .env
+        required: false
+      - path: apps/api/.env
+        required: false
     environment:
       NODE_ENV: ${NODE_ENV:-development}
       PORT: 8787
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
       SESSION_SECRET: ${SESSION_SECRET:-dev-session-secret-change-me}
       DATABASE_URL: postgres://${POSTGRES_USER:-helm}:${POSTGRES_PASSWORD:-helm}@postgres:5432/${POSTGRES_DB:-helm}
-      REDIS_URL: ${REDIS_URL:-}
       ALLOW_DEV_SESSION: ${ALLOW_DEV_SESSION:-true}
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
-      LLM_API_KEY: ${LLM_API_KEY:-}
-      LLM_BASE_URL: ${LLM_BASE_URL:-}
-      LLM_MODEL: ${LLM_MODEL:-}
-      LLM_FALLBACK_MODEL: ${LLM_FALLBACK_MODEL:-}
       AI_TIMEOUT_MS: ${AI_TIMEOUT_MS:-45000}
       AI_MAX_RETRIES: ${AI_MAX_RETRIES:-2}
       AI_TURN_TOKEN_CAP: ${AI_TURN_TOKEN_CAP:-60000}

@@ -25,7 +25,7 @@ export default function TaxLanding({ onGoogle, onDev, notice }: { onGoogle: () =
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   // The store turns ?auth_error=… into a toast; show it in the sign-in dialog.
-  useEffect(() => { if (notice) setOpen(true); }, [notice]);
+  useEffect(() => { if (notice) { setErr(notice); setOpen(true); } }, [notice]);
   useEffect(() => { if (!open) return; const k = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [open]);
   const dev = async () => { setBusy(true); setErr(''); try { await onDev(); } catch (e: any) { setErr(e?.message || 'Sign-in failed.'); } finally { setBusy(false); } };
   const show = () => setOpen(true);
@@ -72,7 +72,7 @@ export default function TaxLanding({ onGoogle, onDev, notice }: { onGoogle: () =
           <div className="mark">H</div>
           <h2 id="tx-login-title">Welcome to Helm</h2>
           <p>Sign in to your professional workspace. Access is limited to authorised users in your organisation.</p>
-          {(err || notice) && <p role="alert" style={{ color: '#b84c47', margin: '0 0 14px' }}>{err || notice}</p>}
+          {err && <p role="alert" style={{ color: '#b84c47', margin: '0 0 14px' }}>{err}</p>}
           <button className="google" onClick={onGoogle}><GoogleIcon />Continue with Google</button>
           <button className="login" style={{ width: '100%', marginTop: 10 }} disabled={busy} onClick={dev}>{busy ? 'Signing in…' : 'Continue with local workspace'}</button>
           <div className="fine">Local workspace sign-in works only on servers with dev sessions enabled.</div>

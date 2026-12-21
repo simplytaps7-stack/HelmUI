@@ -52,10 +52,14 @@ const EnvSchema = z.object({
   NET_GUARD_ALLOW_PRIVATE: z.enum(["true","false"]).optional(),
 });
 
-const parsed = EnvSchema.safeParse(process.env);
+// A blank line in .env (KEY=) means "not set": otherwise "" coerces to 0 and fails positive()/enum checks.
+const rawEnv = Object.fromEntries(Object.entries(process.env).filter(([, v]) => v === undefined || v.trim() !== ""));
+const parsed = EnvSchema.safeParse(rawEnv);
 if (!parsed.success) {
-  console.error("Invalid environment variables", parsed.error.flatten().fieldErrors);
-  throw new Error("Invalid environment variables");
+  const lines = Object.entries(parsed.error.flatten().fieldErrors)
+    .map(([k, errs]) => `  - ${k}=${JSON.stringify(process.env[k])}: ${(errs || []).join("; ")}. Fix the value or delete the line in apps/api/.env.`);
+  console.error(`[helm-api] Invalid environment variables:\n${lines.join("\n")}`);
+  throw new Error(`Invalid environment variables: ${Object.keys(parsed.error.flatten().fieldErrors).join(", ")}`);
 }
 
 export const env = parsed.data;
@@ -93,3 +97,17 @@ export const aiLimits = {
   sessionTokenCap: env.AI_SESSION_TOKEN_CAP ?? 400_000,
   dailyTokenCap: env.AI_DAILY_TOKEN_CAP ?? 1_000_000,
 };
+
+// Startup report: every integration whose keys are missing, so "no API key" shows up at boot, not at first use.
+export function missingConfig(): { key: string; effect: string }[] {
+  const has = (...ks: (string | undefined)[]) => ks.every((v) => Boolean(v?.trim()));
+  const checks: [boolean, string, string][] = [
+    [has(env.DATABASE_URL), "DATABASE_URL", "nothing is saved; DB-backed endpoints fail"],
+    [aiConfig.provider !== "scripted", "LLM_API_KEY (or OPENAI_API_KEY)", "AI replies use scripted templates"],
+    [has(env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET), "GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET", "Google Sign-In is off"],
+  ];
+  const out = checks.filter(([ok]) => !ok).map(([, key, effect]) => ({ key, effect }));
+  const secure = typeof env.AUTH_COOKIE_SECURE === "string" ? env.AUTH_COOKIE_SECURE === "true" : env.NODE_ENV === "production";
+  if (secure && env.APP_WEB_URL.startsWith("http://")) out.push({ key: "AUTH_COOKIE_SECURE=false (or serve over https)", effect: "login cookies are dropped on plain http, so sign-in loops back to the login page" });
+  return out;
+}
