@@ -12,6 +12,7 @@ export type Notice = {
   issues: Issue[]; evidence: Evidence[]; reconcile: { particular: string; amount: string; result: string }[];
   draft?: { text: string; checks: Check[]; attempts: Attempt[] };
   approval?: { by: string; at: string; exception?: string };
+  intake?: { fileId: string | null; fileName: string | null; summary: string; flags: string[]; checkpoint: { by: string; at: string } };
   timeline: { at: string; text: string }[];
 };
 

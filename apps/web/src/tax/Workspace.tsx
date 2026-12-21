@@ -38,6 +38,12 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
   const [note, setNote] = useState('');
   const [toastMsg, setToastMsg] = useState('');
   const timer = useRef(0);
+  // TN-1 intake: notice read by the server (WU-01..03); the CA confirms before it is saved.
+  const formRef = useRef(null as HTMLFormElement | null);
+  const [reading, setReading] = useState('');
+  const [upload, setUpload] = useState(null as null | { fileId: string; fileName: string });
+  const [intake, setIntake] = useState(null as any);
+  const [confirm, setConfirm] = useState({ identity: false, authenticity: false, dates: false });
   const saveTimer = useRef(0);
   const pendingEvent = useRef('');
 
@@ -128,12 +134,39 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
     setNote(''); toast('Response approved');
   }
 
+  function resetIntake() { setUpload(null); setIntake(null); setReading(''); setConfirm({ identity: false, authenticity: false, dates: false }); }
+  async function readNotice(src: { file?: File; text?: string }) {
+    setIntake(null); setConfirm({ identity: false, authenticity: false, dates: false });
+    let body: { fileId?: string; text?: string } = { text: src.text }; let up = upload;
+    try {
+      if (src.file) {
+        setReading('Uploading notice…');
+        const contentBase64 = await new Promise((ok: (v: string) => void, bad) => { const r = new FileReader(); r.onerror = () => bad(new Error('Could not read the file')); r.onload = () => ok(String(r.result).split(',').pop() || ''); r.readAsDataURL(src.file!); });
+        const r = (await api.post('/v1/files/upload', { name: src.file.name, mimeType: src.file.type || 'application/octet-stream', size: src.file.size, contentBase64, source: 'tax_notice', folder: 'Tax notices' })) as { file: { id: string; name: string } };
+        up = { fileId: r.file.id, fileName: r.file.name }; setUpload(up); body = { fileId: up.fileId };
+      }
+      setReading('Reading the notice…');
+      let x: any;
+      for (let i = 0; ; i++) {
+        try { x = ((await api.post('/v1/tax/notices/extract', body)) as { extraction: any }).extraction; break; }
+        catch (e) { if (!(e instanceof ApiClientError && e.code === 'processing') || i >= 40) throw e; await new Promise((r) => setTimeout(r, 1000)); }
+      }
+      const el = formRef.current!.elements as any, fv = x.fields, set = (k: string, v?: string) => { if (v && el[k]) el[k].value = v; };
+      set('client', fv.taxpayer?.value); set('din', fv.din?.value); set('period', fv.period?.value); set('title', x.classification.category);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(fv.deadline?.value || '')) set('deadline', fv.deadline.value);
+      set('priority', x.classification.urgency); set('issues', x.issues.map((i: any) => i.ask).join('\n'));
+      setIntake({ ...x, packValue: x.dept && fv.section ? `${x.dept}|${fv.section.value}` : '' });
+      setReading('');
+    } catch (e: any) { setReading(''); toast(e?.code === 'unreadable' ? `${e.message}. You can still fill the form by hand.` : `Could not read the notice: ${e?.message || e}`); }
+  }
+
   async function register(form: HTMLFormElement) {
     const f = new FormData(form);
     const [d, section] = String(f.get('pack')).split('|');
-    const file = (f.get('file') as File | null)?.name;
+    const file = upload?.fileName || (intake ? 'pasted text' : '');
     const asks = String(f.get('issues') || '').split('\n').map((s) => s.trim()).filter(Boolean);
-    if (!file) { toast('Choose a notice file first'); return; }
+    if (!file) { toast('Upload the notice or paste its text first'); return; }
+    if (intake && !(confirm.identity && confirm.authenticity && confirm.dates)) { toast('Confirm taxpayer identity, notice authenticity and dates first'); return; }
     if (!asks.length) { toast('Add at least one point the notice raises'); return; }
     const ref = `NTC-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`;
     const x: Notice = {
@@ -145,8 +178,10 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
       timeline: [{ at: new Date().toISOString(), text: 'Notice registered' }],
     };
     try {
-      const r = (await api.post('/v1/tax/notices', toCreate(x))) as { notice: Notice };
-      setNotices((all) => [r.notice, ...all]); setModal(false); go('case', r.notice.id); toast('Notice registered — generate the AI draft when ready');
+      const checkpoint = { identity: true, authenticity: true, dates: true, by: props.userName, at: new Date().toISOString() };
+      const withIntake = intake ? { timeline: undefined, intake: { fileId: upload?.fileId ?? null, fileName: upload?.fileName ?? null, extractedAt: intake.extractedAt, summary: intake.summary, flags: intake.flags, fields: intake.fields, category: intake.classification.category, template: intake.classification.template, checkpoint } } : {};
+      const r = (await api.post('/v1/tax/notices', { ...toCreate(x), ...withIntake })) as { notice: Notice };
+      setNotices((all) => [r.notice, ...all]); setModal(false); resetIntake(); form.reset(); go('case', r.notice.id); toast('Notice registered — generate the AI draft when ready');
     } catch (e: any) { toast(`Not registered: ${e?.message || 'server unavailable'}`); }
   }
 
@@ -158,7 +193,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
 
   const caseTab = !n ? null : {
     overview: <div className="tx-issue-grid">
-      <div className="tx-panel tx-issue"><div className="tx-eyebrow">Notice understanding</div><h4>What the department is asking</h4><p>{n.title}. The notice raises {n.issues.length} point(s): {n.issues.map((i) => i.ask).join('; ')}.</p><div className="tx-evidence">Source: original notice · {n.din ? `DIN ${n.din}` : 'DIN not captured yet'}</div></div>
+      <div className="tx-panel tx-issue"><div className="tx-eyebrow">Notice understanding</div><h4>What the department is asking</h4><p>{n.title}. The notice raises {n.issues.length} point(s): {n.issues.map((i) => i.ask).join('; ')}.</p><div className="tx-evidence">Source: {n.intake ? `${n.intake.fileName || 'pasted notice text'} · confirmed by ${n.intake.checkpoint.by}` : 'original notice'} · {n.din ? `DIN ${n.din}` : 'DIN not captured yet'}{n.intake?.flags.length ? ` · ${n.intake.flags.length} intake warning(s): ${n.intake.flags.join('; ')}` : ''}</div></div>
       <div className="tx-panel tx-issue"><div className="tx-eyebrow">Next best action</div><h4>{n.draft ? (allOk ? 'Review and approve the draft' : 'Resolve failing rules') : 'Generate the AI draft'}</h4><p>{n.draft ? `Draft attempt ${n.draft.attempts.length} — ${n.draft.checks.filter((c) => c.ok).length}/${n.draft.checks.length} rules matched.` : 'Helm drafts a point-wise reply from the case facts and checks it against the rules for this section.'}</p><div className="tx-evidence">{n.evidence.filter((e) => e.availability !== 'Available').length} evidence gap(s) flagged</div></div>
       <div className="tx-panel tx-issue"><div className="tx-eyebrow">Rule pack</div><h4>{pack ? `${n.dept} · Section ${n.section}` : 'No rule pack'}</h4><p>{pack ? `${pack.rules.length} rules from the ${pack.act} must hold before the reply can be approved.` : 'This section has no rule pack yet; the consultant reviews the draft manually.'}</p><div className="tx-evidence">Rules are checked on every draft and every edit</div></div>
       <div className="tx-panel tx-issue"><div className="tx-eyebrow">Professional control</div><h4>Approval remains with the CA</h4><p>Helm prepares and rebuilds the draft. A draft that fails a rule cannot be approved unless an authorised reviewer records an exception.</p><div className="tx-evidence">No automatic submission</div></div>
@@ -263,12 +298,20 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
       </div>
       <nav className="tx-mobile-nav"><button className={page === 'dashboard' ? 'tx-active' : ''} onClick={() => go('dashboard')}><span>▣</span>Notices</button><button className={page === 'case' ? 'tx-active' : ''} onClick={() => go('case', n?.id)}><span>⌕</span>Investigate</button><button className={page === 'approvals' ? 'tx-active' : ''} onClick={() => go('approvals')}><span>◉</span>Approval</button><button onClick={() => setModal(true)}><span>＋</span>New</button><button onClick={props.onSignOut}><span>⎋</span>Sign out</button></nav>
       <div className={`tx-overlay${modal ? ' tx-show' : ''}`} onClick={(e) => { if (e.target === e.currentTarget) setModal(false); }}>
-        <form className="tx-modal" onSubmit={(e) => { e.preventDefault(); register(e.currentTarget); }}>
+        <form className="tx-modal" ref={formRef} onSubmit={(e) => { e.preventDefault(); register(e.currentTarget); }}>
           <h3>Register a new notice</h3><p>Upload the original notice and capture what the rule check needs.</p>
-          <div className="tx-drop">＋<br /><b style={{ fontSize: 12 }}>Choose a notice file</b><br /><small style={{ fontSize: 10 }}>PDF, scanned PDF or image</small><br /><input type="file" name="file" accept=".pdf,image/*" /></div>
+          <div className="tx-drop">＋<br /><b style={{ fontSize: 12 }}>Choose a notice file</b><br /><small style={{ fontSize: 10 }}>PDF, text or image — Helm reads it and fills the form</small><br /><input type="file" name="file" accept=".pdf,.txt,image/*" aria-label="Notice file" onChange={(e) => { const fl = e.currentTarget.files?.[0]; if (fl) readNotice({ file: fl }); }} />
+            <details style={{ marginTop: 6 }}><summary style={{ fontSize: 11, cursor: 'pointer' }}>…or paste the notice text</summary><textarea name="noticeText" rows={4} aria-label="Notice text" style={{ width: '100%' }} /><button type="button" className="tx-btn" onClick={() => { const t = String((formRef.current?.elements as any)?.noticeText?.value || '').trim(); if (t) readNotice({ text: t }); else toast('Paste the notice text first'); }}>Read text</button></details></div>
+          {reading && <p role="status" className="tx-sub">{reading}</p>}
+          {intake && <div className="tx-panel" style={{ padding: 12, margin: '8px 0' }} data-testid="intake">
+            <b style={{ fontSize: 12 }}>Helm read: </b><span style={{ fontSize: 12 }}>{intake.summary}</span>
+            {intake.flags.length > 0 && <ul style={{ margin: '6px 0', paddingLeft: 18, fontSize: 11, color: '#a3412c' }} aria-label="Warnings">{intake.flags.map((fl: string) => <li key={fl}>{fl}</li>)}</ul>}
+            <div style={{ fontSize: 11, marginTop: 6 }}>Before saving, check against the original notice:</div>
+            {([['identity', 'Taxpayer identity (name, PAN / GSTIN) is our client'], ['authenticity', 'The notice is genuine (DIN / reference checked on the portal)'], ['dates', 'Notice date and response deadline are correct']] as const).map(([k, label]) => <label key={k} style={{ display: 'block', fontSize: 11 }}><input type="checkbox" checked={confirm[k]} onChange={(e) => { const v = e.currentTarget.checked; setConfirm((c) => ({ ...c, [k]: v })); }} /> {label}</label>)}
+          </div>}
           <div className="tx-form">
             <label>Client<input name="client" required /></label>
-            <label>Notice type<select name="pack">{Object.entries(PACKS).map(([k, p]) => <option key={k} value={k}>{k.split('|')[0]} · Section {p.key}</option>)}</select></label>
+            <label>Notice type<select name="pack" key={intake?.packValue || 'manual'} defaultValue={intake?.packValue || undefined}>{Object.entries(PACKS).map(([k, p]) => <option key={k} value={k}>{k.split('|')[0]} · Section {p.key}</option>)}{intake?.packValue && !PACKS[intake.packValue] && <option value={intake.packValue}>{intake.packValue.replace('|', ' · Section ')} (no rule pack)</option>}</select></label>
             <label>DIN / reference<input name="din" placeholder="As printed on the notice" /></label>
             <label>AY / tax period<input name="period" required placeholder="AY 2025-26 or FY 2023-24" /></label>
             <label>Response deadline<input name="deadline" type="date" required /></label>
@@ -276,7 +319,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
             <label className="tx-wide">Subject<input name="title" placeholder="What the notice is about" /></label>
             <label className="tx-wide">Points raised (one per line)<textarea name="issues" rows={3} required /></label>
           </div>
-          <div className="tx-modal-actions"><button type="button" className="tx-btn" onClick={() => setModal(false)}>Cancel</button><button className="tx-btn tx-primary">Continue →</button></div>
+          <div className="tx-modal-actions"><button type="button" className="tx-btn" onClick={() => { setModal(false); resetIntake(); formRef.current?.reset(); }}>Cancel</button><button className="tx-btn tx-primary" disabled={!!reading}>Continue →</button></div>
         </form>
       </div>
       <div className="tx-toast" style={{ opacity: toastMsg ? 1 : 0 }} role="status">{toastMsg}</div>
