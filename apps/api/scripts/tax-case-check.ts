@@ -1,6 +1,6 @@
 // TN-3..5 self-check for lib/tax-case.ts (no DB/server). Run from apps/api: pnpm exec tsx scripts/tax-case-check.ts
 import assert from "node:assert/strict";
-import { annexures, changed, checkRules, investigate, legalResearch, officialSource, reconcile, settleRecon, templateDraft, validateDraft, type Case } from "../src/lib/tax-case.js";
+import { saysPeriod, annexures, changed, checkRules, investigate, legalResearch, officialSource, reconcile, settleRecon, templateDraft, validateDraft, type Case } from "../src/lib/tax-case.js";
 
 let n = 0; const ok = (name: string, fn: () => void) => { fn(); n++; console.log(`PASS  ${name}`); };
 const ev = (issue: string, doc: string, verification: string, extra = {}) => ({ issue, doc, verification, availability: verification === "Missing" ? "Missing" : verification === "Verified" ? "Available" : "Partial", auto: true, ...extra });
@@ -34,7 +34,11 @@ ok("validation: invented amount blocked", () => assert.ok(!validateDraft(text + 
 ok("validation: unknown annexure and unverified citation blocked", () => {
   const w = validateDraft(text + "\nSee Annexure Q.\nSection 142(1) of the Income-tax Act, 1961: x", { ...cc, legal: [legal[0]] }, ann);
   assert.ok(!w.checks.find((x) => x.id === "annexures-exist")!.ok); assert.ok(!w.checks.find((x) => x.id === "citations-verified")!.ok); assert.ok(!w.ready); });
-ok("validation: missing doc claimed as enclosed blocked", () => assert.ok(!validateDraft(text + "\nCash book is enclosed.", cc, ann).checks.find((x) => x.id === "no-false-enclosure")!.ok));
+ok("validation: missing doc claimed as enclosed blocked", () => { for (const t of ["\nCash book is enclosed.", "\nSee Annexure A (Cash book)."]) assert.ok(!validateDraft(text + t, cc, ann).checks.find((x) => x.id === "no-false-enclosure")!.ok, t); });
 ok("validation: strategy not validated blocks", () => assert.ok(!validateDraft(text, { ...cc, strategy: { rows: inv.strategy } }, ann).ready));
 ok("changed counts lines", () => assert.deepEqual(changed("a\nb", "a\nc\nd"), { added: 2, removed: 1 }));
+ok("working paper does not claim the client's reconciliation statement", () => {
+  const c2: Case = { ...cc, evidence: [...cc.evidence, ev("Issue 01", "Reconciliation statement", "Missing")] };
+  const t2 = templateDraft(c2, annexures(c2)); assert.ok(!/Annexure [A-Z] \(Reconciliation statement\)/.test(t2)); assert.ok(validateDraft(t2, c2, annexures(c2)).ready); });
+ok("period written out in words is accepted", () => { assert.ok(saysPeriod("for the Assessment Year  2025-26", "AY 2025-26")); assert.ok(!saysPeriod("for AY 2024-25", "AY 2025-26")); });
 console.log(`\n${n}/${n} passed`);

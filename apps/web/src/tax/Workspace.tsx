@@ -68,6 +68,9 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
     })();
   }, []);
   useEffect(() => { document.title = 'Helm — Notice & Response'; }, []);
+  // AI drafts run in the background on the server; refresh until Helm finishes.
+  const working = notices.some((x) => x.working);
+  useEffect(() => { if (!working) return; const t = window.setInterval(() => { reload().catch(() => {}); }, 5000); return () => window.clearInterval(t); }, [working]);
 
   const toast = (m: string) => { setToastMsg(m); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setToastMsg(''), 2600); };
   const n = notices.find((x) => x.id === caseId) || notices[0];
@@ -130,7 +133,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
     setBusy(path.split('/')[0]);
     try {
       const r = (await api.post(`/v1/tax/notices/${x.id}/${path}`, body)) as { notice: Notice };
-      putNotice(r.notice); toast(r.notice.timeline[0]?.text || 'Done'); return r.notice;
+      putNotice(r.notice); toast(r.notice.working ? `${r.notice.working} — Helm will update this case when it is done` : r.notice.timeline[0]?.text || 'Done'); return r.notice;
     } catch (e: any) {
       toast(e?.message || String(e));
       if (e?.code === 'strategy_not_validated') setTab('issues');
@@ -243,7 +246,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
     draft: <div className="tx-draft">
       <div className="tx-panel tx-issue">
         <div className="tx-panel-row"><h4>Response draft{n.draft?.version ? ` v${n.draft.version}` : ''} · {n.approval ? 'Approved' : 'Not final'}</h4>{!n.approval && !SUBMITTED.includes(n.status) && <button className="tx-btn tx-primary" disabled={!!busy} onClick={() => generate(n)}>{busy === 'draft' ? 'Drafting…' : n.draft ? '↻ Rebuild draft' : '✦ Generate AI draft'}</button>}</div>
-        {n.draft ? <textarea className="tx-editor" value={n.draft.text} readOnly={SUBMITTED.includes(n.status)} onChange={(e) => editDraft(n, e.target.value)} aria-label="Response draft" spellCheck /> : <p>No draft yet. Helm will draft a reply from the issues, evidence and the {pack ? `Section ${n.section}` : 'notice'} rules, check it, and rebuild it until every rule is met. Run the investigation and validate the strategy first.</p>}
+        {n.draft ? <textarea className="tx-editor" value={n.draft.text} readOnly={SUBMITTED.includes(n.status) || !!n.working} onChange={(e) => editDraft(n, e.target.value)} aria-label="Response draft" spellCheck /> : <p>No draft yet. Helm will draft a reply from the issues, evidence and the {pack ? `Section ${n.section}` : 'notice'} rules, check it, and rebuild it until every rule is met. Run the investigation and validate the strategy first.</p>}
       </div>
       <div className="tx-panel tx-issue">
         <h4>Rule check {n.draft && `· ${n.draft.checks.filter((c) => c.ok).length}/${n.draft.checks.length}`}</h4>
@@ -306,8 +309,9 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
             </section>}
 
             {page === 'case' && n && <section className="tx-page tx-active">
-              <div className="tx-pagehead"><div><div className="tx-eyebrow">Notice investigation · {n.ref || n.id}</div><h1>{n.client}</h1><p>{n.dept} · Notice under Section {n.section} · {n.period}</p></div><div className="tx-actions"><button className="tx-btn" onClick={() => go('dashboard')}>← Back to register</button><button className="tx-btn tx-primary" disabled={!!busy || !!n.approval || SUBMITTED.includes(n.status)} onClick={() => generate(n)}>{busy === 'draft' ? 'Drafting…' : n.draft ? '↻ Rebuild AI draft' : '✦ Generate AI draft'}</button></div></div>
+              <div className="tx-pagehead"><div><div className="tx-eyebrow">Notice investigation · {n.ref || n.id}</div><h1>{n.client}</h1><p>{n.dept} · Notice under Section {n.section} · {n.period}</p></div><div className="tx-actions"><button className="tx-btn" onClick={() => go('dashboard')}>← Back to register</button><button className="tx-btn tx-primary" disabled={!!busy || !!n.working || !!n.approval || SUBMITTED.includes(n.status)} onClick={() => generate(n)}>{busy === 'draft' ? 'Drafting…' : n.draft ? '↻ Rebuild AI draft' : '✦ Generate AI draft'}</button></div></div>
               <div className="tx-case-hero"><div>{pill(n.priority)}<h3 className="tx-case-title">{n.title}</h3><div className="tx-sub">Notice received {n.received} · {n.din ? `DIN ${n.din}` : 'DIN not captured'}</div><div className="tx-case-meta"><span>Response deadline<b>{fmtDate(n.deadline)}</b></span><span>Assigned CA<b>{n.assignedCA}</b></span><span>Case status<b>{n.status}</b></span><span>Rule check<b>{n.draft ? `${n.draft.checks.filter((c) => c.ok).length}/${n.draft.checks.length} matched` : 'No draft yet'}</b></span></div></div><div style={{ textAlign: 'right' }}><div className="tx-sub">TIME REMAINING</div><div className="tx-countdown" style={{ color: daysLeft(n.deadline) <= 3 ? '#b84c47' : '#a66b22' }}>{daysLeft(n.deadline) < 0 ? 'Overdue' : `${String(daysLeft(n.deadline)).padStart(2, '0')} days`}</div><div className="tx-sub">Deadline requires verification</div></div></div>
+              {n.working && <div className="tx-evidence" role="status" data-testid="working" style={{ marginBottom: 10 }}>✦ {n.working}… the AI is writing; this page updates itself.</div>}
               <div className="tx-tabs" role="tablist">{TABS.map(([id, l]) => <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'tx-active' : ''} onClick={() => setTab(id)}>{l}</button>)}</div>
               {caseTab}
             </section>}

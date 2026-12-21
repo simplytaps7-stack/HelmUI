@@ -61,6 +61,8 @@ const patchSchema = z.object(Object.fromEntries(Object.entries(fields).map(([k, 
   .extend({ draft: draftIn.optional(), legal: z.array(legalItem).max(100).optional(), strategy: strategyIn.optional(), event: s(2000).min(1).optional() }).strict();
 
 type Row = typeof taxNotices.$inferSelect;
+// What Helm is doing in the background per case (AI drafts can take minutes). shortcut: in-memory, one API process; a restart leaves status "Drafting" and the CA simply drafts again.
+const jobs = new Map<string, string>();
 type EvRow = typeof taxNoticeEvents.$inferSelect;
 const CREATE_KEYS = ["issues", "evidence", "reconcile", "intake"] as const;
 const MATERIAL = ["issues", "evidence", "reconcile", "legal", "strategy", "draft"];
@@ -74,7 +76,7 @@ function dto(r: Row, events: EvRow[]) {
     findings: d.findings ?? [], strategy: d.strategy ?? undefined, legal: d.legal ?? [], annexures: d.annexures ?? [], versions: (d.versions ?? []).map(({ text, ...v }: any) => v),
     chat: d.chat ?? [], rounds: d.rounds ?? 0, loopFlag: d.loopFlag ?? null, submission: d.submission ?? undefined, followups: d.followups ?? [], linkedTo: d.linkedTo ?? undefined, related: d.related ?? [],
     timeline: events.filter((e) => e.noticeId === r.id).map((e) => ({ at: e.createdAt.toISOString(), text: e.text, actor: e.actor })),
-    createdAt: r.createdAt.toISOString(), updatedAt: r.updatedAt.toISOString(),
+    working: jobs.get(r.id) ?? null, createdAt: r.createdAt.toISOString(), updatedAt: r.updatedAt.toISOString(),
   };
 }
 const caseOf = (r: Row): Case => ({ ...(r.data as any), client: r.client, dept: r.dept, section: r.section, period: r.period, din: r.din ?? undefined, assignedCA: r.assignedCA, received: r.received,
@@ -120,6 +122,19 @@ function refreshDraft(data: any, r: Row) {
   const c: Case = { ...caseOf(r), ...data };
   const ann = annexures(c); data.annexures = ann;
   data.draft = { ...data.draft, checks: checkRules(data.draft.text, c), validation: validateDraft(data.draft.text, c, ann) };
+}
+const notBusy = (id: string) => { if (jobs.has(id)) throw bad("busy", `Helm is still working on this case (${jobs.get(id)}) — try again when it finishes`, 409); };
+/** Runs slow AI work after the request: answers within 20s with the case as it stands; the case updates itself when the work ends. */
+async function inBackground(c: Ctx, id: string, label: string, work: () => Promise<string>) {
+  notBusy(id); jobs.set(id, label);
+  const p = work().catch(async (e: any) => {
+    logger.error({ err: e?.message, id }, "tax background work failed");
+    const r = await own(c, id).catch(() => null);
+    if (r) await store(c, r, r.data as any, { status: "Needs consultant input" }, `${label} failed: ${e?.message || e}`);
+    return `${label} failed: ${e?.message || e}.`;
+  }).finally(() => jobs.delete(id));
+  const text = await Promise.race([p, new Promise<null>((ok) => setTimeout(() => ok(null), 20_000))]);
+  return { notice: dto(await own(c, id), await eventsFor([id])), text: text ?? `${label} — the AI is still writing; the case updates itself when it is done.` };
 }
 const draftReady = (d: any) => !!d?.checks?.every((x: any) => x.ok) && !!d?.validation?.ready;
 
@@ -187,7 +202,7 @@ taxNoticesRouter.post("/", requireAuth, validateBody(createSchema), async (req, 
 taxNoticesRouter.patch("/:id", requireAuth, validateBody(patchSchema), async (req, res, next) => {
   try {
     const b = req.body as z.infer<typeof patchSchema>; const c = await firm(req);
-    const prev = await own(c, String(req.params.id)); const old = prev.data as any;
+    const prev = await own(c, String(req.params.id)); const old = prev.data as any; notBusy(prev.id);
     const { event, ...rest } = b;
     const material = MATERIAL.filter((k) => (rest as any)[k] !== undefined);
     if (material.length && isSubmitted(prev)) throw bad("submitted", "This reply was submitted — record a follow-up or register a follow-up notice instead", 409);
@@ -258,6 +273,7 @@ async function runMatch(c: Ctx, row: Row) {
 
 // Case steps shared by the buttons and the assistant. Each re-checks its own preconditions.
 async function stepMatch(c: Ctx, row: Row) {
+  notBusy(row.id);
   if (isSubmitted(row)) throw bad("submitted", "This reply was submitted — evidence is frozen", 409);
   const m = await runMatch(c, row);
   const data: any = { ...(row.data as any), evidence: m.evidence }; refreshDraft(data, row);
@@ -319,6 +335,7 @@ function investigateInto(data: any, row: Row) {
   return inv;
 }
 async function stepInvestigate(c: Ctx, row: Row) {
+  notBusy(row.id);
   if (isSubmitted(row)) throw bad("submitted", "This reply was submitted — investigation is frozen", 409);
   const data: any = { ...(row.data as any) }; const inv = investigateInto(data, row);
   const tally = (x: string) => inv.findings.filter((f) => f.support === x).length;
@@ -334,7 +351,7 @@ taxNoticesRouter.post("/:id/investigate", requireAuth, async (req, res, next) =>
 const verifySchema = z.object({ url: s(500).min(1), note: s(500).optional() }).strict();
 taxNoticesRouter.post("/:id/legal/:lid/verify", requireAuth, validateBody(verifySchema), async (req, res, next) => {
   try {
-    const c = await firm(req); needCA(c, "verify a legal citation"); const row = await own(c, String(req.params.id)); const b = req.body as z.infer<typeof verifySchema>;
+    const c = await firm(req); needCA(c, "verify a legal citation"); const row = await own(c, String(req.params.id)); notBusy(row.id); const b = req.body as z.infer<typeof verifySchema>;
     if (!officialSource(b.url)) throw bad("unofficial_source", "Verify against an official source (https on a .gov.in or .nic.in site)");
     const data: any = { ...(row.data as any) }; const list = (data.legal ?? []) as any[];
     const l = list.find((x) => x.id === String(req.params.lid)); if (!l) throw bad("not_found", "Citation not found", 404);
@@ -347,7 +364,7 @@ taxNoticesRouter.post("/:id/legal/:lid/verify", requireAuth, validateBody(verify
 // ---------- TN-4: strategy checkpoint (WU-10), drafting (WU-11/12) and validation (WU-13) ----------
 taxNoticesRouter.post("/:id/strategy/validate", requireAuth, async (req, res, next) => {
   try {
-    const c = await firm(req); needCA(c, "validate the response strategy"); const row = await own(c, String(req.params.id));
+    const c = await firm(req); needCA(c, "validate the response strategy"); const row = await own(c, String(req.params.id)); notBusy(row.id);
     const data: any = { ...(row.data as any) };
     if (!data.strategy?.rows?.length) throw bad("no_strategy", "Run the investigation first — there is no strategy to validate");
     data.strategy = { ...data.strategy, validatedBy: c.actor, validatedAt: new Date().toISOString() }; refreshDraft(data, row);
@@ -366,8 +383,10 @@ async function aiLetter(userId: string, c: Case, ann: any[], previous: string, f
     annexures: ann.map((a) => ({ letter: a.letter, title: a.title })), toBeFurnished: c.evidence.filter((e) => e.availability !== "Available").map((e) => e.doc), rulePack: packFor(c)?.rules.map((r) => `${r.label}: ${r.fix}`) };
   const ask = previous ? `Rebuild this draft. It failed: ${failed.join("; ")}.${instruction ? ` CA instruction: ${instruction}` : ""}\nFacts: ${JSON.stringify(facts)}\nPrevious draft:\n${previous}` : `Draft the reply.${instruction ? ` CA instruction: ${instruction}` : ""}\nFacts: ${JSON.stringify(facts)}`;
   try {
-    const r: any = await aiComplete({ temperature: 0.2, max_tokens: 3000, messages: [{ role: "system", content: AI_SYS }, { role: "user", content: ask }] }, { userId, purpose: "tax_notice_draft", timeoutMs: 90_000 });
+    // Reasoning models spend part of max_tokens thinking; the letter needs room after that.
+    const r: any = await aiComplete({ temperature: 0.2, max_tokens: 12000, messages: [{ role: "system", content: AI_SYS }, { role: "user", content: ask }] }, { userId, purpose: "tax_notice_draft", timeoutMs: 240_000, maxRetries: 0 });
     const text = String(r?.choices?.[0]?.message?.content ?? "").trim();
+    if (!text) logger.warn({ finish: r?.choices?.[0]?.finish_reason, usage: r?.usage }, "tax draft AI returned no letter; using the rule template");
     return text ? { text, source: `AI · ${r.modelUsed}` } : null;
   } catch (e: any) { logger.warn({ err: e?.message }, "tax draft AI failed; using the rule template"); return null; }
 }
@@ -380,9 +399,9 @@ async function draftVersion(c: Ctx, row: Row, data: any, instruction: string, ta
   for (let k = 0; k < 3; k++) {
     const failed = k ? [...checks.filter((x) => !x.ok).map((x) => x.label), ...validation.checks.filter((x: any) => !x.ok && x.blocking).map((x: any) => `${x.label} (${x.detail})`)] : [];
     const ai = await aiLetter(c.firmId, cs, ann, k ? text : "", failed, instruction);
-    text = ai?.text ?? templateDraft(cs, ann); source = ai?.source ?? "Rule template (no AI model connected)";
+    text = ai?.text ?? templateDraft(cs, ann); source = ai?.source ?? (aiConfig.apiKey ? "Rule template (AI unavailable or empty)" : "Rule template (no AI model connected)");
     checks = checkRules(text, cs); validation = validateDraft(text, cs, ann);
-    attempts.push({ n: attempts.length + 1, at: new Date().toISOString(), source, failed: [...checks.filter((x) => !x.ok).map((x) => x.label), ...validation.checks.filter((x: any) => !x.ok && x.blocking).map((x: any) => x.label)] });
+    attempts.push({ n: attempts.length + 1, at: new Date().toISOString(), source, failed: [...checks.filter((x) => !x.ok).map((x) => x.label), ...validation.checks.filter((x: any) => !x.ok && x.blocking).map((x: any) => `${x.label} — ${x.detail}`.slice(0, 300))] });
     if ((checks.every((x) => x.ok) && validation.ready) || !ai) break; // a template rebuild gives the same letter again
     if (k === 2) { // three AI attempts failed: fall back to the rule template if it passes
       const t = templateDraft(cs, ann), tc = checkRules(t, cs), tv = validateDraft(t, cs, ann);
@@ -402,10 +421,15 @@ async function stepDraft(c: Ctx, row: Row, instruction: string) {
   if (isSubmitted(row)) throw bad("submitted", "This reply was submitted — register a follow-up notice for a new reply", 409);
   if (data.approval) throw bad("approved_locked", "The approved version is locked — return it to the AI with a task to change it", 409);
   if (data.issues?.length && !data.strategy?.validatedBy) throw bad("strategy_not_validated", "Run the investigation and have a CA validate the response strategy before drafting (WU-10)", 409);
-  const r = await draftVersion(c, row, data, instruction);
-  const fails = r.checks.filter((x) => !x.ok).length + r.validation.checks.filter((x: any) => !x.ok && x.blocking).length;
-  const text = r.ok ? `Draft v${r.v} passes every rule and validation check — sent for CA approval` : `Draft v${r.v}: ${fails} check(s) still fail — consultant input needed`;
-  return { notice: await store(c, row, data, { status: r.ok ? "Pending approval" : "Needs consultant input" }, text), text: text + "." };
+  notBusy(row.id); await store(c, row, data, { status: "Drafting" });
+  return inBackground(c, row.id, "Drafting the reply", async () => {
+    const now = await own(c, row.id), d: any = { ...(now.data as any) };
+    const r = await draftVersion(c, now, d, instruction);
+    const fails = r.checks.filter((x) => !x.ok).length + r.validation.checks.filter((x: any) => !x.ok && x.blocking).length;
+    const text = r.ok ? `Draft v${r.v} passes every rule and validation check — sent for CA approval` : `Draft v${r.v}: ${fails} check(s) still fail — consultant input needed`;
+    await store(c, now, d, { status: r.ok ? "Pending approval" : "Needs consultant input" }, text);
+    return text + ".";
+  });
 }
 const draftSchema = z.object({ instruction: s(2000).optional() }).strict();
 taxNoticesRouter.post("/:id/draft", requireAuth, validateBody(draftSchema), async (req, res, next) => {
@@ -419,7 +443,7 @@ taxNoticesRouter.post("/:id/draft", requireAuth, validateBody(draftSchema), asyn
 const approveSchema = z.object({ exception: s(2000).optional() }).strict();
 taxNoticesRouter.post("/:id/approve", requireAuth, validateBody(approveSchema), async (req, res, next) => {
   try {
-    const c = await firm(req); needCA(c, "approve a reply"); const row = await own(c, String(req.params.id)); const data: any = { ...(row.data as any) };
+    const c = await firm(req); needCA(c, "approve a reply"); const row = await own(c, String(req.params.id)); notBusy(row.id); const data: any = { ...(row.data as any) };
     const exception = (req.body as z.infer<typeof approveSchema>).exception?.trim();
     if (isSubmitted(row)) throw bad("submitted", "Already submitted", 409);
     if (!data.draft?.text) throw bad("no_draft", "There is no draft to approve");
@@ -450,25 +474,32 @@ taxNoticesRouter.post("/:id/return", requireAuth, validateBody(returnSchema), as
     data.versions = (data.versions ?? []).map((x: any) => (x.v === fromV ? { ...x, decision: { kind: "returned", by: c.actor, at: new Date().toISOString(), reason: b.task } } : x));
     const now = () => new Date().toISOString();
     const chat = [...(data.chat ?? []), { at: now(), who: "CA", name: c.actor, text: `${b.kind === "re-verify" ? "Re-verify" : "Redraft"} v${fromV}: ${b.task}`, v: fromV }];
-    const did: string[] = [];
-    if (b.kind === "re-verify") {
-      const m = await runMatch(c, row); data.evidence = m.evidence; did.push(`re-matched evidence (${m.summary})`);
-      investigateInto(data, row); did.push("re-ran the investigation, reconciliation and legal list");
-    }
-    const r = await draftVersion(c, row, data, b.task, { kind: b.kind, text: b.task });
-    const unresolved = [
-      ...((data.findings ?? []) as any[]).flatMap((f) => f.caQuestions.slice(0, 2)),
-      ...((data.legal ?? []) as any[]).filter((l) => l.status !== "Verified").map((l) => `${l.provision} is not verified — left out of the legal submissions`),
-      ...(data.findings?.length && !data.strategy?.validatedBy ? ["The response strategy changed and needs your validation"] : []),
-    ].slice(0, 6);
-    const ch = changed(r.prevText, r.text);
-    chat.push({ at: now(), who: "AI", name: "Helm", v: r.v, text: [`Version ${r.v} ready: ${did.length ? did.join("; ") + "; " : ""}${ch.added + ch.removed ? `redrafted following your task (+${ch.added} / −${ch.removed} lines)` : "the text did not change — the rule template cannot apply a free-text task, so edit the draft yourself or connect an AI model"}. ${r.ok ? "All rule and validation checks pass." : `${r.checks.filter((x) => !x.ok).length + r.validation.checks.filter((x: any) => !x.ok && x.blocking).length} check(s) still fail.`}`,
-      ...(unresolved.length ? [`Could not resolve without you: ${unresolved.join(" · ")}`] : [])].join(" ") });
+    notBusy(row.id);
     data.chat = chat.slice(-200); data.rounds = rounds;
     if (rounds === 3) data.loopFlag = { at: now(), rounds };
-    const out = await store(c, row, data, { status: r.ok ? "Pending approval" : "Needs consultant input" }, `${c.actor} returned v${fromV} to the AI (${b.kind}): ${b.task}`);
+    await store(c, row, data, { status: "Drafting" }, `${c.actor} returned v${fromV} to the AI (${b.kind}): ${b.task}`);
+    const out = await inBackground(c, row.id, b.kind === "re-verify" ? "Re-verifying and redrafting" : "Redrafting", async () => {
+    const row2 = await own(c, row.id), data2: any = { ...(row2.data as any) };
+    const did: string[] = [];
+    if (b.kind === "re-verify") {
+      const m = await runMatch(c, row2); data2.evidence = m.evidence; did.push(`re-matched evidence (${m.summary})`);
+      investigateInto(data2, row2); did.push("re-ran the investigation, reconciliation and legal list");
+    }
+    const r = await draftVersion(c, row2, data2, b.task, { kind: b.kind, text: b.task });
+    const unresolved = [
+      ...((data2.findings ?? []) as any[]).flatMap((f) => f.caQuestions.slice(0, 2)),
+      ...((data2.legal ?? []) as any[]).filter((l) => l.status !== "Verified").map((l) => `${l.provision} is not verified — left out of the legal submissions`),
+      ...(data2.findings?.length && !data2.strategy?.validatedBy ? ["The response strategy changed and needs your validation"] : []),
+    ].slice(0, 6);
+    const ch = changed(r.prevText, r.text);
+    const msg = { at: now(), who: "AI", name: "Helm", v: r.v, text: [`Version ${r.v} ready: ${did.length ? did.join("; ") + "; " : ""}${ch.added + ch.removed ? `redrafted following your task (+${ch.added} / −${ch.removed} lines)` : "the text did not change — the AI could not apply your task, so edit the draft yourself or try again"}. ${r.ok ? "All rule and validation checks pass." : `${r.checks.filter((x) => !x.ok).length + r.validation.checks.filter((x: any) => !x.ok && x.blocking).length} check(s) still fail.`}`,
+      ...(unresolved.length ? [`Could not resolve without you: ${unresolved.join(" · ")}`] : [])].join(" ") };
+    data2.chat = [...(data2.chat ?? []), msg].slice(-200);
+    await store(c, row2, data2, { status: r.ok ? "Pending approval" : "Needs consultant input" });
     await addEvent(row.id, c.firmId, "Helm", `Version ${r.v} returned to CA review${rounds === 3 ? " — 3 rounds without approval: flagged for the CA to take over manually" : ""}`);
-    res.json({ notice: rounds === 3 || out ? dto(await own(c, row.id), await eventsFor([row.id])) : out });
+    return msg.text;
+    });
+    res.json({ notice: out.notice });
   } catch (e) { next(e); }
 });
 
@@ -495,7 +526,7 @@ taxNoticesRouter.get("/:id/submission/checklist", requireAuth, async (req, res, 
 const submitSchema = z.object({ ackNumber: s(120).min(3), submittedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), portal: s(200).min(2), ackFileId: s(64).optional() }).strict();
 taxNoticesRouter.post("/:id/submission", requireAuth, validateBody(submitSchema), async (req, res, next) => {
   try {
-    const c = await firm(req); needCA(c, "record a submission"); const row = await own(c, String(req.params.id)); const b = req.body as z.infer<typeof submitSchema>;
+    const c = await firm(req); needCA(c, "record a submission"); const row = await own(c, String(req.params.id)); notBusy(row.id); const b = req.body as z.infer<typeof submitSchema>;
     if (isSubmitted(row)) throw bad("submitted", "Already submitted", 409);
     const failing = checklist(row).filter((x) => x.blocking && !x.ok);
     if (failing.length) throw bad("not_ready", `Not ready to submit: ${failing.map((x) => x.label).join("; ")}`, 409);
@@ -562,7 +593,10 @@ function stepsFor(msg: string): Step[] {
 }
 const ASSIST_SYS = "You are Helm, the assistant inside a chartered accountant's tax-notice case. Be brief and concrete. Use the tools to do preparation work when the CA asks. " +
   "You cannot approve, return, verify legal citations, validate the strategy, send anything to the client or submit: those are the CA's decisions — say which tab and button to use. " +
-  "Use only the case facts given and tool results; never invent amounts, documents or law.";
+  "Use only the case facts given and tool results; never invent amounts, documents, law, tabs or buttons. A document listed as Verified is available — never call it missing. " +
+  "The screen has these tabs and buttons only: Issues & questions (Run investigation, Validate strategy), Documents & evidence (Find & verify evidence, Request missing documents, N/A tick box), " +
+  "Reconciliation (record amount, explanation), Legal rules (Verify with an official .gov.in/.nic.in link, Add citation), Response draft (Generate AI draft, edit text), " +
+  "Review & approval (Approve & lock, Return to Helm, Approve with exception), Submission & follow-up (Record submission, Record follow-up, Register follow-up notice).";
 async function assistantReply(c: Ctx, id: string, message: string) {
   const done: string[] = [];
   if (aiConfig.apiKey) {

@@ -19,6 +19,8 @@ export const hash = (s: string) => createHash("sha256").update(s).digest("hex");
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const label = (k: number) => `Issue ${String(k + 1).padStart(2, "0")}`;
 const num = (s?: string | null) => (s ? Number(String(s).replace(/[^\d.]/g, "")) : NaN);
+/** "AY 2025-26" may be written out as "Assessment Year 2025-26" (FY likewise). */
+export const saysPeriod = (t: string, p: string) => { const lo = t.toLowerCase().replace(/\s+/g, " "); return [p, p.replace(/^AY\s*/i, "assessment year "), p.replace(/^FY\s*/i, "financial year ")].some((x) => lo.includes(x.toLowerCase())); };
 const inr = (v: number) => v.toLocaleString("en-IN");
 
 // ---------- WU-07 investigation + WU-10 proposed strategy ----------
@@ -132,7 +134,7 @@ export function annexures(c: Case): Annex[] {
     }
   });
   const list = [...byFile.values()];
-  if (c.reconcile.some((r) => r.issue)) list.push({ letter: "", title: "Reconciliation working paper (prepared by the representative)", doc: "Reconciliation statement", issues: [...new Set(c.reconcile.filter((r) => r.issue).map((r) => r.issue!))], fileId: null, fileName: null, checked: true, generated: true });
+  if (c.reconcile.some((r) => r.issue)) list.push({ letter: "", title: "Reconciliation working paper (prepared by the representative)", doc: "Reconciliation working paper", issues: [...new Set(c.reconcile.filter((r) => r.issue).map((r) => r.issue!))], fileId: null, fileName: null, checked: true, generated: true });
   return list.map((a, i) => ({ ...a, letter: String.fromCharCode(65 + (i % 26)) + (i >= 26 ? String(Math.floor(i / 26)) : "") }));
 }
 
@@ -143,7 +145,7 @@ const has = (re: RegExp) => (t: string) => re.test(t);
 const common = (sec: RegExp, secLabel: string): Rule[] => [
   { id: "section", label: `Cites ${secLabel}`, fix: `Reference ${secLabel} in the subject and opening.`, test: has(sec) },
   { id: "din", label: "Quotes the notice DIN / reference number", fix: "Add the DIN printed on the notice (the case has none recorded).", test: (t, c) => !!c.din && t.includes(c.din) },
-  { id: "period", label: "States the assessment year / tax period", fix: "State the AY or tax period the notice covers.", test: (t, c) => t.includes(c.period) },
+  { id: "period", label: "States the assessment year / tax period", fix: "State the AY or tax period the notice covers.", test: (t, c) => saysPeriod(t, c.period) },
   { id: "pointwise", label: "Answers every point the notice raises", fix: "Add a numbered reply for each issue in the issue register.", test: (t, c) => c.issues.every((i) => t.toLowerCase().includes(i.ask.toLowerCase())) },
   { id: "annexure", label: "Links supporting documents as annexures", fix: "List each supporting document as an annexure.", test: has(/annexure\s+[A-Z0-9]/i) },
   { id: "gaps", label: "Flags missing evidence instead of asserting it", fix: 'Mark documents that are partial or missing as "to be furnished" — do not claim them.', test: (t, c) => c.evidence.filter((e) => e.availability !== "Available").every((e) => new RegExp(`${esc(e.doc)}[^\\n]*to be furnished`, "i").test(t)) },
@@ -239,13 +241,13 @@ export function validateDraft(text: string, c: Case, ann: Annex[]): { checks: VC
   const strange = amounts.filter((a) => !known.has(num(a)));
   const cited = [...t.matchAll(/Annexure\s+([A-Z]\d*)\b/g)].map((m) => m[1]);
   const unknownAnn = [...new Set(cited.filter((x) => !ann.some((a) => a.letter === x)))];
-  const enclosedMissing = c.evidence.filter((e) => e.availability === "Missing" && new RegExp(`${esc(e.doc)}[^\\n]*(enclosed|annexure)`, "i").test(t));
+  const enclosedMissing = c.evidence.filter((e) => e.availability === "Missing" && new RegExp(`${esc(e.doc)}[^\\n]*(enclosed|annexure)|annexure\\s+[A-Z]\\d*\\s*\\(${esc(e.doc)}\\)`, "i").test(t));
   const unverifiedUsed = (c.legal ?? []).filter((l) => l.status !== "Verified" && lo.includes(`${l.provision.toLowerCase()} of the ${l.act.toLowerCase()}:`));
   const checks: VCheck[] = [
     add("Notice coverage", "every-question", "Every question answered", c.issues.every((i) => lo.includes(i.ask.toLowerCase())), `Missing: ${c.issues.filter((i) => !lo.includes(i.ask.toLowerCase())).map((i) => i.ask.slice(0, 50)).join("; ")}`),
     add("Notice coverage", "every-document", "Every requested document considered", c.evidence.filter((e) => e.auto && e.verification !== "Not applicable").every((e) => lo.includes(e.doc.toLowerCase())), `Not mentioned: ${c.evidence.filter((e) => e.auto && e.verification !== "Not applicable" && !lo.includes(e.doc.toLowerCase())).map((e) => e.doc).join(", ")}`),
     add("Factual", "taxpayer", "Correct taxpayer", t.includes(c.client) && (!f.pan || t.includes(f.pan.value)) && (!f.gstin || t.includes(f.gstin.value)), "Taxpayer name / PAN / GSTIN missing from the reply"),
-    add("Factual", "period", "Correct assessment year / period", t.includes(c.period), `State ${c.period}`),
+    add("Factual", "period", "Correct assessment year / period", saysPeriod(t, c.period), `State ${c.period}`),
     add("Factual", "amounts", "Every amount comes from the case records", !strange.length, `Not in the notice or reconciliation: ₹${strange.join(", ₹")} — remove or support it`),
     add("Evidence", "annexures-exist", "Every cited annexure exists", !unknownAnn.length, `Unknown annexure(s): ${unknownAnn.join(", ")}`),
     add("Evidence", "no-false-enclosure", "Missing documents are not claimed as enclosed", !enclosedMissing.length, `Claimed but missing: ${enclosedMissing.map((e) => e.doc).join(", ")}`),

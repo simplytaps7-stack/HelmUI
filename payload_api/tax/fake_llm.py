@@ -8,6 +8,7 @@ class H(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
         with open(LOG, "a") as f: f.write(json.dumps(body) + "\n")
         msg = {"role": "assistant", "content": "ok"}
+        if not body.get("tools"): time.sleep(float(os.environ.get("FAKE_LLM_DELAY", "0")))  # slow "drafts" for the background-work test
         last = (body.get("messages") or [{}])[-1]
         # "[[call:NAME]]" in the last user message -> one tool call (tests the assistant's tool loop); after the tool result -> text.
         if body.get("tools") and last.get("role") == "user" and "[[call:" in str(last.get("content")):

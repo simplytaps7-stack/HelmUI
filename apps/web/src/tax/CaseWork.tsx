@@ -6,6 +6,8 @@ import type { Notice } from './rules';
 type Act = (path: string, body?: any) => Promise<any>;
 type Save = (id: string, patch: Record<string, unknown>, event?: string) => Promise<Notice>;
 const when = (iso?: string) => (iso ? new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+// Model replies use **bold**; render that, show everything else as plain text.
+const bold = (t: string) => String(t).split(/\*\*(.+?)\*\*/g).map((x, i) => (i % 2 ? <b key={i}>{x}</b> : x));
 const CA_ONLY = 'Only a CA in your firm can do this';
 export const draftReady = (n: Notice) => !!n.draft && n.draft.checks.every((c) => c.ok) && !!n.draft.validation?.ready;
 export const SUBMITTED = ['Submitted', 'Awaiting department action', 'Further information requested', 'Hearing scheduled', 'Assessment completed', 'Demand raised', 'Relief granted', 'Appeal required', 'Closed'];
@@ -80,7 +82,8 @@ export function Validation({ n }: { n: Notice }) {
 }
 
 /** WU-14 CA decision loop: approve and lock, or give the AI a task (re-verify / redraft). Max 3 rounds. */
-export function Approval({ n, role, act, busy }: { n: Notice; role: string; act: Act; busy: string }) {
+export function Approval({ n, role, act, busy: b0 }: { n: Notice; role: string; act: Act; busy: string }) {
+  const busy = b0 || n.working || '';
   const [task, setTask] = useState(''); const [kind, setKind] = useState('redraft');
   const ready = draftReady(n), done = SUBMITTED.includes(n.status), rounds = n.rounds || 0;
   return <div className="tx-panel tx-issue" data-testid="approval"><h4>CA decision</h4>
@@ -161,7 +164,7 @@ export function Assistant({ n, onNotice, toast }: { n: Notice; onNotice: (x: Not
         <button className="ai-dock-mini" onClick={() => setOpen(false)} title="Close" aria-label="Close assistant">×</button></div>
       <div className="ai-dock-msgs" ref={box} data-testid="assistant-thread">
         {!n.chat?.length && <div className="ai-dock-msg ai">Ready to help with {n.client}. Ask me to find evidence, investigate, draft the reply, or what's next. Approval, legal verification and submission stay with you.</div>}
-        {(n.chat || []).map((m: any, k: number) => <div key={k} className={'ai-dock-msg ' + (m.who === 'AI' ? 'ai' : 'me')}>{m.text}<small>{m.who === 'AI' ? 'Helm' : m.name} · {when(m.at)}</small></div>)}
+        {(n.chat || []).map((m: any, k: number) => <div key={k} className={'ai-dock-msg ' + (m.who === 'AI' ? 'ai' : 'me')}>{bold(m.text)}<small>{m.who === 'AI' ? 'Helm' : m.name} · {when(m.at)}</small></div>)}
         {wait && <div className="ai-dock-msg ai">Working on it…</div>}
       </div>
       <div className="ai-dock-suggest">{["What's next?", 'Find evidence', 'Investigate', 'Draft the reply', 'Do everything'].map((q) => <button key={q} disabled={wait} onClick={() => send(q)}>{q}</button>)}</div>
