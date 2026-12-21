@@ -104,7 +104,8 @@ if (!parsed.success) {
   const lines = Object.entries(parsed.error.flatten().fieldErrors)
     .map(([k, errs]) => `  - ${k}=${JSON.stringify(process.env[k])}: ${(errs || []).join("; ")}. Fix the value or delete the line in apps/api/.env.`);
   console.error(`[helm-api] Invalid environment variables:\n${lines.join("\n")}`);
-  throw new Error(`Invalid environment variables: ${Object.keys(parsed.error.flatten().fieldErrors).join(", ")}`);
+  // No values in this message: it is shown in the web app.
+  throw new Error(`Invalid settings in apps/api/.env: ${Object.entries(parsed.error.flatten().fieldErrors).map(([k, e]) => `${k} (${(e || []).join("; ")})`).join(", ")}. Fix or delete those lines and restart the API.`);
 }
 
 export const env = parsed.data;

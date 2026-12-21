@@ -16,7 +16,7 @@ function quietProxy(target: string) {
       proxy.on("error", (_err: any, _req: any, res: any) => {
         if (res?.writeHead && !res.headersSent) {
           res.writeHead(502, { "Content-Type": "application/json" });
-          res.end(JSON.stringify({ error: { code: "backend_unavailable", message: "Payload API is not running", retryable: true } }));
+          res.end(JSON.stringify({ error: { code: "backend_unavailable", message: "The Helm API is not running or crashed (nothing on port 8787). Check the API terminal for the error, then restart it.", retryable: true } }));
         }
       });
     },

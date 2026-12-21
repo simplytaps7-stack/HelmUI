@@ -1,7 +1,10 @@
 // @ts-nocheck
 export type ApiError = { code: string; message: string; retryable: boolean; details?: unknown };
 
+import { reportAppError } from "./AppErrors";
+
 export class ApiClientError extends Error {
+  name = "ApiClientError";
   status: number;
   code: string;
   retryable: boolean;
@@ -16,16 +19,29 @@ export class ApiClientError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, {
-    credentials: "include",
-    headers: { "Content-Type": "application/json", ...(init?.headers || {}) },
-    ...init,
-  });
-  const text = await res.text();
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      credentials: "include",
+      headers: { "Content-Type": "application/json", ...(init?.headers || {}) },
+      ...init,
+    });
+  } catch (e: any) {
+    if (e?.name === "AbortError") throw e;
+    const message = "No connection to the Helm server. Check your internet, or that the API is running.";
+    reportAppError({ kind: "network", message });
+    throw new ApiClientError(0, { code: "network_error", message, retryable: true });
+  }
+  const text = await res.text().catch(() => "");
   let data: any = null;
   if (text) {
     try { data = JSON.parse(text); }
     catch {
+      if (res.status >= 502 && res.status <= 504) {
+        const message = `The API server is not reachable (HTTP ${res.status}). It may be stopped or restarting.`;
+        reportAppError({ kind: "server", message });
+        throw new ApiClientError(res.status, { code: "backend_unavailable", message, retryable: true });
+      }
       const snippet = text.slice(0, 140).replace(/\s+/g, " ").trim();
       throw new ApiClientError(res.status, {
         code: "invalid_json_response",
@@ -37,8 +53,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (!res.ok) {
     const err = data?.error || { code: "http_error", message: res.statusText || `Request failed (${res.status})`, retryable: res.status >= 500 };
+    if (res.status >= 500) reportAppError({ kind: err.code === "backend_unavailable" ? "network" : "server", message: err.message || `Server error (${res.status})`, hint: err.hint });
     throw new ApiClientError(res.status, err);
   }
+  reportAppError({ kind: "ok" });
   return data as T;
 }
 
