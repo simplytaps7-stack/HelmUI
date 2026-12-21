@@ -192,6 +192,9 @@ export default function Workspace() {
   const loadWorkflows = async () => { try { const r = await api.get<any>('/v1/playbooks'); setWorkflows(r.playbooks||r.items||r.workflows||[]); } catch { setWorkflows([]); } };
   // Reload after each assistant reply so leads created by chat workflows show up without a page refresh.
   useEffect(()=>{ if (!aiBusy) void loadAll(); },[aiBusy]);
+  // Keep the newest dock reply in view when a message or its text arrives.
+  const dockMsgs = useRef<any>(null); const lastMsg:any = chatMsgs[chatMsgs.length-1];
+  useEffect(()=>{ const el = dockMsgs.current; if (el) el.scrollTop = el.scrollHeight; },[chatMsgs.length, lastMsg?.id, String(lastMsg?.text||'').length, aiBusy]);
   useEffect(()=>{ void loadWorkflows(); },[]);
 
   const toast = (m:string) => { setToastMsg(m); window.setTimeout(()=>setToastMsg(''), 1800); };
@@ -928,7 +931,7 @@ export default function Workspace() {
             </div>
           </div>
           <div className="ai-dock-body">
-            <div className="ai-dock-msgs">
+            <div className="ai-dock-msgs" ref={dockMsgs}>
               {!chatMsgs.length && <div className="ai-dock-msg ai">{broker ? 'Ready to help. Ask me to brief a major account, review a strategic decision, or summarise delegated execution.' : 'Ready to help. Ask me to draft a follow-up, prepare a viewing message, or suggest the next best action for a lead.'}</div>}
               {chatMsgs.map((m:any,i:number)=>(<div key={m.id||i}><div className={"ai-dock-msg "+(m.role==='user'?'me':'ai')}>{String(m.text||'').trim() || (m.role==='assistant' && aiBusy ? 'Thinking…' : '')}</div>{(m.cards||[]).filter((c:any)=>c?.type==='ui' && (c.card?.kind==='workflow_run'||c.card?.kind==='table')).map((c:any,j:number)=><UiCardView key={c.card.runId||j} card={c.card} messageId={m.id} />)}</div>))}
               {aiBusy && <div className="ai-dock-msg ai">Thinking…</div>}
