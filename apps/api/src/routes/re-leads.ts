@@ -289,7 +289,7 @@ export const LIVE_VOICES = ["autumn", "diana", "hannah", "austin", "daniel", "tr
 export const DEFAULT_LIVE_AGENT = { name: "Sara", voice: "hannah" as string, language: "en" as "en" | "ar", style: "warm" as "warm" | "formal" | "brief",
   greeting: "Hi, thanks for calling. I'm your AI property assistant. How can I help with your property search today?", interruptions: true, maxMinutes: 10, handoffMessage: "Of course, I'll get a colleague to call you back shortly." };
 // ---------- Lead automation settings (M4 broker controls; read by guardrails + auto-assign) ----------
-export const DEFAULT_LEAD_SETTINGS = { timezone: "Asia/Dubai", sendStartHour: 8, sendEndHour: 21, workDays: [0, 1, 2, 3, 4, 5, 6] as number[] /* 0=Sun; business hours = send window on these days */, crmWebhookUrl: null as string | null, crmWebhookSecret: null as string | null, crmProvider: null as null | "hubspot" | "salesforce" | "zoho", maxSendsPer24h: 3, assignMode: "lowest_load" as "lowest_load" | "owner_only", assignRules: [] as { keyword: string; assignedUserId: string }[], whatsappTemplate: null as { name: string; language: string } | null, automationRules: [] as AutomationRule[], liveAgent: DEFAULT_LIVE_AGENT };
+export const DEFAULT_LEAD_SETTINGS = { timezone: "Asia/Dubai", sendStartHour: 8, sendEndHour: 21, workDays: [0, 1, 2, 3, 4, 5, 6] as number[] /* 0=Sun; business hours = send window on these days */, crmWebhookUrl: null as string | null, crmWebhookSecret: null as string | null, crmProvider: null as null | "hubspot" | "salesforce" | "zoho", maxSendsPer24h: 3, assignMode: "lowest_load" as "lowest_load" | "owner_only", assignRules: [] as { keyword: string; assignedUserId: string }[], whatsappTemplate: null as { name: string; language: string } | null, automationRules: [] as AutomationRule[], liveAgent: DEFAULT_LIVE_AGENT, askBeforeSend: false /* oversight: client-facing messages wait for the owner's OK */ };
 export type LeadSettings = typeof DEFAULT_LEAD_SETTINGS;
 // M13 owner-defined rules: when <event> [matching] then <action>. Run by Helm (by "ai"), in order, after the built-in logic; rule actions never trigger further rules.
 export const RULE_EVENTS = ["lead_created", "stage_changed", "reply_intent"] as const;
@@ -314,6 +314,7 @@ export type AutomationRule = z.infer<typeof ruleSchema> & { id: string };
 const validTz = (tz: string) => { try { new Intl.DateTimeFormat("en-GB", { timeZone: tz }); return true; } catch { return false; } };
 const settingsSchema = z.object({
   paused: z.boolean().optional(),
+  askBeforeSend: z.boolean().optional(),
   timezone: z.string().trim().max(64).refine(validTz, "Unknown time zone").optional(),
   sendStartHour: z.number().int().min(0).max(23).optional(),
   sendEndHour: z.number().int().min(1).max(24).optional(),

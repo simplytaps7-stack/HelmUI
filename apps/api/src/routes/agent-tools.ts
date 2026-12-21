@@ -16,7 +16,7 @@ import { searchDocumentEvidence } from "../lib/document-search.js";
 import { WORKFLOW_TOOLS } from "../lib/re-lead-workflows.js";
 import { SELF_IMPROVE_TOOLS } from "../lib/self-improve.js";
 import { OBSERVABILITY_TOOLS } from "../lib/observability.js";
-import { leadAssign, leadBookViewing, leadCapture, leadCloseWon, leadEnrich, leadMatchProperties, leadOutreach, leadQualify, leadRecordOffer, leadSendMessage, leadSetNextAction, leadViewingOutcome } from "../lib/re-lead-tools.js";
+import { leadApprovalGate, leadDraftMessage, leadAssign, leadBookViewing, leadCapture, leadCloseWon, leadEnrich, leadMatchProperties, leadOutreach, leadQualify, leadRecordOffer, leadSendMessage, leadSetNextAction, leadViewingOutcome } from "../lib/re-lead-tools.js";
 export const agentToolsRouter = Router();
 
 type ToolName =
@@ -24,7 +24,7 @@ type ToolName =
   | "propose_event" | "send_email" | "create_goal" | "list_goals"
   | "list_tasks" | "open_screen" | "remember" | "track_website"
   | "skills_list" | "skill_view" | "procedure_skills_list" | "procedure_skill_view"
-  | "lead_capture" | "lead_qualify" | "lead_match_properties" | "lead_send_message" | "lead_assign" | "lead_set_next_action"
+  | "lead_capture" | "lead_qualify" | "lead_match_properties" | "lead_send_message" | "lead_draft_message" | "lead_approval_gate" | "lead_assign" | "lead_set_next_action"
   | "lead_book_viewing" | "lead_viewing_outcome" | "lead_record_offer" | "lead_close_won" | "lead_outreach" | "lead_enrich";
 
 type ToolDef = {
@@ -276,6 +276,10 @@ const defs: ToolDef[] = [
     async execute({ userId, input }) { return leadMatchProperties(userId, input); } },
   { name: "lead_send_message", description: "Send a message to a lead autonomously after automatic guardrails (kill switch, consent/opt-out, reachability, open lead, send window, frequency cap). Email sends via the Gmail connector; WhatsApp/Telegram send when their provider is configured (Telegram only to leads who opened the opt-in link); SMS returns not_configured. Never resends on unknown outcome.", risk: "high", requiresApproval: false, inputSchema: { type:"object", properties:{ leadId:{type:"string"}, channel:{type:"string", enum:["email","whatsapp","telegram","sms"]}, subject:{type:"string"}, body:{type:"string"} }, required:["leadId"] },
     async execute({ userId, input, idempotencyKey }) { return leadSendMessage(userId, input, idempotencyKey); } },
+  { name: "lead_draft_message", description: "Prepare the exact message Helm would send a lead (channel, subject, body, preview with AI disclosure) without sending it.", risk: "low", requiresApproval: false, inputSchema: { type:"object", properties:{ leadId:{type:"string"}, channel:{type:"string", enum:["email","whatsapp","telegram","sms"]}, subject:{type:"string"}, body:{type:"string"} }, required:["leadId"] },
+    async execute({ userId, input }) { return leadDraftMessage(userId, input); } },
+  { name: "lead_approval_gate", description: "Ask step: when the owner's approval mode is on, the workflow pauses here for Approve/Decline before any client message.", risk: "low", requiresApproval: false, inputSchema: { type:"object", properties:{ leadId:{type:"string"} }, required:["leadId"] },
+    async execute({ userId, input }) { return leadApprovalGate(userId, input); } },
   { name: "lead_assign", description: "Assign a lead to a team member (given, or the active member with the lowest open load).", risk: "medium", requiresApproval: false, inputSchema: { type:"object", properties:{ leadId:{type:"string"}, assignedUserId:{type:"string"} }, required:["leadId"] },
     async execute({ userId, input }) { return leadAssign(userId, input); } },
   { name: "lead_set_next_action", description: "Set a lead's next action and due time.", risk: "low", requiresApproval: false, inputSchema: { type:"object", properties:{ leadId:{type:"string"}, nextAction:{type:"string"}, dueInHours:{type:"number"} }, required:["leadId","nextAction"] },

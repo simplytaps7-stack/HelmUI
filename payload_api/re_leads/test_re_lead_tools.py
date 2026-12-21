@@ -79,7 +79,7 @@ for _ in range(40):
     runs = (b or {}).get("runs", [])
     if runs and runs[0].get("status") in ("succeeded", "failed", "cancelled"): run = runs[0]; break
     time.sleep(1.5)
-ok("A1 run succeeded (6 steps)", run and run["status"] == "succeeded", run and (run.get("status"), run.get("error")))
+ok("A1 run succeeded (8 steps)", run and run["status"] == "succeeded", run and (run.get("status"), run.get("error")))
 s, b = a("GET", "/v1/re/leads"); sara = next((l for l in b["leads"] if l["name"].startswith("Sara Ali")), {})
 ok("A1 created + qualified lead with next action due", sara.get("stage") == "qualified" and sara.get("priority") == "high" and sara.get("nextAction") and sara.get("nextFollowUpAt"), {k: sara.get(k) for k in ("stage", "priority", "nextAction")})
 print(f"SUMMARY  {sum(results)}/{len(results)} PASS"); sys.exit(0 if all(results) else 1)

@@ -177,11 +177,37 @@ function composeFirstResponse(lead: typeof reLeads.$inferSelect, agent: string) 
   return `Hi ${first},\n\nThanks for your enquiry${lead.interest ? ` about ${lead.interest}` : ""}. I'd love to help you find the right property. When is a good time for a quick call today?\n\n${agent}`;
 }
 const sendSchema = z.object({ leadId: z.string().trim().min(1), channel: z.enum(["email", "whatsapp", "telegram", "sms"]).optional(), subject: z.string().trim().max(300).optional(), body: z.string().max(10000).optional() }).strict();
+const pickChannel = (lead: typeof reLeads.$inferSelect) => (lead.telegramChatId && telegramConfigured() ? "telegram" : lead.email ? "email" : !whatsappConfigured() && twilioConfigured() ? "sms" : "whatsapp") as "telegram" | "email" | "sms" | "whatsapp"; // a lead who opted in on Telegram is answered there; phone-only leads use WhatsApp, or SMS when only SMS is set up
+// Prepare: the exact message Helm would send, without sending it (shown to the owner before approval).
+export async function leadDraftMessage(userId: string, input: unknown) {
+  const b = sendSchema.parse(input);
+  const actor = await actorFor(userId);
+  const lead = await getLead(actor, b.leadId);
+  const channel = b.channel ?? pickChannel(lead);
+  const body = b.body?.trim() || composeFirstResponse(lead, actor.name);
+  const subject = b.subject || `Your property enquiry${lead.interest ? `: ${lead.interest}` : ""}`.slice(0, 300);
+  const to = channel === "email" ? lead.email : channel === "telegram" ? "Telegram chat" : lead.phone;
+  return { leadId: lead.id, lead: lead.name, channel, to, subject, body, preview: `${body}\n\n-- ${AI_DISCLOSURE.replace("{agent}", actor.name)}` };
+}
+// Ask: when the owner turned on "ask me before messaging a client", the workflow engine pauses on this step for an Approve/Decline.
+export async function leadApprovalGate(userId: string, input: unknown) {
+  const { leadId } = z.object({ leadId: z.string().trim().min(1) }).passthrough().parse(input);
+  const lead = await getLead(await actorFor(userId), leadId);
+  const ask = (await getLeadSettings(lead.userId)).askBeforeSend;
+  return { mode: ask ? "approved_by_owner" : "auto", note: ask ? "Owner approved this message." : "Approval mode is off: automatic guardrails only." };
+}
+// A send runs unattended only when approval mode is off, or when it is the send step of a workflow run whose Ask step a person approved.
+async function sendApproved(userId: string, key: string | null) {
+  const runId = key?.match(/^wfr:([^:]+):/)?.[1];
+  if (!runId) return false;
+  const [ok] = await getDb().select({ id: actions.id }).from(actions).where(and(eq(actions.userId, userId), eq(actions.kind, "workflow.approval"), eq(actions.status, "succeeded"), sql`${actions.data}->>'workflowRunId' = ${runId}`)).limit(1);
+  return Boolean(ok);
+}
 export async function leadSendMessage(userId: string, input: unknown, idempotencyKey: string | null, opts: { reply?: boolean } = {}) {
   const b = sendSchema.parse(input);
   const actor = await actorFor(userId);
   const lead = await getLead(actor, b.leadId);
-  if (!b.channel) b.channel = lead.telegramChatId && telegramConfigured() ? "telegram" : lead.email ? "email" : !whatsappConfigured() && twilioConfigured() ? "sms" : "whatsapp"; // a lead who opted in on Telegram is answered there; phone-only leads use WhatsApp, or SMS when only SMS is set up
+  if (!b.channel) b.channel = pickChannel(lead);
   const body = `${(b.body?.trim() || composeFirstResponse(lead, actor.name)).replace(/\*\*/g, b.channel === "telegram" ? "**" : "")}\n\n-- ${AI_DISCLOSURE.replace("{agent}", actor.name)}`;
   const subject = b.subject || `Your property enquiry${lead.interest ? `: ${lead.interest}` : ""}`.slice(0, 300);
   // Same idempotency key -> same action id -> the executor's receipt/claim logic prevents any resend.
@@ -190,6 +216,7 @@ export async function leadSendMessage(userId: string, input: unknown, idempotenc
   const [prior] = await getDb().select().from(actions).where(and(eq(actions.id, actionId), eq(actions.userId, userId))).limit(1);
   if (prior && prior.status !== "executing") return { status: mapActionStatus(prior.status, prior.result), channel: b.channel, actionId, result: prior.result, duplicatePrevented: true, guardrails: [] };
   const guardrails = await sendGuardrails(lead, b.channel, new Date(), opts.reply ? "reply" : "proactive");
+  if ((await getLeadSettings(lead.userId)).askBeforeSend) guardrails.push(await sendApproved(userId, idempotencyKey) ? { check: "owner_approval", pass: true, detail: "Approved by the owner in chat" } as any : { check: "owner_approval", pass: false, detail: "Approval mode is on: this message waits for your OK. Run the lead's workflow (e.g. run A1) and press Approve." } as any);
   const failed = guardrails.filter((g) => !g.pass);
   if (failed.length) {
     await logLead(lead.userId, lead.id, `Lead message blocked · ${lead.name}`, failed.map((g) => `${g.check}: ${g.detail}`).join("; "), { send: "blocked", channel: b.channel, guardrails }, "blocked");
@@ -270,26 +297,37 @@ export async function leadSetNextAction(userId: string, input: unknown) {
 const L = "{{steps.capture.output.output.lead.id}}";
 export const LEAD_PLAYBOOKS = [{
   code: "A1", name: "A1 New Lead Intake",
-  description: "Capture -> dedupe -> qualify -> match inventory -> assign -> guarded first response -> next action. Autonomous (policy v2), guardrailed sends.",
+  rev: 2, // bump to upgrade installed copies (ensureLeadPlaybooks)
+  description: "Received -> Understand -> Check -> Prepare -> Ask -> Execute. Guardrailed; with approval mode on, the first reply waits for the owner's Approve.",
   steps: [
-    { id: "capture", kind: "api", title: "Capture + dedupe lead", inputs: { tool: "lead_capture", input: { text: "{{input.prompt}}", name: "{{input.name}}", email: "{{input.email}}", phone: "{{input.phone}}", interest: "{{input.interest}}", budget: "{{input.budget}}", source: "{{input.source}}", message: "{{input.message}}" } } },
-    { id: "qualify", kind: "api", title: "Qualify + score", inputs: { tool: "lead_qualify", input: { leadId: L } } },
-    { id: "match", kind: "api", title: "Match available inventory", inputs: { tool: "lead_match_properties", input: { leadId: L, limit: 3 } } },
-    { id: "assign", kind: "api", title: "Assign owner", inputs: { tool: "lead_assign", input: { leadId: L } } },
-    { id: "respond", kind: "api", title: "First response (guardrailed send)", inputs: { tool: "lead_send_message", input: { leadId: L } } },
-    { id: "next", kind: "api", title: "Set next action", inputs: { tool: "lead_set_next_action", input: { leadId: L, nextAction: "{{steps.qualify.output.output.lead.nextAction}}", dueInHours: 24 } } },
+    { id: "capture", kind: "api", title: "Received · capture + dedupe lead", inputs: { tool: "lead_capture", input: { text: "{{input.prompt}}", name: "{{input.name}}", email: "{{input.email}}", phone: "{{input.phone}}", interest: "{{input.interest}}", budget: "{{input.budget}}", source: "{{input.source}}", message: "{{input.message}}" } } },
+    { id: "qualify", kind: "api", title: "Understand · qualify + score", inputs: { tool: "lead_qualify", input: { leadId: L } } },
+    { id: "match", kind: "api", title: "Check · match available inventory", inputs: { tool: "lead_match_properties", input: { leadId: L, limit: 3 } } },
+    { id: "assign", kind: "api", title: "Check · assign owner", inputs: { tool: "lead_assign", input: { leadId: L } } },
+    { id: "prepare", kind: "api", title: "Prepare · draft first reply", inputs: { tool: "lead_draft_message", input: { leadId: L } } },
+    { id: "ask", kind: "api", title: "Ask · owner approval (when approval mode is on)", inputs: { tool: "lead_approval_gate", input: { leadId: L } } },
+    { id: "respond", kind: "api", title: "Execute · send first reply (guardrailed)", inputs: { tool: "lead_send_message", input: { leadId: L, channel: "{{steps.prepare.output.output.channel}}", subject: "{{steps.prepare.output.output.subject}}", body: "{{steps.prepare.output.output.body}}" } } },
+    { id: "next", kind: "api", title: "Execute · set next action", inputs: { tool: "lead_set_next_action", input: { leadId: L, nextAction: "{{steps.qualify.output.output.lead.nextAction}}", dueInHours: 24 } } },
   ],
 }];
 // shortcut: no unique constraint, two concurrent first uses could install twice; add a unique index on (user_id, leadCatalogCode) if that shows up.
 export async function ensureLeadPlaybooks(userId: string) {
-  const existing = await getDb().select({ code: sql<string>`${playbooks.metadata}->>'leadCatalogCode'` }).from(playbooks)
+  const existing = await getDb().select({ id: playbooks.id, code: sql<string>`${playbooks.metadata}->>'leadCatalogCode'`, rev: sql<string>`${playbooks.metadata}->>'rev'`, latestVersion: playbooks.latestVersion, metadata: playbooks.metadata }).from(playbooks)
     .where(and(eq(playbooks.userId, userId), sql`${playbooks.metadata}->>'leadCatalogCode' is not null`));
   const have = new Set(existing.map((e) => e.code));
   const now = new Date();
-  const all = [...LEAD_PLAYBOOKS, ...(await import("./re-lead-workflows.js")).CATALOG_PLAYBOOKS]; // dynamic: that module imports this one
+  const all: { code: string; name: string; description: string; steps: unknown[]; rev?: number }[] = [...LEAD_PLAYBOOKS, ...(await import("./re-lead-workflows.js")).CATALOG_PLAYBOOKS]; // dynamic: that module imports this one
+  for (const pb of all) { // upgrade installed copies when the catalog definition changed (new version; old runs keep theirs)
+    const cur = existing.find((e) => e.code === pb.code);
+    if (!cur || !pb.rev || Number(cur.rev || 1) >= pb.rev) continue;
+    const version = cur.latestVersion + 1, metadata = { ...(cur.metadata as any), rev: pb.rev };
+    await getDb().insert(playbookVersions).values({ id: newId("pbv"), playbookId: cur.id, userId, version, name: pb.name, description: pb.description, status: "published", steps: pb.steps, metadata, createdAt: now } as any);
+    await getDb().update(playbooks).set({ latestVersion: version, description: pb.description, metadata, updatedAt: now } as any).where(eq(playbooks.id, cur.id));
+    cacheDel(playbookCacheKey(userId));
+  }
   for (const pb of all.filter((p) => !have.has(p.code))) {
     const id = newId("pb");
-    const metadata = { origin: "re_lead_catalog", leadCatalogCode: pb.code, policy: "lead.autonomy.v2" };
+    const metadata = { origin: "re_lead_catalog", leadCatalogCode: pb.code, policy: "lead.autonomy.v2", rev: pb.rev ?? 1 };
     await getDb().insert(playbooks).values({ id, userId, name: pb.name, description: pb.description, status: "active", latestVersion: 1, metadata, createdAt: now, updatedAt: now } as any);
     await getDb().insert(playbookVersions).values({ id: newId("pbv"), playbookId: id, userId, version: 1, name: pb.name, description: pb.description, status: "published", steps: pb.steps, metadata, createdAt: now } as any);
   }

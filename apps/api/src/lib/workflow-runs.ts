@@ -435,7 +435,8 @@ async function executeStep(run: RunRow, step: any, states: StepState[]): Promise
     }
     return { ok: false, output: { approvalActionId: fresh.id, actionId: fresh.id, emailSend: evidence }, error: `Unsupported email action status: ${fresh.status}` };
   }
-  if ((kind === "approval" || step.requiresApproval || isDestructiveStep(kind, input)) && !approved) {
+  const leadAsk = kind === "api" && String(input.tool || "") === "lead_approval_gate" && !approved && (await (await import("../routes/re-leads.js")).getLeadSettings(run.userId)).askBeforeSend;
+  if ((kind === "approval" || step.requiresApproval || leadAsk || isDestructiveStep(kind, input)) && !approved) {
     const action = await createWorkflowApprovalAction(run.userId, run, step);
     return { ok: true, waitingApprovalActionId: action.id, output: { approvalActionId: action.id, status: "awaiting_review" } };
   }
