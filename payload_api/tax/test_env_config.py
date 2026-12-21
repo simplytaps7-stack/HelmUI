@@ -13,7 +13,7 @@ passed = 0
 def run(extra):
     base = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "SYSTEMROOT", "APPDATA", "TEMP", "TMP")}
     with tempfile.TemporaryDirectory() as cwd:  # empty cwd: dotenv finds no .env
-        return subprocess.run([TSX, "-e", SCRIPT], cwd=cwd, env={**base, **extra}, capture_output=True, text=True, timeout=60)
+        return subprocess.run([TSX, "-e", SCRIPT], cwd=cwd, env={**base, "HELM_SKIP_ENV_FILES": "1", **extra}, capture_output=True, text=True, timeout=60)
 
 def check(name, ok, detail=""):
     global passed

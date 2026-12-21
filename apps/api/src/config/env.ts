@@ -1,11 +1,32 @@
-import { config as loadDotenv } from "dotenv";
+import { parse as parseDotenv } from "dotenv";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // Read .env from the start folder, apps/api/.env and the repo-root .env, wherever the API is started from
-// (pnpm dev runs it inside apps/api, so a root .env was ignored). Earlier files and real env vars win.
-const configDir = fileURLToPath(new URL(".", import.meta.url)); // src/config or dist/config
-loadDotenv({ path: [resolve(process.cwd(), ".env"), resolve(configDir, "../../.env"), resolve(configDir, "../../../../.env")] });
+// (pnpm dev runs it inside apps/api). Earlier files and non-blank real env vars win. Logged so a missing key is traceable.
+function loadEnvFiles() {
+  if (process.env.HELM_SKIP_ENV_FILES === "1") return; // tests: only the env they pass
+  const configDir = fileURLToPath(new URL(".", import.meta.url)); // src/config or dist/config
+  const paths = [...new Set([resolve(process.cwd(), ".env"), resolve(configDir, "../../.env"), resolve(configDir, "../../../../.env")])];
+  for (const p of paths) {
+    if (!existsSync(p)) {
+      if (existsSync(`${p}.txt`)) console.warn(`[helm-api] found ${p}.txt — rename it to .env (Windows hid the .txt)`);
+      continue;
+    }
+    const buf = readFileSync(p);
+    // Windows editors often save UTF-16; dotenv would read it as nothing.
+    const utf16 = buf[0] === 0xff && buf[1] === 0xfe;
+    const vars = parseDotenv(utf16 ? buf.toString("utf16le").replace(/^\uFEFF/, "") : buf.toString("utf8").replace(/^\uFEFF/, ""));
+    let applied = 0;
+    for (const [k, v] of Object.entries(vars)) {
+      if (process.env[k] === undefined || (process.env[k]!.trim() === "" && v.trim() !== "")) { process.env[k] = v; applied++; }
+    }
+    console.log(`[helm-api] .env loaded: ${p} (${Object.keys(vars).length} keys, ${applied} applied${utf16 ? ", UTF-16 file" : ""})`);
+  }
+  if (!paths.some(existsSync)) console.warn(`[helm-api] no .env found; looked in: ${paths.join(" | ")}`);
+}
+loadEnvFiles();
 import { z } from "zod";
 
 const EnvSchema = z.object({
