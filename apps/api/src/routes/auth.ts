@@ -71,7 +71,7 @@ async function fetchGoogleProfile(accessToken: string) {
   return data;
 }
 
-authRouter.get("/google/start", async (req, res, next) => {
+authRouter.get("/google/start", async (req, res) => {
   try {
     if (!googleConfigured()) {
       const msg = "Google Sign-In is not configured (set GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET)";
@@ -97,10 +97,13 @@ authRouter.get("/google/start", async (req, res, next) => {
     url.searchParams.set("include_granted_scopes", "true");
     url.searchParams.set("prompt", "select_account");
     res.redirect(url.toString());
-  } catch (err) { next(err); }
+  } catch (err: any) {
+    console.error("[helm-api] Google sign-in start failed:", err?.message || err);
+    res.redirect(`${env.APP_WEB_URL.replace(/\/$/, "")}/?auth_error=${encodeURIComponent(`could not start (${err?.message || "unknown error"})`)}`);
+  }
 });
 
-authRouter.get("/google/callback", async (req, res, next) => {
+authRouter.get("/google/callback", async (req, res) => {
   try {
     const err = typeof req.query.error === "string" ? req.query.error : "";
     if (err) {
@@ -139,7 +142,12 @@ authRouter.get("/google/callback", async (req, res, next) => {
     const target = new URL(nextPath, env.APP_WEB_URL);
     target.searchParams.set("auth", "google");
     res.redirect(target.toString());
-  } catch (err) { next(err); }
+  } catch (err: any) {
+    // Send the user back to the app with the reason instead of a raw JSON error on the API port.
+    console.error("[helm-api] Google sign-in failed:", err?.message || err);
+    const hint = /redirect_uri/i.test(String(err?.message)) ? ` (add ${googleRedirectUri()} to the Google OAuth client's redirect URIs)` : /invalid_client|unauthorized/i.test(String(err?.message)) ? " (check GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET)" : "";
+    res.redirect(`${env.APP_WEB_URL.replace(/\/$/, "")}/?auth_error=${encodeURIComponent(`${err?.message || "unknown error"}${hint}`)}`);
+  }
 });
 
 function getSessionTokenFromCookieHeader(header: string | undefined, name: string): string | undefined {
