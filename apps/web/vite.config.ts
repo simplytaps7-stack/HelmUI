@@ -43,6 +43,7 @@ export default defineConfig({
   preview: {
     host: true,
     port: 4173,
+    allowedHosts: [".trycloudflare.com"], // Termux public link (scripts/termux-deploy.sh)
   },
   build: {
     outDir: "dist",

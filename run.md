@@ -196,3 +196,11 @@ docker compose --profile desktop --profile ocr ps
 Invoke-RestMethod http://localhost:8787/v1/health
 Invoke-RestMethod http://localhost:8866/health
 
+
+## Run on an Android phone (Termux) with a public link
+1. Install Termux (F-Droid build), then: `pkg install git gh && gh auth login`
+2. `gh repo clone simplytaps7-stack/HelmUI && cd HelmUI && git checkout Domain-Plan-04-Real-Estate-AI-Operations-Workspace`
+3. Copy your `apps/api/.env` from the PC into `HelmUI/apps/api/.env` (never commit it).
+4. `bash scripts/termux-deploy.sh` → prints `LIVE: https://….trycloudflare.com`. Stop: `bash scripts/termux-deploy.sh stop`.
+5. Add `<LIVE link>/v1/auth/google/callback` to the Google OAuth client's redirect URIs (the link changes each start).
+Runs in production mode: dev login is off, login is Google only. Live voice calls (LiveKit agent) are not started on the phone.
