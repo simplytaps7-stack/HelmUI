@@ -21,6 +21,8 @@ const LEAD_AUDIT_KEEP: Record<string, () => SQL> = {
   actions: () => sql`${actions.id} like 'action_lead_%'`,
   action_audits: () => sql`${actionAudits.actionId} like 'action_lead_%'`,
 };
+// Saved memory lives until its own ttlAt (memory_upsert_candidate, up to 730d); memory_save rows have none and stay until forgotten.
+const memoryAlive = (now: Date) => sql`(${activityEntries.metadata}->>'kind' = 'memory' and coalesce((${activityEntries.metadata}->>'ttlAt')::timestamptz > ${now.toISOString()}::timestamptz, true))`;
 export const DATA_PURGE_ON_STARTUP = process.env.DATA_PURGE_ON_STARTUP !== "false";
 export const DATA_PURGE_INTERVAL_MS = Math.max(60_000, Number(process.env.DATA_PURGE_INTERVAL_MS || DAY_MS));
 
@@ -93,7 +95,8 @@ export async function purgeExpiredGeneratedData(now = new Date()): Promise<Recor
     try {
       const keep = LEAD_AUDIT_KEEP[t.name];
       const leadCutoff = new Date(now.getTime() - RE_AUDIT_RETENTION_DAYS * DAY_MS);
-      const where = keep ? and(lt(t.col, cutoff), or(not(keep()), lt(t.col, leadCutoff))) : lt(t.col, cutoff);
+      let where = keep ? and(lt(t.col, cutoff), or(not(keep()), lt(t.col, leadCutoff))) : lt(t.col, cutoff);
+      if (t.name === "activity_entries") where = and(where, not(memoryAlive(now)))!;
       const rows = await db.delete(t.table).where(where).returning({ id: (t.table as any).id });
       deleted[t.name] = rows.length;
     } catch (err: any) {
