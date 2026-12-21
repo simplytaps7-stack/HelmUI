@@ -6,8 +6,8 @@ import { agentIdentities, notifications, sessions, threads, userPreferences, use
 
 export const DEV_USER = {
   id: "usr_local_dev",
-  email: "tapas@example.com",
-  name: "Tapas",
+  email: "local@helm.local",
+  name: "Helm User",
 } as const;
 
 export const SESSION_COOKIE_NAME = env.AUTH_COOKIE_NAME || "helm_session";

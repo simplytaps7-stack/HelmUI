@@ -154,6 +154,10 @@ function devSessionEnabled() {
   return env.NODE_ENV === "development" || env.NODE_ENV === "test";
 }
 
+authRouter.get("/config", (_req, res) => {
+  res.json({ googleConfigured: googleConfigured(), devSessionEnabled: devSessionEnabled() });
+});
+
 authRouter.post("/dev-session", (req, res, next) => {
   if (!devSessionEnabled()) {
     return next(new AppError({ code: "not_found", message: "Route not found", status: 404, retryable: false }));
