@@ -1,8 +1,8 @@
 // TN-1 (WU-01..03): read a tax notice's text into fields, classification and issue rows.
 // shortcut: pattern-based (Indian IT/GST notices are templated); add AI enrichment for free-form notices when an AI key is the norm.
 
-export type Found = { value: string; line: number; text: string };
-export type IntakeIssue = { n: string; ask: string; line: number; amount: string | null; period: string | null; expectedEvidence: string[] };
+export type Found = { value: string; page: number; line: number; text: string };
+export type IntakeIssue = { n: string; ask: string; page: number; line: number; amount: string | null; period: string | null; expectedEvidence: string[] };
 export type Extraction = {
   fields: Partial<Record<"din" | "pan" | "gstin" | "taxpayer" | "authority" | "act" | "section" | "period" | "noticeDate" | "deadline", Found>>;
   dept: "Income Tax" | "GST" | null;
@@ -49,10 +49,19 @@ export function isoDate(raw: string): string | null {
 }
 
 export function extractNotice(text: string, today = new Date()): Extraction {
-  text = text.replace(/\r/g, "").replace(/\*\*|__|`/g, "").replace(/^[ \t]*(?:#{1,6}|>)[ \t]+/gm, ""); // extracted files arrive as markdown
-  const lines = text.split("\n");
+  // Extracted files arrive as markdown: "<!-- source: file:x#page=N -->", "## Page N" (or "## Document"), blank, then the page text.
+  const raw = text.replace(/\r/g, "").split("\n"); const pos: { page: number; line: number }[] = [];
+  let page = 1, start = 0;
+  const lines = raw.map((l, i) => {
+    const m = l.match(/^<!-- source: \S+#(?:page|section)=(\d+) -->$/);
+    if (m) { page = +m[1]; start = i + 3; pos.push({ page, line: 0 }); return ""; }
+    if (i < start) { pos.push({ page, line: 0 }); return ""; } // page heading + blank line
+    pos.push({ page, line: i - start + 1 });
+    return l.replace(/\*\*|__|`/g, "").replace(/^[ \t]*(?:#{1,6}|>)[ \t]+/, "");
+  });
+  text = lines.join("\n");
   const find = (re: RegExp, pick = (m: RegExpMatchArray) => m[1]): Found | undefined => {
-    for (let i = 0; i < lines.length; i++) { const m = lines[i].match(re); if (m) return { value: pick(m).trim(), line: i + 1, text: lines[i].trim().slice(0, 300) }; }
+    for (let i = 0; i < lines.length; i++) { const m = lines[i].match(re); if (m) return { value: pick(m).trim(), ...pos[i], text: lines[i].trim().slice(0, 300) }; }
   };
   const all = (re: RegExp) => [...new Set([...text.matchAll(re)].map((m) => m[0]))];
   const f: Extraction["fields"] = {};
@@ -65,7 +74,7 @@ export function extractNotice(text: string, today = new Date()): Extraction {
   if (gstins.length) f.gstin = find(new RegExp(`(${gstins[0]})`));
   if (panOnly.length > 1 || gstins.length > 1) flags.push(`More than one PAN/GSTIN in the notice (${[...panOnly, ...gstins].join(", ")}) — confirm the right client`);
   f.taxpayer = find(/(?:name of (?:the )?(?:assessee|taxpayer|registered person)|assessee name|taxpayer name|legal name|^\s*name)\s*[:\-]\s*(.{3,120})/i);
-  if (!f.taxpayer) { const to = lines.findIndex((l) => /^\s*To[,:]?\s*$/i.test(l)); if (to >= 0) { const i = lines.slice(to + 1).findIndex((l) => l.trim()); if (i >= 0) f.taxpayer = { value: lines[to + 1 + i].trim().replace(/,$/, ""), line: to + 2 + i, text: lines[to + 1 + i].trim() }; } }
+  if (!f.taxpayer) { const to = lines.findIndex((l) => /^\s*To[,:]?\s*$/i.test(l)); if (to >= 0) { const i = lines.slice(to + 1).findIndex((l) => l.trim()); if (i >= 0) f.taxpayer = { value: lines[to + 1 + i].trim().replace(/,$/, ""), ...pos[to + 1 + i], text: lines[to + 1 + i].trim() }; } }
   f.authority = find(/((?:Joint |Additional |Deputy |Assistant )?Commissioner of (?:Income[- ]tax|State Tax|Central Tax)[^,\n]*|(?:Income[- ]tax|Assessing) Officer[^,\n]*|Proper Officer[^,\n]*|Superintendent[^,\n]*|Centrali[sz]ed Processing Cent(?:re|er)|National Faceless Assessment Cent(?:re|er)|NaFAC)/i);
 
   const gst = /\bCGST\b|\bSGST\b|\bGSTIN\b|Goods and Services Tax|\bDRC-0\d\b|\bASMT-1\d\b/i.test(text);
@@ -88,13 +97,13 @@ export function extractNotice(text: string, today = new Date()): Extraction {
   const item = /^\s*(?:Q\.?\s*)?\(?(\d{1,2}|[a-h]|[ivx]{1,4})[.):]\s+(.{8,})/i;
   for (let i = 0; i < lines.length; i++) {
     const m = lines[i].match(item); if (!m) continue;
-    let ask = m[2].trim(); const start = i + 1;
+    let ask = m[2].trim(); const at = pos[i];
     while (i + 1 < lines.length && lines[i + 1].trim() && !item.test(lines[i + 1]) && ask.length < 1000) ask += " " + lines[++i].trim();
     if (/^(?:enclosure|copy to|place|signature)/i.test(ask)) continue;
     const amt = ask.match(/(?:Rs\.?|INR|₹)\s*([\d,]+(?:\.\d+)?)/i);
     const per = ask.match(/(?:A\.?Y\.?|F\.?Y\.?|year)\s*(20\d{2}-\d{2,4})/i);
     const ev = EVIDENCE.filter(([re]) => re.test(ask)).map(([, d]) => d).slice(0, 4);
-    issues.push({ n: m[1], ask: ask.slice(0, 1000), line: start, amount: amt ? amt[1] : null, period: per ? per[1] : f.period?.value ?? null, expectedEvidence: ev.length ? ev : ["Supporting documents (CA to specify)"] });
+    issues.push({ n: m[1], ask: ask.slice(0, 1000), ...at, amount: amt ? amt[1] : null, period: per ? per[1] : f.period?.value ?? null, expectedEvidence: ev.length ? ev : ["Supporting documents (CA to specify)"] });
   }
 
   const deadline = f.deadline && /^\d{4}-\d{2}-\d{2}$/.test(f.deadline.value) ? f.deadline.value : null;

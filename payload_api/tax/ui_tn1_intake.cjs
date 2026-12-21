@@ -34,7 +34,12 @@ const ts = Date.now();
   const n = (await api('/v1/tax/notices')).notices[0];
   ok(n && n.intake && n.intake.fileName === 'sample_142_notice.txt' && n.intake.checkpoint.by === 'Arjun Sharma' && n.issues.length === 3, 'case saved with intake + confirmations');
   ok(n.timeline[0].text.includes('confirmed by Arjun Sharma'), 'timeline records who confirmed');
+  const i0 = n.issues[0];
+  ok(i0.ref === 'Notice p.1 line 17' && i0.amount === '18,40,000' && i0.period === 'AY 2025-26' && i0.expectedEvidence.includes('Bank statements'), 'issue keeps line ref, amount, period, expected evidence (WU-03)');
+
   ok((await p.textContent('.tx-issue-grid')).includes('sample_142_notice.txt · confirmed by Arjun Sharma'), 'overview shows the source and who confirmed');
+  await p.click('role=tab[name="Issues & questions"]'); await shot('tn1-issues');
+  ok((await p.textContent('.tx-table-wrap')).includes('₹ 18,40,000 · AY 2025-26'), 'Issues tab shows amount and period');
 
   // 3. Pasted text for a section with no rule pack: warning shown, section kept as-is.
   await p.click('text=Back to register'); await p.click('.tx-pagehead >> text=New notice');

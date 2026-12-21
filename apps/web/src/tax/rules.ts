@@ -1,7 +1,7 @@
 // Notice → AI draft → rule check → rebuild loop → consultant approval.
 import { detectProvider } from '../ai';
 
-export type Issue = { ask: string; action: string; status: string };
+export type Issue = { ask: string; action: string; status: string; ref?: string; amount?: string | null; period?: string | null; expectedEvidence?: string[] };
 export type Evidence = { doc: string; issue: string; availability: 'Available' | 'Partial' | 'Missing'; verification: string };
 export type Check = { id: string; label: string; ok: boolean; fix: string };
 export type Attempt = { n: number; at: string; source: string; failed: string[] };

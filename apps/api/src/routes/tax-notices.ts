@@ -15,14 +15,14 @@ import { AppError, validateBody } from "../middleware/errors.js";
 export const taxNoticesRouter = Router();
 
 const s = (max: number) => z.string().trim().max(max);
-const issue = z.object({ ask: s(1000).min(1), action: s(4000), status: s(60) }).strict();
+const issue = z.object({ ask: s(1000).min(1), action: s(4000), status: s(60), ref: s(60).optional(), amount: s(60).nullable().optional(), period: s(40).nullable().optional(), expectedEvidence: z.array(s(120)).max(10).optional() }).strict();
 const evidence = z.object({ doc: s(300).min(1), issue: s(120), availability: z.enum(["Available", "Partial", "Missing"]), verification: s(120) }).strict();
 const reconcile = z.object({ particular: s(300), amount: s(60), result: s(300) }).strict();
 const check = z.object({ id: s(60), label: s(300), ok: z.boolean(), fix: s(1000) }).strict();
 const attempt = z.object({ n: z.number().int().min(1), at: s(40), source: s(200), failed: z.array(s(300)).max(50) }).strict();
 const draft = z.object({ text: z.string().max(100_000), checks: z.array(check).max(50), attempts: z.array(attempt).max(200) }).strict();
 const approval = z.object({ by: s(200), at: s(40), exception: s(2000).optional() }).strict();
-const found = z.object({ value: s(300), line: z.number().int().min(1), text: s(300) }).strict();
+const found = z.object({ value: s(300), page: z.number().int().min(1), line: z.number().int().min(1), text: s(300) }).strict();
 // WU-01 human checkpoint: an intake is only stored once the CA confirmed identity, authenticity and dates.
 const intake = z.object({
   fileId: s(64).nullable(), fileName: s(500).nullable(), extractedAt: s(40), summary: s(2000), flags: z.array(s(500)).max(50),

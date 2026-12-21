@@ -64,6 +64,12 @@ ok("empty text: everything flagged, nothing invented", () => {
   const r = extractNotice("hello", today);
   assert.deepEqual(r.fields, {}); assert.equal(r.issues.length, 0); assert.equal(r.dept, null); assert.ok(r.flags.length >= 5);
 });
+ok("extracted PDF markdown: page + line within the page", () => {
+  const md = "<!-- source: file:f1#page=1 -->\n## Page 1\n\nNotice u/s 142(1) for AY 2025-26\nDIN: ITBA/AST/S/142(1)/2026-27/77\n\n<!-- source: file:f1#page=2 -->\n## Page 2\n\nPlease furnish on or before 23/12/2026:\n1. Explain cash deposits of Rs. 5,000 in bank";
+  const r = extractNotice(md, today);
+  assert.deepEqual([r.fields.din?.page, r.fields.din?.line], [1, 2]); assert.deepEqual([r.fields.deadline?.page, r.fields.deadline?.line], [2, 1]);
+  assert.deepEqual([r.issues[0].page, r.issues[0].line], [2, 2]); assert.equal(r.fields.section?.value, "142(1)");
+});
 ok("markdown-wrapped notice reads the same (line refs kept)", () => {
   const m = extractNotice(SAMPLE_142.replace("DIN:", "**DIN:**").replace("GOVERNMENT OF INDIA", "# GOVERNMENT OF INDIA"), today);
   assert.equal(m.fields.din?.value, a.fields.din?.value); assert.equal(m.fields.din?.line, 6); assert.equal(m.issues.length, 3);

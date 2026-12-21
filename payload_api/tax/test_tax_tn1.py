@@ -35,6 +35,7 @@ for _ in range(30):
     time.sleep(1)
 x = (body or {}).get("extraction", {})
 ok("uploaded file -> same extraction + source", s == 200 and x["fields"]["din"]["value"].startswith("ITBA/") and x["source"]["fileId"] == fid and x["source"]["fileName"] == "notice-142.txt", (s, body if s != 200 else ""))
+ok("uploaded file refs are page + line of the original (markers skipped)", x.get("fields", {}).get("din", {}).get("page") == 1 and x["fields"]["din"]["line"] == 6 and x["issues"][0]["line"] == 17, x.get("fields", {}).get("din"))
 s, _ = b("POST", "/v1/tax/notices/extract", {"fileId": fid}); ok("other user's file -> 404", s == 404, s)
 s, _ = a("POST", "/v1/tax/notices/extract", {"text": "   "}); ok("blank text -> 400/422", s in (400, 422), s)
 
