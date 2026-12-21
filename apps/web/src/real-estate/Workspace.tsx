@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 const GodsEyeMap = lazy(() => import('./GodsEyeMap')); // broker only; keeps the map library out of the main bundle
+const LiveAgentPanel = lazy(() => import('./LiveAgentPanel'));
 import { useStore } from '../store';
 import { api } from '../api';
 import ChatScreen from '../Chat';
@@ -890,6 +891,7 @@ export default function Workspace() {
                     <p style={{fontSize:10,color:'#888',lineHeight:1.7,marginTop:8}}>Follow-ups run automatically every minute: touches on days 1, 3, 7, 14, 30, 60 and 90, then the lead rests as dormant and is re-engaged after 90 days. Lead audit history is kept for a year.</p>
                   </>}
                 </div>
+                <Suspense fallback={null}><LiveAgentPanel cfg={leadCfg} save={saveLeadCfg} toast={toast} /></Suspense>
                 <div className="panel" id="settings-center" style={{gridColumn:'1 / -1'}}><div className="panel-top"><h2 className="panel-title">Settings overview</h2><button className="textlink" onClick={()=>void loadOverview()}>Refresh</button></div>
                   {!overview && <div className="row"><span style={{fontSize:11,color:'#777'}}>Loading your current settings…</span></div>}
                   {overview && <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(230px,1fr))',gap:12}}>{overview.groups.map((g:any)=>(<div key={g.id} style={{border:'1px solid #ece4ee',borderRadius:12,padding:'10px 12px'}}><b style={{fontSize:11}}>{g.title}</b>{g.items.map(([k,v]:any)=>(<div key={k} className="row" style={{padding:'6px 0',gap:8}}><small style={{fontSize:10,color:'#8a808d'}}>{k}</small><small style={{fontSize:10,textAlign:'right',wordBreak:'break-word'}}>{/^\d{4}-\d\d-\d\dT/.test(String(v))?`${fmtDate(v)} ${fmtTime(v)}`:String(v)}</small></div>))}</div>))}</div>}

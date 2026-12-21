@@ -44,6 +44,13 @@ const EnvSchema = z.object({
   STT_API_KEY: z.string().optional(),
   STT_BASE_URL: z.string().default("https://api.openai.com/v1"),
   STT_MODEL: z.string().default("whisper-1"),
+  // Live voice agent (M33): LiveKit Cloud project (wss://<project>.livekit.cloud). Unset = live calls off. The agent hears with STT_* and speaks with LIVE_TTS_MODEL on the same STT provider.
+  LIVEKIT_URL: z.string().optional(),
+  LIVEKIT_API_KEY: z.string().optional(),
+  LIVEKIT_API_SECRET: z.string().optional(),
+  LIVE_TTS_MODEL: z.string().default("canopylabs/orpheus-v1-english"),
+  LIVE_TTS_BASE_URL: z.string().optional(), // default: STT_BASE_URL
+  LIVE_TTS_API_KEY: z.string().optional(), // default: STT_API_KEY
   // Native CRM adapters (M26). shortcut: one set of credentials per deployment, not per workspace; move to the connections table for multi-tenant.
   HUBSPOT_TOKEN: z.string().optional(),
   HUBSPOT_API_BASE: z.string().default("https://api.hubapi.com"),

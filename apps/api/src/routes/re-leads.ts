@@ -284,8 +284,12 @@ reLeadsRouter.delete("/:id", requireAuth, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// M33 live voice agent persona; the AI disclosure in the greeting is enforced by the agent, not optional.
+export const LIVE_VOICES = ["autumn", "diana", "hannah", "austin", "daniel", "troy"] as const;
+export const DEFAULT_LIVE_AGENT = { name: "Sara", voice: "hannah" as string, language: "en" as "en" | "ar", style: "warm" as "warm" | "formal" | "brief",
+  greeting: "Hi, thanks for calling. I'm your AI property assistant. How can I help with your property search today?", interruptions: true, maxMinutes: 10, handoffMessage: "Of course, I'll get a colleague to call you back shortly." };
 // ---------- Lead automation settings (M4 broker controls; read by guardrails + auto-assign) ----------
-export const DEFAULT_LEAD_SETTINGS = { timezone: "Asia/Dubai", sendStartHour: 8, sendEndHour: 21, workDays: [0, 1, 2, 3, 4, 5, 6] as number[] /* 0=Sun; business hours = send window on these days */, crmWebhookUrl: null as string | null, crmWebhookSecret: null as string | null, crmProvider: null as null | "hubspot" | "salesforce" | "zoho", maxSendsPer24h: 3, assignMode: "lowest_load" as "lowest_load" | "owner_only", assignRules: [] as { keyword: string; assignedUserId: string }[], whatsappTemplate: null as { name: string; language: string } | null, automationRules: [] as AutomationRule[] };
+export const DEFAULT_LEAD_SETTINGS = { timezone: "Asia/Dubai", sendStartHour: 8, sendEndHour: 21, workDays: [0, 1, 2, 3, 4, 5, 6] as number[] /* 0=Sun; business hours = send window on these days */, crmWebhookUrl: null as string | null, crmWebhookSecret: null as string | null, crmProvider: null as null | "hubspot" | "salesforce" | "zoho", maxSendsPer24h: 3, assignMode: "lowest_load" as "lowest_load" | "owner_only", assignRules: [] as { keyword: string; assignedUserId: string }[], whatsappTemplate: null as { name: string; language: string } | null, automationRules: [] as AutomationRule[], liveAgent: DEFAULT_LIVE_AGENT };
 export type LeadSettings = typeof DEFAULT_LEAD_SETTINGS;
 // M13 owner-defined rules: when <event> [matching] then <action>. Run by Helm (by "ai"), in order, after the built-in logic; rule actions never trigger further rules.
 export const RULE_EVENTS = ["lead_created", "stage_changed", "reply_intent"] as const;
@@ -321,11 +325,14 @@ const settingsSchema = z.object({
   assignRules: z.array(z.object({ keyword: z.string().trim().min(2).max(60), assignedUserId: z.string().trim().min(1).max(64) }).strict()).max(20).optional(),
   // Meta-approved template for WhatsApp outside the 24h window; {{1}} = lead first name. The template text must carry the AI disclosure + STOP line (Meta review).
   automationRules: z.array(ruleSchema).max(20).optional(),
+  liveAgent: z.object({ name: z.string().trim().min(1).max(40).optional(), voice: z.string().trim().min(2).max(40).optional(), language: z.enum(["en", "ar"]).optional(), style: z.enum(["warm", "formal", "brief"]).optional(),
+    greeting: z.string().trim().min(5).max(300).optional(), interruptions: z.boolean().optional(), maxMinutes: z.number().int().min(1).max(30).optional(), handoffMessage: z.string().trim().min(5).max(200).optional() }).strict().optional(),
   whatsappTemplate: z.object({ name: z.string().regex(/^[a-z0-9_]{1,512}$/, "lower-case letters, digits, _"), language: z.string().regex(/^[a-z]{2,3}(_[A-Z]{2})?$/, "e.g. en or en_US") }).strict().nullable().optional(),
 }).strict();
 export async function getLeadSettings(ownerId: string): Promise<LeadSettings & { paused: boolean }> {
   const p = await getOrCreatePreferences(ownerId);
-  return { ...DEFAULT_LEAD_SETTINGS, ...(p.leadSettings as Partial<LeadSettings>), paused: p.leadAutomationPaused === true };
+  const stored = p.leadSettings as Partial<LeadSettings>;
+  return { ...DEFAULT_LEAD_SETTINGS, ...stored, liveAgent: { ...DEFAULT_LIVE_AGENT, ...stored.liveAgent }, paused: p.leadAutomationPaused === true };
 }
 export const reLeadSettingsRouter = Router();
 async function settingsPayload(userId: string) {
@@ -335,7 +342,7 @@ async function settingsPayload(userId: string) {
   // What can really deliver right now (email still needs the user's own Gmail connection; voice has no provider yet).
   const channels = { email: env.COMPOSIO_API_KEY ? "gmail_connector" : "not_configured", whatsapp: env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID ? "configured" : "not_configured", inboundWhatsapp: env.WHATSAPP_APP_SECRET ? "configured" : "not_configured", voice: env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN && env.TWILIO_FROM_NUMBER ? "configured" : "not_configured", sms: env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN && env.TWILIO_FROM_NUMBER ? "configured" : "not_configured",
     telegram: env.TELEGRAM_BOT_TOKEN ? "configured" : "not_configured", inboundTelegram: !env.TELEGRAM_BOT_TOKEN ? "not_configured" : env.TELEGRAM_WEBHOOK_SECRET ? "webhook" : "polling",
-    voiceNotes: env.STT_API_KEY ? "configured" : "not_configured", aiCalls: env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN && env.TWILIO_FROM_NUMBER && env.API_PUBLIC_URL ? "configured" : "not_configured", aiReplies: aiConfig.apiKey ? "configured" : "not_configured", aiFallback: aiLimits.fallbackModel ? "configured" : "not_configured", aiFallbackProvider: aiLimits.fallbackApiKey ? "configured" : "not_configured",
+    voiceNotes: env.STT_API_KEY ? "configured" : "not_configured", liveAgent: env.LIVEKIT_URL && env.LIVEKIT_API_KEY && env.LIVEKIT_API_SECRET && env.STT_API_KEY ? "configured" : "not_configured", aiCalls: env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN && env.TWILIO_FROM_NUMBER && env.API_PUBLIC_URL ? "configured" : "not_configured", aiReplies: aiConfig.apiKey ? "configured" : "not_configured", aiFallback: aiLimits.fallbackModel ? "configured" : "not_configured", aiFallbackProvider: aiLimits.fallbackApiKey ? "configured" : "not_configured",
     crm: { hubspot: env.HUBSPOT_TOKEN ? "configured" : "not_configured", salesforce: env.SALESFORCE_TOKEN && env.SALESFORCE_INSTANCE_URL ? "configured" : "not_configured", zoho: env.ZOHO_TOKEN ? "configured" : "not_configured" } };
   const { telegramLink } = await import("../lib/re-lead-tools.js"); // lazy: re-lead-tools imports this module
   return { settings: await getLeadSettings(userId), assignees: await assignableUsers(userId), channels, telegramLink: telegramLink("o", userId),
@@ -351,6 +358,10 @@ reLeadSettingsRouter.post("/reset", requireAuth, async (req, res, next) => {
     await getDb().insert(activityEntries).values({ id: newId("act"), userId: req.user!.id, title: "Lead automation reset to defaults", detail: "", status: "info", taskId: null, actionId: null, metadata: { kind: "re_lead_settings" } } as any);
     res.json(await settingsPayload(req.user!.id));
   } catch (e) { next(e); }
+});
+// M33: token for a live voice call with the Helm agent (browser mic); leadId ties the call to a lead's timeline.
+reLeadSettingsRouter.post("/live-session", requireAuth, validateBody(z.object({ leadId: z.string().trim().min(1).max(64).optional() }).strict()), async (req, res, next) => {
+  try { const { liveSession } = await import("../lib/re-live.js"); res.json(await liveSession(req.user!.id, req.user!.name || "Caller", req.body.leadId)); } catch (e) { next(e); }
 });
 // Run due follow-ups now for the caller's own leads (the worker also runs them every minute).
 reLeadSettingsRouter.post("/run-follow-ups", requireAuth, async (req, res, next) => {
@@ -368,7 +379,7 @@ reLeadSettingsRouter.patch("/", requireAuth, validateBody(settingsSchema), async
     }
     const cur = await getLeadSettings(userId);
     const { paused: _p, ...curStored } = cur;
-    const merged = { ...curStored, ...b };
+    const merged = { ...curStored, ...b, ...(b.liveAgent ? { liveAgent: { ...curStored.liveAgent, ...b.liveAgent } } : {}) };
     if (b.crmWebhookUrl) { const { crmUrlProblem, newCrmSecret } = await import("../lib/re-crm-sync.js"); const bad = crmUrlProblem(b.crmWebhookUrl);
       if (bad) throw rule("invalid_crm_url", `CRM webhook URL ${bad}`); if (!merged.crmWebhookSecret) merged.crmWebhookSecret = newCrmSecret(); }
     if (b.crmWebhookUrl === null) merged.crmWebhookSecret = null;
