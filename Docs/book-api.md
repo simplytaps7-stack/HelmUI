@@ -76,8 +76,16 @@ Source: `Docs/Tax_notice/tax_notice_response_reply.md` (WU-01..WU-16), `Docs/Tax
 | TN-0 | GET | `/v1/tax/notices/:id` | One notice | Done | Yes | other user -> 404 |
 | TN-0 | POST | `/v1/tax/notices` | Register notice; optional imported timeline | Done | Yes | strict zod; ref unique per user (409); deadline YYYY-MM-DD; dept Income Tax/GST; 201 `{notice}` id `txn_*` |
 | TN-0 | PATCH | `/v1/tax/notices/:id` | Partial update + optional `event` timeline text; data keys issues/evidence/reconcile/draft/approval (null deletes) | Done | Yes | unknown status 400; ref clash 409; other user 404 |
+| TN-1 | POST | `/v1/tax/notices/extract` | Read a notice: `{fileId}` (uploaded via `/v1/files/upload`) or `{text}` -> `{extraction}` fields (page+line+text), dept, classification, issues, flags, summary, source | Done | Yes | nothing saved; 409 `processing` while the file is read (retry); 422 `unreadable`; other user's file 404; both/neither 400 |
+| TN-1 | POST/PATCH | `/v1/tax/notices` `intake` | Store the intake with the WU-01 checkpoint | Done | Yes | `checkpoint.identity/authenticity/dates` must be `true` (else 400); `intake.fileId` must be the user's file (404); issues accept ref/amount/period/expectedEvidence |
 
 ## Step Evidence
+
+### TN-1 - Notice intake, classification, issue rows (2026-12-21)
+- **Verified:** 2026-12-21, local dev (Postgres, dev session, Chromium).
+- **Evidence:** `apps/api/scripts/tax-intake-check.ts` 10/10; `payload_api/tax/test_tax_tn1.py` 15/15; `payload_api/tax/ui_tn1_intake.cjs` 15/15 (upload -> form filled -> blocked until 3 confirmations -> saved with intake; pasted 143(2) kept with no-rule-pack warning); TN-0 suites still 25/25 and 15/15; api + web typecheck/build pass.
+- **Key files:** `apps/api/src/lib/tax-intake.ts`, `apps/api/src/routes/tax-notices.ts`, `apps/web/src/tax/Workspace.tsx`, fixture `payload_api/tax/sample_142_notice.txt`.
+- **Known limits:** pattern-based reader (no AI enrichment yet); scanned notices need the OCR service; paragraph numbers not captured.
 
 ### TN-0 - Tax notice storage + API + G1/G2/G3 (2026-12-21)
 - **Verified:** 2026-12-21, local dev (Postgres, dev session, fake OpenAI-compatible stub for chat).

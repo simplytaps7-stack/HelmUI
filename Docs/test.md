@@ -17,9 +17,9 @@
 | ID | Work unit | Test | Expected | Status |
 |---|---|---|---|---|
 | TN-00 | TN-0 | Notice/case schema + CRUD + owner-scope negative | persisted notice/issues/evidence/recon/legal/draft/approval/submission/timeline; cross-user 404/no leak | ◐ 2026-12-21: `test_tax_tn0.py` 25/25 + UI `ui_tn0_persistence.cjs` 15/15 (notice/issues/evidence/reconcile/draft/approval/timeline; cross-user 404). Legal + submission details land with TN-3/TN-5 |
-| TN-01 | WU-01 | Notice intake extraction | DIN/taxpayer/section/period/dates/questions extracted with source refs; identity/deadline verification checkpoint recorded | [ ] |
-| TN-02 | WU-02 | Notice classification | dept/Act/section/category/period/urgency/workflow template assigned | [ ] |
-| TN-03 | WU-03 | Question decomposition | one row per issue with original text/page/amount/period/expected evidence | [ ] |
+| TN-01 | WU-01 | Notice intake extraction | DIN/taxpayer/section/period/dates/questions extracted with source refs; identity/deadline verification checkpoint recorded | ✅ 2026-12-21: `test_tax_tn1.py` 15/15 + `ui_tn1_intake.cjs` 15/15 + `tax-intake-check.ts` 10/10 (fields carry page+line; save refused unless identity/authenticity/dates confirmed). Text PDFs/.txt/pasted text only — scanned notices need OCR (PADDLEOCR_VL_*, not tested) |
+| TN-02 | WU-02 | Notice classification | dept/Act/section/category/period/urgency/workflow template assigned | ✅ 2026-12-21: `tax-intake-check.ts` (dept, Act, section, category, period, urgency from days left, rule-pack template; unknown section kept + flagged) |
+| TN-03 | WU-03 | Question decomposition | one row per issue with original text/page/amount/period/expected evidence | ✅ 2026-12-21: `tax-intake-check.ts` + `ui_tn1_intake.cjs` (issue rows with original text, page+line, amount, period, expected evidence; shown in Issues tab). Paragraph numbers not captured |
 | TN-04 | WU-04 | Document requirement generation | notice-specific required-doc list per issue (not generic) | [ ] |
 | TN-05 | WU-05 | Evidence retrieval/match + missing-doc report | existing docs matched; missing/duplicate/expired/irrelevant flagged; request generated | [ ] |
 | TN-06 | WU-06 | Evidence verification states | Verified/Extracted-not-verified/Incomplete/Conflicting/Missing/N-A assigned with reason | [ ] |
