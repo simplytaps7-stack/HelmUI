@@ -427,6 +427,17 @@ UI follow-up (2026-12-08): Node detail panel now includes action/input, executio
 | chat | `pause AI for <lead> [until …]`, `resume AI for <lead>`, `pause follow-ups until 9 AM` / `for 2 hours` | Worker resumes timed pauses (`cadence.pausedUntil`, `lead_settings.pausedUntil`) |
 | Telegram polling | worker/API inline workers | One poller at a time (Postgres advisory lock) - fixes `409 Conflict` when several processes run |
 
+### RE-M31/M32 - god's-eye map, settings center, reset/retention (2026-12-21)
+| Endpoint / env | Shape | Notes |
+|---|---|---|
+| `GET /v1/re/analytics/map?stage=open|all|<stage>&owner=all|unassigned|<userId>&sla=all|breached&days=1..30` | `{generatedAt, timezone, filters, owners[], counts{properties,leads,hotLeads,attention,viewings,openDeals,dealValueAed}, unplaced{...}, areas[{area,lat,lng}], layers{properties[],leads[],viewings[],deals[]}, map{tileUrl,satelliteUrl,attribution}}` | Broker workspace only (403 `broker_only`); caller's own records only; pins = area centre + stable per-id offset |
+| env | `MAP_SATELLITE_URL` | Optional satellite raster template |
+| chat | `open god's eye map` / `show portfolio map` | Summary + table of hot/attention leads and today's viewings |
+| `GET /v1/workspace/overview` | `{groups[{id,title,items[[label,value]]}], maintenance{performanceReset,lastPerformanceResetAt,nextPerformanceResetAt,lastResetAt,lastResetScope}}` | Read-only; no secrets |
+| `POST /v1/workspace/reset/preview` | `{scope: session|workspace|full|performance, keepThreadIds?}` -> `{reset[{what,count?}], kept[{what,count?}]}` | Changes nothing |
+| `POST /v1/workspace/reset` | same + `confirm: "RESET"` -> `{archived, removedNotifications, detail}` | Archives chats (no run in flight, not main, not kept); workspace+ removes read notifications; full restores lead automation (keeps CRM/WhatsApp connection fields), theme, auto-record. Audit entry `workspace_reset` |
+| `PATCH /v1/workspace/maintenance` | `{performanceReset: boolean}` | Off by default; first run a week after switching on; worker (once a minute check) claims due users atomically |
+
 ### RE-M30 - LLM fallback chain + installable app (2026-12-20)
 | Endpoint / env | Shape | Notes |
 |---|---|---|

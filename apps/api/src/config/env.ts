@@ -57,6 +57,7 @@ const EnvSchema = z.object({
   VAPID_SUBJECT: z.string().default("mailto:push@helm.local"),
   // Broker map tiles (M28), e.g. https://tile.openstreetmap.org/{z}/{x}/{y}.png (respect the provider's usage policy). Unset = map without tiles.
   MAP_TILE_URL: z.string().optional(),
+  MAP_SATELLITE_URL: z.string().optional(),
   MAP_TILE_ATTRIBUTION: z.string().default("© OpenStreetMap contributors"),
   APP_WEB_URL: z.string().default("http://localhost:5173"),
   API_PUBLIC_URL: z.string().optional(),

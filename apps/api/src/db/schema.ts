@@ -26,6 +26,8 @@ export const userPreferences = pgTable("user_preferences", {
   workspaceRole: varchar("workspace_role", { length: 32 }).notNull().default("agent"),
   leadAutomationPaused: boolean("lead_automation_paused").notNull().default(false),
   leadSettings: jsonb("lead_settings").$type<Record<string, unknown>>().notNull().default({}),
+  // M32: { performanceReset?: boolean, lastPerformanceResetAt?: string, lastResetAt?: string, lastResetScope?: string }
+  maintenance: jsonb("maintenance").$type<Record<string, unknown>>().notNull().default({}),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

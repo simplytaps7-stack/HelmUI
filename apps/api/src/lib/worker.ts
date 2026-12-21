@@ -114,6 +114,7 @@ export async function runWorkerOnce(workerId = `worker_${process.pid}`) {
     await processEmailReplies().catch((err) => logger.error({ err }, "lead email reply scan failed")); // replies + STOP first, so cadence never messages an opted-out lead
     await (await import("./re-lead-workflows.js")).resumeDuePauses().catch((err) => logger.error({ err }, "timed pause resume failed")); // before cadence, so due follow-ups go out in the same minute
     await runLeadCadence().catch((err) => logger.error({ err }, "lead cadence run failed"));
+    await (await import("../routes/workspace-settings.js")).runDuePerformanceResets().then((o) => o.length && logger.info({ resets: o }, "weekly performance reset")).catch((err) => logger.error({ err: String(err?.message || err).slice(0, 200) }, "performance reset failed"));
   }
   if (Date.now() - lastScheduleCheck > 15_000) { // scheduled playbooks: cheap check, at most every 15s
     lastScheduleCheck = Date.now();

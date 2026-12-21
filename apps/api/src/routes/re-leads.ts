@@ -390,6 +390,15 @@ const median = (xs: number[]) => { if (!xs.length) return null; const v = [...xs
 reAnalyticsRouter.get("/", requireAuth, async (req, res, next) => {
   try { res.json(await leadAnalytics(req.user!, Number(req.query.days) || 30)); } catch (e) { next(e); }
 });
+// M31 god's-eye map: broker workspace only, the caller's own book.
+const mapQuery = z.object({ stage: z.enum(["open", "all", ...LEAD_STAGES]).optional(), owner: z.string().max(64).optional(), sla: z.enum(["breached", "all"]).optional(), days: z.coerce.number().int().min(1).max(30).optional() });
+reAnalyticsRouter.get("/map", requireAuth, async (req, res, next) => {
+  try {
+    const q = mapQuery.safeParse(req.query); if (!q.success) throw new AppError({ code: "validation_error", message: "Invalid map filters", status: 400, retryable: false });
+    const { assertBroker, godsEyeMap } = await import("../lib/re-map.js"); // lazy: re-map imports this module
+    await assertBroker(req.user!.id); res.json(await godsEyeMap(req.user!.id, q.data as any));
+  } catch (e) { next(e); }
+});
 export async function leadAnalytics(me: Actor, daysIn: number) {
     const days = Math.min(365, Math.max(1, daysIn || 30));
     const since = new Date(Date.now() - days * 86_400_000); const now = Date.now();

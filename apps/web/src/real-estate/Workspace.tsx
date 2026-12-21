@@ -1,5 +1,6 @@
 // @ts-nocheck
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+const GodsEyeMap = lazy(() => import('./GodsEyeMap')); // broker only; keeps the map library out of the main bundle
 import { useStore } from '../store';
 import { api } from '../api';
 import ChatScreen from '../Chat';
@@ -209,6 +210,17 @@ export default function Workspace() {
   const [crmDraft,setCrmDraft]=useState('');
   const saveLeadCfg = async (patch:any, msg='Lead automation updated.') => { try { setLeadCfg(await api.patch<any>('/v1/re/settings', patch)); toast(msg); } catch(e:any){ toast(e?.message||'Could not update lead automation.'); } };
   useEffect(()=>{ if (page==='management') void loadLeadCfg(); },[page]);
+  // M32 settings center + reset/retention
+  const [overview, setOverview] = useState<any>(null);
+  const [resetScope, setResetScope] = useState('session');
+  const [resetPrev, setResetPrev] = useState<any>(null);
+  const [resetWord, setResetWord] = useState('');
+  const loadOverview = async () => { try { setOverview(await api.get<any>('/v1/workspace/overview')); } catch { setOverview(null); } };
+  useEffect(()=>{ if (page==='management') void loadOverview(); },[page]);
+  const keepIds = () => store.threadId ? [store.threadId] : [];
+  const previewReset = async (scope:string) => { setResetScope(scope); setResetWord(''); try { setResetPrev(await api.post<any>('/v1/workspace/reset/preview', { scope, keepThreadIds: keepIds() })); } catch(e:any){ toast(e?.message||'Could not preview the reset.'); } };
+  const doReset = async () => { try { const r = await api.post<any>('/v1/workspace/reset', { scope: resetScope, keepThreadIds: keepIds(), confirm: resetWord }); if (resetScope !== 'session') ['helm.desktopAlerts','helm.aex.selected','helm:computeModeByThread'].forEach((k)=>localStorage.removeItem(k)); toast(`Reset done: ${r.detail}`); setTimeout(()=>window.location.reload(), 1200); } catch(e:any){ toast(e?.message||'Reset failed.'); } };
+  const togglePerf = async () => { try { await api.patch<any>('/v1/workspace/maintenance', { performanceReset: !overview?.maintenance?.performanceReset }); await loadOverview(); } catch(e:any){ toast(e?.message||'Could not change it.'); } };
   // M7 sales dashboard: funnel, speed-to-lead, AI vs human, sources, team (server-computed).
   const [analytics,setAnalytics]=useState<any>(null);
   const [anDays,setAnDays]=useState(30);
@@ -337,6 +349,7 @@ export default function Workspace() {
             {page === 'overview' && <section id="overview" className="page">
               <div className="pagehead"><div><div className="eyebrow">{todayLabel} · YOUR BUSINESS AT A GLANCE</div><h1 className="heading">The bigger picture.<br />And what moves it.</h1><p className="sub">Good morning, {name.split(/\s+/)[0] || (broker?'Alex':'Alex')}. {broker ? 'Your focus today: major relationships, high-value mandates and the deals shaping the business.' : 'Your focus today: follow up with active leads, keep viewings moving, and close the next deal.'}</p></div><div className="actions"><button className="btn light" onClick={()=>go('reports')}>↓ Export report</button><button className="btn" onClick={()=>go('leads')}>＋ Add a lead</button></div></div>
               <div className="grid stats">{statCards.map((s)=> <div className="stat" key={s.cap}><span className="cap">{s.cap}</span><strong>{s.value}</strong>{s.note}</div>)}</div>
+              {broker && <Suspense fallback={null}><GodsEyeMap /></Suspense>}
               <div className="hero"><div className="hero-img" style={{backgroundImage:`url('${heroImg}')`}}></div><div className="hero-copy"><div className="eyebrow" style={{color:'#cbb4d2'}}>{broker ? "A PRINCIPAL\u2019S VIEW OF THE BUSINESS" : 'YOUR PORTFOLIO, AT A GLANCE'}</div><h2>{broker ? <>Build the right<br />relationships.<br />Move the market.</> : <>Match the right<br />client to the<br />right home.</>}</h2><p>{broker ? 'A high-level view of the portfolio, institutional relationships and major transactions — with day-to-day agent operations delegated to your team.' : 'Keep your listings, leads and viewings connected so every client gets a thoughtful, timely experience.'}</p><button className="btn lav" onClick={()=>go('properties')}>View portfolio ↗</button></div></div>
               <div className="grid two">
                 <div className="panel"><div className="panel-top"><h2 className="panel-title">Business momentum</h2><button className="textlink" onClick={()=>go('reports')}>View reports ↗</button></div><div className="chart">{[48,72,58,86,65,100,78,91].map((h,i)=><i key={i} style={{height:`${h}%`}} />)}</div><div className="chartlabels"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div></div>
@@ -873,6 +886,19 @@ export default function Workspace() {
                     <div className="actions" style={{marginTop:12}}><button className="btn light" onClick={async()=>{ try { const r=await api.post<any>('/v1/re/settings/run-follow-ups',{}); await loadLeadCfg(); await loadAll(); toast(`Follow-ups run: ${r.processed} lead${r.processed===1?'':'s'} due.`); } catch(e:any){ toast(e?.message||'Could not run follow-ups.'); } }}>Run due follow-ups now</button><button className="btn light" onClick={async()=>{ try { setLeadCfg(await api.post<any>('/v1/re/settings/reset',{})); toast('Lead automation reset to defaults.'); } catch(e:any){ toast(e?.message||'Could not reset.'); } }}>Reset to defaults</button></div>
                     <p style={{fontSize:10,color:'#888',lineHeight:1.7,marginTop:8}}>Follow-ups run automatically every minute: touches on days 1, 3, 7, 14, 30, 60 and 90, then the lead rests as dormant and is re-engaged after 90 days. Lead audit history is kept for a year.</p>
                   </>}
+                </div>
+                <div className="panel" id="settings-center" style={{gridColumn:'1 / -1'}}><div className="panel-top"><h2 className="panel-title">Settings overview</h2><button className="textlink" onClick={()=>void loadOverview()}>Refresh</button></div>
+                  {!overview && <div className="row"><span style={{fontSize:11,color:'#777'}}>Loading your current settings…</span></div>}
+                  {overview && <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(230px,1fr))',gap:12}}>{overview.groups.map((g:any)=>(<div key={g.id} style={{border:'1px solid #ece4ee',borderRadius:12,padding:'10px 12px'}}><b style={{fontSize:11}}>{g.title}</b>{g.items.map(([k,v]:any)=>(<div key={k} className="row" style={{padding:'6px 0',gap:8}}><small style={{fontSize:10,color:'#8a808d'}}>{k}</small><small style={{fontSize:10,textAlign:'right',wordBreak:'break-word'}}>{/^\d{4}-\d\d-\d\dT/.test(String(v))?`${fmtDate(v)} ${fmtTime(v)}`:String(v)}</small></div>))}</div>))}</div>}
+                </div>
+                <div className="panel" id="reset-retention" style={{gridColumn:'1 / -1'}}><div className="panel-top"><h2 className="panel-title">Reset & retention</h2><span className="pill green">Leads, deals, approvals and audit are never deleted</span></div>
+                  <div className="row"><div><b style={{fontSize:11}}>Weekly performance reset</b><small style={{display:'block',color:'#999',fontSize:9,marginTop:4}}>Archives chats idle for 7+ days and clears read notifications older than 7 days, once a week. Off by default.{overview?.maintenance?.performanceReset?` Next: ${overview.maintenance.nextPerformanceResetAt?`${fmtDate(overview.maintenance.nextPerformanceResetAt)}`:'-'}.`:''}</small></div><button className="btn light" role="switch" aria-checked={!!overview?.maintenance?.performanceReset} onClick={()=>void togglePerf()}>{overview?.maintenance?.performanceReset?'On':'Off'}</button></div>
+                  <div className="row" style={{flexWrap:'wrap',gap:8,justifyContent:'flex-start'}}><b style={{fontSize:11,marginRight:6}}>Reset to a fresh start:</b>{[['session','Chat sessions only'],['workspace','Workspace view'],['full','Full workspace']].map(([k,l])=>(<button key={k} className={'btn light'} aria-pressed={resetPrev?.scope===k} style={resetPrev?.scope===k?{outline:'2px solid #6e4a7e'}:undefined} onClick={()=>void previewReset(k)}>{l} · preview</button>))}</div>
+                  {resetPrev && <div id="reset-preview" style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(260px,1fr))',gap:12,marginTop:8}}>
+                    <div style={{border:'1px solid #f0d9cf',borderRadius:12,padding:'10px 12px'}}><b style={{fontSize:11}}>Will be reset</b>{resetPrev.reset.map((r:any)=>(<div key={r.what} className="row" style={{padding:'6px 0'}}><small style={{fontSize:10}}>{r.what}</small>{r.count!==undefined&&<b style={{fontSize:11}}>{r.count}</b>}</div>))}</div>
+                    <div style={{border:'1px solid #d9e8df',borderRadius:12,padding:'10px 12px'}}><b style={{fontSize:11}}>Will be kept</b>{resetPrev.kept.map((r:any)=>(<div key={r.what} className="row" style={{padding:'6px 0'}}><small style={{fontSize:10}}>{r.what}</small>{r.count!==undefined&&<b style={{fontSize:11}}>{r.count}</b>}</div>))}</div>
+                    <div className="row" style={{gridColumn:'1 / -1',gap:8,justifyContent:'flex-start'}}><label style={{fontSize:11}}>Type RESET to confirm <input aria-label="Type RESET to confirm" value={resetWord} onChange={(e)=>setResetWord(e.target.value)} style={{border:'1px solid #e3dbe4',borderRadius:10,padding:'6px 10px',fontSize:11,width:110}} /></label><button className="btn dark" disabled={resetWord!=='RESET'} onClick={()=>void doReset()}>Reset now</button><button className="textlink" onClick={()=>setResetPrev(null)}>Cancel</button></div>
+                  </div>}
                 </div>
                 <div className="panel"><h2 className="panel-title">Workspace activity</h2>
                   {recentActivity.slice(0,4).map((a:any,idx:number)=>(<div className="row" key={a.id||idx}><span>{a.title||a.kind||'Activity'}</span><small>{fmtDate(a.createdAt||a.at)}</small></div>))}

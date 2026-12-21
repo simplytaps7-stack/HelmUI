@@ -175,6 +175,18 @@ export async function runLeadCommand(actor: Actor, prompt: string): Promise<Lead
     return { text: `Marked ${found.name} as lost (${reason}). Automated messages to this lead have stopped.` };
   }
 
+  // M31 god's-eye map: "open god's eye map", "show hot leads and today's viewings on the map" (broker only)
+  if (/\bgod'?s?[- ]?eye\b|\bportfolio map\b|\b(?:open|show)(?: the| my)? (?:broker |business )?map\b/.test(low)) {
+    const { assertBroker, godsEyeMap } = await import("./re-map.js");
+    try { await assertBroker(actor.id); } catch (e: any) { return { text: e?.message || "The god's-eye map is broker-only." }; }
+    const m = await godsEyeMap(actor.id, {}); const c = m.counts;
+    const hot = m.layers.leads.filter((l: any) => l.hot || l.attention);
+    const rows = [...hot.slice(0, 10).map((l: any) => [l.attention ? "Needs attention" : "Hot lead", l.name, l.owner, l.attention === "sla_breached" ? "First reply overdue" : l.attention === "follow_up_overdue" ? "Follow-up overdue" : `${l.stage} · score ${l.score ?? "-"}`]),
+      ...m.layers.viewings.slice(0, 10).map((v: any) => ["Viewing today", v.title.replace(/^Viewing:\s*/, ""), "-", fmt(new Date(v.startAt))])];
+    const off = m.unplaced.leads + m.unplaced.properties;
+    return { text: `God's-eye map (Overview): ${c.properties} properties, ${c.leads} open leads (${c.hotLeads} hot, ${c.attention} need attention), ${c.viewings} viewing${c.viewings === 1 ? "" : "s"} today, ${c.openDeals} open deal${c.openDeals === 1 ? "" : "s"} worth AED ${c.dealValueAed.toLocaleString("en-US")}.${off ? ` ${off} records have no known area, so they are not on the map.` : ""}`,
+      card: table("Hot leads and today's viewings", ["What", "Who", "Owner", "Detail"], rows) };
+  }
   // Telegram opt-in link: "telegram link" (public, creates new leads) or "telegram link for <lead>"
   const tl = p.match(/^(?:send\s+|get\s+|show\s+)?telegram (?:opt[- ]?in )?link(?:\s+for\s+(.+))?$/i);
   if (tl) {
@@ -242,6 +254,6 @@ export async function runLeadCommand(actor: Actor, prompt: string): Promise<Lead
     return { text: `Restored ${a.name} and reverted the fields copied into the surviving lead.` };
   }
 
-  if (/^\/?(?:lead commands(?: help)?|leads? help|help with leads)$/.test(low)) return { text: "Lead commands: morning brief · show high-priority leads · route unassigned leads (run B2) · assign <lead> to <agent> for <task> · pause / resume follow-ups · show blocked and failed actions · show audit trail for <lead> · my day · which agent has overdue follow-ups · show leads assigned today · mark <lead> as lost, reason: <why> · take over <lead> / hand <lead> back · pause AI for <lead> [until 9 AM] / resume AI for <lead> · /workflow follow-up-due · approve/reject exception <id> · show pending exceptions · merge <lead> into <lead> / unmerge <lead> · telegram link [for <lead>] · ai call <lead> [transfer to <phone>] · run A1..A14 / B1..B15 (e.g. run A2 for <lead>)." };
+  if (/^\/?(?:lead commands(?: help)?|leads? help|help with leads)$/.test(low)) return { text: "Lead commands: morning brief · show high-priority leads · route unassigned leads (run B2) · assign <lead> to <agent> for <task> · pause / resume follow-ups · show blocked and failed actions · show audit trail for <lead> · my day · which agent has overdue follow-ups · show leads assigned today · mark <lead> as lost, reason: <why> · take over <lead> / hand <lead> back · pause AI for <lead> [until 9 AM] / resume AI for <lead> · /workflow follow-up-due · approve/reject exception <id> · show pending exceptions · merge <lead> into <lead> / unmerge <lead> · telegram link [for <lead>] · ai call <lead> [transfer to <phone>] · open god's eye map · run A1..A14 / B1..B15 (e.g. run A2 for <lead>)." };
   return null;
 }

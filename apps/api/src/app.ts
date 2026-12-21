@@ -30,6 +30,7 @@ import { agentToolsRouter } from "./routes/agent-tools.js";
 import { authRouter } from "./routes/auth.js";
 import { browserRouter } from "./routes/browser-sessions.js";
 import { chatRouter } from "./routes/chat.js";
+import { workspaceSettingsRouter } from "./routes/workspace-settings.js";
 import { chatMessagesRouter } from "./routes/chat-messages.js";
 import { chatV1Router } from "./routes/chat-v1.js";
 import { computerRouter } from "./routes/computer.js";
@@ -99,6 +100,7 @@ export function createApp() {
   app.use("/v1/re/settings", reLeadSettingsRouter);
   app.use("/v1/re/webhooks", reWebhooksRouter);
   app.use("/v1/re/analytics", reAnalyticsRouter);
+  app.use("/v1/workspace", workspaceSettingsRouter);
   app.use("/v1/re/properties", rePropertiesRouter);
   app.use("/v1/re/deals", reDealsRouter);
   app.use("/v1/re/team", reTeamRouter);
