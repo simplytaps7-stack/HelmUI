@@ -403,6 +403,34 @@ CA actions:
 
 Any material change after approval must invalidate the previous approval.
 
+**CA decision loop (agreed 2026-12-21):**
+
+```mermaid
+flowchart TD
+    A[Draft passes validation] --> B[CA review]
+    B --> C{CA decision}
+    C -- Approve --> D[Version accepted and locked]
+    D --> E[WU-15 Final submission]
+    C -- Not approved --> F[CA gives the task to AI in the case chat]
+    F --> G{Kind of task}
+    G -- Re-verify --> H[AI rechecks evidence, reconciliation and law]
+    H --> I[AI redrafts]
+    G -- Redraft --> I
+    I --> J[Rule check and rebuild]
+    J --> K[New version returns to CA review with what changed]
+    K --> B
+```
+
+1. **Approve:** the version is accepted and locked. Only this exact version can go to WU-15.
+2. **Not approved:** the CA writes the task for the AI in the case chat (what is wrong, what to do). The task is recorded with the version, actor, time and reason.
+3. **AI does the task:**
+   - **Re-verify:** facts, figures or evidence are in doubt; the AI goes back to WU-06..WU-09 (evidence, reconciliation, legal), then redrafts.
+   - **Redraft:** facts are fine, the reply needs rework; the AI redrafts (WU-11..WU-12) following the CA's task.
+   - Anything the AI cannot resolve (missing document, CA decision needed) is reported back in the chat instead of guessed.
+4. **Back to the CA:** the new version runs through WU-13 validation and returns to CA review, showing what changed and how the task was handled.
+5. **Repeat** until approved. Every round is kept as a version (draft, CA task, AI result, checks).
+6. **Loop guard:** after 3 unapproved rounds the case is flagged for the CA to take over manually.
+
 **Output:** Approved response version.
 
 ### WU-15: Final submission

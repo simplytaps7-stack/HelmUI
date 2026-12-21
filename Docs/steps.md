@@ -29,6 +29,7 @@
 
 ### TN-5 — WU-14..WU-15 CA approval + submission (planned)
 - WU-14 CA approve/revise/request docs/change strategy/reject; material change invalidates prior approval.
+- WU-14 decision loop: Approve = version accepted + locked (only it can be submitted). Not approved = CA gives the task to AI in the case chat; AI re-verifies (WU-06..WU-09) or redrafts (WU-11..WU-12), runs WU-13 checks/rebuild, returns a new version with a change summary to CA review. Each round stored (version, CA task, kind, AI result, checks, actor/time). After 3 unapproved rounds -> flagged for manual CA handling. Unresolvable items reported back in chat, never guessed.
 - WU-15 final response+annexures+portal checklist; authorised submission; store acknowledgement/ref/date/exact submitted files.
 
 ### TN-6 — WU-16 Follow-up/closure + reuse (planned)

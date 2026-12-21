@@ -36,6 +36,7 @@
 ## Domain workspace baseline (active: Tax Notice)
 - Domain source of truth: `Docs/Tax_notice/tax_notice_response_reply.md` (master workflow WU-01..WU-16) + `Docs/Tax_notice/tax_notice_planning.md` + HTML UI refs in same folder.
 - Current product slice in code: `apps/web/src/tax/*` (landing + notice workspace prototype: register, case workbench, rule-check draft/rebuild, CA review/approval) using localStorage seed; backend/API persistence not implemented yet.
+- CA approval flow (user decision 2026-12-21): CA approves -> accepted/locked -> submission; not approved -> CA gives the task to AI in the case chat -> AI re-verifies or redrafts -> rule check/rebuild -> back to CA; repeat until approved (versioned rounds, flag after 3). Spec: `Docs/Tax_notice/tax_notice_response_reply.md` WU-14; test TN-14b. Prototype today has the redraft path only ("Request changes & rebuild" with an instruction); case chat + re-verify path planned in TN-4/TN-5.
 - Next implementation target (per WU plan): WU-01..WU-13 first complete vertical slice on one realistic Section 142(1) notice, then WU-14/WU-15, then WU-16/reuse for GST & other IT notices.
 - Legacy RE plans/assets are archived under `Docs/Tax_notice/deck/ARCHIVED_RE_DECK.md` and RE doc references in trackers are historical unless explicitly reactivated.
 

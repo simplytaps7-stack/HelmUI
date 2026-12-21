@@ -31,6 +31,7 @@
 | TN-12 | WU-12 | Annexure generation | every cited annexure exists, numbered, titled, source-linked | [ ] |
 | TN-13 | WU-13 | Validation/rebuild loop | coverage/factual/evidence/legal/submission checks run; material failure returns to draft/investigation | [ ] |
 | TN-14 | WU-14 | CA approval gate | approve/reject/revise/request-docs/change-strategy recorded; material post-approval edit invalidates approval | [ ] |
+| TN-14b | WU-14 | CA decision loop via case chat | approve locks that version (only it submittable); not approved: CA chat task stored with version/kind/actor/time; re-verify reruns evidence/recon/legal then redraft, redraft reruns draft only; new version passes WU-13 and returns to CA with change summary; rounds versioned; 3rd unapproved round flags manual handling; AI reports unresolvable items instead of guessing | [ ] |
 | TN-15 | WU-15 | Submission record | only approved version submittable; acknowledgement/ref/date/submitted files stored; unconfirmed => not marked submitted | [ ] |
 | TN-16 | WU-16 | Follow-up/closure | subsequent notice/hearing/order tracked; case status transitions valid; lifecycle reusable for GST notice | [ ] |
 | TN-17 | RULE | Safety rules (WU plan §4) | missing doc/unreadable/wrong client/uncertain deadline/mismatch/conflict/unverified citation/unsupported claim/incomplete draft block or escalate as specified | [ ] |

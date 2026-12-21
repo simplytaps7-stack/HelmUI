@@ -7,7 +7,7 @@
 - `tax_notice_planning.md` — workspace scope, data/UX mapping, and phased delivery plan aligned to WU-01..WU-16.
 
 ## Current code baseline (already in repo)
-- Web prototype: `apps/web/src/tax/Landing.tsx`, `Workspace.tsx`, `rules.ts`, `seed.ts`, `tax-landing.css`, `tax-workspace.css`, `notice.ts`.
+- Web prototype: `apps/web/src/tax/Landing.tsx`, `Workspace.tsx`, `rules.ts`, `seed.ts`, `tax-landing.css`, `tax-workspace.css`, `rules.selfcheck.ts`.
 - Assets: `apps/web/public/tax/*`.
 - E2E harness: `apps/web/e2e/google-login/*`.
 

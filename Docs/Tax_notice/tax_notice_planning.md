@@ -32,6 +32,7 @@ Manage tax notices from receipt to defensible response and submission. AI extrac
 ### Review & Approval
 - Queue of notices Pending approval / Needs consultant input.
 - CA actions recorded with actor/time/note.
+- **Decision loop (WU-14):** Approve -> version accepted and locked -> WU-15. Not approved -> CA gives the task to AI in the case chat -> AI re-verifies (back to evidence/reconciliation/legal) or redrafts -> rule check/rebuild -> new version back to CA with what changed. Repeat until approved; every round versioned (draft, CA task, AI result, checks); after 3 unapproved rounds the case is flagged for manual CA handling.
 
 ### Submission & Follow-up (WU-15/WU-16)
 - Final pack: approved response + annexures + portal checklist.
@@ -46,6 +47,7 @@ Manage tax notices from receipt to defensible response and submission. AI extrac
 - Legal note: noticeId/issueId, authority/citation, provision/rule/circular/case, applicability period, verification status, source link/ref.
 - Draft/attempt: noticeId, version, text, checks, failed rules, source (AI/rebuild), instruction, createdBy/at.
 - Approval: noticeId, draft version, decision, by, at, comment/exception; invalidated when draft changes.
+- CA task (revision round): noticeId, draft version, round no, task text from case chat, kind (re-verify/redraft), by, at, AI result, new version, status.
 - Submission: noticeId, portal, submittedAt, acknowledgement/ref, submitted files.
 - Timeline/audit: noticeId, event, actor, detail, timestamps, evidence refs.
 
