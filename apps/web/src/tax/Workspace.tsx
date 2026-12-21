@@ -67,6 +67,31 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
 
   const toast = (m: string) => { setToastMsg(m); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setToastMsg(''), 2600); };
   const n = notices.find((x) => x.id === caseId) || notices[0];
+  // TN-2: evidence match report + client upload links for the open case.
+  const [evReport, setEvReport] = useState(null as any);
+  const [links, setLinks] = useState([] as any[]);
+  const [newLink, setNewLink] = useState(null as null | { url: string; message: string });
+  const loadLinks = (id: string) => api.get(`/v1/tax/notices/${id}/requests`).then((r) => setLinks((r as { requests: any[] }).requests)).catch(() => setLinks([]));
+  useEffect(() => { setEvReport(null); setNewLink(null); setLinks([]); }, [n?.id]);
+  useEffect(() => { if (n && tab === 'evidence') loadLinks(n.id); }, [n?.id, tab]);
+  const putNotice = (x: Notice) => setNotices((all) => all.map((y) => (y.id === x.id ? x : y)));
+  async function findEvidence(x: Notice) {
+    setBusy('ev');
+    try {
+      const r = (await api.post(`/v1/tax/notices/${x.id}/evidence/match`, {})) as { notice: Notice; report: any };
+      putNotice(r.notice); setEvReport(r.report); toast(r.notice.timeline[0]?.text || 'Evidence matched');
+    } catch (e: any) { toast(`Not matched: ${e?.message || e}`); } finally { setBusy(''); }
+  }
+  async function markNA(x: Notice, k: number, on: boolean) {
+    const ev = x.evidence.map((e, i) => (i !== k ? e : on ? { ...e, availability: 'Available' as const, verification: 'Not applicable', reason: `Not applicable — ${props.userName}` } : { ...e, availability: 'Missing' as const, verification: 'Missing', reason: 'reset by the CA — run Find & verify' }));
+    await save(x.id, { evidence: ev }, `${x.evidence[k].doc} (${x.evidence[k].issue}) ${on ? 'marked not applicable' : 'needed again'} by ${props.userName}`).catch(() => {});
+  }
+  async function requestDocs(x: Notice) {
+    try {
+      const r = (await api.post(`/v1/tax/notices/${x.id}/requests`, {})) as { request: { path: string; message: string } };
+      setNewLink({ url: `${location.origin}${r.request.path}`, message: r.request.message }); loadLinks(x.id); reload();
+    } catch (e: any) { toast(e?.message || String(e)); }
+  }
   // Every change goes to the API; the server's copy replaces ours, so the screen never shows unsaved state as saved.
   async function save(id: string, patch: Record<string, unknown>, event?: string, apply = true) {
     try {
@@ -202,7 +227,25 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
       <div className="tx-panel tx-issue"><div className="tx-eyebrow">Professional control</div><h4>Approval remains with the CA</h4><p>Helm prepares and rebuilds the draft. A draft that fails a rule cannot be approved unless an authorised reviewer records an exception.</p><div className="tx-evidence">No automatic submission</div></div>
     </div>,
     issues: <div className="tx-panel" style={{ padding: 18 }}><h3 className="tx-h">Issue register</h3><div className="tx-table-wrap"><table><thead><tr><th>#</th><th>Department request</th><th>Amount · period</th><th>Expected evidence</th><th>Proposed explanation</th><th>Status</th></tr></thead><tbody>{n.issues.map((i, k) => <tr key={k}><td>{String(k + 1).padStart(2, '0')}</td><td style={{ whiteSpace: 'normal', width: '38%' }}>{i.ask}{i.ref && <div className="tx-sub" style={{ fontSize: 10 }}>{i.ref}</div>}</td><td>{[i.amount && `₹ ${i.amount}`, i.period].filter(Boolean).join(' · ') || '—'}</td><td style={{ whiteSpace: 'normal', minWidth: 140 }}>{i.expectedEvidence?.join(', ') || '—'}</td><td style={{ whiteSpace: 'normal', minWidth: 180 }}>{i.action}</td><td>{i.status}</td></tr>)}</tbody></table></div></div>,
-    evidence: <div className="tx-panel" style={{ padding: 18 }}><h3 className="tx-h">Evidence register</h3><p className="tx-sub">Documents that are partial or missing are written into the reply as "to be furnished" — never asserted.</p><div className="tx-table-wrap"><table><thead><tr><th>Document</th><th>Related issue</th><th>Availability</th><th>Verification</th></tr></thead><tbody>{n.evidence.map((e, k) => <tr key={k}><td>{e.doc}</td><td>{e.issue}</td><td>{e.availability}</td><td>{e.verification}</td></tr>)}</tbody></table></div></div>,
+    evidence: <div className="tx-panel" style={{ padding: 18 }}>
+      <div className="tx-panel-head" style={{ padding: 0 }}><div><h3 className="tx-h">Evidence register</h3><p className="tx-sub">Documents each issue needs, matched to the client's files and verified. Partial or missing documents go into the reply as "to be furnished" — never asserted.</p></div>
+        <div className="tx-actions"><button className="tx-btn" disabled={busy === 'ev'} onClick={() => findEvidence(n)}>{busy === 'ev' ? 'Matching…' : '⌕ Find & verify evidence'}</button><button className="tx-btn tx-primary" onClick={() => requestDocs(n)}>✉ Request missing documents</button></div></div>
+      <div className="tx-table-wrap"><table><thead><tr><th>Document</th><th>Related issue</th><th>Availability</th><th>Verification</th><th>Why / file</th><th></th></tr></thead><tbody>{n.evidence.map((e, k) => <tr key={k}><td>{e.doc}</td><td>{e.issue}</td><td>{e.availability}</td><td>{e.verification}</td><td style={{ whiteSpace: 'normal', minWidth: 200 }}>{e.reason}{e.fileName && <div className="tx-sub" style={{ fontSize: 10 }}>{e.fileName}</div>}</td>
+        <td>{e.auto && e.verification !== 'Verified' && <label style={{ fontSize: 10, whiteSpace: 'nowrap' }}><input type="checkbox" checked={e.verification === 'Not applicable'} onChange={(ev) => markNA(n, k, ev.currentTarget.checked)} /> N/A</label>}</td></tr>)}</tbody></table></div>
+      {evReport && <div className="tx-panel" style={{ padding: 12, marginTop: 12 }} data-testid="ev-report"><b style={{ fontSize: 12 }}>Missing-document report</b> <span className="tx-sub">({evReport.searched} file(s) searched)</span>
+        <ul style={{ fontSize: 11, margin: '6px 0', paddingLeft: 18 }}>
+          {evReport.missing.filter((m: any) => n.evidence.some((e) => e.doc === m.doc && e.issue === m.issue && ['Missing', 'Incomplete', 'Conflicting'].includes(e.verification))).map((m: any, i: number) => <li key={'m' + i}>{m.doc} ({m.issue}) — {m.state}: {m.reason}</li>)}
+          {evReport.duplicates.map((d: any, i: number) => <li key={'d' + i}>Duplicate: {d.fileName} is the same file as {d.sameAs} (ignored)</li>)}
+          {evReport.irrelevant.map((d: any, i: number) => <li key={'i' + i}>Not used: {d.fileName} — {d.reason}</li>)}
+          {evReport.priorNotices.map((p: any, i: number) => <li key={'p' + i}>Earlier notice for this client: {p.ref} (section {p.section}, {p.period})</li>)}
+          {!evReport.missing.length && !evReport.duplicates.length && !evReport.irrelevant.length && <li>Every required document is matched.</li>}
+        </ul></div>}
+      {newLink && <div className="tx-panel" style={{ padding: 12, marginTop: 12 }} data-testid="new-link"><b style={{ fontSize: 12 }}>Upload link for the client</b> <span className="tx-sub">— shown once; Helm has not sent it. Share it with the client yourself.</span>
+        <input readOnly value={newLink.url} aria-label="Client upload link" style={{ width: '100%', margin: '6px 0' }} onFocus={(e) => e.currentTarget.select()} />
+        <textarea readOnly rows={6} value={`${newLink.message}\n\n${newLink.url}`} aria-label="Message for the client" style={{ width: '100%' }} />
+        <button className="tx-btn" onClick={() => navigator.clipboard?.writeText(`${newLink.message}\n\n${newLink.url}`).then(() => toast('Message and link copied'), () => toast('Copy failed — select the text instead'))}>Copy message + link</button></div>}
+      {links.length > 0 && <div style={{ marginTop: 12 }}><b style={{ fontSize: 12 }}>Upload links</b><ul style={{ fontSize: 11, paddingLeft: 18 }}>{links.map((l) => <li key={l.id}>{l.docs.length} document(s), {l.docs.reduce((a: number, d: any) => a + d.received, 0)} file(s) received · {l.revoked ? 'revoked' : new Date(l.expiresAt) < new Date() ? 'expired' : `valid until ${l.expiresAt.slice(0, 10)}`} {!l.revoked && <button className="tx-textlink" onClick={() => api.post(`/v1/tax/notices/${n.id}/requests/${l.id}/revoke`, {}).then(() => { loadLinks(n.id); reload(); toast('Link revoked'); }, (e: any) => toast(e?.message || String(e)))}>Revoke</button>}</li>)}</ul></div>}
+    </div>,
     reconcile: <div className="tx-panel" style={{ padding: 18 }}><h3 className="tx-h">Financial reconciliation</h3><p className="tx-sub">Sample figures — not client-verified.</p>{n.reconcile.length ? <div className="tx-table-wrap"><table><thead><tr><th>Particular</th><th>Amount</th><th>Investigation result</th></tr></thead><tbody>{n.reconcile.map((r, k) => <tr key={k}><td>{r.particular}</td><td>{r.amount}</td><td>{r.result}</td></tr>)}</tbody></table></div> : <p className="tx-sub">No reconciliation recorded yet.</p>}</div>,
     legal: <div className="tx-panel tx-issue"><h4>{pack ? `${pack.heading} · ${pack.act}` : 'No rule pack for this section'}</h4>{pack && <><p>Legal position used in the draft:</p><ul className="tx-list">{pack.basis.map((b) => <li key={b}>{b}</li>)}</ul><p>Rules every reply must meet:</p><ul className="tx-list">{pack.rules.map((r) => <li key={r.id}><b>{r.label}</b> — {r.fix}</li>)}</ul></>}<div className="tx-evidence">Verify each provision against the official source for the relevant period before approval.</div></div>,
     draft: <div className="tx-draft">

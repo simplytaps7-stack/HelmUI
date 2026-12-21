@@ -2,7 +2,7 @@
 import { detectProvider } from '../ai';
 
 export type Issue = { ask: string; action: string; status: string; ref?: string; amount?: string | null; period?: string | null; expectedEvidence?: string[] };
-export type Evidence = { doc: string; issue: string; availability: 'Available' | 'Partial' | 'Missing'; verification: string };
+export type Evidence = { doc: string; issue: string; availability: 'Available' | 'Partial' | 'Missing'; verification: string; reason?: string; fileId?: string; fileName?: string; auto?: boolean };
 export type Check = { id: string; label: string; ok: boolean; fix: string };
 export type Attempt = { n: number; at: string; source: string; failed: string[] };
 export type Notice = {
