@@ -132,6 +132,13 @@ const memIn = z.object({ key: z.string().trim().min(2).max(120), value: z.string
 async function memories(userId: string) {
   return db().select().from(activityEntries).where(and(eq(activityEntries.userId, userId), sql`${activityEntries.metadata}->>'kind' = 'memory'`, sql`coalesce(${activityEntries.metadata}->>'status', 'active') <> 'forgotten'`)).orderBy(desc(activityEntries.createdAt)).limit(1000);
 }
+/** G1: what chat may recall — newest first; skips forgotten, sensitive (needs_approval) and expired memories. */
+export async function memoryRecall(userId: string, limit = 20) {
+  const now = Date.now();
+  return (await memories(userId)).map((r) => r.metadata as any)
+    .filter((m) => m.status !== "needs_approval" && !(m.ttlAt && new Date(m.ttlAt).getTime() < now))
+    .slice(0, limit).map((m) => ({ key: String(m.key ?? "").slice(0, 120), value: String(m.value ?? "").slice(0, 300) }));
+}
 export async function memoryUpsertCandidate(userId: string, input: unknown) {
   const b = memIn.parse(input);
   if (SECRET.test(`${b.key} ${b.value}`)) throw bad("secret_rejected", "Memory cannot store secrets, keys, passwords or codes.");
