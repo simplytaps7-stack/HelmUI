@@ -5,6 +5,7 @@ import { env } from "../config/env.js";
 import { consumeOAuthState, createOAuthState, upsertGoogleUser } from "../db/auth.js";
 import { createDevSession, createSessionForUser, deleteSessionByToken, ensureUserShell, SESSION_COOKIE_NAME } from "../db/bootstrap.js";
 import { AppError } from "../middleware/errors.js";
+import { logger } from "../lib/logger.js";
 import { getSessionToken, requireAuth } from "../middleware/auth.js";
 
 export const authRouter = Router();
@@ -139,7 +140,12 @@ authRouter.get("/google/callback", async (req, res, next) => {
     const target = new URL(nextPath, env.APP_WEB_URL);
     target.searchParams.set("auth", "google");
     res.redirect(target.toString());
-  } catch (err) { next(err); }
+  } catch (err) {
+    // A browser is mid-redirect here: send it back to the app with a message instead of a raw JSON error page.
+    logger.warn({ err }, "google sign-in callback failed");
+    const msg = err instanceof AppError ? err.message : "Google sign-in failed. Please try again.";
+    res.redirect(`${env.APP_WEB_URL.replace(/\/$/, "")}/?auth_error=${encodeURIComponent(msg)}`);
+  }
 });
 
 function getSessionTokenFromCookieHeader(header: string | undefined, name: string): string | undefined {

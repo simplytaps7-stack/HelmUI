@@ -31,7 +31,8 @@ export function TaxLanding(props: { onGoogleSignIn: () => void; onDevSignIn: () 
             <h1>Tax clarity.<br /><span>Professional</span><br />confidence.</h1>
             <p className="tx-lead">Government tax authorities issue a steady stream of notices. Helm reads each one, drafts a reply grounded in the exact section and rules, checks it rule by rule, and rebuilds it until it holds — then the CA approves.</p>
             <div className="tx-hero-cta"><button className="tx-primary" onClick={openLogin}>Enter your workspace&nbsp; →</button><button className="tx-google" onClick={props.onGoogleSignIn}><Google />Continue with Google</button></div>
-            <div className="tx-subnote">Secure access for authorised tax professionals.{props.notice ? ` ${props.notice}` : ''}</div>
+            <div className="tx-subnote">Secure access for authorised tax professionals.</div>
+            {props.notice && <div role="alert" style={{ marginTop: 12, padding: '10px 13px', borderRadius: 10, background: '#fff0ed', color: '#b84c47', fontSize: 12, fontWeight: 600, maxWidth: 480 }}>{props.notice}</div>}
           </div>
           <div className="tx-hero-image"><img src="/tax/consultant.webp" alt="Tax consultant reviewing a report with clients" /><div className="tx-float-card"><small>THE HELM APPROACH</small><b>Rules before answers.</b><span>AI-drafted. CA-approved.</span></div></div>
         </section>
