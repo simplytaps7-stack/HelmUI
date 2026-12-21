@@ -47,8 +47,8 @@ Also present (code-read, not run here): AI fallback provider + token caps + usag
 | G1 | ✅ Closed 2026-12-21 — saved memory reaches the chat | CA preferences/firm facts are used | TN-0 |
 | G2 | ◐ Partly closed 2026-12-21 — tax cases, timelines, approvals and memory are kept; the tax case chat (TN-4/5) still needs exempting when built | Tax cases, CA approvals and history must be kept for years | TN-0 → TN-4/5 |
 | G3 | ✅ Closed 2026-12-21 — reset preview lists tax cases as kept (with count); full reset leaves them untouched | A reset must never touch tax cases | TN-0 |
-| G4 | No CA firm roles (only real-estate team roles) | Who may draft vs approve | TN-5 |
-| G5 | No legal-citation verification against official sources | WU-09 rule: unverified law never shown as verified | TN-3 |
+| G4 | ✅ Closed 2026-12-21 — firm owner adds CAs / associates by email (Team & roles); associates cannot approve, return, verify law, validate strategy or submit | Who may draft vs approve | TN-5 |
+| G5 | ✅ Closed 2026-12-21 — citations stay Unverified until a CA verifies them on an https .gov.in / .nic.in source; only verified law enters the reply | WU-09 rule: unverified law never shown as verified | TN-3 |
 | G6 | ✅ Closed 2026-12-21 — clients upload through an expiring, revocable link (no login) | Clients must send missing documents (WU-05) | TN-2 |
 
 ## 4. Reuse map (no rebuild)

@@ -83,8 +83,25 @@ Source: `Docs/Tax_notice/tax_notice_response_reply.md` (WU-01..WU-16), `Docs/Tax
 | TN-2 | GET / POST | `/v1/tax/notices/:id/requests`, `/:id/requests/:rid/revoke` | List links (no token) / revoke | Done | Yes | other user 404 |
 | TN-2 | GET | `/v1/tax/requests/:token` (public) | Client sees ref, client, period, docs | Done | Yes | no login; 404 bad token; 410 expired/revoked; rate limit 30/min |
 | TN-2 | POST | `/v1/tax/requests/:token/upload` (public) | `{index, name, mimeType, contentBase64}` → file in the CA's account (folder `Tax notices/<ref>`), case row + timeline | Done | Yes | type/size checks (shared `storeUpload`); 15mb JSON limit; max 50 files per link |
+| TN-3 | POST | `/v1/tax/notices/:id/investigate` | — → findings per issue (support class, CA questions), proposed strategy, reconciliation rows, legal list | Done | Yes | frozen after submission (409) |
+| TN-3 | POST | `/v1/tax/notices/:id/legal/:lid/verify` | `{url, note?}` → citation Verified with by/at/url | Done | Yes | CA only (403 associate); https .gov.in/.nic.in only (400); PATCH can never self-verify |
+| TN-4 | POST | `/v1/tax/notices/:id/strategy/validate` | — → strategy validatedBy/at | Done | Yes | CA only; any strategy edit clears it |
+| TN-4 | POST | `/v1/tax/notices/:id/draft` | `{instruction?}` → new version: AI (≤3 tries) else rule template; checks + validation report + annexures | Done | Yes | 409 strategy_not_validated / approved_locked / submitted |
+| TN-5 | POST | `/v1/tax/notices/:id/approve` | `{exception?}` → approval {by, at, version, textHash}; status Approved | Done | Yes | CA only; failing checks need an exception (≥10 chars); PATCH cannot set approval |
+| TN-5 | POST | `/v1/tax/notices/:id/return` | `{kind: re-verify\|redraft, task}` → CA task + AI reply in case chat, new version | Done | Yes | CA only; round 3 flags; 4th = 409 manual_takeover |
+| TN-5 | GET/POST | `/v1/tax/notices/:id/submission/checklist`, `/submission` | `{ackNumber, submittedOn, portal, ackFileId?}` → status Submitted; text + annexure sha256 kept | Done | Yes | CA only; approved unchanged version only; Helm never files |
+| TN-6 | POST | `/v1/tax/notices/:id/followups` | `{outcome, note?, deadline?, demand?}` → status/deadline/timeline | Done | Yes | only after submission; hearing/info request need a date |
+| TN-6 | POST | `/v1/tax/notices` | `linkedTo` → follow-up notice linked both ways | Done | Yes | parent must be in the firm |
+| G4 | GET/POST/DELETE | `/v1/tax/firm`, `/members`, `/members/:email` | `{email, role: ca\|associate}` | Done | Yes | owner only; one firm per email; migration `0038_tax_firm_members` |
+| Assistant | POST | `/v1/tax/notices/:id/assistant` | `{message}` → Helm runs evidence/investigate/draft on request, replies in case chat | Done | Yes | never approves/verifies/validates/sends/submits; keyword fallback without AI |
 
 ## Step Evidence
+
+### TN-3..6 - Investigation, drafting, CA loop, submission, follow-up, firm roles, case assistant (2026-12-21)
+- **Verified:** 2026-12-21, local dev (Postgres, dev session, Chromium desktop + phone width); AI path with `payload_api/tax/fake_llm.py` (no real model here).
+- **Evidence:** `apps/api/scripts/tax-case-check.ts` 18/18; `payload_api/tax/test_tax_tn3_6.py` 56/56; `test_tax_assistant.py` 11/11 (+2/2 with AI=1); `ui_tn3_6.cjs` 16/16; `ui_assistant.cjs` 6/6; earlier suites re-run green (TN-0 26/26, TN-1 15/15, TN-2 24/24, memory 12/12, ui_tn0 15/15, ui_tn1 15/15, ui_tn2 12/12, retention 6/6); api + web typecheck/build pass; migration `0038_tax_firm_members` applied.
+- **Key files:** `apps/api/src/lib/tax-case.ts`, `routes/tax-notices.ts`, `apps/web/src/tax/CaseWork.tsx`, `Workspace.tsx`, `tax-workspace.css`.
+- **Known limits:** legal library covers the 5 rule-pack sections only (statute pointers, no case law); without an AI model the template cannot apply a free-text CA task (Helm says so in the chat); portal submission is manual; physical UI sign-off pending.
 
 ### TN-2 - Evidence: required docs, matching, verification, client upload (2026-12-21)
 - **Verified:** 2026-12-21, local dev (Postgres, dev session, Chromium desktop + phone viewport).

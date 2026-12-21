@@ -15,13 +15,13 @@ await db.insert(activityEntries).values([
   row("mem_expired", { kind: "memory", key: "k3", value: "v", ttlAt: new Date(Date.now() - 864e5).toISOString() }),
   row("generic", { kind: "other" }),
 ]);
-await db.insert(taxNotices).values({ id: `${tag}_n`, userId: u.id, ref: `${tag}`, client: "c", dept: "Income Tax", section: "142(1)", title: "t", din: "", period: "", received: "", deadline: "2026-01-01", priority: "Normal", status: "Investigation", assignedCA: "x", data: {}, createdAt: old, updatedAt: old } as any);
+await db.insert(taxNotices).values({ id: `${tag}_n`, userId: u.id, ref: `${tag}`, client: "c", dept: "Income Tax", section: "142(1)", title: "t", din: "", period: "", received: "", deadline: "2026-01-01", priority: "Normal", status: "Investigation", assignedCA: "x", data: { chat: [{ at: old.toISOString(), who: "CA", name: "x", text: "old task" }], approval: { by: "x", at: old.toISOString() } }, createdAt: old, updatedAt: old } as any);
 await purgeExpiredGeneratedData();
 const left = new Set((await db.select({ id: activityEntries.id }).from(activityEntries).where(inArray(activityEntries.id, ["mem_live", "mem_nottl", "mem_expired", "generic"].map((x) => `${tag}_${x}`)))).map((r) => r.id.slice(tag.length + 1)));
-const notice = (await db.select().from(taxNotices).where(eq(taxNotices.id, `${tag}_n`))).length;
+const kept = await db.select().from(taxNotices).where(eq(taxNotices.id, `${tag}_n`)); const notice = kept.length;
 const checks: [string, boolean][] = [
   ["live memory kept", left.has("mem_live")], ["memory without ttl kept", left.has("mem_nottl")],
-  ["expired memory purged", !left.has("mem_expired")], ["old generic activity purged", !left.has("generic")], ["old tax notice kept", notice === 1],
+  ["expired memory purged", !left.has("mem_expired")], ["old generic activity purged", !left.has("generic")], ["old tax notice kept", notice === 1], ["old case chat + approval kept", (kept[0]?.data as any)?.chat?.length === 1 && !!(kept[0]?.data as any)?.approval],
 ];
 for (const [n, ok] of checks) console.log(`${ok ? "PASS" : "FAIL"}  ${n}`);
 await db.delete(activityEntries).where(inArray(activityEntries.id, [...left].map((x) => `${tag}_${x}`)));
