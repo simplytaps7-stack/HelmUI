@@ -1,6 +1,6 @@
 // TN-3..5 self-check for lib/tax-case.ts (no DB/server). Run from apps/api: pnpm exec tsx scripts/tax-case-check.ts
 import assert from "node:assert/strict";
-import { saysPeriod, annexures, changed, checkRules, investigate, legalResearch, officialSource, reconcile, settleRecon, templateDraft, validateDraft, type Case } from "../src/lib/tax-case.js";
+import { asks, saysPeriod, annexures, changed, checkRules, investigate, legalResearch, officialSource, reconcile, settleRecon, templateDraft, validateDraft, type Case } from "../src/lib/tax-case.js";
 
 let n = 0; const ok = (name: string, fn: () => void) => { fn(); n++; console.log(`PASS  ${name}`); };
 const ev = (issue: string, doc: string, verification: string, extra = {}) => ({ issue, doc, verification, availability: verification === "Missing" ? "Missing" : verification === "Verified" ? "Available" : "Partial", auto: true, ...extra });
@@ -41,4 +41,6 @@ ok("working paper does not claim the client's reconciliation statement", () => {
   const c2: Case = { ...cc, evidence: [...cc.evidence, ev("Issue 01", "Reconciliation statement", "Missing")] };
   const t2 = templateDraft(c2, annexures(c2)); assert.ok(!/Annexure [A-Z] \(Reconciliation statement\)/.test(t2)); assert.ok(validateDraft(t2, c2, annexures(c2)).ready); });
 ok("period written out in words is accepted", () => { assert.ok(saysPeriod("for the Assessment Year  2025-26", "AY 2025-26")); assert.ok(!saysPeriod("for AY 2024-25", "AY 2025-26")); });
+ok("question re-typed with curly quotes still counts", () => assert.ok(asks('1. Furnish invoices for “Professional   charges”.', 'Furnish invoices for "Professional charges"')));
+ok("words ending in rs are not amounts", () => assert.ok(validateDraft(text + "\nAnswers 1 and 2 follow.", cc, ann).checks.find((x) => x.id === "amounts")!.ok));
 console.log(`\n${n}/${n} passed`);
