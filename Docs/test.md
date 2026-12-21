@@ -20,9 +20,9 @@
 | TN-01 | WU-01 | Notice intake extraction | DIN/taxpayer/section/period/dates/questions extracted with source refs; identity/deadline verification checkpoint recorded | ✅ 2026-12-21: `test_tax_tn1.py` 15/15 + `ui_tn1_intake.cjs` 15/15 + `tax-intake-check.ts` 10/10 (fields carry page+line; save refused unless identity/authenticity/dates confirmed). Text PDFs/.txt/pasted text only — scanned notices need OCR (PADDLEOCR_VL_*, not tested) |
 | TN-02 | WU-02 | Notice classification | dept/Act/section/category/period/urgency/workflow template assigned | ✅ 2026-12-21: `tax-intake-check.ts` (dept, Act, section, category, period, urgency from days left, rule-pack template; unknown section kept + flagged) |
 | TN-03 | WU-03 | Question decomposition | one row per issue with original text/page/amount/period/expected evidence | ✅ 2026-12-21: `tax-intake-check.ts` + `ui_tn1_intake.cjs` (issue rows with original text, page+line, amount, period, expected evidence; shown in Issues tab). Paragraph numbers not captured |
-| TN-04 | WU-04 | Document requirement generation | notice-specific required-doc list per issue (not generic) | [ ] |
-| TN-05 | WU-05 | Evidence retrieval/match + missing-doc report | existing docs matched; missing/duplicate/expired/irrelevant flagged; request generated | [ ] |
-| TN-06 | WU-06 | Evidence verification states | Verified/Extracted-not-verified/Incomplete/Conflicting/Missing/N-A assigned with reason | [ ] |
+| TN-04 | WU-04 | Document requirement generation | notice-specific required-doc list per issue (not generic) | ✅ 2026-12-21: `tax-intake-check.ts` 11/11 + `tax-evidence-check.ts` 14/14 + `test_tax_tn2.py` (bank → statements/cash book/explanations; expenditure → ledger/invoices/payment proofs; mismatch → ITR/AIS/26AS; ITC → GSTR-2B/3B/purchase register) |
+| TN-05 | WU-05 | Evidence retrieval/match + missing-doc report | existing docs matched; missing/duplicate/expired/irrelevant flagged; request generated | ✅ 2026-12-21: `test_tax_tn2.py` 24/24 + `ui_tn2_evidence.cjs` 12/12 (user's files matched per issue; missing / duplicate / other-taxpayer / wrong-period reported; earlier notices listed; client request link + message generated; client uploads re-matched). Helm does not send the link — the CA shares it |
+| TN-06 | WU-06 | Evidence verification states | Verified/Extracted-not-verified/Incomplete/Conflicting/Missing/N-A assigned with reason | ✅ 2026-12-21: `tax-evidence-check.ts` 14/14 (Verified / Extracted, not verified / Incomplete / Conflicting / Missing with reason; Not applicable set by CA, kept on re-run) |
 | TN-07 | WU-07 | Issue-wise investigation | finding includes position, support/contradiction, difference, missing info, CA questions | [ ] |
 | TN-08 | WU-08 | Reconciliation worksheet | source A/B, amounts, difference, matched/unmatched, explanation, evidence refs; totals reconcile | [ ] |
 | TN-09 | WU-09 | Legal research verification gate | citation carries source/period; unverified citation cannot be marked verified or used as verified authority | [ ] |
@@ -38,7 +38,7 @@
 | TN-18 | G1 | Memory recall | memory saved via `remember`/candidate appears in the chat instructions; secrets still refused | ✅ 2026-12-21: `test_tax_memory_recall.py` 12/12 (fake LLM stub); secrets still refused by memory tools |
 | TN-19 | G2 | Tax data retention | after a retention purge, tax cases, case chats, approvals, audit and memory older than 7 days still exist | ◐ 2026-12-21: tax cases, timelines, approvals and memory kept (`tax-retention-check.ts` 5/5). Case chat not built yet — exempt it in TN-4/TN-5 |
 | TN-20 | G3 | Reset keeps tax cases | reset preview lists tax cases as kept; full reset leaves every tax case untouched | ✅ 2026-12-21: `test_tax_tn0.py` reset checks (preview lists tax cases with count; full reset keeps cases + timelines) |
-| TN-21 | G4/G5/G6 | Firm roles, citation verification, client upload | covered in TN-5 / TN-3 / TN-2 | [ ] |
+| TN-21 | G4/G5/G6 | Firm roles, citation verification, client upload | covered in TN-5 / TN-3 / TN-2 | ◐ 2026-12-21: G6 done — client uploads via expiring, revocable link without login (`test_tax_tn2.py`, `ui_tn2_evidence.cjs`). G4 (TN-5) and G5 (TN-3) pending |
 
 ## Immediate testing workflow (after implementation)
 

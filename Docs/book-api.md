@@ -78,8 +78,19 @@ Source: `Docs/Tax_notice/tax_notice_response_reply.md` (WU-01..WU-16), `Docs/Tax
 | TN-0 | PATCH | `/v1/tax/notices/:id` | Partial update + optional `event` timeline text; data keys issues/evidence/reconcile/draft/approval (null deletes) | Done | Yes | unknown status 400; ref clash 409; other user 404 |
 | TN-1 | POST | `/v1/tax/notices/extract` | Read a notice: `{fileId}` (uploaded via `/v1/files/upload`) or `{text}` -> `{extraction}` fields (page+line+text), dept, classification, issues, flags, summary, source | Done | Yes | nothing saved; 409 `processing` while the file is read (retry); 422 `unreadable`; other user's file 404; both/neither 400 |
 | TN-1 | POST/PATCH | `/v1/tax/notices` `intake` | Store the intake with the WU-01 checkpoint | Done | Yes | `checkpoint.identity/authenticity/dates` must be `true` (else 400); `intake.fileId` must be the user's file (404); issues accept ref/amount/period/expectedEvidence |
+| TN-2 | POST | `/v1/tax/notices/:id/evidence/match` | WU-04..06: required docs per issue, match the user's newest 200 files, verify, save evidence | Done | Yes | `{notice, report:{missing, duplicates, irrelevant, priorNotices, searched}}`; other user 404 |
+| TN-2 | POST | `/v1/tax/notices/:id/requests` | Create client upload link `{docs?, days?}` (default: missing/incomplete/conflicting rows) | Done | Yes | 201 `{request:{id, token, path:/r/<token>, message, docs, expiresAt}}`; token shown once, SHA-256 stored; nothing missing 400 |
+| TN-2 | GET / POST | `/v1/tax/notices/:id/requests`, `/:id/requests/:rid/revoke` | List links (no token) / revoke | Done | Yes | other user 404 |
+| TN-2 | GET | `/v1/tax/requests/:token` (public) | Client sees ref, client, period, docs | Done | Yes | no login; 404 bad token; 410 expired/revoked; rate limit 30/min |
+| TN-2 | POST | `/v1/tax/requests/:token/upload` (public) | `{index, name, mimeType, contentBase64}` → file in the CA's account (folder `Tax notices/<ref>`), case row + timeline | Done | Yes | type/size checks (shared `storeUpload`); 15mb JSON limit; max 50 files per link |
 
 ## Step Evidence
+
+### TN-2 - Evidence: required docs, matching, verification, client upload (2026-12-21)
+- **Verified:** 2026-12-21, local dev (Postgres, dev session, Chromium desktop + phone viewport).
+- **Evidence:** `apps/api/scripts/tax-evidence-check.ts` 14/14; `tax-intake-check.ts` 11/11; `payload_api/tax/test_tax_tn2.py` 24/24; `payload_api/tax/ui_tn2_evidence.cjs` 12/12; TN-0/TN-1 suites unchanged (25/25, 15/15, 15/15, 15/15); api + web typecheck/build pass; migration `0037_tax_doc_requests` applied.
+- **Key files:** `apps/api/src/lib/tax-evidence.ts`, `routes/tax-notices.ts`, `routes/files.ts` (`storeUpload`), `app.ts` (15mb on upload routes), `docker/nginx.conf` (`client_max_body_size 15m`, not run here), `apps/web/src/tax/ClientUpload.tsx`, `Workspace.tsx`.
+- **Known limits:** matching uses names, first 400 chars and PAN/GSTIN/period found in extracted text (scans need OCR); newest 200 files searched; Helm never emails the link; client uploads are re-verified only when the CA runs Find & verify.
 
 ### TN-1 - Notice intake, classification, issue rows (2026-12-21)
 - **Verified:** 2026-12-21, local dev (Postgres, dev session, Chromium).

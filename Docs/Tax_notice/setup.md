@@ -49,7 +49,7 @@ Also present (code-read, not run here): AI fallback provider + token caps + usag
 | G3 | ✅ Closed 2026-12-21 — reset preview lists tax cases as kept (with count); full reset leaves them untouched | A reset must never touch tax cases | TN-0 |
 | G4 | No CA firm roles (only real-estate team roles) | Who may draft vs approve | TN-5 |
 | G5 | No legal-citation verification against official sources | WU-09 rule: unverified law never shown as verified | TN-3 |
-| G6 | Only the signed-in user can upload documents | Clients must send missing documents (WU-05) | TN-2 |
+| G6 | ✅ Closed 2026-12-21 — clients upload through an expiring, revocable link (no login) | Clients must send missing documents (WU-05) | TN-2 |
 
 ## 4. Reuse map (no rebuild)
 
