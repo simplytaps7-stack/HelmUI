@@ -1,4 +1,4 @@
-/* Generated from Docs/taxation-auditing prototype; scoped under .txl */
+﻿/* Generated from Docs/taxation-auditing prototype; scoped under .txl */
 .txl{--ink:#172a24;--muted:#718078;--green:#176b5b;--deep:#103b32;--mint:#eaf3ee;--line:#e6ece7;--paper:#fbfcfa;--gold:#c29a5b}
 .txl,.txl *{box-sizing:border-box}
 .txl{scroll-behavior:smooth}
@@ -38,7 +38,7 @@
 .txl .trust p{margin:0;color:#8b978f;font-size:10px}
 .txl .trust strong{color:#4c5d53;font-size:11px}
 .txl .trust-items{display:flex;gap:30px;flex-wrap:wrap;color:#607168;font-size:11px;font-weight:700}
-.txl .trust-items span:before{content:"✓";color:var(--green);margin-right:8px}
+.txl .trust-items span:before{content:"\2713";color:var(--green);margin-right:8px}
 .txl .section{padding:88px 0}
 .txl .section-head{text-align:center;max-width:650px;margin:0 auto 42px}
 .txl .section-head .eyebrow{justify-content:center}
@@ -88,7 +88,9 @@
 .txl .steps{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:580px){.txl .wrap{width:min(100% - 30px,1180px)}
 .txl .tx-lnav{height:66px}
-.txl .tx-lnav-actions .login{display:none}
+.txl .tx-lnav-actions{gap:8px}
+.txl .tx-lnav-actions .login{display:inline-flex;padding:9px 12px}
+.txl .tx-lnav-actions .primary{padding:9px 12px}
 .txl .hero{padding:44px 0 48px}
 .txl h1{font-size:42px;letter-spacing:-2px}
 .txl .lead{font-size:13px}
