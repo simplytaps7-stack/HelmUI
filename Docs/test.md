@@ -35,6 +35,10 @@
 | TN-15 | WU-15 | Submission record | only approved version submittable; acknowledgement/ref/date/submitted files stored; unconfirmed => not marked submitted | [ ] |
 | TN-16 | WU-16 | Follow-up/closure | subsequent notice/hearing/order tracked; case status transitions valid; lifecycle reusable for GST notice | [ ] |
 | TN-17 | RULE | Safety rules (WU plan §4) | missing doc/unreadable/wrong client/uncertain deadline/mismatch/conflict/unverified citation/unsupported claim/incomplete draft block or escalate as specified | [ ] |
+| TN-18 | G1 | Memory recall | memory saved via `remember`/candidate appears in the chat instructions; secrets still refused | [ ] |
+| TN-19 | G2 | Tax data retention | after a retention purge, tax cases, case chats, approvals, audit and memory older than 7 days still exist | [ ] |
+| TN-20 | G3 | Reset keeps tax cases | reset preview lists tax cases as kept; full reset leaves every tax case untouched | [ ] |
+| TN-21 | G4/G5/G6 | Firm roles, citation verification, client upload | covered in TN-5 / TN-3 / TN-2 | [ ] |
 
 ## Immediate testing workflow (after implementation)
 

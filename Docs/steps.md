@@ -8,6 +8,7 @@
 - DB: notices/cases, issues, evidence items, reconciliations, legal notes/citations, drafts/attempts/checks, approvals, submissions/acknowledgements, timeline events; owner-scope + audit.
 - API: `/v1/tax/notices*` CRUD/detail/subresources with Zod + standard error envelope.
 - Web: replace localStorage-only source with API-backed load/save; keep prototype UX.
+- Platform gaps (see `Docs/Tax_notice/setup.md` §3): G1 feed saved memory into the chat prompt; G2 exempt tax data (cases, case chats, approvals, audit, memory) from the 7-day auto-delete; G3 tax wording in reset + tax cases always kept. Later: G6 client document upload (TN-2), G5 legal-citation verification (TN-3), G4 CA firm roles (TN-5).
 
 ### TN-1 — WU-01..WU-03 Notice intake/classification/questions (planned)
 - WU-01 intake: upload/read notice, extract DIN/taxpayer/PAN-GSTIN/authority/section/Act/period/dates/questions; human checkpoint verify identity/authenticity/dates.
