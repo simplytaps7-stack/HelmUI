@@ -1,11 +1,15 @@
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
-import { Router } from "express";
+import { Router, type Request } from "express";
 import { z } from "zod";
 import { getDb } from "../db/client.js";
 import { createHash, randomBytes } from "node:crypto";
-import { fileDerivatives, files, taxDocRequests, taxNoticeEvents, taxNotices } from "../db/schema.js";
+import { fileDerivatives, files, taxDocRequests, taxFirmMembers, taxNoticeEvents, taxNotices, users } from "../db/schema.js";
 import { readStoredFile } from "../lib/file-storage.js";
 import { matchEvidence, requestMessage, type Candidate } from "../lib/tax-evidence.js";
+import { annexures, changed, checkRules, hash, investigate, legalResearch, officialSource, packFor, reconcile as buildRecon, settleRecon, templateDraft, validateDraft, type Case } from "../lib/tax-case.js";
+import { aiComplete } from "../lib/ai.js";
+import { aiConfig } from "../config/env.js";
+import { logger } from "../lib/logger.js";
 import { rateLimit } from "../middleware/rate-limit.js";
 import { storeUpload } from "./files.js";
 import fs from "node:fs/promises";
@@ -16,17 +20,19 @@ import { newId } from "../lib/ids.js";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError, validateBody } from "../middleware/errors.js";
 
-// TN-0: owner-scoped storage for tax notice cases. Shapes match apps/web/src/tax/rules.ts `Notice`.
+// Tax notice cases (TN-0..TN-6). Cases belong to a firm (the owner's account); members act with a role (G4).
 export const taxNoticesRouter = Router();
 
 const s = (max: number) => z.string().trim().max(max);
 const issue = z.object({ ask: s(1000).min(1), action: s(4000), status: s(60), ref: s(60).optional(), amount: s(60).nullable().optional(), period: s(40).nullable().optional(), expectedEvidence: z.array(s(120)).max(10).optional() }).strict();
 const evidence = z.object({ doc: s(300).min(1), issue: s(120), availability: z.enum(["Available", "Partial", "Missing"]), verification: s(120), reason: s(500).optional(), fileId: s(64).optional(), fileName: s(500).optional(), auto: z.boolean().optional() }).strict();
-const reconcile = z.object({ particular: s(300), amount: s(60), result: s(300) }).strict();
+const amt = s(60).nullable().optional();
+const reconcile = z.object({ particular: s(300), amount: s(60), result: s(300), issue: s(20).optional(), sourceA: s(300).optional(), sourceB: s(300).optional(), amountA: amt, amountB: amt, difference: amt,
+  matched: z.array(s(300)).max(50).optional(), unmatched: z.array(s(300)).max(50).optional(), explanation: s(2000).optional(), docs: z.array(s(500)).max(50).optional() }).strict();
 const check = z.object({ id: s(60), label: s(300), ok: z.boolean(), fix: s(1000) }).strict();
 const attempt = z.object({ n: z.number().int().min(1), at: s(40), source: s(200), failed: z.array(s(300)).max(50) }).strict();
-const draft = z.object({ text: z.string().max(100_000), checks: z.array(check).max(50), attempts: z.array(attempt).max(200) }).strict();
-const approval = z.object({ by: s(200), at: s(40), exception: s(2000).optional() }).strict();
+// Draft edits send the text; checks/validation are always recomputed here. checks/attempts are accepted only for legacy imports.
+const draftIn = z.object({ text: z.string().max(100_000), checks: z.array(check).max(50).optional(), attempts: z.array(attempt).max(200).optional() }).strict();
 const found = z.object({ value: s(300), page: z.number().int().min(1), line: z.number().int().min(1), text: s(300) }).strict();
 // WU-01 human checkpoint: an intake is only stored once the CA confirmed identity, authenticity and dates.
 const intake = z.object({
@@ -34,60 +40,88 @@ const intake = z.object({
   fields: z.record(found), category: s(120), template: s(40).nullable(),
   checkpoint: z.object({ identity: z.literal(true), authenticity: z.literal(true), dates: z.literal(true), by: s(200), at: s(40) }).strict(),
 }).strict();
-const STATUSES = ["Investigation", "Evidence review", "Drafting", "Pending documents", "Pending approval", "Needs consultant input", "Approved", "Submitted"] as const;
+const legalItem = z.object({ id: s(60).optional(), issue: s(20), act: s(200).min(1), provision: s(200).min(1), point: s(1000), source: s(300), url: s(500), status: z.enum(["Verified", "Unverified"]),
+  note: s(500).optional(), verifiedBy: s(200).optional(), verifiedAt: s(40).optional(), verifiedUrl: s(500).optional(), origin: z.enum(["library", "ca"]).optional() }).strict();
+const SUPPORT = ["Fully supported", "Partially supported", "Requires further evidence", "Requires legal interpretation", "Requires taxpayer clarification", "Requires CA decision"] as const;
+const strategyIn = z.object({ rows: z.array(z.object({ issue: s(20), support: z.enum(SUPPORT), approach: s(2000).min(1) }).strict()).max(200) }).strict();
+// Working statuses can be set directly; Approved / Submitted / outcomes only through their endpoints.
+const WORK = ["Investigation", "Evidence review", "Drafting", "Pending documents", "Pending approval", "Needs consultant input"] as const;
+const OUTCOMES = ["Awaiting department action", "Further information requested", "Hearing scheduled", "Assessment completed", "Demand raised", "Relief granted", "Appeal required", "Closed"] as const;
 
 const fields = {
-  ref: s(64).min(1),
-  client: s(200).min(1),
-  dept: z.enum(["Income Tax", "GST"]),
-  section: s(40).min(1),
-  title: s(300),
-  din: s(120).nullable(),
-  period: s(40).min(1),
-  received: s(40),
-  deadline: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  priority: z.enum(["Critical", "High", "Normal"]),
-  status: z.enum(STATUSES),
-  assignedCA: s(200),
-  issues: z.array(issue).max(200),
-  evidence: z.array(evidence).max(500),
-  reconcile: z.array(reconcile).max(200),
-  draft: draft.nullable(),
-  approval: approval.nullable(),
-  intake: intake.nullable(),
+  ref: s(64).min(1), client: s(200).min(1), dept: z.enum(["Income Tax", "GST"]), section: s(40).min(1), title: s(300), din: s(120).nullable(), period: s(40).min(1), received: s(40),
+  deadline: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), priority: z.enum(["Critical", "High", "Normal"]), status: z.enum(WORK), assignedCA: s(200),
+  issues: z.array(issue).max(200), evidence: z.array(evidence).max(500), reconcile: z.array(reconcile).max(200), intake: intake.nullable(),
 };
 const timelineItem = z.object({ at: z.string().datetime(), text: s(2000).min(1) }).strict();
-const createSchema = z.object({ ...fields, din: fields.din.optional(), title: fields.title.optional(), received: fields.received.optional(), status: fields.status.optional(), assignedCA: fields.assignedCA.optional(), reconcile: fields.reconcile.optional(), evidence: fields.evidence.optional(), draft: fields.draft.optional(), approval: fields.approval.optional(), intake: fields.intake.optional(), timeline: z.array(timelineItem).max(200).optional() }).strict();
-const patchSchema = z.object(Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v.optional()])) as { [K in keyof typeof fields]: z.ZodOptional<(typeof fields)[K]> }).extend({ event: s(2000).min(1).optional() }).strict();
+const createSchema = z.object({ ...fields, din: fields.din.optional(), title: fields.title.optional(), received: fields.received.optional(), assignedCA: fields.assignedCA.optional(),
+  status: s(60).optional(), reconcile: fields.reconcile.optional(), evidence: fields.evidence.optional(), intake: fields.intake.optional(), draft: draftIn.nullable().optional(), approval: z.null().optional(),
+  timeline: z.array(timelineItem).max(200).optional(), linkedTo: s(64).optional() }).strict();
+const patchSchema = z.object(Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v.optional()])) as { [K in keyof typeof fields]: z.ZodOptional<(typeof fields)[K]> })
+  .extend({ draft: draftIn.optional(), legal: z.array(legalItem).max(100).optional(), strategy: strategyIn.optional(), event: s(2000).min(1).optional() }).strict();
 
 type Row = typeof taxNotices.$inferSelect;
-type Ev = typeof taxNoticeEvents.$inferSelect;
-const DATA_KEYS = ["issues", "evidence", "reconcile", "draft", "approval", "intake"] as const;
+type EvRow = typeof taxNoticeEvents.$inferSelect;
+const CREATE_KEYS = ["issues", "evidence", "reconcile", "intake"] as const;
+const MATERIAL = ["issues", "evidence", "reconcile", "legal", "strategy", "draft"];
 
-function dto(r: Row, events: Ev[]) {
+function dto(r: Row, events: EvRow[]) {
   const d = (r.data || {}) as any;
   return {
     id: r.id, ref: r.ref, client: r.client, dept: r.dept, section: r.section, title: r.title, din: r.din ?? undefined, period: r.period,
     received: r.received, deadline: r.deadline, priority: r.priority, status: r.status, assignedCA: r.assignedCA,
     issues: d.issues ?? [], evidence: d.evidence ?? [], reconcile: d.reconcile ?? [], draft: d.draft ?? undefined, approval: d.approval ?? undefined, intake: d.intake ?? undefined,
-    timeline: events.filter((e) => e.noticeId === r.id).map((e) => ({ at: e.createdAt.toISOString(), text: e.text })),
+    findings: d.findings ?? [], strategy: d.strategy ?? undefined, legal: d.legal ?? [], annexures: d.annexures ?? [], versions: (d.versions ?? []).map(({ text, ...v }: any) => v),
+    chat: d.chat ?? [], rounds: d.rounds ?? 0, loopFlag: d.loopFlag ?? null, submission: d.submission ?? undefined, followups: d.followups ?? [], linkedTo: d.linkedTo ?? undefined, related: d.related ?? [],
+    timeline: events.filter((e) => e.noticeId === r.id).map((e) => ({ at: e.createdAt.toISOString(), text: e.text, actor: e.actor })),
     createdAt: r.createdAt.toISOString(), updatedAt: r.updatedAt.toISOString(),
   };
 }
-const notFound = () => new AppError({ code: "not_found", message: "Notice not found", status: 404, retryable: false });
+const caseOf = (r: Row): Case => ({ ...(r.data as any), client: r.client, dept: r.dept, section: r.section, period: r.period, din: r.din ?? undefined, assignedCA: r.assignedCA, received: r.received,
+  issues: (r.data as any).issues ?? [], evidence: (r.data as any).evidence ?? [], reconcile: (r.data as any).reconcile ?? [] });
+const bad = (code: string, message: string, status = 400) => new AppError({ code, message, status, retryable: false });
+const notFound = () => bad("not_found", "Notice not found", 404);
 async function eventsFor(ids: string[]) {
   return ids.length ? getDb().select().from(taxNoticeEvents).where(inArray(taxNoticeEvents.noticeId, ids)).orderBy(desc(taxNoticeEvents.createdAt)) : [];
 }
-async function own(userId: string, id: string) {
-  const [row] = await getDb().select().from(taxNotices).where(and(eq(taxNotices.id, id), eq(taxNotices.userId, userId))).limit(1);
+
+// ---------- G4 firm context ----------
+type Ctx = { firmId: string; role: "owner" | "ca" | "associate"; actor: string; userIds: string[] };
+async function firm(req: Request): Promise<Ctx> {
+  const me = req.user!; const actor = me.name || me.email || "";
+  const [m] = await getDb().select().from(taxFirmMembers).where(eq(taxFirmMembers.email, (me.email || "").toLowerCase())).limit(1);
+  const firmId = m && m.ownerUserId !== me.id ? m.ownerUserId : me.id;
+  const emails = (await getDb().select({ email: taxFirmMembers.email }).from(taxFirmMembers).where(eq(taxFirmMembers.ownerUserId, firmId))).map((x) => x.email);
+  const ids = emails.length ? (await getDb().select({ id: users.id }).from(users).where(inArray(users.email, emails))).map((u) => u.id) : [];
+  return { firmId, role: firmId === me.id ? "owner" : (m!.role as Ctx["role"]), actor, userIds: [...new Set([firmId, ...ids])] };
+}
+const needCA = (c: Ctx, what: string) => { if (c.role === "associate") throw bad("forbidden", `Only a CA can ${what} — ask a CA in your firm`, 403); };
+async function own(c: Ctx, id: string) {
+  const [row] = await getDb().select().from(taxNotices).where(and(eq(taxNotices.id, id), eq(taxNotices.userId, c.firmId))).limit(1);
   if (!row) throw notFound();
   return row;
 }
-
-async function ownFile(userId: string, fileId: string) {
-  const [f] = await getDb().select({ id: files.id }).from(files).where(and(eq(files.id, fileId), eq(files.userId, userId))).limit(1);
-  if (!f) throw new AppError({ code: "not_found", message: "File not found", status: 404, retryable: false });
+async function ownFile(c: Ctx, fileId: string) {
+  const [f] = await getDb().select({ id: files.id }).from(files).where(and(eq(files.id, fileId), inArray(files.userId, c.userIds))).limit(1);
+  if (!f) throw bad("not_found", "File not found", 404);
 }
+async function addEvent(noticeId: string, userId: string, actor: string, text: string) {
+  await getDb().insert(taxNoticeEvents).values({ id: newId("txe"), noticeId, userId, actor, text });
+}
+async function store(c: Ctx, row: Row, data: Record<string, unknown>, set: Record<string, unknown> = {}, event?: string) {
+  const [upd] = await getDb().update(taxNotices).set({ ...set, data, updatedAt: new Date() }).where(and(eq(taxNotices.id, row.id), eq(taxNotices.userId, c.firmId))).returning();
+  if (event) await addEvent(row.id, c.firmId, c.actor, event);
+  return dto(upd, await eventsFor([row.id]));
+}
+const isSubmitted = (r: Row) => r.status === "Submitted" || (OUTCOMES as readonly string[]).includes(r.status);
+/** Recompute rule checks + WU-13 validation for the current draft text (facts may have changed). */
+function refreshDraft(data: any, r: Row) {
+  if (!data.draft?.text) return;
+  const c: Case = { ...caseOf(r), ...data };
+  const ann = annexures(c); data.annexures = ann;
+  data.draft = { ...data.draft, checks: checkRules(data.draft.text, c), validation: validateDraft(data.draft.text, c, ann) };
+}
+const draftReady = (d: any) => !!d?.checks?.every((x: any) => x.ok) && !!d?.validation?.ready;
 
 // WU-01..03: read an uploaded notice (its extracted text) or pasted text into fields, classification and issue rows. Nothing is saved.
 const extractSchema = z.object({ fileId: s(64).min(1).optional(), text: z.string().max(200_000).optional() }).strict().refine((b) => !!b.fileId !== !!b.text?.trim(), "Send fileId or text");
@@ -96,105 +130,139 @@ taxNoticesRouter.post("/extract", requireAuth, validateBody(extractSchema), asyn
     const b = req.body as z.infer<typeof extractSchema>; let text = b.text ?? ""; let source = null as null | { fileId: string; fileName: string };
     if (b.fileId) {
       const st = await getFileProcessingState(req.user!.id, b.fileId);
-      if (!st) throw new AppError({ code: "not_found", message: "File not found", status: 404, retryable: false });
+      if (!st) throw bad("not_found", "File not found", 404);
       const d = st.derivative;
       if (!d || d.status === "queued" || d.status === "running") throw new AppError({ code: "processing", message: "The notice is still being read — try again in a few seconds", status: 409, retryable: true });
-      if (d.status !== "succeeded" || !d.storageKey) throw new AppError({ code: "unreadable", message: "Could not read text from this file — upload a clearer copy or paste the text", status: 422, retryable: false });
+      if (d.status !== "succeeded" || !d.storageKey) throw bad("unreadable", "Could not read text from this file — upload a clearer copy or paste the text", 422);
       text = (await fs.readFile(resolveStoragePath(d.storageKey))).toString("utf8");
       source = { fileId: st.file.id, fileName: st.file.name };
     }
-    if (!text.trim()) throw new AppError({ code: "unreadable", message: "The notice has no readable text — upload a clearer copy or paste the text", status: 422, retryable: false });
+    if (!text.trim()) throw bad("unreadable", "The notice has no readable text — upload a clearer copy or paste the text", 422);
     res.json({ extraction: { ...extractNotice(text), source, extractedAt: new Date().toISOString() } });
   } catch (e) { next(e); }
 });
 
 taxNoticesRouter.get("/", requireAuth, async (req, res, next) => {
   try {
-    const rows = await getDb().select().from(taxNotices).where(eq(taxNotices.userId, req.user!.id)).orderBy(asc(taxNotices.deadline)).limit(1000);
+    const c = await firm(req);
+    const rows = await getDb().select().from(taxNotices).where(eq(taxNotices.userId, c.firmId)).orderBy(asc(taxNotices.deadline)).limit(1000);
     const events = await eventsFor(rows.map((r) => r.id));
-    res.json({ notices: rows.map((r) => dto(r, events)) });
+    res.json({ notices: rows.map((r) => dto(r, events)), role: c.role });
   } catch (e) { next(e); }
 });
 
 taxNoticesRouter.get("/:id", requireAuth, async (req, res, next) => {
   try {
-    const row = await own(req.user!.id, String(req.params.id));
+    const row = await own(await firm(req), String(req.params.id));
     res.json({ notice: dto(row, await eventsFor([row.id])) });
   } catch (e) { next(e); }
 });
 
 taxNoticesRouter.post("/", requireAuth, validateBody(createSchema), async (req, res, next) => {
   try {
-    const b = req.body as z.infer<typeof createSchema>; const userId = req.user!.id; const actor = req.user!.name || req.user!.email || "";
-    const [dup] = await getDb().select({ id: taxNotices.id }).from(taxNotices).where(and(eq(taxNotices.userId, userId), eq(taxNotices.ref, b.ref))).limit(1);
-    if (dup) throw new AppError({ code: "conflict", message: `Notice ${b.ref} already exists`, status: 409, retryable: false });
-    if (b.intake?.fileId) await ownFile(userId, b.intake.fileId);
-    const data: Record<string, unknown> = {};
-    for (const k of DATA_KEYS) if (b[k] !== undefined && b[k] !== null) data[k] = b[k];
-    const [row] = await getDb().insert(taxNotices).values({
-      id: newId("txn"), userId, ref: b.ref, client: b.client, dept: b.dept, section: b.section, title: b.title ?? "", din: b.din || null, period: b.period,
-      received: b.received ?? "", deadline: b.deadline, priority: b.priority, status: b.status ?? "Investigation", assignedCA: b.assignedCA ?? actor, data,
+    const b = req.body as z.infer<typeof createSchema>; const c = await firm(req);
+    const [dup] = await getDb().select({ id: taxNotices.id }).from(taxNotices).where(and(eq(taxNotices.userId, c.firmId), eq(taxNotices.ref, b.ref))).limit(1);
+    if (dup) throw bad("conflict", `Notice ${b.ref} already exists`, 409);
+    if (b.intake?.fileId) await ownFile(c, b.intake.fileId);
+    const parent = b.linkedTo ? await own(c, b.linkedTo) : null;
+    const data: Record<string, any> = {};
+    for (const k of CREATE_KEYS) if (b[k] !== undefined && b[k] !== null) data[k] = b[k];
+    if (b.draft) data.draft = { text: b.draft.text, attempts: b.draft.attempts ?? [] };
+    if (parent) data.linkedTo = { id: parent.id, ref: parent.ref };
+    const status = (WORK as readonly string[]).includes(b.status ?? "") ? b.status! : b.status ? "Needs consultant input" : "Investigation"; // imports never arrive approved
+    const [row0] = await getDb().insert(taxNotices).values({
+      id: newId("txn"), userId: c.firmId, ref: b.ref, client: b.client, dept: b.dept, section: b.section, title: b.title ?? "", din: b.din || null, period: b.period,
+      received: b.received ?? "", deadline: b.deadline, priority: b.priority, status, assignedCA: b.assignedCA ?? c.actor, data,
     }).returning();
+    let row = row0;
+    if (data.draft) { refreshDraft(data, row); [row] = await getDb().update(taxNotices).set({ data }).where(eq(taxNotices.id, row.id)).returning(); }
     // Imported timelines keep their original times; a new notice gets one "registered" event.
-    const timeline = b.timeline?.length ? b.timeline : [{ at: new Date().toISOString(), text: b.intake ? `Notice registered from ${b.intake.fileName || "pasted text"}; taxpayer identity, authenticity and dates confirmed by ${b.intake.checkpoint.by}` : "Notice registered" }];
-    await getDb().insert(taxNoticeEvents).values(timeline.map((t) => ({ id: newId("txe"), noticeId: row.id, userId, actor, text: t.text, createdAt: new Date(t.at) })));
+    const timeline = b.timeline?.length ? b.timeline : [{ at: new Date().toISOString(), text: b.intake ? `Notice registered from ${b.intake.fileName || "pasted text"}; taxpayer identity, authenticity and dates confirmed by ${b.intake.checkpoint.by}` : parent ? `Follow-up notice registered for ${parent.ref}` : "Notice registered" }];
+    await getDb().insert(taxNoticeEvents).values(timeline.map((t) => ({ id: newId("txe"), noticeId: row.id, userId: c.firmId, actor: c.actor, text: t.text, createdAt: new Date(t.at) })));
+    if (parent) await store(c, parent, { ...(parent.data as any), related: [...((parent.data as any).related ?? []), { id: row.id, ref: row.ref, section: row.section, at: new Date().toISOString() }] }, {}, `Follow-up notice ${row.ref} (section ${row.section}) registered`);
     res.status(201).json({ notice: dto(row, await eventsFor([row.id])) });
   } catch (e) { next(e); }
 });
 
 taxNoticesRouter.patch("/:id", requireAuth, validateBody(patchSchema), async (req, res, next) => {
   try {
-    const b = req.body as z.infer<typeof patchSchema>; const userId = req.user!.id;
-    const prev = await own(userId, String(req.params.id));
+    const b = req.body as z.infer<typeof patchSchema>; const c = await firm(req);
+    const prev = await own(c, String(req.params.id)); const old = prev.data as any;
     const { event, ...rest } = b;
-    const data: Record<string, unknown> = { ...(prev.data as any) };
-    const set: Record<string, unknown> = { updatedAt: new Date() };
-    for (const [k, v] of Object.entries(rest)) {
-      if (v === undefined) continue;
-      if ((DATA_KEYS as readonly string[]).includes(k)) { if (v === null) delete data[k]; else data[k] = v; }
-      else set[k] = k === "din" ? (v || null) : v;
+    const material = MATERIAL.filter((k) => (rest as any)[k] !== undefined);
+    if (material.length && isSubmitted(prev)) throw bad("submitted", "This reply was submitted — record a follow-up or register a follow-up notice instead", 409);
+    const data: any = { ...old }; const set: Record<string, unknown> = {}; const events: string[] = event ? [event] : [];
+    for (const k of ["issues", "evidence", "intake"] as const) if (rest[k] !== undefined) { if (rest[k] === null) delete data[k]; else data[k] = rest[k]; }
+    if (rest.reconcile) data.reconcile = rest.reconcile.map((r) => (r.issue ? settleRecon(r as any) : r));
+    if (rest.strategy) {
+      const same = JSON.stringify(rest.strategy.rows) === JSON.stringify(old.strategy?.rows ?? []);
+      data.strategy = { rows: rest.strategy.rows, validatedBy: same ? old.strategy?.validatedBy ?? null : null, validatedAt: same ? old.strategy?.validatedAt ?? null : null };
+      if (!same && old.strategy?.validatedBy) events.push("Response strategy changed — CA validation needed again");
     }
-    if (rest.intake?.fileId) await ownFile(userId, rest.intake.fileId);
+    if (rest.legal) {
+      // A citation stays Verified only if it was verified here before and is unchanged; anything else arrives Unverified (WU-09 control).
+      const before = new Map(((old.legal ?? []) as any[]).map((l) => [l.id, l]));
+      data.legal = rest.legal.map((l) => {
+        const p = l.id ? before.get(l.id) : undefined;
+        const keep = p && p.status === "Verified" && l.status === "Verified" && p.act === l.act && p.provision === l.provision && p.point === l.point;
+        const base = { ...l, id: l.id || newId("lgl"), origin: p?.origin ?? l.origin ?? "ca" };
+        if (keep) return { ...base, verifiedBy: p.verifiedBy, verifiedAt: p.verifiedAt, verifiedUrl: p.verifiedUrl };
+        const { verifiedBy, verifiedAt, verifiedUrl, ...u } = base; return { ...u, status: "Unverified" };
+      });
+    }
+    if (rest.draft) data.draft = { ...(old.draft ?? { attempts: [] }), text: rest.draft.text };
+    for (const k of ["ref", "client", "dept", "section", "title", "din", "period", "received", "deadline", "priority", "status", "assignedCA"] as const) if (rest[k] !== undefined) set[k] = k === "din" ? (rest[k] || null) : rest[k];
+    if (rest.intake?.fileId) await ownFile(c, rest.intake.fileId);
     if (rest.ref && rest.ref !== prev.ref) {
-      const [dup] = await getDb().select({ id: taxNotices.id }).from(taxNotices).where(and(eq(taxNotices.userId, userId), eq(taxNotices.ref, rest.ref))).limit(1);
-      if (dup) throw new AppError({ code: "conflict", message: `Notice ${rest.ref} already exists`, status: 409, retryable: false });
+      const [dup] = await getDb().select({ id: taxNotices.id }).from(taxNotices).where(and(eq(taxNotices.userId, c.firmId), eq(taxNotices.ref, rest.ref))).limit(1);
+      if (dup) throw bad("conflict", `Notice ${rest.ref} already exists`, 409);
     }
-    set.data = data;
-    const [row] = await getDb().update(taxNotices).set(set).where(and(eq(taxNotices.id, prev.id), eq(taxNotices.userId, userId))).returning();
-    if (event) await getDb().insert(taxNoticeEvents).values({ id: newId("txe"), noticeId: row.id, userId, actor: req.user!.name || req.user!.email || "", text: event });
-    res.json({ notice: dto(row, await eventsFor([row.id])) });
+    const merged = { ...prev, ...set } as Row;
+    refreshDraft(data, merged);
+    // Any material change after approval invalidates it (WU-14).
+    if (old.approval && (material.length || ["client", "period", "din", "section", "dept"].some((k) => set[k] !== undefined))) {
+      const textChanged = rest.draft && hash(rest.draft.text) !== old.approval.textHash;
+      if (textChanged || material.some((k) => k !== "draft")) { delete data.approval; set.status = "Needs consultant input"; events.push(textChanged ? "Draft edited after approval — approval withdrawn" : "Case facts changed after approval — approval withdrawn"); }
+    }
+    if (rest.draft && !data.approval && !rest.status) set.status = draftReady(data.draft) ? "Pending approval" : "Needs consultant input";
+    const out = await store(c, prev, data, set);
+    for (const e of events) await addEvent(prev.id, c.firmId, c.actor, e);
+    res.json({ notice: events.length ? dto((await own(c, prev.id)), await eventsFor([prev.id])) : out });
   } catch (e) { next(e); }
 });
 
 // ---------- TN-2: evidence matching (WU-04..06) and client document requests (G6) ----------
 const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
-async function addEvent(noticeId: string, userId: string, actor: string, text: string) {
-  await getDb().insert(taxNoticeEvents).values({ id: newId("txe"), noticeId, userId, actor, text });
+async function runMatch(c: Ctx, row: Row) {
+  const n = dto(row, []);
+  // shortcut: newest 200 files of the firm are searched; add folder/period filters when firms keep thousands.
+  const fl = await getDb().select().from(files).where(inArray(files.userId, c.userIds)).orderBy(desc(files.createdAt)).limit(200);
+  const ders = fl.length ? await getDb().select().from(fileDerivatives).where(and(inArray(fileDerivatives.userId, c.userIds), eq(fileDerivatives.kind, "markdown"), inArray(fileDerivatives.fileId, fl.map((f) => f.id)))) : [];
+  const cands: Candidate[] = [], sizes = new Map<number, number>();
+  for (const f of fl) sizes.set(f.sizeBytes, (sizes.get(f.sizeBytes) ?? 0) + 1);
+  for (const f of fl) {
+    const d = ders.find((x) => x.fileId === f.id); const m = (f.metadata || {}) as any;
+    let text: string | null = null, h = f.id;
+    if (sizes.get(f.sizeBytes)! > 1) try { h = sha(await readStoredFile(f.storageKey)); } catch { /* file gone from disk: treated as unique */ } // only same-size files can be duplicates
+    if (d?.status === "succeeded" && d.storageKey) text = await fs.readFile(resolveStoragePath(d.storageKey), "utf8").then((t) => t.slice(0, 200_000)).catch(() => null);
+    cands.push({ id: f.id, name: f.name, text, readable: text !== null, hash: h, createdAt: f.createdAt.toISOString(), forNotice: m.taxNoticeId, forDoc: m.taxDoc });
+  }
+  const fields = (n.intake as any)?.fields ?? {};
+  const r = matchEvidence({ id: row.id, client: row.client, period: row.period, pan: fields.pan?.value, gstin: fields.gstin?.value, noticeFileId: (n.intake as any)?.fileId, issues: n.issues, evidence: n.evidence }, cands);
+  const prior = (await getDb().select({ ref: taxNotices.ref, section: taxNotices.section, period: taxNotices.period }).from(taxNotices).where(and(eq(taxNotices.userId, c.firmId), eq(taxNotices.client, row.client))))
+    .filter((p) => p.ref !== row.ref);
+  const count = (st: string) => r.evidence.filter((e) => e.auto && e.verification === st).length;
+  const summary = `${count("Verified")} verified, ${count("Extracted, not verified") + count("Incomplete") + count("Conflicting")} to check, ${count("Missing")} missing`;
+  return { evidence: r.evidence, report: { ...r.report, priorNotices: prior, searched: cands.length }, summary };
 }
 
 taxNoticesRouter.post("/:id/evidence/match", requireAuth, async (req, res, next) => {
   try {
-    const userId = req.user!.id; const row = await own(userId, String(req.params.id)); const n = dto(row, []);
-    // shortcut: newest 200 files of the user are searched; add folder/period filters when firms keep thousands.
-    const fl = await getDb().select().from(files).where(eq(files.userId, userId)).orderBy(desc(files.createdAt)).limit(200);
-    const ders = fl.length ? await getDb().select().from(fileDerivatives).where(and(eq(fileDerivatives.userId, userId), eq(fileDerivatives.kind, "markdown"), inArray(fileDerivatives.fileId, fl.map((f) => f.id)))) : [];
-    const cands: Candidate[] = [], sizes = new Map<number, number>();
-    for (const f of fl) sizes.set(f.sizeBytes, (sizes.get(f.sizeBytes) ?? 0) + 1);
-    for (const f of fl) {
-      const d = ders.find((x) => x.fileId === f.id); const m = (f.metadata || {}) as any;
-      let text: string | null = null, hash = f.id;
-      if (sizes.get(f.sizeBytes)! > 1) try { hash = sha(await readStoredFile(f.storageKey)); } catch { /* file gone from disk: treated as unique */ } // only same-size files can be duplicates
-      if (d?.status === "succeeded" && d.storageKey) text = await fs.readFile(resolveStoragePath(d.storageKey), "utf8").then((t) => t.slice(0, 200_000)).catch(() => null);
-      cands.push({ id: f.id, name: f.name, text, readable: text !== null, hash, createdAt: f.createdAt.toISOString(), forNotice: m.taxNoticeId, forDoc: m.taxDoc });
-    }
-    const fields = (n.intake as any)?.fields ?? {};
-    const r = matchEvidence({ id: row.id, client: row.client, period: row.period, pan: fields.pan?.value, gstin: fields.gstin?.value, noticeFileId: (n.intake as any)?.fileId, issues: n.issues, evidence: n.evidence }, cands);
-    const prior = (await getDb().select({ ref: taxNotices.ref, section: taxNotices.section, period: taxNotices.period }).from(taxNotices).where(and(eq(taxNotices.userId, userId), eq(taxNotices.client, row.client))))
-      .filter((p) => p.ref !== row.ref);
-    const count = (st: string) => r.evidence.filter((e) => e.auto && e.verification === st).length;
-    const [upd] = await getDb().update(taxNotices).set({ data: { ...(row.data as any), evidence: r.evidence }, updatedAt: new Date() }).where(and(eq(taxNotices.id, row.id), eq(taxNotices.userId, userId))).returning();
-    await addEvent(row.id, userId, req.user!.name || req.user!.email || "", `Evidence matched: ${count("Verified")} verified, ${count("Extracted, not verified") + count("Incomplete") + count("Conflicting")} to check, ${count("Missing")} missing`);
-    res.json({ notice: dto(upd, await eventsFor([row.id])), report: { ...r.report, priorNotices: prior, searched: cands.length } });
+    const c = await firm(req); const row = await own(c, String(req.params.id));
+    if (isSubmitted(row)) throw bad("submitted", "This reply was submitted — evidence is frozen", 409);
+    const m = await runMatch(c, row);
+    const data: any = { ...(row.data as any), evidence: m.evidence }; refreshDraft(data, row);
+    res.json({ notice: await store(c, row, data, {}, `Evidence matched: ${m.summary}`), report: m.report });
   } catch (e) { next(e); }
 });
 
@@ -204,30 +272,279 @@ const reqDto = (r: typeof taxDocRequests.$inferSelect) => ({ id: r.id, docs: r.d
 
 taxNoticesRouter.post("/:id/requests", requireAuth, validateBody(reqSchema), async (req, res, next) => {
   try {
-    const userId = req.user!.id; const row = await own(userId, String(req.params.id)); const b = req.body as z.infer<typeof reqSchema>;
+    const c = await firm(req); const row = await own(c, String(req.params.id)); const b = req.body as z.infer<typeof reqSchema>;
     const docs = b.docs ?? (((row.data as any).evidence ?? []) as any[]).filter((e) => e.auto && MISSING.includes(e.verification)).map((e) => ({ doc: e.doc, issue: e.issue })).slice(0, 30);
-    if (!docs.length) throw new AppError({ code: "nothing_missing", message: "No missing documents — run Find & verify first, or pick documents", status: 400, retryable: false });
+    if (!docs.length) throw bad("nothing_missing", "No missing documents — run Find & verify first, or pick documents");
     const token = randomBytes(24).toString("base64url"), expiresAt = new Date(Date.now() + b.days * 864e5);
     const message = requestMessage(row.client, row.ref, row.period, docs);
-    const [r] = await getDb().insert(taxDocRequests).values({ id: newId("txr"), noticeId: row.id, userId, tokenHash: sha(token), docs, message, expiresAt }).returning();
-    await addEvent(row.id, userId, req.user!.name || req.user!.email || "", `Upload link created for ${docs.length} document(s), valid until ${expiresAt.toISOString().slice(0, 10)} — not sent; share it with the client`);
+    const [r] = await getDb().insert(taxDocRequests).values({ id: newId("txr"), noticeId: row.id, userId: c.firmId, tokenHash: sha(token), docs, message, expiresAt }).returning();
+    await addEvent(row.id, c.firmId, c.actor, `Upload link created for ${docs.length} document(s), valid until ${expiresAt.toISOString().slice(0, 10)} — not sent; share it with the client`);
     res.status(201).json({ request: { ...reqDto(r), token, path: `/r/${token}` } }); // the token is shown once; only its hash is stored
   } catch (e) { next(e); }
 });
 taxNoticesRouter.get("/:id/requests", requireAuth, async (req, res, next) => {
   try {
-    const row = await own(req.user!.id, String(req.params.id));
-    const rs = await getDb().select().from(taxDocRequests).where(and(eq(taxDocRequests.noticeId, row.id), eq(taxDocRequests.userId, req.user!.id))).orderBy(desc(taxDocRequests.createdAt));
+    const c = await firm(req); const row = await own(c, String(req.params.id));
+    const rs = await getDb().select().from(taxDocRequests).where(and(eq(taxDocRequests.noticeId, row.id), eq(taxDocRequests.userId, c.firmId))).orderBy(desc(taxDocRequests.createdAt));
     res.json({ requests: rs.map(reqDto) });
   } catch (e) { next(e); }
 });
 taxNoticesRouter.post("/:id/requests/:rid/revoke", requireAuth, async (req, res, next) => {
   try {
-    const row = await own(req.user!.id, String(req.params.id));
-    const [r] = await getDb().update(taxDocRequests).set({ revokedAt: new Date() }).where(and(eq(taxDocRequests.id, String(req.params.rid)), eq(taxDocRequests.noticeId, row.id), eq(taxDocRequests.userId, req.user!.id))).returning();
+    const c = await firm(req); const row = await own(c, String(req.params.id));
+    const [r] = await getDb().update(taxDocRequests).set({ revokedAt: new Date() }).where(and(eq(taxDocRequests.id, String(req.params.rid)), eq(taxDocRequests.noticeId, row.id), eq(taxDocRequests.userId, c.firmId))).returning();
     if (!r) throw notFound();
-    await addEvent(row.id, req.user!.id, req.user!.name || req.user!.email || "", "Upload link revoked");
+    await addEvent(row.id, c.firmId, c.actor, "Upload link revoked");
     res.json({ request: reqDto(r) });
+  } catch (e) { next(e); }
+});
+
+// ---------- TN-3: investigation (WU-07), reconciliation (WU-08), legal research (WU-09) ----------
+function investigateInto(data: any, row: Row) {
+  const c: Case = { ...caseOf(row), ...data };
+  const inv = investigate(c);
+  const oldRows = new Map(((data.strategy?.rows ?? []) as any[]).map((r) => [r.issue, r]));
+  // The CA's wording survives when the support class is unchanged; a changed class needs the CA again.
+  const rows = inv.strategy.map((r) => (oldRows.get(r.issue)?.support === r.support ? oldRows.get(r.issue) : r));
+  const same = JSON.stringify(rows) === JSON.stringify(data.strategy?.rows ?? []);
+  data.findings = inv.findings;
+  data.strategy = { rows, validatedBy: same ? data.strategy?.validatedBy ?? null : null, validatedAt: same ? data.strategy?.validatedAt ?? null : null };
+  data.reconcile = [...((data.reconcile ?? []) as any[]).filter((r) => !r.issue), ...buildRecon({ ...c, reconcile: data.reconcile ?? [] })];
+  data.legal = legalResearch({ ...c, legal: data.legal });
+  refreshDraft(data, row);
+  return inv;
+}
+taxNoticesRouter.post("/:id/investigate", requireAuth, async (req, res, next) => {
+  try {
+    const c = await firm(req); const row = await own(c, String(req.params.id));
+    if (isSubmitted(row)) throw bad("submitted", "This reply was submitted — investigation is frozen", 409);
+    const data: any = { ...(row.data as any) }; const inv = investigateInto(data, row);
+    const tally = (x: string) => inv.findings.filter((f) => f.support === x).length;
+    res.json({ notice: await store(c, row, data, {}, `Investigation: ${tally("Fully supported")} fully supported, ${tally("Partially supported")} partly, ${inv.findings.length - tally("Fully supported") - tally("Partially supported")} need evidence / clarification / CA decision`) });
+  } catch (e) { next(e); }
+});
+
+const verifySchema = z.object({ url: s(500).min(1), note: s(500).optional() }).strict();
+taxNoticesRouter.post("/:id/legal/:lid/verify", requireAuth, validateBody(verifySchema), async (req, res, next) => {
+  try {
+    const c = await firm(req); needCA(c, "verify a legal citation"); const row = await own(c, String(req.params.id)); const b = req.body as z.infer<typeof verifySchema>;
+    if (!officialSource(b.url)) throw bad("unofficial_source", "Verify against an official source (https on a .gov.in or .nic.in site)");
+    const data: any = { ...(row.data as any) }; const list = (data.legal ?? []) as any[];
+    const l = list.find((x) => x.id === String(req.params.lid)); if (!l) throw bad("not_found", "Citation not found", 404);
+    data.legal = list.map((x) => (x === l ? { ...x, status: "Verified", verifiedBy: c.actor, verifiedAt: new Date().toISOString(), verifiedUrl: b.url, ...(b.note ? { note: b.note } : {}) } : x));
+    refreshDraft(data, row);
+    res.json({ notice: await store(c, row, data, {}, `${l.provision} of the ${l.act} verified by ${c.actor} against ${new URL(b.url).hostname}`) });
+  } catch (e) { next(e); }
+});
+
+// ---------- TN-4: strategy checkpoint (WU-10), drafting (WU-11/12) and validation (WU-13) ----------
+taxNoticesRouter.post("/:id/strategy/validate", requireAuth, async (req, res, next) => {
+  try {
+    const c = await firm(req); needCA(c, "validate the response strategy"); const row = await own(c, String(req.params.id));
+    const data: any = { ...(row.data as any) };
+    if (!data.strategy?.rows?.length) throw bad("no_strategy", "Run the investigation first — there is no strategy to validate");
+    data.strategy = { ...data.strategy, validatedBy: c.actor, validatedAt: new Date().toISOString() }; refreshDraft(data, row);
+    res.json({ notice: await store(c, row, data, {}, `Response strategy validated by ${c.actor}`) });
+  } catch (e) { next(e); }
+});
+
+const AI_SYS = "You draft replies to Indian tax notices for a chartered accountant. Use ONLY the facts given; never invent amounts, dates, DINs, documents or legal authorities. " +
+  "Cite only the legal provisions listed as verified. Refer to supporting documents only by the annexure letters given. Mark any document that is not available as \"to be furnished\". " +
+  "Follow this structure: recipient and subject; taxpayer details; notice reference; preliminary submission; point-wise answers (repeat each question verbatim); financial explanation; legal submissions; documents enclosed; conclusion; verification and the authorised representative. Output the letter text only.";
+async function aiLetter(userId: string, c: Case, ann: any[], previous: string, failed: string[], instruction: string) {
+  if (!aiConfig.apiKey) return null;
+  const facts = { client: c.client, taxpayerIds: c.intake?.fields ? { pan: c.intake.fields.pan?.value, gstin: c.intake.fields.gstin?.value, noticeDate: c.intake.fields.noticeDate?.value } : {}, dept: c.dept, section: c.section, period: c.period, din: c.din ?? null,
+    assignedCA: c.assignedCA, issues: c.issues.map((i) => ({ ask: i.ask, amount: i.amount ?? null })), findings: c.findings, strategy: c.strategy?.rows, reconciliation: c.reconcile.filter((r) => r.issue),
+    verifiedLaw: (c.legal ?? []).filter((l) => l.status === "Verified").map((l) => ({ act: l.act, provision: l.provision, point: l.point })),
+    annexures: ann.map((a) => ({ letter: a.letter, title: a.title })), toBeFurnished: c.evidence.filter((e) => e.availability !== "Available").map((e) => e.doc), rulePack: packFor(c)?.rules.map((r) => `${r.label}: ${r.fix}`) };
+  const ask = previous ? `Rebuild this draft. It failed: ${failed.join("; ")}.${instruction ? ` CA instruction: ${instruction}` : ""}\nFacts: ${JSON.stringify(facts)}\nPrevious draft:\n${previous}` : `Draft the reply.${instruction ? ` CA instruction: ${instruction}` : ""}\nFacts: ${JSON.stringify(facts)}`;
+  try {
+    const r: any = await aiComplete({ temperature: 0.2, max_tokens: 3000, messages: [{ role: "system", content: AI_SYS }, { role: "user", content: ask }] }, { userId, purpose: "tax_notice_draft", timeoutMs: 90_000 });
+    const text = String(r?.choices?.[0]?.message?.content ?? "").trim();
+    return text ? { text, source: `AI · ${r.modelUsed}` } : null;
+  } catch (e: any) { logger.warn({ err: e?.message }, "tax draft AI failed; using the rule template"); return null; }
+}
+/** Draft → check → rebuild (max 3); saves a new version. Used by /draft and by the CA's return-to-AI loop. */
+async function draftVersion(c: Ctx, row: Row, data: any, instruction: string, task?: { kind: string; text: string }) {
+  const cs: Case = { ...caseOf(row), ...data }; const ann = annexures(cs);
+  const prevText: string = data.draft?.text ?? "";
+  const attempts = [...(data.draft?.attempts ?? [])];
+  let text = "", checks: any[] = [], validation: any = { checks: [], ready: false }, source = "";
+  for (let k = 0; k < 3; k++) {
+    const failed = k ? [...checks.filter((x) => !x.ok).map((x) => x.label), ...validation.checks.filter((x: any) => !x.ok && x.blocking).map((x: any) => `${x.label} (${x.detail})`)] : [];
+    const ai = await aiLetter(c.firmId, cs, ann, k ? text : "", failed, instruction);
+    text = ai?.text ?? templateDraft(cs, ann); source = ai?.source ?? "Rule template (no AI model connected)";
+    checks = checkRules(text, cs); validation = validateDraft(text, cs, ann);
+    attempts.push({ n: attempts.length + 1, at: new Date().toISOString(), source, failed: [...checks.filter((x) => !x.ok).map((x) => x.label), ...validation.checks.filter((x: any) => !x.ok && x.blocking).map((x: any) => x.label)] });
+    if ((checks.every((x) => x.ok) && validation.ready) || !ai) break; // a template rebuild gives the same letter again
+    if (k === 2) { // three AI attempts failed: fall back to the rule template if it passes
+      const t = templateDraft(cs, ann), tc = checkRules(t, cs), tv = validateDraft(t, cs, ann);
+      if (tc.every((x) => x.ok) && tv.ready) { text = t; checks = tc; validation = tv; source = "Rule template (AI draft failed 3 checks)"; attempts.push({ n: attempts.length + 1, at: new Date().toISOString(), source, failed: [] }); }
+    }
+  }
+  const versions = [...(data.versions ?? [])];
+  const v = versions.length + 1;
+  versions.push({ v, at: new Date().toISOString(), source, text, textHash: hash(text), checksOk: checks.every((x) => x.ok), ready: validation.ready, ...(task ? { task } : {}), changed: prevText ? changed(prevText, text) : null });
+  data.versions = versions.slice(-50); data.annexures = ann;
+  data.draft = { text, checks, attempts: attempts.slice(-200), validation, version: v };
+  delete data.approval;
+  return { v, ok: checks.every((x) => x.ok) && validation.ready, checks, validation, prevText, text };
+}
+const draftSchema = z.object({ instruction: s(2000).optional() }).strict();
+taxNoticesRouter.post("/:id/draft", requireAuth, validateBody(draftSchema), async (req, res, next) => {
+  try {
+    const c = await firm(req); const row = await own(c, String(req.params.id)); const data: any = { ...(row.data as any) };
+    if (isSubmitted(row)) throw bad("submitted", "This reply was submitted — register a follow-up notice for a new reply", 409);
+    if (data.approval) throw bad("approved_locked", "The approved version is locked — return it to the AI with a task to change it", 409);
+    if (data.findings?.length && !data.strategy?.validatedBy) throw bad("strategy_not_validated", "A CA must validate the response strategy before drafting (WU-10)", 409);
+    const instruction = (req.body as z.infer<typeof draftSchema>).instruction ?? "";
+    const r = await draftVersion(c, row, data, instruction);
+    const fails = r.checks.filter((x) => !x.ok).length + r.validation.checks.filter((x: any) => !x.ok && x.blocking).length;
+    res.json({ notice: await store(c, row, data, { status: r.ok ? "Pending approval" : "Needs consultant input" },
+      r.ok ? `Draft v${r.v} passes every rule and validation check — sent for CA approval` : `Draft v${r.v}: ${fails} check(s) still fail — consultant input needed`) });
+  } catch (e) { next(e); }
+});
+
+// ---------- TN-5: CA decision loop (WU-14) and submission (WU-15) ----------
+const approveSchema = z.object({ exception: s(2000).optional() }).strict();
+taxNoticesRouter.post("/:id/approve", requireAuth, validateBody(approveSchema), async (req, res, next) => {
+  try {
+    const c = await firm(req); needCA(c, "approve a reply"); const row = await own(c, String(req.params.id)); const data: any = { ...(row.data as any) };
+    const exception = (req.body as z.infer<typeof approveSchema>).exception?.trim();
+    if (isSubmitted(row)) throw bad("submitted", "Already submitted", 409);
+    if (!data.draft?.text) throw bad("no_draft", "There is no draft to approve");
+    refreshDraft(data, row);
+    if (!draftReady(data.draft) && (!exception || exception.length < 10)) throw bad("not_ready", "The draft fails rule or validation checks — fix them or approve with a recorded exception (at least 10 characters)", 409);
+    const textHash = hash(data.draft.text);
+    const versions = [...(data.versions ?? [])];
+    let v = [...versions].reverse().find((x: any) => x.textHash === textHash)?.v;
+    if (!v) { v = versions.length + 1; versions.push({ v, at: new Date().toISOString(), source: `Edited by ${c.actor}`, text: data.draft.text, textHash, checksOk: data.draft.checks.every((x: any) => x.ok), ready: data.draft.validation.ready, changed: changed(versions.at(-1)?.text ?? "", data.draft.text) }); }
+    data.versions = versions.map((x: any) => (x.v === v ? { ...x, decision: { kind: "approved", by: c.actor, at: new Date().toISOString(), ...(exception ? { exception } : {}) } } : x));
+    data.approval = { by: c.actor, at: new Date().toISOString(), version: v, textHash, ...(exception ? { exception } : {}) };
+    data.rounds = 0; data.loopFlag = null;
+    data.chat = [...(data.chat ?? []), { at: new Date().toISOString(), who: "CA", name: c.actor, text: `Approved version ${v}${exception ? ` with exception: ${exception}` : ""}. Locked for submission.`, v }];
+    res.json({ notice: await store(c, row, data, { status: "Approved" }, exception ? `Version ${v} approved by ${c.actor} with recorded exception: ${exception}` : `Version ${v} approved and locked by ${c.actor}`) });
+  } catch (e) { next(e); }
+});
+
+const returnSchema = z.object({ kind: z.enum(["re-verify", "redraft"]), task: s(2000).min(5) }).strict();
+taxNoticesRouter.post("/:id/return", requireAuth, validateBody(returnSchema), async (req, res, next) => {
+  try {
+    const c = await firm(req); needCA(c, "return a draft to the AI"); const row = await own(c, String(req.params.id)); const data: any = { ...(row.data as any) };
+    const b = req.body as z.infer<typeof returnSchema>;
+    if (isSubmitted(row)) throw bad("submitted", "Already submitted — register a follow-up notice instead", 409);
+    if (!data.draft?.text) throw bad("no_draft", "There is no draft yet — generate one first");
+    const rounds = (data.rounds ?? 0) + 1;
+    if (rounds > 3) throw bad("manual_takeover", "Three rounds without approval — this case is flagged for the CA to finish manually (edit the draft, then approve)", 409);
+    const fromV = data.draft.version ?? (data.versions?.length || 0);
+    data.versions = (data.versions ?? []).map((x: any) => (x.v === fromV ? { ...x, decision: { kind: "returned", by: c.actor, at: new Date().toISOString(), reason: b.task } } : x));
+    const now = () => new Date().toISOString();
+    const chat = [...(data.chat ?? []), { at: now(), who: "CA", name: c.actor, text: `${b.kind === "re-verify" ? "Re-verify" : "Redraft"} v${fromV}: ${b.task}`, v: fromV }];
+    const did: string[] = [];
+    if (b.kind === "re-verify") {
+      const m = await runMatch(c, row); data.evidence = m.evidence; did.push(`re-matched evidence (${m.summary})`);
+      investigateInto(data, row); did.push("re-ran the investigation, reconciliation and legal list");
+    }
+    const r = await draftVersion(c, row, data, b.task, { kind: b.kind, text: b.task });
+    const unresolved = [
+      ...((data.findings ?? []) as any[]).flatMap((f) => f.caQuestions.slice(0, 2)),
+      ...((data.legal ?? []) as any[]).filter((l) => l.status !== "Verified").map((l) => `${l.provision} is not verified — left out of the legal submissions`),
+      ...(data.findings?.length && !data.strategy?.validatedBy ? ["The response strategy changed and needs your validation"] : []),
+    ].slice(0, 6);
+    const ch = changed(r.prevText, r.text);
+    chat.push({ at: now(), who: "AI", name: "Helm", v: r.v, text: [`Version ${r.v} ready: ${did.length ? did.join("; ") + "; " : ""}redrafted following your task (+${ch.added} / −${ch.removed} lines). ${r.ok ? "All rule and validation checks pass." : `${r.checks.filter((x) => !x.ok).length + r.validation.checks.filter((x: any) => !x.ok && x.blocking).length} check(s) still fail.`}`,
+      ...(unresolved.length ? [`Could not resolve without you: ${unresolved.join(" · ")}`] : [])].join(" ") });
+    data.chat = chat.slice(-200); data.rounds = rounds;
+    if (rounds === 3) data.loopFlag = { at: now(), rounds };
+    const out = await store(c, row, data, { status: r.ok ? "Pending approval" : "Needs consultant input" }, `${c.actor} returned v${fromV} to the AI (${b.kind}): ${b.task}`);
+    await addEvent(row.id, c.firmId, "Helm", `Version ${r.v} returned to CA review${rounds === 3 ? " — 3 rounds without approval: flagged for the CA to take over manually" : ""}`);
+    res.json({ notice: rounds === 3 || out ? dto(await own(c, row.id), await eventsFor([row.id])) : out });
+  } catch (e) { next(e); }
+});
+
+const PORTAL: Record<string, string> = { "Income Tax": "Income-tax e-filing portal — e-Proceedings response by the authorised person", GST: "GST portal — reply against the notice reference (Form DRC-06 where applicable)" };
+function checklist(row: Row) {
+  const d = row.data as any; const c = caseOf(row);
+  const unchanged = !!d.approval && hash(d.draft?.text ?? "") === d.approval.textHash;
+  const ann = (d.annexures ?? []) as any[];
+  return [
+    { id: "approved", label: "Approved version exists", ok: row.status === "Approved" && !!d.approval, detail: d.approval ? `v${d.approval.version} by ${d.approval.by}` : "Approve the reply first" },
+    { id: "unchanged", label: "Final text is exactly the approved version", ok: unchanged, detail: unchanged ? "" : "The draft changed after approval" },
+    { id: "validation", label: "Validation report passes (or exception recorded)", ok: draftReady(d.draft) || !!d.approval?.exception, detail: d.approval?.exception ? `Exception: ${d.approval.exception}` : "" },
+    { id: "annexures", label: "Every annexure has its document", ok: ann.every((a) => a.fileId || a.generated), detail: ann.filter((a) => !a.fileId && !a.generated).map((a) => a.letter).join(", ") },
+    { id: "deadline", label: "Within the response deadline", ok: row.deadline >= new Date().toISOString().slice(0, 10), detail: `Due ${row.deadline} — if passed, file with an adjournment / condonation request`, blocking: false },
+    { id: "portal", label: `Portal: ${PORTAL[c.dept]}`, ok: true, detail: "Helm never logs in or files. The authorised person submits and enters the acknowledgement below.", blocking: false },
+  ].map((x: any) => ({ blocking: true, ...x }));
+}
+taxNoticesRouter.get("/:id/submission/checklist", requireAuth, async (req, res, next) => {
+  try {
+    const row = await own(await firm(req), String(req.params.id)); const d = row.data as any;
+    res.json({ checklist: checklist(row), package: d.approval ? { version: d.approval.version, text: d.draft?.text ?? "", annexures: d.annexures ?? [] } : null });
+  } catch (e) { next(e); }
+});
+const submitSchema = z.object({ ackNumber: s(120).min(3), submittedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), portal: s(200).min(2), ackFileId: s(64).optional() }).strict();
+taxNoticesRouter.post("/:id/submission", requireAuth, validateBody(submitSchema), async (req, res, next) => {
+  try {
+    const c = await firm(req); needCA(c, "record a submission"); const row = await own(c, String(req.params.id)); const b = req.body as z.infer<typeof submitSchema>;
+    if (isSubmitted(row)) throw bad("submitted", "Already submitted", 409);
+    const failing = checklist(row).filter((x) => x.blocking && !x.ok);
+    if (failing.length) throw bad("not_ready", `Not ready to submit: ${failing.map((x) => x.label).join("; ")}`, 409);
+    if (b.ackFileId) await ownFile(c, b.ackFileId);
+    const d: any = { ...(row.data as any) };
+    // WU-15 step 9: keep the exact submitted text and a fingerprint of every annexure file.
+    const fl = await getDb().select().from(files).where(inArray(files.id, ((d.annexures ?? []) as any[]).map((a) => a.fileId).filter(Boolean).concat(["-"])));
+    const annex = await Promise.all(((d.annexures ?? []) as any[]).map(async (a) => {
+      const f = fl.find((x) => x.id === a.fileId);
+      return { letter: a.letter, title: a.title, fileId: a.fileId, sha256: f ? await readStoredFile(f.storageKey).then(sha).catch(() => null) : null };
+    }));
+    d.submission = { ackNumber: b.ackNumber, submittedOn: b.submittedOn, portal: b.portal, ackFileId: b.ackFileId ?? null, by: c.actor, at: new Date().toISOString(), version: d.approval.version, textHash: d.approval.textHash, text: d.draft.text, annexures: annex };
+    res.json({ notice: await store(c, row, d, { status: "Submitted" }, `Submitted on ${b.portal} on ${b.submittedOn} by ${c.actor} — acknowledgement ${b.ackNumber} (version ${d.approval.version})`) });
+  } catch (e) { next(e); }
+});
+
+// ---------- TN-6: follow-up and closure (WU-16) ----------
+const followSchema = z.object({ outcome: z.enum(OUTCOMES), note: s(2000).default(""), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), deadline: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), demand: s(60).optional() }).strict();
+taxNoticesRouter.post("/:id/followups", requireAuth, validateBody(followSchema), async (req, res, next) => {
+  try {
+    const c = await firm(req); const row = await own(c, String(req.params.id)); const b = req.body as z.infer<typeof followSchema>;
+    if (!isSubmitted(row)) throw bad("not_submitted", "Record the submission first — follow-ups track what happens after the reply is filed", 409);
+    if (["Hearing scheduled", "Further information requested"].includes(b.outcome) && !b.deadline) throw bad("deadline_required", "Enter the hearing date / new due date");
+    const d: any = { ...(row.data as any), followups: [...((row.data as any).followups ?? []), { ...b, by: c.actor, at: new Date().toISOString() }] };
+    const set: Record<string, unknown> = { status: b.outcome };
+    if (b.deadline) set.deadline = b.deadline;
+    res.json({ notice: await store(c, row, d, set, `${b.outcome}${b.deadline ? ` — next date ${b.deadline}` : ""}${b.demand ? ` — demand ₹${b.demand}` : ""}${b.note ? `: ${b.note}` : ""} (recorded by ${c.actor})`) });
+  } catch (e) { next(e); }
+});
+
+// ---------- G4: firm members ----------
+export const taxFirmRouter = Router();
+taxFirmRouter.get("/", requireAuth, async (req, res, next) => {
+  try {
+    const c = await firm(req);
+    const [owner] = await getDb().select({ name: users.name, email: users.email }).from(users).where(eq(users.id, c.firmId)).limit(1);
+    const members = await getDb().select({ email: taxFirmMembers.email, role: taxFirmMembers.role, createdAt: taxFirmMembers.createdAt }).from(taxFirmMembers).where(eq(taxFirmMembers.ownerUserId, c.firmId));
+    res.json({ role: c.role, owner, members });
+  } catch (e) { next(e); }
+});
+const memberSchema = z.object({ email: z.string().trim().toLowerCase().email().max(320), role: z.enum(["ca", "associate"]) }).strict();
+taxFirmRouter.post("/members", requireAuth, validateBody(memberSchema), async (req, res, next) => {
+  try {
+    const c = await firm(req); if (c.role !== "owner") throw bad("forbidden", "Only the firm owner manages members", 403);
+    const b = req.body as z.infer<typeof memberSchema>;
+    if (b.email === (req.user!.email || "").toLowerCase()) throw bad("validation_error", "You already own this firm");
+    const [taken] = await getDb().select().from(taxFirmMembers).where(eq(taxFirmMembers.email, b.email)).limit(1);
+    if (taken && taken.ownerUserId !== c.firmId) throw bad("conflict", "That person already belongs to another firm", 409);
+    if (taken) await getDb().update(taxFirmMembers).set({ role: b.role }).where(eq(taxFirmMembers.id, taken.id));
+    else await getDb().insert(taxFirmMembers).values({ id: newId("tfm"), ownerUserId: c.firmId, email: b.email, role: b.role });
+    res.status(201).json({ member: { email: b.email, role: b.role } });
+  } catch (e) { next(e); }
+});
+taxFirmRouter.delete("/members/:email", requireAuth, async (req, res, next) => {
+  try {
+    const c = await firm(req); if (c.role !== "owner") throw bad("forbidden", "Only the firm owner manages members", 403);
+    const del = await getDb().delete(taxFirmMembers).where(and(eq(taxFirmMembers.ownerUserId, c.firmId), eq(taxFirmMembers.email, String(req.params.email).toLowerCase()))).returning();
+    if (!del.length) throw bad("not_found", "Not a member", 404);
+    res.json({ ok: true });
   } catch (e) { next(e); }
 });
 
@@ -236,10 +553,10 @@ export const taxRequestsRouter = Router();
 taxRequestsRouter.use(rateLimit("tax_requests", { windowMs: 60_000, max: 30 }));
 async function openRequest(token: string) {
   const [r] = await getDb().select().from(taxDocRequests).where(eq(taxDocRequests.tokenHash, sha(token))).limit(1);
-  if (!r) throw new AppError({ code: "not_found", message: "This link is not valid", status: 404, retryable: false });
-  if (r.revokedAt || r.expiresAt.getTime() < Date.now()) throw new AppError({ code: "link_expired", message: "This link has expired — ask your consultant for a new one", status: 410, retryable: false });
+  if (!r) throw bad("not_found", "This link is not valid", 404);
+  if (r.revokedAt || r.expiresAt.getTime() < Date.now()) throw bad("link_expired", "This link has expired — ask your consultant for a new one", 410);
   const [n] = await getDb().select().from(taxNotices).where(eq(taxNotices.id, r.noticeId)).limit(1);
-  if (!n) throw new AppError({ code: "not_found", message: "This link is not valid", status: 404, retryable: false });
+  if (!n) throw bad("not_found", "This link is not valid", 404);
   return { r, n };
 }
 taxRequestsRouter.get("/:token", async (req, res, next) => {
@@ -252,14 +569,16 @@ const clientUpload = z.object({ index: z.number().int().min(0).max(29), name: s(
 taxRequestsRouter.post("/:token/upload", validateBody(clientUpload), async (req, res, next) => {
   try {
     const { r, n } = await openRequest(String(req.params.token)); const b = req.body as z.infer<typeof clientUpload>;
-    const d = r.docs[b.index]; if (!d) throw new AppError({ code: "validation_error", message: "Unknown document", status: 400, retryable: false });
-    if (r.docs.reduce((k, x) => k + (x.received?.length ?? 0), 0) >= 50) throw new AppError({ code: "limit_reached", message: "Upload limit for this link reached — contact your consultant", status: 429, retryable: false });
+    const d = r.docs[b.index]; if (!d) throw bad("validation_error", "Unknown document");
+    if (r.docs.reduce((k, x) => k + (x.received?.length ?? 0), 0) >= 50) throw bad("limit_reached", "Upload limit for this link reached — contact your consultant", 429);
     const f = await storeUpload(n.userId, { name: b.name, mimeType: b.mimeType, contentBase64: b.contentBase64, source: "client_upload", folder: `Tax notices/${n.ref}`.slice(0, 120), metadata: { taxNoticeId: n.id, taxDoc: d.doc, taxRequestId: r.id } });
     const docs = r.docs.map((x, i) => i === b.index ? { ...x, received: [...(x.received ?? []), { fileId: f.id, name: f.name, at: new Date().toISOString() }] } : x);
     await getDb().update(taxDocRequests).set({ docs }).where(eq(taxDocRequests.id, r.id));
-    const ev = (((n.data as any).evidence ?? []) as any[]).map((e) => e.auto && e.doc === d.doc && e.issue === d.issue && e.verification !== "Verified"
-      ? { ...e, availability: "Partial", verification: "Extracted, not verified", reason: "received from the client — run Find & verify", fileId: f.id, fileName: f.name } : e);
-    await getDb().update(taxNotices).set({ data: { ...(n.data as any), evidence: ev }, updatedAt: new Date() }).where(eq(taxNotices.id, n.id));
+    if (!isSubmitted(n)) {
+      const ev = (((n.data as any).evidence ?? []) as any[]).map((e) => e.auto && e.doc === d.doc && e.issue === d.issue && e.verification !== "Verified"
+        ? { ...e, availability: "Partial", verification: "Extracted, not verified", reason: "received from the client — run Find & verify", fileId: f.id, fileName: f.name } : e);
+      await getDb().update(taxNotices).set({ data: { ...(n.data as any), evidence: ev }, updatedAt: new Date() }).where(eq(taxNotices.id, n.id));
+    }
     await addEvent(n.id, n.userId, "Client", `Client uploaded "${f.name}" for ${d.doc} (${d.issue})`);
     res.status(201).json({ ok: true, doc: d.doc, received: docs[b.index].received!.length });
   } catch (e) { next(e); }

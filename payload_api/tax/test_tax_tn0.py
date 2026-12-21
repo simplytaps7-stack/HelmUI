@@ -45,12 +45,14 @@ ok("import keeps original timeline (newest first)", s == 201 and [t["text"] for 
 
 draft = {"text": "Reply to notice under Section 142(1)...", "checks": [{"id": "din", "label": "Quotes DIN", "ok": True, "fix": ""}], "attempts": [{"n": 1, "at": "2026-12-21T10:00:00Z", "source": "Rule template", "failed": []}]}
 s, body = a("PATCH", f"/v1/tax/notices/{nid}", {"status": "Pending approval", "draft": draft, "event": "Draft matches all rules"}); n = (body or {}).get("notice", {})
-ok("patch draft + status + event", s == 200 and n.get("status") == "Pending approval" and n.get("draft") == draft and n["timeline"][0]["text"] == "Draft matches all rules", s)
+ok("patch draft + status + event (checks recomputed server-side)", s == 200 and n.get("status") == "Pending approval" and n["draft"]["text"] == draft["text"] and n["draft"]["checks"] != draft["checks"] and n["timeline"][0]["text"] == "Draft matches all rules", s)
 ok("patch keeps untouched data (issues)", n.get("issues") == base["issues"])
-s, body = a("PATCH", f"/v1/tax/notices/{nid}", {"status": "Approved", "approval": {"by": "Arjun CA", "at": "2026-12-21T11:00:00Z"}, "event": "Approved by Arjun CA"})
-ok("approve stores approval", s == 200 and body["notice"]["approval"]["by"] == "Arjun CA")
-s, body = a("PATCH", f"/v1/tax/notices/{nid}", {"approval": None, "status": "Needs consultant input", "event": "Draft edited after approval — approval withdrawn"})
-ok("approval cleared with null", s == 200 and "approval" not in body["notice"] and body["notice"]["status"] == "Needs consultant input")
+s, body = a("PATCH", f"/v1/tax/notices/{nid}", {"status": "Approved", "approval": {"by": "Arjun CA", "at": "2026-12-21T11:00:00Z"}})
+ok("approval cannot be set by PATCH (TN-5: /approve only)", s == 400, s)
+s, body = a("POST", f"/v1/tax/notices/{nid}/approve", {"exception": "Short test draft; approved for the persistence check"})
+ok("approve endpoint stores approval", s == 200 and body["notice"]["approval"]["by"] == "Arjun CA", s)
+s, body = a("PATCH", f"/v1/tax/notices/{nid}", {"draft": {"text": draft["text"] + " edited"}})
+ok("draft edit after approval clears it", s == 200 and body["notice"].get("approval") is None and body["notice"]["status"] == "Needs consultant input")
 s, body = a("PATCH", f"/v1/tax/notices/{nid}", {"status": "Closed forever"}); ok("unknown status -> 400", s == 400, s)
 s, body = a("PATCH", f"/v1/tax/notices/{nid}", {"ref": ref + "-imp"}); ok("patch to an existing ref -> 409", s == 409, s)
 
@@ -58,7 +60,7 @@ s, body = a("GET", f"/v1/tax/notices/{nid}"); ok("get by id", s == 200 and body[
 s, body = a("GET", "/v1/tax/notices"); ok("list has both of A's notices", s == 200 and {x["ref"] for x in body["notices"]} >= {ref, ref + "-imp"})
 s, body = b("GET", "/v1/tax/notices"); ok("other user sees none of A's notices", s == 200 and not any(x["ref"].startswith(ref) for x in body["notices"]))
 s, body = b("GET", f"/v1/tax/notices/{nid}"); ok("other user GET -> 404", s == 404, s)
-s, body = b("PATCH", f"/v1/tax/notices/{nid}", {"status": "Submitted"}); ok("other user PATCH -> 404", s == 404, s)
+s, body = b("PATCH", f"/v1/tax/notices/{nid}", {"status": "Drafting"}); ok("other user PATCH -> 404", s == 404, s)
 s, body = a("GET", f"/v1/tax/notices/{nid}"); ok("A's notice unchanged after B's attempt", body["notice"]["status"] == "Needs consultant input")
 s, body = b("POST", "/v1/tax/notices", base); ok("same ref allowed for a different user", s == 201, s)
 

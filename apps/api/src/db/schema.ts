@@ -1159,3 +1159,15 @@ export const taxDocRequests = pgTable("tax_doc_requests", {
   tokenIdx: uniqueIndex("tax_doc_requests_token_idx").on(table.tokenHash),
   noticeIdx: index("tax_doc_requests_notice_idx").on(table.noticeId, table.createdAt),
 }));
+
+// TN-5 / G4: firm members of a CA's account (one firm per email).
+export const taxFirmMembers = pgTable("tax_firm_members", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  ownerUserId: varchar("owner_user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  email: varchar("email", { length: 320 }).notNull(),
+  role: varchar("role", { length: 20 }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  emailIdx: uniqueIndex("tax_firm_members_email_idx").on(table.email),
+  ownerIdx: index("tax_firm_members_owner_idx").on(table.ownerUserId),
+}));
