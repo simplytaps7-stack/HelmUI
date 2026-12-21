@@ -1,4 +1,11 @@
-import "dotenv/config";
+import { config as loadDotenv } from "dotenv";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+// Read .env from the start folder, apps/api/.env and the repo-root .env, wherever the API is started from
+// (pnpm dev runs it inside apps/api, so a root .env was ignored). Earlier files and real env vars win.
+const configDir = fileURLToPath(new URL(".", import.meta.url)); // src/config or dist/config
+loadDotenv({ path: [resolve(process.cwd(), ".env"), resolve(configDir, "../../.env"), resolve(configDir, "../../../../.env")] });
 import { z } from "zod";
 
 const EnvSchema = z.object({

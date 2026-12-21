@@ -4,7 +4,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 API = os.path.join(ROOT, "apps", "api")
 TSX = os.path.join(API, "node_modules", ".bin", "tsx")
 ENV_TS = os.path.join(API, "src", "config", "env.ts").replace("\\", "/")
-BLANKS = {k: "" for k in ["PADDLEOCR_VL_TIMEOUT_MS", "PADDLEOCR_VL_MAX_PAGES", "PADDLEOCR_VL_MAX_CONCURRENCY", "PADDLEOCR_VL_ALLOW_SYNC", "PADDLEOCR_VL_ARTIFACT_TTL_MS", "AI_TIMEOUT_MS", "AI_MAX_RETRIES"]}
+BLANKS = {k: "" for k in ["PADDLEOCR_VL_TIMEOUT_MS", "PADDLEOCR_VL_MAX_PAGES", "PADDLEOCR_VL_MAX_CONCURRENCY", "PADDLEOCR_VL_ALLOW_SYNC", "PADDLEOCR_VL_ARTIFACT_TTL_MS", "AI_TIMEOUT_MS", "AI_MAX_RETRIES",
+    # The API also reads apps/api/.env and the root .env; a blank real env var wins over those files, so local keys stay out of the test.
+    "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "LLM_API_KEY", "OPENAI_API_KEY", "DATABASE_URL", "AUTH_COOKIE_SECURE", "PADDLEOCR_VL_ENABLED"]}
 SCRIPT = f"import('file://{ENV_TS}').then(m => console.log(JSON.stringify({{env: m.env, missing: m.missingConfig()}})))"
 passed = 0
 
@@ -30,10 +32,10 @@ r = run({**BLANKS, "GOOGLE_CLIENT_ID": "x", "GOOGLE_CLIENT_SECRET": "y", "LLM_AP
 keys = " ".join(m["key"] for m in json.loads(r.stdout.strip().splitlines()[-1])["missing"])
 check("configured keys are not reported", "GOOGLE_CLIENT_ID" not in keys and "LLM_API_KEY (" not in keys, keys)
 
-r = run({"NODE_ENV": "production", "APP_WEB_URL": "http://localhost:5173"})
+r = run({**BLANKS, "NODE_ENV": "production", "APP_WEB_URL": "http://localhost:5173"})
 check("secure cookie on plain http is flagged", "AUTH_COOKIE_SECURE" in r.stdout, r.stdout[-300:])
 
-r = run({"PADDLEOCR_VL_MAX_PAGES": "abc"})
+r = run({**BLANKS, "PADDLEOCR_VL_MAX_PAGES": "abc"})
 check("bad value fails with the key name and a fix hint", r.returncode != 0 and "PADDLEOCR_VL_MAX_PAGES" in r.stderr and "apps/api/.env" in r.stderr, r.stderr[-400:])
 
 print(f"\n{passed}/{passed} env config checks passed")
