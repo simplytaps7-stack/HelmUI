@@ -62,4 +62,10 @@ s, body = b("PATCH", f"/v1/tax/notices/{nid}", {"status": "Submitted"}); ok("oth
 s, body = a("GET", f"/v1/tax/notices/{nid}"); ok("A's notice unchanged after B's attempt", body["notice"]["status"] == "Needs consultant input")
 s, body = b("POST", "/v1/tax/notices", base); ok("same ref allowed for a different user", s == 201, s)
 
+# G3: workspace reset keeps tax cases and says so
+s, body = a("POST", "/v1/workspace/reset/preview", {"scope": "full"}); tax = [k for k in (body or {}).get("kept", []) if k["what"].startswith("Tax notice")]
+ok("reset preview lists tax cases as kept (count 2)", s == 200 and tax and tax[0]["count"] == 2, tax)
+s, body = a("POST", "/v1/workspace/reset", {"scope": "full", "confirm": "RESET"}); ok("full reset runs", s == 200, s)
+s, body = a("GET", "/v1/tax/notices"); ok("tax cases + timelines survive full reset", s == 200 and len(body["notices"]) == 2 and len(next(x for x in body["notices"] if x["id"] == nid)["timeline"]) == 4)
+
 print(f"\n{sum(results)}/{len(results)} PASS"); sys.exit(0 if all(results) else 1)
