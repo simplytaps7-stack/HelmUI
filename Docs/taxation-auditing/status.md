@@ -2,43 +2,41 @@
 
 **Updated:** 2026-12-21  
 **Branch:** `Domain-Plan-03-Taxation-Auditing-Workspace`  
-**Scope:** Taxation & auditing domain. Planning/status only (no code implementation in this doc).  
+**Scope:** Taxation & auditing domain (Notice Intelligence, Investigation & Response). Planning/status only (no code implementation in this doc).  
 **Rule:** Follow `Docs/implement.md` gates. No code/schema/migration/route/test/tracker updates for a step before step docs are prepared and the step is approved.
 
 ## 1. Reality snapshot
 
 | Track | % | Implemented (real) | Planned / missing |
 |---|---:|---|---|
-| Shared platform base (auth/chat/actions/audit/worker/AI runtime) | 78% | Core backend/web foundation exists on platform (see `Docs/implement.md`) | Domain wiring, RBAC hardening, observability/prod readiness |
-| Tax/audit workspace UI/docs base | 22% | Platform docs present; `tax_plan.md` added as canonical Tax Notice Response operational workflow (19-stage lifecycle, docs-by-stage, branches, 8 playbook templates, DoD, traceability rule) | Role-aware tax/audit UI wired to live APIs, end-to-end flows |
-| Tax/audit end-to-end execution | 5% | No dedicated tax/audit execution engine implemented | Client/case slices, approvals, evidence, analytics |
-| **Overall tax/audit domain goal** | **15%** | Base + planning docs | Implement domain slices with evidence/sign-off |
+| Shared platform base (frontend/backend/db/auth/chat/actions/audit/worker/AI runtime) | 78% | Core HelmUI frontend + backend foundation exists (see `Docs/implement.md`): auth, chat SSE/tool-calling, actions/approvals/audit, agent runtime, worker/jobs, files, mail/calendar, browser/computer sessions, notifications/activity, Hachi H1, Harness 2 foundation | Domain wiring for Notice & Response, RBAC hardening, observability/prod readiness |
+| Tax/audit workspace UI/docs base | 25% | Platform UI exists; no Notice & Response domain screens wired. Canonical domain spec added: `Docs/taxation-auditing/tax_plan.md` (full Notice Intelligence, Investigation & Response spec). Execution companion updated: `improvement_execution_plan.md`. | Notice & Response nav/screens/components wired to live APIs (dashboard, register, investigation workspace, evidence, recon, legal, draft, approval, submission, timeline) |
+| Tax/audit end-to-end execution | 0% | No dedicated notice-domain entities/routes/services/workflows implemented | Phase 1-6 delivery with evidence/sign-off |
+| **Overall tax/audit domain goal** | **15%** | Shared platform base + domain planning/spec docs | Implement domain slices with evidence/sign-off |
 
 ## 2. Implemented now (real)
-- Shared platform capabilities available to reuse: auth, chat SSE/tool-calling, actions/approvals/audit, agent runtime, worker/jobs, files, mail/calendar, browser/computer sessions, notifications/activity plumbing, Hachi H1 safety, Harness 2 governed self-improvement foundation.
-- Domain planning doc created: `Docs/taxation-auditing/tax_plan.md` (Tax Notice Response workflow). No domain code/schema/routes/migrations/tests implemented.
+- Shared platform capabilities available to reuse (no domain wiring): React HelmUI, API patterns, auth, chat SSE/tool-calling, approvals/audit, deterministic workflow engine primitives, files/document extraction pipeline, mail/calendar, browser/computer, notifications/activity, Hachi H1 safety, Harness 2 governed self-improvement foundation.
+- Domain planning/spec docs (this branch): `tax_plan.md` (canonical spec), `improvement_execution_plan.md` (execution companion), `status.md`.
+- Not implemented: notice-domain DB entities, notice APIs/services, notice UI screens, notice workflows/playbooks, evidence/reconciliation/legal/draft engines, submission tracking.
 
 ## 3. Planned to implement (execution backlog)
 
-Derived from `Docs/taxation-auditing/tax_plan.md` (notice-response module). Order/step docs require approval before implementation.
+Source: `Docs/taxation-auditing/tax_plan.md` (canonical). Order requires step docs + explicit approval before implementation.
 
-| Priority | Planned to implement | Status | Evidence required |
+| Phase | Planned to implement | Status | Evidence required |
 |---|---|---|---|
-| P0 | TAX-NR-0 Data model: client/taxpayer, notice case, notice metadata/extracted fields, issues/questions, issue-document requirements, evidence links, findings/reconciliations, legal notes, draft/versions, annexures, approvals, submissions/acknowledgements, audit refs (traceability chain per issue) | Planned | migration + API validation + tests + docs |
-| P0 | TAX-NR-1 Notice intake/registration (upload PDF/scan/email attachment) + original notice stored/linked to client case | Planned | file/case IDs + UI/API evidence |
-| P0 | TAX-NR-2 Notice understanding/extraction (dept/notice no/section/AY/DIN/dates/deadline/allegations/questions) + human verification state | Planned | extracted fields + verification audit |
-| P0 | TAX-NR-3 Classification + question decomposition (category/provision/response type/urgency/checklist; Issue 1..N) | Planned | issue records traceable to notice |
-| P0 | TAX-NR-4 Issue-wise document requirement + client document retrieval (available/missing evidence) | Planned | checklist + evidence links |
-| P0 | TAX-NR-5 Missing-document collection (client request draft/send via approved channel, uploads attach to case) | Planned | approval-gated send + case attachment evidence |
-| P1 | TAX-NR-6 Evidence investigation + financial reconciliation (figures/transactions/ITR-AIS-26AS-bank-ledger/invoice compare, discrepancies) | Planned | findings + working-paper records |
-| P1 | TAX-NR-7 Legal research note (law/rules/circulars/judgments, source/effective date/applicability) + CA verification gate when uncertain | Planned | issue-wise legal note + verification state |
-| P1 | TAX-NR-8 Response strategy + AI draft + annexure prep (point-by-point reply, evidence/legal refs, annexure index/page refs) | Planned | draft/version + annexure package |
-| P1 | TAX-NR-9 Validation + CA review/approval (unanswered/unsupported/inconsistent/missing/unverified checks; mandatory approval) | Planned | validation report + approval audit |
-| P1 | TAX-NR-10 Final document generation + portal submission record (DOCX/PDF/annexures, approved version preserved; submission ref/ack) | Planned | artifact IDs + submission/ack record |
-| P2 | TAX-NR-11 Post-submission monitoring + case closure/reopen (subsequent notices/queries/orders/hearings/deadlines; link related notices) | Planned | timeline + closure/reopen audit |
-| P2 | Playbook templates (8): 142(1), 143(1)(a), 143(2), 148A, 156, GST ASMT-10, GST DRC-01, GST ITC mismatch | Planned | runnable playbook defs + evidence |
-| P2 | Role-aware workspace UI + chat `/workflow` + live stepper/audit; deadline/escalation; settings/reset/retention | Planned | UI/API wiring + role checks |
-| P2 | Memory/self-improvement (governed) for tax context | Planned (platform pending/partial) | governed memory/evals + approval |
+| P1 Notice foundation | Dashboard/register/upload/client association/classification/deadline extraction/detail workspace; additive DB entities; activity events; critical-field verification + authenticity/duplicate checks | Planned | migration + API validation + tests + UI/API evidence |
+| P2 Issue extraction & investigation | Extract questions/issues; issue records; existing doc-library search; evidence mapping; missing-doc identification; investigation summary; pause for human input when missing | Planned | traceable issue records + evidence checklist + audit |
+| P3 Reconciliation & legal research | Financial reconciliation/transaction matching/issue findings; official legal-source retrieval; citation/period verification; research memorandum | Planned | recon records + verified legal refs + UI/API evidence |
+| P4 Response drafting | Point-wise AI draft; evidence refs; annexure index; DOCX/PDF/XLSX/CSV export; draft versions; automated completeness checks (block final-ready on unresolved material issues unless recorded override) | Planned | draft/version/artifact IDs + validation report |
+| P5 Approval & submission | Review interface; approval pause/resume; version lock; approval invalidation on post-approval edit; submission checklist/ack upload/status tracking/case closure | Planned | approval audit + submission/ack records |
+| P6 Advanced automation | Email attachment intake; client doc requests (WhatsApp/email draft, approval-gated send); reminders; guided browser-assisted submission; reusable validated notice workflows; multi-notice/assessment relations | Planned | gated side effects + workflow/run evidence |
+
+### Cross-cutting constraints (all phases)
+- Traceability: every issue traceable from original question -> required documents -> investigation findings -> legal analysis -> reply paragraph -> final annexure.
+- Reuse existing Helm clients/documents/users/tax records/workflow infrastructure; no duplicate stores/new orchestration framework.
+- External sends/submissions/filing/sign-off require explicit human approval/authorisation; guided manual submission first.
+- Untrusted notice/document content; verified/unverified/inferred/missing/conflicting evidence states; no invented legal citations.
 
 ## 4. Next execution (when approved)
-- Prepare step docs for **TAX-NR-0** (data model + traceability chain) aligned to `Docs/taxation-auditing/tax_plan.md`; get explicit approval before any code/schema/migration/route/test. Then TAX-NR-1 vertical slice (notice intake/registration). Track in `steps.md`/`test.md`/`book-api.md`/`approve.md` (domain-local or global as approved).
+- Prepare **Phase 1 / TAX-NR foundation** step docs (data model/entities + notice register/detail contract + traceability IDs) aligned to `tax_plan.md`; get explicit approval before any code/schema/migration/route/test. Then implement Phase 1 vertical slice. Track evidence in step/test/book/approve docs as applicable.
