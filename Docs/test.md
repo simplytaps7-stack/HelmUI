@@ -949,3 +949,7 @@ ode payload_api/docproc/test_workflow2_classification.mjs PASS. python payload_a
 - Same name and same steps = one card; saving the same workflow again adds no copy. Different steps or a schedule keep a playbook visible. No stored playbook is removed unless the user deletes it, and delete names the number of copies.
 - Setting a schedule now refreshes the cached playbook list.
 - `test_small_business_ui.mjs` 34/34; channels 27/27; shared fixes 12/12; step13, governance, harness2, core_c1, re_leads PASS; API/web typecheck and build PASS. Physical UI sign-off: pending user.
+
+## Domain 2 (Small Business) - CopilotKit removed (2026-12-22)
+- User asked to remove CopilotKit from Small Business. Removed the bubble, `/api/copilotkit`, its three packages, settings and docs. Main chat (`/v1/chat/runs`) does not use it. Older entries in Docs that mention it are history.
+- `test_small_business_ui.mjs` 34/34; channels 27/27; shared fixes 12/12; core_c1 25/25 (endpoint answers 404), governance, harness2, re_leads PASS; typecheck and build PASS. With an AI key set: no CopilotKit element or request. Physical UI sign-off: pending user.

@@ -121,7 +121,7 @@ Common vars: `--bg --surface --surface-2 --surface-3 --overlay --text --muted --
 | Icons | `lucide-react` | system icons |
 | Markdown | `markdown-it` | assistant messages |
 
-**Implementation:** React + Vite + TS; styles in `apps/web/src/styles.css` (tokenized, some inline styles remain); store-driven UI in `store.tsx`; optional CopilotKit layer.
+**Implementation:** React + Vite + TS; styles in `apps/web/src/styles.css` (tokenized, some inline styles remain); store-driven UI in `store.tsx`.
 
 ## 8. Gaps / redesign notes (keep in mind)
 - `Today` is legacy/redirected; decide whether to revive dashboard.

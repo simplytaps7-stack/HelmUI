@@ -13,9 +13,7 @@ COPY apps/mobile/package.json apps/mobile/package.json
 RUN pnpm install --frozen-lockfile --filter @helm/web...
 
 FROM base AS build
-ARG VITE_DISABLE_COPILOT=0
 ARG VITE_DESKTOP_URL=http://localhost:3000
-ENV VITE_DISABLE_COPILOT=$VITE_DISABLE_COPILOT
 ENV VITE_DESKTOP_URL=$VITE_DESKTOP_URL
 COPY --from=deps /repo/node_modules /repo/node_modules
 COPY --from=deps /repo/apps/web/node_modules /repo/apps/web/node_modules

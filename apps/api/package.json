@@ -13,7 +13,6 @@
     "worker:once": "tsx src/worker.ts --once"
   },
   "dependencies": {
-    "@copilotkit/runtime": "^1.54.1",
     "@huggingface/transformers": "4.3.2",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",

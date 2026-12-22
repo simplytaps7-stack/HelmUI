@@ -51,7 +51,6 @@ Resize listener updates state and html class. Touch detection: `ontouchstart` or
 ## Responsive rules
 - `@media (max-width: 900px)`: hide hero art; stats/two-col become single column; sheets bottom modal.
 - `@media (max-width: 520px)`: tighter padding 12px, message max-width 90%, cards smaller radius/padding 16px, page title 25px.
-- Copilot popup/button offset on non-desktop to avoid bottom nav: bottom `calc(160px + var(--safe-bottom))`.
 
 ## Safe areas / viewport
 - Uses `100dvh` for app/chat heights.

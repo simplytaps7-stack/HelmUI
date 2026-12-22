@@ -2,15 +2,9 @@
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import { pinoHttp } from "pino-http";
-import {
-  CopilotRuntime,
-  OpenAIAdapter,
-  copilotRuntimeNodeHttpEndpoint,
-} from "@copilotkit/runtime";
-import { env, aiConfig } from "./config/env.js";
+import { env } from "./config/env.js";
 import { logger } from "./lib/logger.js";
-import { optionalAuth, requireAuth } from "./middleware/auth.js";
-import { aiClient, assertAiBudget } from "./lib/ai.js";
+import { optionalAuth } from "./middleware/auth.js";
 import { errorHandler, notFound } from "./middleware/errors.js";
 import { requestId } from "./middleware/request-id.js";
 import { csrfProtection } from "./middleware/csrf.js";
@@ -117,32 +111,6 @@ export function createApp() {
   app.use("/v1/files", filesRouter);
   app.use("/internal/ocr", internalOcrRouter);
   app.use("/v1", hydrationRouter);
-
-  // Login required (it spends the AI key) and the same daily/turn caps as chat.
-  // shortcut: CopilotKit calls are budget-checked but their tokens are not written to ai_usage (the adapter streams without usage); count them if CopilotKit becomes a main path.
-  process.env.COPILOTKIT_TELEMETRY_DISABLED ??= "true"; // privacy: no usage data to CopilotKit unless the operator opts in
-  app.use("/api/copilotkit", requireAuth, async (req, res, next) => {
-    try { if (req.method !== "GET") await assertAiBudget({ userId: req.user!.id }); } catch (e) { return next(e); }
-    if (!aiConfig.apiKey) {
-      return res.status(503).json({
-        error: {
-          code: "openai_not_configured",
-          message: "LLM_API_KEY/OPENAI_API_KEY is not set. Add it to apps/api/.env to enable CopilotKit.",
-          retryable: false,
-        },
-      });
-    }
-
-    const serviceAdapter = new OpenAIAdapter({ openai: aiClient(), model: aiConfig.model }); // same timeout/retries as chat
-    const runtime = new CopilotRuntime();
-    const handler = copilotRuntimeNodeHttpEndpoint({
-      endpoint: "/api/copilotkit",
-      runtime,
-      serviceAdapter,
-    });
-    req.url = req.originalUrl; // the runtime matches its full endpoint path; Express strips the mount prefix
-    return handler(req, res);
-  });
 
   app.use(notFound);
   app.use(errorHandler);

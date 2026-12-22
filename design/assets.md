@@ -13,7 +13,6 @@
 | `react`, `react-dom` | UI framework |
 | `lucide-react` | Icon system |
 | `markdown-it` | Assistant markdown rendering |
-| `@copilotkit/react-core`, `@copilotkit/react-ui` | Optional assistant popup; styles imported in `CopilotLayer` |
 | `@fontsource-variable/plus-jakarta-sans` | Typography |
 
 ## Styling approach
@@ -48,4 +47,3 @@
 - Some placeholder/replica areas: browser live console preview, terminal tab, file preview, import PDF button behavior.
 - Mixed inline styles and global CSS classes; tokenization exists but component styling is not fully systematized.
 - Legacy Today screen exists but is not primary nav.
-- Copilot UI is optional and styled separately by CopilotKit defaults + theme variable mapping.

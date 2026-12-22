@@ -66,7 +66,7 @@
 | Pending/Busy | button disabled + label changes (`Creating…`, `Sending…`, `Approving…`), typing dots |
 | Awaiting review | violet/attention tint, ShieldCheck, review actions |
 | Success | success-soft/chip, result card/text |
-| Offline/runtime unavailable | Copilot layer only enabled when runtime reachable; AI line indicates demo/detecting/connected |
+| Offline/runtime unavailable | AI line indicates demo/detecting/connected |
 
 ## Responsive behavior summary
 - Desktop: persistent sidebar, no bottom nav, centered content max 860px.

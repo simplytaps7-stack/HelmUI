@@ -79,6 +79,5 @@ Animations: `rise`, `pop`, `slideup`, `fade`, `blink`, `bob`, `pulse`. `prefers-
 | `--sidebar-w` | 248px | desktop sidebar |
 | `--content-max` | 860px | main content max width |
 
-## Legacy/Copilot aliases
+## Legacy aliases
 - Legacy: `--canvas/--card/--blue/--blue-dark/--sky/--green/--lavender/--orange/--shadow` map to theme tokens.
-- CopilotKit: primary/background/secondary/separator/muted mapped to theme variables.
