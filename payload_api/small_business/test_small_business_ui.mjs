@@ -56,9 +56,15 @@ await step('workflow', async () => {
   const views = page.getByRole('button', { name: /^View workflow/ });
   await views.first().waitFor(); ok('12 workflows listed', (await views.count()) === 12);
   await views.first().click();
-  const [res] = await Promise.all([page.waitForResponse((r) => r.url().endsWith('/v1/playbooks') && r.request().method() === 'POST'), page.getByRole('button', { name: 'Save as playbook' }).click()]);
-  const { playbook } = await res.json();
-  ok('workflow saves as a playbook with an approval step', res.status() === 201 && playbook.latest?.steps?.filter((s) => s.kind === 'approval').length === 1);
+  const saved = () => page.evaluate(async () => (await (await fetch('/v1/playbooks', { credentials: 'include' })).json()).playbooks.filter((p) => p.name === 'Client onboarding'));
+  await page.getByRole('button', { name: 'Save as playbook' }).click();
+  await page.getByText('Repeat good work.').waitFor();
+  const before = await saved(); const playbook = before[0];
+  ok('workflow saves as a playbook with an approval step', playbook?.latest?.steps?.filter((s) => s.kind === 'approval').length === 1);
+  await page.locator('.proto-sidebar').getByRole('button', { name: /^AI workflows/ }).click();
+  await views.first().click(); await page.getByRole('button', { name: 'Save as playbook' }).click();
+  await page.getByText('Repeat good work.').waitFor();
+  ok('saving the same workflow again adds no copy', (await saved()).length === before.length);
   // The saved playbook must really run: tasks first, then stop at the approval gate.
   const status = await page.evaluate(async (id) => {
     const call = (u, method = 'GET', body) => fetch(u, { method, credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) }).then((r) => r.json());
@@ -67,6 +73,30 @@ await step('workflow', async () => {
     return run.status;
   }, playbook.id);
   ok('playbook run stops at human approval', status === 'waiting_approval', status);
+});
+
+await step('playbook copies', async () => {
+  // Copies made earlier (or by other ways of saving) are shown once; different steps or a schedule keep a playbook visible.
+  const name = `Copy check ${Date.now().toString(36)}`;
+  const call = (u, method = 'GET', body) => page.evaluate(async ([u, method, body]) => { const r = await fetch(u, { method, credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) }); return r.json(); }, [u, method, body]);
+  const make = (n, title) => call('/v1/playbooks', 'POST', { name: n, description: '', steps: [{ id: 's1', kind: 'api', title, inputs: { tool: 'list_goals', input: {} } }] });
+  const left = async () => (await call('/v1/playbooks')).playbooks.filter((p) => p.name.startsWith(name));
+  const cards = page.locator('.section-card').filter({ hasText: name }).filter({ has: page.getByRole('button', { name: 'View playbook' }) });
+  const open = async () => { await page.reload(); await page.locator('.proto-sidebar').getByRole('button', { name: 'Playbooks', exact: true }).click(); await cards.first().waitFor(); };
+  await make(name, 'A'); await make(name, 'A'); await make(`${name} (from run)`, 'A'); await make(name, 'B');
+  await open(); ok('identical playbooks show once, different steps stay', (await cards.count()) === 2, String(await cards.count()));
+  ok('copy ending is not shown when the original exists', (await cards.filter({ hasText: '(from run)' }).count()) === 0);
+  const [a1, a2] = (await left()).filter((p) => p.name === name && p.latest.steps[0].title === 'A');
+  for (const p of [a1, a2]) await call(`/v1/playbooks/${p.id}/schedule`, 'PUT', { everyMinutes: 10080 });
+  await open(); ok('scheduled copies are never hidden', (await cards.count()) === 3, String(await cards.count()));
+  for (const p of [a1, a2]) await call(`/v1/playbooks/${p.id}/schedule`, 'PUT', { everyMinutes: null });
+  await open(); let asked = ''; page.once('dialog', (d) => { asked = d.message(); d.accept(); });
+  // A was changed last (schedule), so it is listed first.
+  await cards.first().getByRole('button', { name: 'View playbook' }).click();
+  await page.locator('.list-row').filter({ hasText: name }).first().getByRole('button').click();
+  for (let i = 0; i < 20 && (await left()).length !== 1; i++) await page.waitForTimeout(250);
+  const rest = await left(); ok('delete warns about copies, removes them, keeps the different one', /2 identical copies/.test(asked) && rest.length === 1 && rest[0].latest.steps[0].title === 'B', `${asked} left=${rest.length}`);
+  for (const p of await left()) await call(`/v1/playbooks/${p.id}`, 'DELETE');
 });
 
 await step('tools', async () => {

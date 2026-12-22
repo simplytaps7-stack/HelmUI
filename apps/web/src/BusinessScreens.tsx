@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useStore } from './store';
 import { api } from './api';
 import { Btn, ErrorNotice, Sheet } from './ui';
-import { statusLabel } from './utils';
+import { playbookKey, statusLabel } from './utils';
 import type { Section } from './types';
 
 // Content follows Docs/small_business/small_business_professionals_workspace.md.
@@ -214,7 +214,11 @@ function WorkflowSheet({ w, onClose, onAsk }: { w: BizWorkflow; onClose: () => v
   const { navigate, notify } = useStore();
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   const save = async () => { setBusy(true); setError('');
-    try { await api.post('/v1/playbooks', workflowToPlaybook(w)); notify(`${w.name} saved to Playbooks.`); onClose(); navigate('workflow'); } catch (e: any) { setError(e?.message || 'Could not save the playbook'); setBusy(false); } };
+    try {
+      const draft = workflowToPlaybook(w); const { playbooks } = await api.get<any>('/v1/playbooks');
+      const exists = playbooks.some((p: any) => playbookKey(p.name, p.latest?.steps) === playbookKey(draft.name, draft.steps));
+      if (!exists) await api.post('/v1/playbooks', draft);
+      notify(exists ? `${w.name} is already in Playbooks.` : `${w.name} saved to Playbooks.`); onClose(); navigate('workflow'); } catch (e: any) { setError(e?.message || 'Could not save the playbook'); setBusy(false); } };
   return <Sheet title={w.name} subtitle={w.desc} onClose={onClose}>
     <StepList w={w} />
     <p className="muted" style={{ margin: '14px 0' }}>{w.approval === undefined ? 'This workflow stays inside your workspace.' : 'Nothing is sent outside your workspace until you approve it.'}</p>

@@ -944,3 +944,8 @@ ode payload_api/docproc/test_workflow2_classification.mjs PASS. python payload_a
 ## Domain 2 (Small Business) - API start on Windows (2026-12-22)
 - Cause: in Windows cmd, `A || B && C` skips C when A succeeds, so `pnpm dev` ran the migrations and never started the API. Fixed with brackets; migrations now read the same `.env` files as the API.
 - `pnpm dev` checked on Linux: database on = API ready through the web app; database off = clear error shown. Not run on a Windows machine.
+
+## Domain 2 (Small Business) - Playbooks shown once (2026-12-22)
+- Same name and same steps = one card; saving the same workflow again adds no copy. Different steps or a schedule keep a playbook visible. No stored playbook is removed unless the user deletes it, and delete names the number of copies.
+- Setting a schedule now refreshes the cached playbook list.
+- `test_small_business_ui.mjs` 34/34; channels 27/27; shared fixes 12/12; step13, governance, harness2, core_c1, re_leads PASS; API/web typecheck and build PASS. Physical UI sign-off: pending user.

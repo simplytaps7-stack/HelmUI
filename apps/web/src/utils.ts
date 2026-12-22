@@ -55,3 +55,18 @@ export function localDateTime(value: string, timeZone: string) {
 }
 export function clamp(n: number, min: number, max: number) { return Math.max(min, Math.min(max, n)); }
 
+// Playbooks: the same playbook is shown once. Same = same name (ignoring the "(auto draft)" / "(from run)" ending) and same steps.
+const sorted = (v: any): any => Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v;
+const COPY_ENDING = /( \((auto draft|from run)\))+$/i;
+export function playbookKey(name: string, steps: any[] = []) {
+  return JSON.stringify([name.trim().replace(COPY_ENDING, '').toLowerCase(), ...steps.map((s) => [s.kind, s.title, sorted(s.inputs || {}), s.dependsOn || [], !!s.requiresApproval, s.successCriteria || '', s.errorPolicy || 'fail'])]);
+}
+const keyOf = (p: any) => playbookKey(p.name, p.latest?.steps);
+/** Keeps the most useful copy. A scheduled copy is never hidden, because it runs on its own. */
+export function uniquePlaybooks<T>(list: T[]): T[] {
+  const rank = (p: any) => (p.metadata?.schedule ? 4 : 0) + (p.latest?.status === 'published' ? 2 : 0) + (COPY_ENDING.test(p.name) ? 0 : 1);
+  const best = new Map<string, any>();
+  for (const p of list as any[]) { const kept = best.get(keyOf(p)); if (!kept || rank(p) > rank(kept)) best.set(keyOf(p), p); }
+  return list.filter((p: any) => best.get(keyOf(p)) === p || p.metadata?.schedule);
+}
+export const playbookCopies = <T,>(all: T[], one: T): T[] => all.filter((p: any) => p !== one && p.id !== (one as any).id && keyOf(p) === keyOf(one) && !p.metadata?.schedule);

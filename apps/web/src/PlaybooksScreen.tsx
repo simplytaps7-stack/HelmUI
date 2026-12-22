@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import { playbookCopies, playbookKey, uniquePlaybooks } from './utils';
 import { Circle, GitBranch, Maximize2, Minimize2, Play, Plus, RefreshCw, Save, Square, Trash2, Upload, Video, Wand2 } from 'lucide-react';
 import { addEdge, Background, Controls, MiniMap, ReactFlow, useEdgesState, useNodesState, MarkerType } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
@@ -72,7 +73,8 @@ const statusLabel = (st:string) => st==='waiting_approval'?'approval required':(
 
 export default function PlaybooksScreen() {
   const { autoWorkflowRecording, setAutoWorkflowRecording } = useStore() as any;
-  const [items, setItems] = useState<PlaybookDto[]>([]);
+  const [allItems, setAllItems] = useState<PlaybookDto[]>([]);
+  const items = useMemo(() => uniquePlaybooks(allItems), [allItems]);
   const [name, setName] = useState(''); const [desc, setDesc] = useState('');
   const [steps, setSteps] = useState<PlaybookStepDto[]>([emptyStep(1)]);
   const [sel, setSel] = useState<PlaybookDto|null>(null);
@@ -178,7 +180,7 @@ export default function PlaybooksScreen() {
     return () => window.clearInterval(t);
   }, [replaying, replayItems.length]);
 
-  const load = async () => { try { const r = await api.get<{playbooks:PlaybookDto[]}>('/v1/playbooks'); setItems(r.playbooks||[]); } catch(e:any){ setErr(e?.message||'Failed to load playbooks'); } };
+  const load = async () => { try { const r = await api.get<{playbooks:PlaybookDto[]}>('/v1/playbooks'); setAllItems(r.playbooks||[]); } catch(e:any){ setErr(e?.message||'Failed to load playbooks'); } };
   const loadSessions = async () => {
     try {
       const [d,b] = await Promise.all([
@@ -334,7 +336,7 @@ export default function PlaybooksScreen() {
       return { id: String(n.id), kind, title, inputs, dependsOn: deps, successCriteria, errorPolicy, requiresApproval, evidence };
     }).filter((s:any)=>String(s.title||'').trim()).map((s:any,i:number)=>({ ...s, id:s.id||`step_${i+1}` }));
   };
-  const saveNew = async () => { if (!name.trim()) return; setBusy(true); setErr(''); try { const clean = cleanSteps(); await api.post('/v1/playbooks', { name:name.trim(), description:desc, steps:clean }); setName(''); setDesc(''); setSteps([emptyStep(1)]); setSel(null); await load(); } catch(e:any){ setErr(e?.message||'Save failed'); } finally { setBusy(false); } };
+  const saveNew = async () => { if (!name.trim()) return; setBusy(true); setErr(''); try { const clean = cleanSteps(); if (allItems.some(p => playbookKey(p.name, p.latest?.steps) === playbookKey(name, clean))) throw new Error(`You already have this playbook: ${name.trim()}`); await api.post('/v1/playbooks', { name:name.trim(), description:desc, steps:clean }); setName(''); setDesc(''); setSteps([emptyStep(1)]); setSel(null); await load(); } catch(e:any){ setErr(e?.message||'Save failed'); } finally { setBusy(false); } };
   const saveVersion = async () => { if (!sel || !name.trim()) return; setBusy(true); setErr(''); try { const clean = cleanSteps(); if (!clean.length) throw new Error('Add at least one step title'); await api.patch(`/v1/playbooks/${sel.id}`, { name:name.trim(), description:desc }); await api.post(`/v1/playbooks/${sel.id}/versions`, { name:name.trim(), description:desc, steps:clean }); await load(); await pick(sel); } catch(e:any){ setErr(e?.message||'Save failed'); } finally { setBusy(false); } };
 
   const saveGraphAsDraft = async () => {
@@ -386,7 +388,7 @@ export default function PlaybooksScreen() {
     } catch(e:any) { setErr(e?.message||'Save run as playbook failed'); }
     finally { setBusy(false); }
   };
-  const remove = async (id:string) => { if (!window.confirm('Delete playbook?')) return; setBusy(true); setErr(''); try { await api.delete(`/v1/playbooks/${id}`); if (sel?.id===id) { setSel(null); setName(''); setDesc(''); setSteps([emptyStep(1)]); setRuns([]); setActiveRun(null); setRunEvents([]); try { esRef.current?.close(); } catch {} } await load(); } catch(e:any){ setErr(e?.message||'Delete failed'); } finally { setBusy(false); } };
+  const remove = async (id:string) => { const one = allItems.find(p => p.id===id); const copies = one ? playbookCopies(allItems, one) : []; if (!window.confirm(copies.length ? `Delete this playbook and its ${copies.length} identical ${copies.length===1?'copy':'copies'}, with their run history?` : 'Delete playbook?')) return; setBusy(true); setErr(''); try { for (const c of copies) await api.delete(`/v1/playbooks/${c.id}`); await api.delete(`/v1/playbooks/${id}`); if (sel?.id===id) { setSel(null); setName(''); setDesc(''); setSteps([emptyStep(1)]); setRuns([]); setActiveRun(null); setRunEvents([]); try { esRef.current?.close(); } catch {} } await load(); } catch(e:any){ setErr(e?.message||'Delete failed'); } finally { setBusy(false); } };
 
   const setStep = (i:number, patch:Partial<PlaybookStepDto>) => {
     setSteps(ss => ss.map((s,idx)=> idx===i ? { ...s, ...patch } : s));
