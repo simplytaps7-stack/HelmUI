@@ -111,6 +111,17 @@ export async function createDevSession(input?: { email?: string; name?: string }
   return { token, expiresAt, user };
 }
 
+export async function createDemoSession(role: "agent" | "broker"): Promise<{ token: string; expiresAt: Date; user: { id: string; email: string; name: string; workspaceRole: "agent" | "broker" } }> {
+  const demo = role === "broker"
+    ? { id: "usr_demo_broker", email: "demo-broker@helm.demo", name: "Demo Broker (Judge)" }
+    : { id: "usr_demo_agent", email: "demo-agent@helm.demo", name: "Demo Agent (Judge)" };
+  await ensureUserShell(demo);
+  await getDb().insert(userPreferences).values({ userId: demo.id, theme: "sand", workspaceRole: role })
+    .onConflictDoUpdate({ target: userPreferences.userId, set: { workspaceRole: role, updatedAt: new Date() } });
+  const { token, expiresAt } = await createSessionForUser(demo.id);
+  return { token, expiresAt, user: { ...demo, workspaceRole: role } };
+}
+
 export async function getSessionUserByToken(token: string) {
   const tokenHash = hashSessionToken(token);
   const now = new Date();

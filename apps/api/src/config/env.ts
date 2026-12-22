@@ -93,6 +93,7 @@ const EnvSchema = z.object({
   AUTH_COOKIE_NAME: z.string().default("helm_session"),
   AUTH_COOKIE_SECURE: z.string().optional(),
   ALLOW_DEV_SESSION: z.enum(["true","false"]).optional(),
+  ALLOW_DEMO_LOGIN: z.enum(["true","false"]).optional(),
   CSRF_ENFORCE: z.enum(["true","false"]).optional(),
   PADDLEOCR_VL_ENABLED: z.enum(["true","false"]).optional(),
   PADDLEOCR_VL_URL: z.string().optional(),

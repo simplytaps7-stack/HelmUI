@@ -3,7 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { env } from "../config/env.js";
 import { consumeOAuthState, createOAuthState, upsertGoogleUser } from "../db/auth.js";
-import { createDevSession, createSessionForUser, deleteSessionByToken, ensureUserShell, SESSION_COOKIE_NAME } from "../db/bootstrap.js";
+import { createDemoSession, createDevSession, createSessionForUser, deleteSessionByToken, ensureUserShell, SESSION_COOKIE_NAME } from "../db/bootstrap.js";
 import { AppError } from "../middleware/errors.js";
 import { logger } from "../lib/logger.js";
 import { getSessionToken, requireAuth } from "../middleware/auth.js";
@@ -13,7 +13,12 @@ export const authRouter = Router();
 const devSessionSchema = z.object({
   email: z.string().email().optional(),
   name: z.string().trim().min(1).max(200).optional(),
+  role: z.enum(["agent", "broker"]).optional(),
 }).strict().optional();
+
+const demoSessionSchema = z.object({
+  role: z.enum(["agent", "broker"]),
+}).strict();
 
 function cookieSecure() {
   if (typeof env.AUTH_COOKIE_SECURE === "string") return env.AUTH_COOKIE_SECURE === "true";
@@ -169,6 +174,26 @@ function devSessionEnabled() {
   if (env.ALLOW_DEV_SESSION === "false") return false;
   return env.NODE_ENV === "development" || env.NODE_ENV === "test";
 }
+
+function demoLoginEnabled() {
+  if (env.ALLOW_DEMO_LOGIN === "true") return true;
+  if (env.ALLOW_DEMO_LOGIN === "false") return false;
+  return env.NODE_ENV !== "production"; // on by default outside production; set ALLOW_DEMO_LOGIN=true to allow in prod
+}
+
+authRouter.post("/demo-session", (req, res, next) => {
+  if (!demoLoginEnabled()) {
+    return next(new AppError({ code: "not_found", message: "Route not found", status: 404, retryable: false }));
+  }
+  const parsed = demoSessionSchema.safeParse(req.body ?? {});
+  if (!parsed.success) return next(parsed.error);
+  createDemoSession(parsed.data.role)
+    .then(({ token, expiresAt, user }) => {
+      res.cookie(SESSION_COOKIE_NAME, token, cookieOptions(expiresAt));
+      res.json({ ok: true, expiresAt: expiresAt.toISOString(), user });
+    })
+    .catch(next);
+});
 
 authRouter.post("/dev-session", (req, res, next) => {
   if (!devSessionEnabled()) {
