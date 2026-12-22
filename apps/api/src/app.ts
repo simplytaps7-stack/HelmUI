@@ -144,6 +144,7 @@ export function createApp() {
       runtime,
       serviceAdapter,
     });
+    req.url = req.originalUrl; // express strips the /api/copilotkit mount path; the runtime matches on the full path
     return handler(req, res);
   });
 
