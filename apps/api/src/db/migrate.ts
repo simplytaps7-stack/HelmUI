@@ -1,4 +1,4 @@
-﻿import "dotenv/config";
+﻿import { env } from "../config/env.js"; // same .env lookup as the API, so both use one database
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
@@ -9,7 +9,7 @@ const { Pool } = pg;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 async function main() {
-  const databaseUrl = process.env.DATABASE_URL;
+  const databaseUrl = env.DATABASE_URL;
   if (!databaseUrl) {
     console.warn("DATABASE_URL not set; skipping migrations");
     return;

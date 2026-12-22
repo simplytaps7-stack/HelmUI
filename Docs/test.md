@@ -940,3 +940,7 @@ ode payload_api/docproc/test_workflow2_classification.mjs PASS. python payload_a
 - UI smoke `test_small_business_ui.mjs`: all PASS, including preparing a client message up to the approval. API and web typecheck and build PASS. Migration 0029 applied.
 - Regressions PASS: re_leads, governance, harness2, workflows_h2, core_c1, step7, 8, 11, 12, 14, shared fixes. step3 needs Docker (one check).
 - Not tested: real WhatsApp, Twilio, Telegram, HubSpot accounts. Physical UI sign-off: pending user.
+
+## Domain 2 (Small Business) - API start on Windows (2026-12-22)
+- Cause: in Windows cmd, `A || B && C` skips C when A succeeds, so `pnpm dev` ran the migrations and never started the API. Fixed with brackets; migrations now read the same `.env` files as the API.
+- `pnpm dev` checked on Linux: database on = API ready through the web app; database off = clear error shown. Not run on a Windows machine.
