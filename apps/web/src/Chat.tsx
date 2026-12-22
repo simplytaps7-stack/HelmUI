@@ -67,7 +67,8 @@ function BrowserCardInline({ browserId }: { browserId: string }) {
     if (desktop || live === 'fallback' || !imgRef.current.src.startsWith('data:image/jpeg;base64,')) imgRef.current.src = shotUrl;
   }, [shotUrl, desktop, live]);
   if (!b) return null;
-  const liveDesktop = desktop && (showDesktopLive || controlling);
+  // The desktop allows one live viewer: never embed a second one inside the desktop window, and never mount a hidden one.
+  const liveDesktop = desktop && (showDesktopLive || controlling) && new URLSearchParams(window.location.search).get('view') !== 'desktop';
   const viewSrc = shotUrl;
   async function sendBrowserInput(body: Record<string, unknown>) {
     if (!b || desktop) return;
@@ -93,7 +94,7 @@ function BrowserCardInline({ browserId }: { browserId: string }) {
         <span className="chip">{desktop ? b.status : (live === 'live' ? 'live' : b.status)}</span>
       </div>
       <div style={{ background:'#111', borderRadius: 10, overflow:'hidden', border:'1px solid var(--line)', position:'relative', maxWidth: 520 }}>
-        {desktop && <div style={{ width: '100%', aspectRatio: '16 / 9', minHeight: 220, maxHeight: 320, background: 'var(--bg)', display: liveDesktop ? 'block' : 'none' }}><DesktopConsole minimal compact /></div>}
+        {liveDesktop && <div style={{ width: '100%', aspectRatio: '16 / 9', minHeight: 220, maxHeight: 320, background: 'var(--bg)' }}><DesktopConsole minimal compact /></div>}
         <img ref={imgRef} src={viewSrc} alt={desktop ? 'Desktop preview' : 'Live browser preview'} style={{width:'100%', display: liveDesktop ? 'none' : 'block', minHeight:120, maxHeight:220, objectFit:'cover', background:'#111', cursor: controlling ? 'pointer' : 'default'}} draggable={false}
               onClick={async (e) => { if (desktop || !controlling) return; const p = mapPoint(e); if (p) await sendBrowserInput({ type: 'click', x: p.x, y: p.y }); }}
               onWheel={async (e) => { if (desktop || !controlling) return; await sendBrowserInput({ type: 'scroll', deltaY: Math.round(e.deltaY) }); }}

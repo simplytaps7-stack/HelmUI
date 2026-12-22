@@ -65,7 +65,7 @@ Invoke-RestMethod http://localhost:8787/v1/ready
 ```
 
 Open web app: `http://localhost:5173`  
-Live Desktop (optional): `http://localhost:3000`
+Live Desktop (optional): `http://localhost:3000/desktop/` (also inside the app at `http://localhost:5173/?view=desktop`)
 
 ### 4. Logs / stop
 
@@ -133,7 +133,7 @@ pnpm dev:api                        # API on http://localhost:8787
 pnpm dev:web                        # web on http://localhost:5173
 ```
 
-**Optional KDE desktop** (agent-desktop v1.4.0 is installed in the image): `docker compose build desktop && docker compose up -d desktop`, then open http://localhost:3000.
+**Optional KDE desktop** (agent-desktop v1.4.0 is installed in the image): `docker compose build desktop && docker compose up -d desktop`, then open http://localhost:3000/desktop/.
 
 **Check it works:** `python3 payload_api/governance/test_governance.py --base-url http://localhost:8787` should print `SUMMARY 10/10 PASS`; `python3 payload_api/hachi_h1/test_hachi_h1.py --base-url http://localhost:8787` should print `12/12 passed`.
 

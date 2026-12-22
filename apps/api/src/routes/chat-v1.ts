@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, notInArray } from "drizzle-orm";
 import { resolveOwnedThread } from "../lib/thread-access.js";
 import { z } from "zod";
 import { requireAuth } from "../middleware/auth.js";
@@ -281,7 +281,11 @@ async function executeUiTool(name: string, args: any, ctx: { userId: string; thr
     await getDb().insert(browserSessionEvents).values({ id: newId("bse"), sessionId, userId: ctx.userId, kind: "input", title: "Desktop action", detail: type, metadata: { action: body, ok: r.ok, status: r.status }, createdAt: new Date() });
     await getDb().update(browserSessions).set({ status: r.ok ? "active" : "error", updatedAt: new Date(), lastError: r.ok ? null : ((r.body as any)?.error || { code: "desktop_action_failed", message: "Desktop action failed", retryable: true }) }).where(eq(browserSessions.id, sessionId));
     if (!r.ok) return { cards, result: { ok:false, sessionId, type, error: (r.body as any)?.error || r.body, fallback: "Use KDE primitive action (click/type/key/bash) if agent_desktop semantic action failed." } };
-    return { cards, result: { ok:true, sessionId, type, result: r.body } };
+    // Screenshots are base64 PNGs (~100k+ chars): sending them as text blows the token cap and the model cannot see them anyway.
+    const out = r.body && typeof r.body === "object" ? Object.fromEntries(Object.entries(r.body as any).map(([k, v]) => typeof v === "string" && v.length > 4000 ? [k, `[${k} omitted: ${v.length} chars; the user sees the live desktop. Use observe, windows or agent_desktop snapshot to read the screen.]`] : [k, v])) : r.body;
+    const outJson = JSON.stringify(out ?? null);
+    // shortcut: long results (accessibility snapshots) are cut to 6k chars to stay under the per-turn token cap; upgrade to ref-aware trimming if the AI misses elements.
+    return { cards, result: { ok:true, sessionId, type, result: outJson.length > 6000 ? `${outJson.slice(0, 6000)} …[truncated ${outJson.length - 6000} chars]` : out } };
   }
   else if (name === "desktop_workflow") {
     const sessionId = String(args.sessionId || "").trim();
@@ -729,8 +733,15 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
     const agentName = String(identity?.name || "Helm").trim() || "Helm";
     const agentTone = String((identity as any)?.tone || "warm").trim() || "warm";
     const agentPov = String((identity as any)?.pov || "").trim();
+    const liveMode = body.computeMode === "desktop" ? "desktop" : "browser";
+    // The model can only act on a session it knows the id of; give it the newest live one for the chosen mode.
+    const [liveSession] = await getDb().select({ id: browserSessions.id }).from(browserSessions)
+      .where(and(eq(browserSessions.userId, userId), eq(browserSessions.mode, liveMode), notInArray(browserSessions.status, ["closed", "error"])))
+      .orderBy(desc(browserSessions.updatedAt)).limit(1);
     const systemPrompt = [
       `You are ${agentName}, the user's personal AI assistant in Helm.`,
+      liveSession ? `Open ${liveMode} session: ${liveSession.id}. Use this sessionId for ${liveMode === "desktop" ? "desktop_action/desktop_workflow" : "browser_action"} (for desktop: observe or screenshot first, then act, then verify).` : "",
+      "Only say a task is done after a tool result confirms it; if you did not run a tool or it failed, say so plainly.",
       `Tone: ${agentTone}.`,
       agentPov ? `Point of view / personality instructions: ${agentPov}` : "",
       "Use tools when they match the request. Step 11 real task tools (execute directly when asked): create_goal, list_goals, list_tasks, read_email, search_email, draft_email, remember, open_screen. propose_event creates an approval-gated calendar action (no direct calendar mutation) and you must say approval is required. track_website is not implemented. For UI cards use show_* tools. For browser/desktop requests call open_browser_session. For Playwright browser sessions (brs_*) use browser_action to navigate/click/type/key/scroll/wait/select/read/screenshot in sequence. For desktop control use desktop_action/desktop_workflow. For sensitive/external actions also use create_approval_action when appropriate; never claim external side effects are done without approval flow. Keep text concise and report actual tool results.",
@@ -757,16 +768,20 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
     const computeMode = (body.computeMode === "desktop" ? "desktop" : "browser") as "browser" | "desktop";
     // full declared above
     let hadToolCalls = false;
-    for (let round = 0; round < 5; round++) {
+    let computerFocus = false; // after the first desktop/browser step, only send those tools: the full toolbox is ~9k tokens per round
+    const computerTools = uiToolDefs.filter((t: any) => ["desktop_action", "desktop_workflow", "browser_action", "create_approval_action"].includes(t.function?.name));
+    for (let round = 0; round < 8; round++) { // desktop tasks need look -> act -> verify rounds
       let completion: any;
       try {
-        completion = await aiComplete({ messages, tools: uiToolDefs, tool_choice: "auto" }, { userId, threadId: body.threadId, purpose: "chat", signal: controller.signal, turn });
+        completion = await aiComplete({ messages, tools: computerFocus ? computerTools : uiToolDefs, tool_choice: "auto" }, { userId, threadId: body.threadId, purpose: "chat", signal: controller.signal, turn });
       } catch (e: any) {
         if (e instanceof AppError && (e.code === "budget_exceeded" || e.code === "ai_unavailable")) { full = `I had to stop: ${e.message}`; await persistMessageState(full); if (wantsStream) emit("message.delta", { runId, assistantMessageId, delta: full }); break; }
         throw e;
       }
       const msg: any = completion.choices[0]?.message || {};
       if (msg.tool_calls?.length) {
+        hadToolCalls = true; // tool replies must never be served from the response cache
+        if (msg.tool_calls.some((tc: any) => /^(desktop_|browser_action)/.test(tc.function?.name || ""))) computerFocus = true;
         messages.push(msg);
         for (const tc of msg.tool_calls) {
           let args: any = {};
@@ -785,7 +800,15 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       if (full) { await persistMessageState(full); if (wantsStream) emit("message.delta", { runId, assistantMessageId, delta: full }); }
       break;
     }
-    const finalText = full || (cards.length ? "Rendered interactive UI." : "Done.");
+    if (!full && hadToolCalls) {
+      // Out of rounds with only tool calls: ask once more, without tools, for an honest summary of what happened.
+      try {
+        const sum: any = await aiComplete({ messages: [...messages, { role: "user", content: "Stop using tools. In 1-3 sentences, say what you actually did and what is still not done, based only on the tool results above." }], tools: computerFocus ? computerTools : uiToolDefs, tool_choice: "none" }, { userId, threadId: body.threadId, purpose: "chat", signal: controller.signal, turn });
+        full = String(sum.choices[0]?.message?.content || "");
+      } catch { /* fall through to the plain notice */ }
+      if (full) { await persistMessageState(full); if (wantsStream) emit("message.delta", { runId, assistantMessageId, delta: full }); }
+    }
+    const finalText = full || (cards.length ? "Rendered interactive UI." : hadToolCalls ? "I ran some steps but could not confirm the result. Please check and try again." : "No reply came back, so nothing is confirmed. Please try again.");
     await finalize("succeeded", finalText);
     if (!hadToolCalls && cards.length === 0) chatResponseCacheSet(cacheKey, { text: finalText, cards: [] }, 120_000);
     if (wantsStream) {
