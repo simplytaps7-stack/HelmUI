@@ -252,7 +252,7 @@ reLeadsRouter.post("/outreach", requireAuth, async (req, res, next) => {
 });
 
 // Workflow catalog "Save as playbook": installs the A/B catalog playbooks once (idempotent, no copies).
-reLeadsRouter.post("/workflows/install", requireAuth, validateBody(z.object({ code: z.string().regex(/^[AB]\d{1,2}$/) }).strict()), async (req, res, next) => {
+reLeadsRouter.post("/workflows/install", requireAuth, validateBody(z.object({ code: z.string().regex(/^[ABN]\d{1,2}$/) }).strict()), async (req, res, next) => {
   try {
     const savedCodes = async () => new Set((await getDb().select({ code: sql<string>`${playbooks.metadata}->>'leadCatalogCode'` }).from(playbooks)
       .where(and(eq(playbooks.userId, req.user!.id), sql`${playbooks.metadata}->>'leadCatalogCode' is not null`))).map((r) => r.code));

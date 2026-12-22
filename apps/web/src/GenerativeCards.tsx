@@ -165,18 +165,30 @@ function WorkflowRunCard({ runId, title }: { runId: string; title: string }) {
 
 // Ask step: show the exact draft and let the owner approve or decline before anything reaches the client.
 function AskApproval({ steps, reload }: { steps: any[]; reload: () => void }) {
-  const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [value, setValue] = useState('');
   const waiting = steps.find((s:any)=>s.status==='waiting_approval');
   const actionId = waiting?.actionId || waiting?.output?.approvalActionId;
   if (!waiting || !actionId) return null;
   const draft = steps.find((s:any)=>s.id==='prepare')?.output?.output;
   const decide = async (d: 'approve'|'deny') => { setBusy(true); setErr(''); try { await api.post(`/v1/actions/${actionId}/${d}`, { idempotencyKey: `ask:${actionId}:${d}` }); reload(); } catch (e:any) { setErr(e?.message || 'Could not record your decision. Try again.'); } finally { setBusy(false); } };
+  // Case workflows (N1-N36): show the last drafted message; a "[you]" step takes the official number instead of a plain approve.
+  const at = steps.indexOf(waiting); const caseDraft = steps.slice(0, at).reverse().map((s:any)=>s.output?.output).find((o:any)=>o?.body && o?.to);
+  const portal = String(waiting.title||'').startsWith('[you] ');
+  const submit = async () => { setBusy(true); setErr(''); try { await api.post(`/v1/re/ops/portal/${actionId}`, { value: value.trim() }); setValue(''); reload(); } catch (e:any) { setErr(e?.message || 'Could not save. Try again.'); } finally { setBusy(false); } };
+  if (portal) return <div data-testid="portal-step" role="group" aria-label="Your step on the official portal" style={{border:'1px solid #c9b6d3',background:'#faf6fc',borderRadius:10,padding:10,display:'flex',flexDirection:'column',gap:6}}>
+    <b style={{fontSize:13}}>Your step: {String(waiting.title).slice(6)}</b>
+    <div className="small muted">Helm cannot do this step on the government portal for you. Do it there, then enter the number or date here and the workflow continues.</div>
+    <input className="search" aria-label="Number or date from the portal" placeholder="e.g. reference number" value={value} onChange={e=>setValue(e.target.value)} onKeyDown={e=>{ if (e.key==='Enter' && value.trim() && !busy) void submit(); }} />
+    {err && <div className="small" role="alert" style={{color:'var(--danger, #c33)'}}>{err}</div>}
+    <div className="row" style={{gap:8}}><Btn small primary disabled={busy || !value.trim()} onClick={()=>void submit()}>Save and continue</Btn><Btn small danger disabled={busy} onClick={()=>void decide('deny')}>Stop workflow</Btn></div>
+  </div>;
   return <div data-testid="ask-approval" role="group" aria-label="Approval needed" style={{border:'1px solid #e5c58a',background:'#fffaf0',borderRadius:10,padding:10,display:'flex',flexDirection:'column',gap:6}}>
-    <b style={{fontSize:13}}>Your approval is needed before Helm messages the client</b>
+    <b style={{fontSize:13}}>{draft || caseDraft ? 'Your approval is needed before Helm messages the client' : `Your approval is needed: ${String(waiting.title||'').replace(/^Approve: /,'')}`}</b>
+    {!draft && caseDraft && <div className="small"><span className="muted">To {String(caseDraft.to).startsWith('lead:') ? 'the client' : String(caseDraft.to).replace(/^email:/,'')}{caseDraft.queued>1?` · ${caseDraft.queued} messages queued`:''}</span><pre style={{whiteSpace:'pre-wrap',font:'inherit',margin:'6px 0 0',background:'#fff',border:'1px solid var(--line, #eee)',borderRadius:8,padding:8}}>{caseDraft.subject}{'\n\n'}{caseDraft.body}</pre></div>}
     {draft && <div className="small"><span className="muted">To {draft.lead} via {draft.channel}{draft.to ? ` (${draft.to})` : ''}</span><pre style={{whiteSpace:'pre-wrap',font:'inherit',margin:'6px 0 0',background:'#fff',border:'1px solid var(--line, #eee)',borderRadius:8,padding:8}}>{draft.preview}</pre></div>}
     <div className="small muted">Approve: Helm runs the automatic safety checks (consent, quiet hours, frequency) and sends. Decline: nothing is sent.</div>
     {err && <div className="small" role="alert" style={{color:'var(--danger, #c33)'}}>{err}</div>}
-    <div className="row" style={{gap:8}}><Btn small primary disabled={busy} onClick={()=>void decide('approve')}>Approve and send</Btn><Btn small danger disabled={busy} onClick={()=>void decide('deny')}>Decline</Btn></div>
+    <div className="row" style={{gap:8}}><Btn small primary disabled={busy} onClick={()=>void decide('approve')}>{draft || caseDraft ? 'Approve and send' : 'Approve'}</Btn><Btn small danger disabled={busy} onClick={()=>void decide('deny')}>Decline</Btn></div>
   </div>;
 }
 

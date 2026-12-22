@@ -502,11 +502,11 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
     const tryPlaybookFastPath = async (): Promise<{ handled: boolean; text?: string; done?: boolean }> => {
       const raw = body.prompt.trim();
       const m = raw.match(/^(?:run|execute|playbook|run playbook|execute playbook|\/?workflow)\s*[:\-]?\s+(.+)$/i);
-      // Lead catalog codes (A1..A14, B1..B15): "run A1 ...", "/workflow A1 ..." -> install catalog playbooks on first use, match by code.
-      const leadCode = m ? m[1].trim().match(/^([ab]\d{1,2})\b/i)?.[1]?.toUpperCase() : undefined;
+      // Catalog codes (A1..A14, B1..B15, N1..N36): "run A1 ...", "/workflow A1 ..." -> install catalog playbooks on first use, match by code.
+      const leadCode = m ? m[1].trim().match(/^([abn]\d{1,2})\b/i)?.[1]?.toUpperCase() : undefined;
       if (leadCode) { const { ensureLeadPlaybooks } = await import("../lib/re-lead-tools.js"); await ensureLeadPlaybooks(userId); }
       const nameQuery = (m ? m[1] : raw).trim().replace(/^["']|["']$/g, "");
-      if (!nameQuery || nameQuery.length > 160) return { handled: false };
+      if (!nameQuery || (nameQuery.length > 160 && !leadCode)) return { handled: false }; // catalog runs may carry case facts
       // only fast-path explicit run commands or exact-ish name matches
       if (!m && /\s/.test(nameQuery) && nameQuery.split(/\s+/).length > 8) return { handled: false };
       const cacheKey = playbookCacheKey(userId);

@@ -1078,6 +1078,25 @@ export const reDeals = pgTable("re_deals", {
   stageIdx: index("re_deals_stage_idx").on(table.userId, table.stage),
 }));
 
+// One row per workflow case (listing, sale, tenancy, maintenance, campaign, ...): Docs/real estate/workflows_plan.md N1-N36.
+export const reRecords = pgTable("re_records", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  kind: varchar("kind", { length: 40 }).notNull(),
+  title: varchar("title", { length: 300 }).notNull(),
+  status: varchar("status", { length: 40 }).notNull().default("open"),
+  leadId: varchar("lead_id", { length: 64 }).references(() => reLeads.id, { onDelete: "set null" }),
+  propertyId: varchar("property_id", { length: 64 }).references(() => reProperties.id, { onDelete: "set null" }),
+  dealId: varchar("deal_id", { length: 64 }).references(() => reDeals.id, { onDelete: "set null" }),
+  data: jsonb("data").$type<Record<string, any>>().notNull().default({}),
+  dueAt: timestamp("due_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  userKindIdx: index("re_records_user_kind_idx").on(table.userId, table.kind, table.status),
+  userDueIdx: index("re_records_user_due_idx").on(table.userId, table.dueAt),
+}));
+
 export const reTeamMembers = pgTable("re_team_members", {
   id: varchar("id", { length: 64 }).primaryKey(),
   userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),

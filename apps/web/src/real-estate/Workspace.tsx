@@ -188,7 +188,9 @@ export default function Workspace() {
   const [activity,setActivity]=useState<any[]>([]);
   const [workflows,setWorkflows]=useState<any[]>([]);
   const [wfGroup,setWfGroup]=useState('All'); const [wfOpen,setWfOpen]=useState<Wf|null>(null); const [wfInput,setWfInput]=useState(''); const [wfSaving,setWfSaving]=useState(false);
-  const wfList = useMemo(()=>RE_WORKFLOWS.filter(w=>w.role==='both'||w.role===(broker?'broker':'agent')),[broker]);
+  const [opsCat,setOpsCat]=useState<Record<string,string[]>>({}); const [cases,setCases]=useState<any[]>([]);
+  // N1-N36 run on the server: its playbook step titles replace the planned text, so the sheet shows exactly what runs.
+  const wfList = useMemo(()=>RE_WORKFLOWS.filter(w=>w.role==='both'||w.role===(broker?'broker':'agent')).map(w=>opsCat[w.code] ? { ...w, status:'ready' as const, needsLead: opsCat[w.code][0]==='Open the case', steps: opsCat[w.code].map(t=>t.startsWith('Approve: ')?'⛔ '+t.slice(9):t) } : w),[broker,opsCat]);
 
   const loadAll = async () => {
     try {
@@ -204,12 +206,13 @@ export default function Workspace() {
     } catch {}
   };
   const loadWorkflows = async () => { try { const r = await api.get<any>('/v1/playbooks'); setWorkflows(r.playbooks||r.items||r.workflows||[]); } catch { setWorkflows([]); } };
+  const loadOps = async () => { try { const [c, k] = await Promise.all([api.get<any>('/v1/re/ops/catalog'), api.get<any>('/v1/re/ops/cases')]); setOpsCat(Object.fromEntries((c.workflows||[]).map((w:any)=>[w.code, w.steps]))); setCases(k.cases||[]); } catch { /* catalog stays as planned */ } };
   // Reload after each assistant reply so leads created by chat workflows show up without a page refresh.
   useEffect(()=>{ if (!aiBusy) void loadAll(); },[aiBusy]);
   // Keep the newest dock reply in view when a message or its text arrives.
   const dockMsgs = useRef<any>(null); const lastMsg:any = chatMsgs[chatMsgs.length-1];
   useEffect(()=>{ const el = dockMsgs.current; if (el) el.scrollTop = el.scrollHeight; },[chatMsgs.length, lastMsg?.id, String(lastMsg?.text||'').length, aiBusy]);
-  useEffect(()=>{ void loadWorkflows(); },[]);
+  useEffect(()=>{ void loadWorkflows(); void loadOps(); },[]);
 
   const toast = (m:string) => { setToastMsg(m); window.setTimeout(()=>setToastMsg(''), 1800); };
   // M4 broker controls: lead automation settings (kill switch, send window, cap, assignment rules) + recent sends.
@@ -597,7 +600,7 @@ export default function Workspace() {
             </section>}
 
             {page === 'workflows' && <section id="workflows" className="page">
-              <div className="pagehead"><div><div className="eyebrow">GOOD SYSTEMS MAKE SPACE FOR GOOD WORK</div><h1 className="heading">Let the details<br />take care of themselves.</h1><p className="sub">Reusable AI workflows that do the groundwork, keep you in control and ask before taking action.</p></div><div className="actions"><button className="btn light" onClick={()=>{ void loadWorkflows(); void loadAll(); toast('Workflows refreshed.'); }}>Refresh</button><button className="btn" onClick={()=>go('aiworkspace')}>＋ Build workflow</button></div></div>
+              <div className="pagehead"><div><div className="eyebrow">GOOD SYSTEMS MAKE SPACE FOR GOOD WORK</div><h1 className="heading">Let the details<br />take care of themselves.</h1><p className="sub">Reusable AI workflows that do the groundwork, keep you in control and ask before taking action.</p></div><div className="actions"><button className="btn light" onClick={()=>{ void loadWorkflows(); void loadOps(); void loadAll(); toast('Workflows refreshed.'); }}>Refresh</button><button className="btn" onClick={()=>go('aiworkspace')}>＋ Build workflow</button></div></div>
               <div className="wf-filters" role="tablist" aria-label="Workflow groups">{['All', ...WF_GROUPS].filter(g=>g==='All'||wfList.some(w=>w.group===g)).map(g=>(<button key={g} role="tab" aria-selected={wfGroup===g} className={'wf-chip'+(wfGroup===g?' on':'')} onClick={()=>setWfGroup(g)}>{g} <small>{g==='All'?wfList.length:wfList.filter(w=>w.group===g).length}</small></button>))}</div>
               <div className="grid wf-grid">
                 {wfList.filter(w=>wfGroup==='All'||w.group===wfGroup).map(w=>(<div className="wf-card" key={w.code}>
@@ -611,13 +614,19 @@ export default function Workspace() {
                 <h2 className="panel-title" style={{margin:'8px 0 6px'}}>{wfOpen.name}</h2><p className="sub" style={{marginTop:0}}>{wfOpen.desc}</p>
                 <ol className="wf-steps">{wfOpen.steps.map((x,i)=>(<li key={i} className={stepKind(x)}><span>{String(i+1).padStart(2,'0')}</span><strong>{stepText(x)}</strong>{stepKind(x)==='approval'&&<em>Approval</em>}{stepKind(x)==='you'&&<em>You, on the official portal</em>}</li>))}</ol>
                 <p className="sub">{wfOpen.status==='planned' ? `Planned for stage ${wfOpen.stage}. It cannot run as a playbook yet; the assistant can help you do it by hand.` : wfOpen.steps.some(x=>stepKind(x)==='approval') ? 'Nothing is sent outside your workspace until you approve it.' : 'Messages to clients pass the automatic guardrails (consent, opt-out, quiet hours).'}</p>
-                {wfOpen.status==='ready' && wfOpen.needsLead && <input className="search" style={{width:'100%',margin:'4px 0 12px'}} placeholder="Which lead? Name, email or phone" value={wfInput} onChange={e=>setWfInput(e.target.value)} aria-label="Lead for this workflow" />}
+                {wfOpen.status==='ready' && wfOpen.needsLead && (wfOpen.code.startsWith('N')
+                  ? <textarea className="search" rows={3} style={{width:'100%',margin:'4px 0 12px',resize:'vertical'}} placeholder="Deal, property or lead name, then details as 'key: value', e.g. Marina Crest sale: offer price: 2.05m, seller email: owner@example.com" value={wfInput} onChange={e=>setWfInput(e.target.value)} aria-label="Details for this workflow" />
+                  : <input className="search" style={{width:'100%',margin:'4px 0 12px'}} placeholder="Which lead? Name, email or phone" value={wfInput} onChange={e=>setWfInput(e.target.value)} aria-label="Lead for this workflow" />)}
                 <div className="actions">
-                  {wfOpen.status==='ready' && <button className="btn" disabled={!!(wfOpen.needsLead && !wfInput.trim())} onClick={()=>{ const w=wfOpen; setWfOpen(null); setChatOpen(true); void askAi(`run ${w.code} ${wfInput.trim()}`.trim()); }}>Run now</button>}
+                  {wfOpen.status==='ready' && <button className="btn" disabled={!!(wfOpen.needsLead && !wfInput.trim())} onClick={()=>{ const w=wfOpen; setWfOpen(null); setChatOpen(true); void askAi(`run ${w.code} ${w.code.startsWith('N')&&wfInput.trim()?'for ':''}${wfInput.trim()}`.trim()); setTimeout(()=>void loadOps(), 4000); }}>Run now</button>}
                   <button className="btn light" onClick={()=>{ const w=wfOpen; setWfOpen(null); setChatOpen(true); void askAi(`Help me run the "${w.name}" workflow${wfInput.trim()?` for ${wfInput.trim()}`:''}. Steps: ${w.steps.map(stepText).join('; ')}. Ask me for anything missing first and get my approval before anything is sent outside the workspace.`); }}>Run with assistant</button>
                   {wfOpen.status==='ready' && <button className="btn light" disabled={wfSaving} onClick={async()=>{ setWfSaving(true); try { const r = await api.post<any>('/v1/re/leads/workflows/install', { code: wfOpen.code }); toast(r.alreadySaved ? `${wfOpen.code} ${wfOpen.name} is already in Playbooks.` : `${wfOpen.code} ${wfOpen.name} saved to Playbooks.`); void loadWorkflows(); } catch (e:any) { toast(e?.message || 'Could not save the playbook.'); } finally { setWfSaving(false); } }}>{wfSaving?'Saving…':'Save as playbook'}</button>}
                 </div>
               </div></div>}
+              <div className="panel" style={{marginTop:20}} aria-label="Open cases"><div className="panel-top"><h2 className="panel-title">Open cases</h2><span className="pill">{cases.filter(c=>!['closed','closed_won','paid','handed_over','cancelled'].includes(c.status)).length} open</span></div>
+                {cases.slice(0,8).map(c=>(<div className="row" key={c.id}><div><b style={{fontSize:11}}>{c.title}</b><small style={{display:'block',color:'#999',marginTop:4}}>{c.kind} · {c.status.replace(/_/g,' ')}{c.missing.length?` · missing: ${c.missing.slice(0,3).join(', ')}`:''}{Object.keys(c.numbers).length?` · ${Object.entries(c.numbers).map(([k,v])=>`${k.replace(/_/g,' ')} ${v}`).join(', ')}`:''}{c.queued?` · ${c.queued} to send`:''}{c.sent?` · ${c.sent} sent`:''}</small></div>{c.dueAt && <span className="pill peach">due {String(c.dueAt).slice(0,10)}</span>}</div>))}
+                {!cases.length && <div className="row"><div><b style={{fontSize:11}}>No cases yet</b><small style={{display:'block',color:'#999',marginTop:4}}>Running a property, deal or rental workflow opens a case that keeps its documents, numbers and messages.</small></div></div>}
+              </div>
               <div className="panel" style={{marginTop:20}}><div className="panel-top"><h2 className="panel-title">Your approval desk</h2><span className="pill">{(store.actions||[]).filter((a:any)=>String(a.status).toLowerCase()==='pending').length} pending</span></div>
                 {((store.actions||[]).filter((a:any)=>['pending','approval_required'].includes(String(a.status||'').toLowerCase())).slice(0,5)).map((a:any)=>(<div className="row" key={a.id}><div><b style={{fontSize:11}}>{a.title||a.type||'Approval required'}</b><small style={{display:'block',color:'#999',marginTop:4}}>{a.description||a.summary||a.toolName||'Review before action is taken.'}</small></div><button className="btn light" onClick={()=>go('chatactivity')}>Review</button></div>))}
                 {!(store.actions||[]).filter((a:any)=>['pending','approval_required'].includes(String(a.status||'').toLowerCase())).length && <div className="row"><div><b style={{fontSize:11}}>No pending approvals</b><small style={{display:'block',color:'#999',marginTop:4}}>Sensitive actions will appear here before execution.</small></div></div>}

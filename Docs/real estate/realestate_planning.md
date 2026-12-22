@@ -166,11 +166,11 @@ Reusable AI workflows that execute real work with approvals and control. Every w
 | New lead handling — capture, qualify, and organize leads | A1, B1 | ✅ |
 | Lead deduplication — identify and resolve duplicate records | B15 | ✅ |
 | Lead enrichment — collect approved additional prospect information | B1 | ✅ |
-| Lead distribution — assign leads to suitable agents | B2 → N31 | 🟡 rules + load; availability/expertise/territory missing |
+| Lead distribution — assign leads to suitable agents | B2 → N31 | ✅ runnable playbook (government portal steps done by you) |
 | Lead scoring — rank prospects based on intent and qualification | A3, B4 | ✅ |
 | Cold outreach — prepare and execute approved prospecting campaigns | B13 | ✅ |
 | Lead recycling — identify and reactivate inactive prospects | A10, B8 | ✅ |
-| Lost lead recovery — identify recoverable opportunities | A14, B8 → N32 | 🟡 loss analysis missing |
+| Lost lead recovery — identify recoverable opportunities | A14, B8 → N32 | ✅ runnable playbook (government portal steps done by you) |
 
 ### Buyer Engagement & Conversion
 | Workflow | Code | Today |
@@ -187,14 +187,14 @@ Reusable AI workflows that execute real work with approvals and control. Every w
 ### Property Operations
 | Workflow | Code | Today |
 |---|---|---|
-| Property onboarding — collect owner, property and listing information | N1 | ❌ |
-| Listing verification — check information and required documents | N2 | ❌ |
-| Property listing — prepare content and publish after approval | N3 | ❌ |
-| Inventory availability — verify current property status | N4 | 🟡 status field only |
-| Property valuation — research comparable properties and suggest pricing | N5 | ❌ |
-| Listing distribution — publish approved listings across connected channels | N6 | ❌ |
-| Listing expiry monitoring — alert agents about expiring agreements | N7 | ❌ |
-| Property performance — monitor listing engagement and inquiries | N8 | ❌ |
+| Property onboarding — collect owner, property and listing information | N1 | ✅ runnable playbook (government portal steps done by you) |
+| Listing verification — check information and required documents | N2 | ✅ runnable playbook (government portal steps done by you) |
+| Property listing — prepare content and publish after approval | N3 | ✅ runnable playbook (government portal steps done by you) |
+| Inventory availability — verify current property status | N4 | ✅ runnable playbook (government portal steps done by you) |
+| Property valuation — research comparable properties and suggest pricing | N5 | ✅ runnable playbook (government portal steps done by you) |
+| Listing distribution — publish approved listings across connected channels | N6 | 🔑 runnable; auto-publish needs portal partner keys (export today) |
+| Listing expiry monitoring — alert agents about expiring agreements | N7 | ✅ runnable playbook (government portal steps done by you) |
+| Property performance — monitor listing engagement and inquiries | N8 | ✅ runnable playbook (government portal steps done by you) |
 
 ### Viewing & Appointment Operations
 | Workflow | Code | Today |
@@ -202,59 +202,59 @@ Reusable AI workflows that execute real work with approvals and control. Every w
 | Property visit — coordinate availability and appointments | A5 | ✅ |
 | Viewing confirmation — confirm appointments with clients and agents | A5, A13 | ✅ |
 | Viewing rescheduling — coordinate changes and availability | B7 | ✅ |
-| Viewing feedback — collect feedback and update buyer preferences | A6 → N33 | 🟡 outcome saved, preferences not updated |
-| Agent scheduling — coordinate agent availability and workload | N9 | ❌ |
+| Viewing feedback — collect feedback and update buyer preferences | A6 → N33 | ✅ runnable playbook (government portal steps done by you) |
+| Agent scheduling — coordinate agent availability and workload | N9 | ✅ runnable playbook (government portal steps done by you) |
 
 ### Deal & Transaction Operations
 | Workflow | Code | Today |
 |---|---|---|
-| Offer preparation — prepare buyer offers and supporting information | N10 | ❌ (A8 nudges only) |
-| Negotiation assistance — organize counteroffers and negotiation history | N11 | ❌ |
-| Reservation management — track reservations and required actions | N12 | ❌ |
-| Deal documentation — prepare document checklists and drafts | N13 | ❌ |
-| KYC collection — organize required buyer and seller documentation | N14 | ❌ |
-| Transaction closing — track outstanding requirements and milestones | N15 | ❌ |
-| Payment tracking — monitor deposits and transaction payment milestones | N16 | ❌ |
-| Handover coordination — manage property handover requirements | N17 | ❌ |
-| Failed deal recovery — analyze and identify recovery opportunities | N18 | ❌ |
+| Offer preparation — prepare buyer offers and supporting information | N10 | ✅ runnable playbook (government portal steps done by you) |
+| Negotiation assistance — organize counteroffers and negotiation history | N11 | ✅ runnable playbook (government portal steps done by you) |
+| Reservation management — track reservations and required actions | N12 | ✅ runnable playbook (government portal steps done by you) |
+| Deal documentation — prepare document checklists and drafts | N13 | ✅ runnable playbook (government portal steps done by you) |
+| KYC collection — organize required buyer and seller documentation | N14 | ✅ runnable playbook (government portal steps done by you) |
+| Transaction closing — track outstanding requirements and milestones | N15 | ✅ runnable playbook (government portal steps done by you) |
+| Payment tracking — monitor deposits and transaction payment milestones | N16 | ✅ runnable playbook (government portal steps done by you) |
+| Handover coordination — manage property handover requirements | N17 | ✅ runnable playbook (government portal steps done by you) |
+| Failed deal recovery — analyze and identify recovery opportunities | N18 | ✅ runnable playbook (government portal steps done by you) |
 
 ### Rental Operations (added for the complete product)
 | Workflow | Code | Today |
 |---|---|---|
-| New tenancy — offer, contract, cheques, Ejari, move-in | N34 | ❌ |
-| Tenancy renewal — 90-day notice, rental index check, renewal or vacating | N35 | ❌ |
-| Maintenance request — quotes, landlord approval, job tracking | N36 | ❌ |
+| New tenancy — offer, contract, cheques, Ejari, move-in | N34 | ✅ runnable playbook (government portal steps done by you) |
+| Tenancy renewal — 90-day notice, rental index check, renewal or vacating | N35 | ✅ runnable playbook (government portal steps done by you) |
+| Maintenance request — quotes, landlord approval, job tracking | N36 | ✅ runnable playbook (government portal steps done by you) |
 
 ### Marketing & Growth Operations
 | Workflow | Code | Today |
 |---|---|---|
-| Market research — collect and summarize market information | N19 | ❌ |
-| Marketing campaign — prepare and manage approved campaigns | B13 → N20 | 🟡 lead campaigns only |
-| Lead generation — discover potential customers through approved sources | N21 | ❌ |
-| Listing distribution — coordinate approved property promotion | N6 | ❌ |
-| Campaign performance — evaluate engagement, expenditure and conversion | N22 | ❌ |
+| Market research — collect and summarize market information | N19 | ✅ runnable playbook (government portal steps done by you) |
+| Marketing campaign — prepare and manage approved campaigns | B13 → N20 | ✅ runnable playbook (government portal steps done by you) |
+| Lead generation — discover potential customers through approved sources | N21 | ✅ runnable playbook (government portal steps done by you) |
+| Listing distribution — coordinate approved property promotion | N6 | 🔑 runnable; auto-publish needs portal partner keys (export today) |
+| Campaign performance — evaluate engagement, expenditure and conversion | N22 | ✅ runnable playbook (government portal steps done by you) |
 
 ### Brokerage & Team Operations
 | Workflow | Code | Today |
 |---|---|---|
 | Agent assignment — distribute leads and responsibilities | B2 | ✅ |
 | Agent performance — analyze individual agent results | B11 | ✅ |
-| Team target tracking — monitor brokerage sales targets | N23 | ❌ |
-| Commission management — calculate and reconcile commissions | N24 | 🟡 commission field only |
-| Approval routing — send sensitive activities to authorized users | N25 | 🟡 approvals exist, no broker policy rules |
-| Compliance monitoring — track required documents and regulatory deadlines | N26 | ❌ |
-| Weekly business report — compile activity and sales performance | N27 | ❌ |
+| Team target tracking — monitor brokerage sales targets | N23 | ✅ runnable playbook (government portal steps done by you) |
+| Commission management — calculate and reconcile commissions | N24 | ✅ runnable playbook (government portal steps done by you) |
+| Approval routing — send sensitive activities to authorized users | N25 | ✅ runnable playbook (government portal steps done by you) |
+| Compliance monitoring — track required documents and regulatory deadlines | N26 | ✅ runnable playbook (government portal steps done by you) |
+| Weekly business report — compile activity and sales performance | N27 | ✅ runnable playbook (government portal steps done by you) |
 | Daily business summary — highlight priorities and operational bottlenecks | B10, A11 | ✅ |
 
 ### Customer Retention
 | Workflow | Code | Today |
 |---|---|---|
-| Post-sale follow-up — maintain relationships after completion | N28 | ❌ |
-| Referral management — identify and organize referral opportunities | N29 | ❌ |
+| Post-sale follow-up — maintain relationships after completion | N28 | ✅ runnable playbook (government portal steps done by you) |
+| Referral management — identify and organize referral opportunities | N29 | ✅ runnable playbook (government portal steps done by you) |
 | Customer re-engagement — reconnect with previous clients | B13 | ✅ |
-| Repeat business identification — identify potential future property requirements | N30 | ❌ |
+| Repeat business identification — identify potential future property requirements | N30 | ✅ runnable playbook (government portal steps done by you) |
 
-**Totals:** 57 entries (54 in the planning list + 3 rental); listing distribution appears twice, so 56 workflows: built ✅ 18 · partly 🟡 7 · needs keys 🔑 2 · not built ❌ 29.
+**Totals:** 58 entries (54 in the planning list + 3 rental + feedback split); listing distribution appears twice. Built and runnable ✅ 54 · needs keys 🔑 4 (AI call: Twilio/LiveKit; WhatsApp; listing distribution ×2: portal partner keys, export works today) · not built ❌ 0. N1–N36 were built as runnable playbooks on one case table (`re_records`); test suite `payload_api/re_ops/test_re_ops.py`. Government portal steps (Dubai REST, Trakheesi, Ejari, DLD, goAML) stay with you: the workflow waits for the official number. Built = implemented and verified by tests, user review pending.
 
 ## Calendar & Visits
 

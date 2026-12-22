@@ -118,37 +118,30 @@ One page with every workflow (A, B, N) grouped like the planning doc: Lead acqui
 Expenses and marketing spend entry (category, amount, date, property/campaign) → used by N22, N27; revenue forecast from pipeline × stage probability; SLA and pending-task report.
 
 ## 4. New data (all additive, owner-scoped migrations)
-| Table | For |
-|---|---|
-| `re_contacts` (owners, landlords, tenants, developers, partner brokers, vendors) | N1, N34, N36, Team & Partners |
-| `re_listings` (Form A no., permit no., expiry dates, portal ids, status, verification score) | N1–N8 |
-| `re_offers` (offer/counter history) | N10, N11 |
-| `re_reservations` | N12 |
-| `re_deal_milestones` (MOU no., NOC, mortgage stages, trustee date, title deed no., evidence) | N13, N15, N17 |
-| `re_payments` (plan lines, due, paid, evidence) | N16, N24 |
-| `re_kyc` (party, documents, expiry, cash flags, goAML ref, retention) | N14, N26 |
-| `re_tenancies` (rent, cheques, start/end, Ejari no., notice date) | N34, N35 |
-| `re_maintenance` + quotes | N36 |
-| `re_campaigns` + spend, `re_expenses` | N20, N22, N27 |
-| `re_targets` | N23 |
-| `re_commissions` (invoice, split, payout, received) | N24 |
-| `re_approval_policies` | N25 |
-| `re_agent_profiles` (hours, expertise, territory, languages) | N9, N31 |
-| settings additions (fees, notice days, AML threshold, commission %, VAT, retention) | all |
+**Built as one table, not 14.** Migration `0036_re_records.sql` adds `re_records`: one row per workflow case, with `kind` (listing, sale, tenancy, maintenance, research, campaign, import, target, policy, assignment, feedback, commission, scan, report, settings), `status`, `due_at`, links to lead / property / deal, and `data` (jsonb) holding:
+- `fields`: facts given as `key: value` in chat or the workflow sheet (offer price, owner email, rent, end date, ...);
+- `numbers`: official numbers you enter on [you] steps (Form A, Trakheesi permit, MOU, goAML, Ejari, title deed, payment reference), with time and person;
+- `computed`: each calculation's result (valuation, AML check, cost sheet, commission, cheque schedule, ...);
+- `outbox`: drafted messages and their real send status (never repeated once sent, failed or unknown);
+- `history`, `missing`, `offers`.
+
+Settings (fees, notice days, AML threshold, commission %, VAT, retention) are one `settings` row; defaults in `apps/api/src/lib/re-ops.ts` (`OPS_DEFAULTS`), changed with `PUT /v1/re/ops/settings`. The tables planned earlier (`re_listings`, `re_offers`, `re_kyc`, `re_tenancies`, ...) were not created; split one out only if a case kind needs its own reporting or indexes.
+
+**Engine:** 7 step tools (`ops_open`, `ops_require`, `ops_compute`, `ops_draft`, `ops_send`, `ops_set`, `ops_task`) and 36 playbooks (`OPS_PLAYBOOKS`). `ops_send` only runs after the approval step of the same run. A [you] step is an approval step that you complete with `POST /v1/re/ops/portal/:actionId {value}` (or the chat card's "Save and continue"); a strict check right after it stops the run if no number was saved. Endpoints: `GET /v1/re/ops/catalog`, `GET /v1/re/ops/cases`, `GET|PUT /v1/re/ops/settings`, `POST /v1/re/ops/portal/:actionId`.
 
 Documents get version history + audit (Documents section).
 
 ## 5. Build stages (each: build → API test per workflow → UI check → typecheck/build → full regression → `Docs/test.md` → your review)
-| Stage | Builds | Planning phase |
-|---|---|---|
-| 0 | Workflow catalog page (all A/B/N, status, Run now / with assistant / Save as playbook) | all |
-| 1 | Finish Phase 1: N10 offers, N11 negotiation, N31 distribution, N33 viewing feedback | Phase 1 |
-| 2 | Property operations: N1–N8 + contacts, listings | Phase 2 |
-| 3 | Sale transaction: N12–N17 + reservations, milestones, payments, KYC | Phase 2 |
-| 4 | Commission N24 + rentals N34–N36 | Phase 2 |
-| 5 | Brokerage: N9, N23, N25, N26, N27, N32 + expenses, targets, policies | Phase 3 |
-| 6 | Marketing & retention: N18, N19–N22, N28–N30 | Phase 3 |
-| 7 | End-to-end proof: one sale and one rental from first enquiry to after-sale, agent + broker, screenshots, demo + deck update | all |
+| Stage | Builds | Planning phase | Status |
+|---|---|---|---|
+| 0 | Workflow catalog page (all A/B/N, status, Run now / with assistant / Save as playbook) | all | Built · verified (RE-WF-CAT-01) |
+| 1 | Finish Phase 1: N10 offers, N11 negotiation, N31 distribution, N33 viewing feedback | Phase 1 | Built · verified (RE-OPS-01) |
+| 2 | Property operations: N1–N8 + contacts, listings | Phase 2 | Built · verified (RE-OPS-01) |
+| 3 | Sale transaction: N12–N17 + reservations, milestones, payments, KYC | Phase 2 | Built · verified (RE-OPS-01) |
+| 4 | Commission N24 + rentals N34–N36 | Phase 2 | Built · verified (RE-OPS-01) |
+| 5 | Brokerage: N9, N23, N25, N26, N27, N32 + expenses, targets, policies | Phase 3 | Built · verified (RE-OPS-01) |
+| 6 | Marketing & retention: N18, N19–N22, N28–N30 | Phase 3 | Built · verified (RE-OPS-01) |
+| 7 | End-to-end proof: one sale and one rental from first enquiry to after-sale, agent + broker, screenshots, demo + deck update | all | Partly: N1 sale-side shown in browser; full sale + rental walk-through by API test; demo/deck update not done |
 
 Tests per workflow: every step, approval pause/resume, decline path, missing-data path, idempotency (rerun sends nothing twice), owner isolation, [you] steps stay "waiting" until a number is entered.
 

@@ -205,7 +205,7 @@ export async function leadApprovalGate(userId: string, input: unknown) {
   return { mode: ask ? "approved_by_owner" : "auto", note: ask ? "Owner approved this message." : "Approval mode is off: automatic guardrails only." };
 }
 // A send runs unattended only when approval mode is off, or when it is the send step of a workflow run whose Ask step a person approved.
-async function sendApproved(userId: string, key: string | null) {
+export async function runApproved(userId: string, key: string | null) {
   const runId = key?.match(/^wfr:([^:]+):/)?.[1];
   if (!runId) return false;
   const [ok] = await getDb().select({ id: actions.id }).from(actions).where(and(eq(actions.userId, userId), eq(actions.kind, "workflow.approval"), eq(actions.status, "succeeded"), sql`${actions.data}->>'workflowRunId' = ${runId}`)).limit(1);
@@ -225,7 +225,7 @@ export async function leadSendMessage(userId: string, input: unknown, idempotenc
   if (prior && prior.status !== "executing") return { status: mapActionStatus(prior.status, prior.result), channel: b.channel, actionId, result: prior.result, duplicatePrevented: true, guardrails: [] };
   const guardrails = await sendGuardrails(lead, b.channel, new Date(), opts.reply ? "reply" : "proactive");
   // The fixed Telegram opt-in welcome (no AI content) confirms the client's own Start, so it is not held.
-  if (!idempotencyKey?.startsWith("tg-welcome:") && (await getLeadSettings(lead.userId)).askBeforeSend) guardrails.push(await sendApproved(userId, idempotencyKey) ? { check: "owner_approval", pass: true, detail: "Approved by the owner in chat" } as any : { check: "owner_approval", pass: false, detail: "Approval mode is on: this message waits for your OK. Run the lead's workflow (e.g. run A1) and press Approve." } as any);
+  if (!idempotencyKey?.startsWith("tg-welcome:") && (await getLeadSettings(lead.userId)).askBeforeSend) guardrails.push(await runApproved(userId, idempotencyKey) ? { check: "owner_approval", pass: true, detail: "Approved by the owner in chat" } as any : { check: "owner_approval", pass: false, detail: "Approval mode is on: this message waits for your OK. Run the lead's workflow (e.g. run A1) and press Approve." } as any);
   const failed = guardrails.filter((g) => !g.pass);
   if (failed.length) {
     await logLead(lead.userId, lead.id, `Lead message blocked · ${lead.name}`, failed.map((g) => `${g.check}: ${g.detail}`).join("; "), { send: "blocked", channel: b.channel, guardrails }, "blocked");
@@ -325,7 +325,7 @@ export async function ensureLeadPlaybooks(userId: string) {
     .where(and(eq(playbooks.userId, userId), sql`${playbooks.metadata}->>'leadCatalogCode' is not null`));
   const have = new Set(existing.map((e) => e.code));
   const now = new Date();
-  const all: { code: string; name: string; description: string; steps: unknown[]; rev?: number }[] = [...LEAD_PLAYBOOKS, ...(await import("./re-lead-workflows.js")).CATALOG_PLAYBOOKS]; // dynamic: that module imports this one
+  const all: { code: string; name: string; description: string; steps: unknown[]; rev?: number }[] = [...LEAD_PLAYBOOKS, ...(await import("./re-lead-workflows.js")).CATALOG_PLAYBOOKS, ...(await import("./re-ops.js")).OPS_PLAYBOOKS]; // dynamic: that module imports this one
   for (const pb of all) { // upgrade installed copies when the catalog definition changed (new version; old runs keep theirs)
     const cur = existing.find((e) => e.code === pb.code);
     if (!cur || !pb.rev || Number(cur.rev || 1) >= pb.rev) continue;
