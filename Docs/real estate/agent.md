@@ -110,3 +110,12 @@
 ### 13. Workspace Tools (shared, agent use)
 - **AI workspace / Chat activity / Browser & research / Connectors & apps / Workspace management:** Agent uses these to draft messages, research listings/market info, run workflows, and manage connected tools/files; lead actions run autonomously behind guardrails.
 - **Chat (lead execution control):** Agent runs lead workflows from chat (`/workflow` picker or natural language). Chat shows Execution Plan (steps + guardrails), then a real-time step timeline (`queued/running/blocked/done/failed/skipped`). Agent can: start workflow, provide inputs, edit next message, take over a conversation, pause/cancel, retry safe step, open linked lead/audit evidence. Chat commands control activity: "show my due follow-ups", "run A2 intake for this lead", "prepare replies", "what got blocked?", "snooze follow-up 2 days", "mark step done" (only with verified evidence). Everything runs autonomously (Autonomy policy v2); external actions pass automatic guardrails.
+
+## 14. Full workflow scope (complete product, added 2026-12-22)
+Beyond leads (A1–A14), the agent runs the end-to-end workflows in `Docs/real estate/workflows_plan.md` (status per workflow in `realestate_planning.md` §Workflows):
+- **Properties:** N1 property onboarding, N2 listing verification, N3 property listing (Trakheesi permit required), N4 availability, N5 valuation, N6 listing distribution, N7 listing expiry, N8 property performance.
+- **Viewings:** N33 viewing feedback → buyer preferences.
+- **Deals:** N10 offer preparation, N11 negotiation, N12 reservation, N13 deal documentation (Form F/MOU), N14 KYC (AML flag), N15 transaction closing (NOC, trustee, title deed), N16 payment tracking, N17 handover, N18 failed deal recovery.
+- **Rentals:** N34 new tenancy (Ejari), N35 renewal (90-day notice), N36 maintenance.
+- **Marketing & retention:** N19 market research, N20 campaigns, N28 post-sale follow-up, N29 referrals, N30 repeat business.
+- Agent approves own client messages; government portal steps are marked **[you]** and Helm records the number.

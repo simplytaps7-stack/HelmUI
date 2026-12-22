@@ -534,3 +534,21 @@ Goal: real-estate agent can call/receive calls and speak naturally, while Helm e
 **Safety:** visualization is read-only. Pointer animation must not silently trigger destructive/external actions. "Done" only on verified backend event.
 
 **UI visual rule / rollback (mandatory):** highest attractiveness, simple non-messy cards/flow. Before any visual change record baseline; implement isolated smallest change; after change report affected files + what user sees and request review. If not good, revert immediately to last approved visual state (no silent visual drift, no unrelated refactors). Respect `prefers-reduced-motion`.
+
+### 13.13 Complete product scope beyond lead-to-deal (planned 2026-12-22)
+
+Lead-to-deal (RE-L2D-0..6, A1–A14, B1–B15) is built and verified (M4–M33, user review pending). The complete product scope is in `Docs/real estate/realestate_planning.md` (merged with `New_planning_additions.md`, status per module/workflow) and executed by `Docs/real estate/workflows_plan.md` (N1–N36 with steps, data, tests).
+
+| Stage | Builds | Planning phase |
+|---|---|---|
+| RE-E2E-0 | Workflow catalog page (all A/B/N, Run now / with assistant / Save as playbook) | all |
+| RE-E2E-1 | N10 offers, N11 negotiation, N31 distribution, N33 viewing feedback | Phase 1 finish |
+| RE-E2E-2 | Property operations N1–N8 | Phase 2 |
+| RE-E2E-3 | Sale transaction N12–N17 (reservation, Form F, KYC/AML, NOC, trustee, payments, handover) | Phase 2 |
+| RE-E2E-4 | Commission N24 + rentals N34–N36 (tenancy, Ejari, renewal, maintenance) | Phase 2 |
+| RE-E2E-5 | Brokerage N9, N23, N25, N26, N27, N32 | Phase 3 |
+| RE-E2E-6 | Marketing & retention N18–N22, N28–N30 | Phase 3 |
+| RE-E2E-7 | End-to-end proof: one sale + one rental, enquiry to after-sale | all |
+
+Government steps (Dubai REST, Trakheesi, Ejari, DLD transfer, goAML) stay manual: Helm prepares, tracks and records the number; it never claims they were submitted.
+

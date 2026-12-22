@@ -110,3 +110,10 @@
 ### 13. Workspace Tools (shared, broker use)
 - **AI workspace / Chat activity / Browser & research / Connectors & apps / Workspace management:** Broker uses these for research, drafting, approvals, connected-app actions, and operating controls; sensitive actions remain approval-gated. Day-to-day execution is delegated where possible.
 - **Chat (lead execution control):** Broker uses chat to run/inspect lead workflows (`/workflow` picker or natural language). Chat shows Execution Plan and real-time step timeline with evidence. Broker can: run B1-B15 workflows, assign/reassign, edit templates/caps/rules, pause/resume automations, request pipeline/SLA/source summaries, drill into a lead's audit trail. Commands: "show unassigned leads", "run B3 routing", "pause follow-up automation for X", "pause all outreach until 9 AM", "what needs my attention?". Everything runs autonomously (Autonomy policy v2); external actions pass automatic guardrails; broker holds the kill switch.
+
+## 14. Full workflow scope (complete product, added 2026-12-22)
+Beyond B1–B15, the broker owns these end-to-end workflows from `Docs/real estate/workflows_plan.md` (status in `realestate_planning.md` §Workflows):
+- **Team:** N9 agent scheduling, N23 target tracking, N31 lead distribution (availability, expertise, territory), N25 approval routing policies.
+- **Money & compliance:** N24 commission management (invoice, split, payout, reconciliation), N14 KYC/AML oversight (goAML flag), N26 compliance monitoring.
+- **Insight:** N27 weekly business report, N22 campaign performance, N32 lost lead analysis, N5/N19 valuation and market research, expenses and revenue forecast.
+- Broker approves invoices, reports, exceptions and policies; holds the kill switch for all campaigns.

@@ -1,3 +1,5 @@
+> **Merged on 2026-12-22 into `realestate_planning.md`** (source of truth, with today's status per module and workflow). This file is kept as the original proposal; its module table is corrected below.
+
 # Real Estate AI Operations Workspace - Planning
 
 ## Purpose
@@ -26,24 +28,26 @@ Chat workflow and real-time execution.
 
 ### Lead-to-Deal Module Status
 
-| Module | Status | Execute in |
+Status checked against the code on 2026-12-22. ✅ built and tested · 🟡 partly built · 🔑 built, needs the provider's keys (tested with mocks) · ❌ not built. Workflow codes: A = agent, B = broker (built), N = new (see `workflows_plan.md`).
+
+| Module | Status today | Where it lives / what is left |
 |---|---|---|
-| AI Speed to Lead | Missing | Inbound lead event → worker → telephony/LiveKit voice agent → lead timeline (P5/P6) |
-| AI Qualification | Partial | Chat/voice intake + qualification facts/score in lead profile (P3/P7) |
-| Live Inventory | Partial | Property match/shortlist from `re_properties` in chat + lead profile (P8) |
-| WhatsApp AI Agent | Missing | WhatsApp Business webhook + consent + autonomous guardrailed replies (P6) |
-| 90-Day Follow-up | Missing | Durable nurture workflow/scheduler + approved sends (P4/P10) |
-| Lead Enrichment | Missing | Approved enrichment adapter with provenance (P7/P13) |
-| Cold Outreach | Missing | Approved sourced list + dedupe/consent + capped outreach (P13/P10) |
-| Lead Recycling | Missing | Stale-lead query → reactivation workflow (P10) |
-| Intelligent Automation | Partial | Stage/event rules → next action/cadence; risky = approval (P4/P10) |
-| CRM Integration | Missing | External CRM adapter sync (idempotent mapping) (P5/P13) |
-| Sales Dashboard (AI vs Human) | Partial | Cohort metrics in Reports/Overview (P12) |
-| Lead Deduplication | Missing | Cross-channel identity matching → duplicate detection → merge suggestions with approval |
-| Lead Distribution | Missing | Assignment engine → agent availability, workload, expertise and territory |
-| Lead Scoring | Missing | Qualification facts + engagement + buying intent → explainable lead score |
-| Lost Lead Recovery | Missing | Lost/closed lead analysis → recovery eligibility → approved reactivation |
-| Lead Source Attribution | Missing | Channel/campaign tracking → lead source and conversion attribution |
+| AI Speed to Lead | 🔑 | AI qualification call + click-to-call (Twilio), LiveKit live voice agent; needs Twilio/LiveKit keys |
+| AI Qualification | ✅ | Chat/voice intake, qualification facts + score (A2, A3, B4) |
+| Live Inventory | ✅ | Match + shortlist from `re_properties` (A4); live availability check is N4 |
+| WhatsApp AI Agent | 🔑 | Webhook, consent, guardrailed AI replies built; needs WhatsApp Business keys. Telegram is live |
+| 90-Day Follow-up | ✅ | Day 1/3/7/14/30/60/90 cadence, stops on reply/opt-out (A7, A9, B6) |
+| Lead Enrichment | ✅ | Enrichment with provenance (B1) |
+| Cold Outreach | ✅ | Consented segment campaign, 30-day rule, cap, kill switch (B13); importing approved sourced lists is N21 |
+| Lead Recycling | ✅ | Dormant/lost reactivation (A10, B8) |
+| Intelligent Automation | ✅ | Stage/event rules → next action/cadence; risky = approval |
+| CRM Integration | 🔑 | HubSpot / Salesforce / Zoho / webhook adapters; need CRM keys |
+| Sales Dashboard (AI vs Human) | ✅ | B11 report + Reports/Overview |
+| Lead Deduplication | ✅ | Duplicate scan, merge plans, reversible merge/unmerge (B15) |
+| Lead Distribution | 🟡 | Rules + workload routing (B2); availability, expertise and territory are N31 |
+| Lead Scoring | ✅ | Explainable score from qualification facts (A3, B4) |
+| Lost Lead Recovery | 🟡 | Lost reason required (A14), recycling (B8); loss-pattern analysis is N32 |
+| Lead Source Attribution | 🟡 | Source → leads, qualified, wins, revenue (B12); campaign-level attribution is N22 |
 
 ---
 

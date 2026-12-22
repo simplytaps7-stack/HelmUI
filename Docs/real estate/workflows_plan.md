@@ -1,266 +1,175 @@
-# Real Estate Workflows — Complete Plan (lead → listing → deal → transfer → rental → after-sale)
+# Real Estate Workflows — Complete Product Plan (end to end)
 
-Status: **PLAN, waiting for the owner's go-ahead.** Nothing in section 3 is built yet.
-Branch: `Domain-Plan-04-Real-Estate-AI-Operations-Workspace`. Market: Dubai / UAE (AED).
-Source of the workflow list: `Docs/real estate/realestate_planning.md` (Workflows section) + the Small Business workflow catalog on `Domain-Plan-02` (design only, no code merge) + research on the Dubai sale/rental process (sources at the end).
+Status: **PLAN.** N1–N36 are not built yet. Scope = `Docs/real estate/realestate_planning.md` (merged with `New_planning_additions.md`) + rentals, so the whole business runs in Helm: lead → listing → offer → transaction → handover → rental → retention → reporting.
+Branch: `Domain-Plan-04-Real-Estate-AI-Operations-Workspace`. Market: Dubai / UAE (AED). Design reference for the catalog: Small Business workflow catalog on `Domain-Plan-02` (design only, no code merge).
 
-## 1. Rules every workflow follows
+Legend: ⛔ = approval step (nothing leaves the workspace before Approve) · **[you]** = a person does it on a government/official portal, Helm records the result · ✅ built · 🟡 partly · 🔑 needs keys · ❌ not built.
 
-1. **Every step does real work** on data in the app (leads, properties, deals, calendar, documents, tasks). A step is never only a to-do, except where the step is a person's job by law (marked **[you]**).
-2. **Approval before anything leaves the workspace.** Emails, Telegram/WhatsApp/SMS, portal publishing, reports to clients and invoices stop at a **Approve** step (marked **⛔ Approval**). Approve/Decline works from chat, the approval desk and Telegram/phone push.
-3. **Government systems are not faked.** DLD / Dubai REST, Trakheesi, Ejari, goAML and trustee offices have no public API for us. Helm prepares the documents, checks what is missing, tracks the deadline and reminds; **you submit on the official portal**, then Helm records the number (permit no., Ejari no., title deed no.) and the step turns green. Until then the step shows "waiting for you".
-4. **Fees, deadlines and thresholds are settings, not code** (DLD fee %, NOC fee, notice days, AML cash threshold, commission %), because sources disagree and rules change.
-5. **Every run is visible**: live step card in chat, run history, audit log, the result of each step.
-6. Same building blocks as today's A1: playbook runner + registered tools + approval gate + live run card.
+## 1. Rules every workflow follows (from planning §3)
+1. **Every step does real work** on app data; only legally personal steps are **[you]**.
+2. **Execution levels:** read-only → prepare & approve → controlled execution → restricted (money, legal, sensitive data, publishing need authorization).
+3. **Government systems are never faked.** Dubai REST (Form A, Form F), Trakheesi, Ejari, DLD transfer, goAML have no public API: Helm prepares, checks, reminds, then **you** submit and enter the number (permit, MOU, Ejari, title deed, goAML ref). Until then the step shows "waiting for you".
+4. **Operational requirements:** trigger + expected outcome per workflow; execution record per external action; idempotency (no double sends); approve/reject recorded; failed steps retry and can be resumed; consent and preferences respected; provenance for AI decisions and outside data; agent vs broker vs owner permissions; audit history.
+5. **Fees, deadlines, thresholds are settings** (DLD %, NOC fee, notice days, AML cash threshold, commission %, VAT, retention years).
+6. **One Helm agent** — no separate agents per module. Same runner for manual playbooks, chat-generated and automated workflows.
 
-## 2. What exists today (built and tested)
+## 2. What exists today
 
-### 2.1 Platform pieces we reuse
-| Piece | What it does |
-|---|---|
-| Playbook runner | Runs steps in order, passes outputs between steps, pauses at approval, resumes after Approve |
-| Approvals | Approval cards in chat, approval desk, decline/approve, audit |
-| Live run card | Shows each step's status live in chat |
-| Channels | Email (Gmail via Composio), Telegram (live), WhatsApp + SMS (code ready, needs keys), AI phone call (Twilio, needs keys), LiveKit live voice (needs keys) |
-| CRM sync | HubSpot / Salesforce / Zoho / webhook |
-| Documents | Upload, OCR/extraction, library |
-| Calendar | Events, viewings, Google Calendar via connector |
-| Tasks + notifications | Tasks with due dates, in-app + Web Push |
-| Reports | Sales dashboard (AI vs human), source ROI, god's-eye map (broker) |
-| AI | Main LLM + fallback LLM, token caps, chat tools, computer/browser control |
+### 2.1 Platform pieces reused
+Playbook runner (steps, outputs passed on, pause at approval, resume) · approvals (chat, desk, Telegram, push) · live run card in chat · channels: email (Gmail), Telegram ✅, WhatsApp/SMS/AI call 🔑, LiveKit voice 🔑 · CRM sync 🔑 · documents (upload, extraction) · calendar · tasks + notifications + Web Push · reports (AI vs human, source ROI, god's-eye map) · main + fallback LLM with token caps · computer/browser control.
 
 ### 2.2 Data that exists
-`re_leads`, `re_properties`, `re_deals`, `re_team_members`, plus shared `tasks`, `actions` (approvals), `calendar_events_cache`, `files`, `notifications`, `playbooks`.
+`re_leads`, `re_properties`, `re_deals`, `re_team_members`, shared `tasks`, `actions`, `calendar_events_cache`, `files`, `notifications`, `playbooks`.
 
-### 2.3 Agent lead workflows (A1–A14) — all steps work today
+### 2.3 Agent workflows A1–A14 ✅
 | Code | Workflow | Steps |
 |---|---|---|
-| A1 | New Lead Intake | 1 Received: capture + dedupe · 2 Understand: qualify + score · 3 Check: match inventory · 4 Check: assign owner · 5 Prepare: draft first reply · 6 ⛔ Approval (when approval mode is on) · 7 Execute: send reply · 8 Set next action |
-| A2 | Qualification Checklist | 1 Find the lead · 2 Required fields + missing-info questions + next action |
-| A3 | True-Lead Gate | 1 Find the lead · 2 Score + status rule (qualified / nurture / junk review) · 3 Next action + due date |
-| A4 | Property Match | 1 Find the lead · 2 Match, rank, save shortlist |
-| A5 | Visit Booking | 1 Find the lead · 2 Top match + free slot, book viewing, confirmation (guardrailed), reminders |
-| A6 | Post-Visit Follow-up | 1 Find the lead · 2 Record outcome, follow-up message, next task |
-| A7 | No-Response Follow-up | 1 Run due follow-ups (day 1/3/7/14/30/60/90), stop on reply/opt-out |
-| A8 | Offer Follow-up | 1 Find the lead · 2 Deal summary + nudge + next action |
-| A9 | Lead Nurture | 1 Find the lead · 2 Enroll in nurture check-ins |
-| A10 | Lead Recycling | 1 Find the lead · 2 Re-engage dormant/lost (never opted-out) |
-| A11 | My Next Actions | 1 Ranked daily plan per lead |
-| A12 | Stuck Deal Reminder | 1 Deals idle 14+ days → reminder + notification |
-| A13 | Appointment Reminder & Prep | 1 Viewings in next 24 h → prep checklist + reminder |
-| A14 | Lost-Lead Close | 1 Find the lead · 2 Close as lost with reason, stop sequences, optional recycle date |
+| A1 | New Lead Intake | capture + dedupe → qualify + score → match inventory → assign owner → draft first reply → ⛔ (when approval mode on) → send → set next action |
+| A2 | Qualification Checklist | find lead → required fields + missing-info questions + next action |
+| A3 | True-Lead Gate | find lead → score + status rule → next action + due |
+| A4 | Property Match | find lead → match, rank, save shortlist |
+| A5 | Visit Booking | find lead → top match + free slot → book → confirmation → reminders |
+| A6 | Post-Visit Follow-up | find lead → outcome → follow-up → next task |
+| A7 | No-Response Follow-up | due follow-ups day 1/3/7/14/30/60/90, stop on reply/opt-out |
+| A8 | Offer Follow-up | find lead → deal summary + nudge + next action |
+| A9 | Lead Nurture | find lead → enroll in nurture |
+| A10 | Lead Recycling | find lead → re-engage (never opted-out) |
+| A11 | My Next Actions | ranked daily plan |
+| A12 | Stuck Deal Reminder | deals idle 14+ days → reminder |
+| A13 | Appointment Reminder & Prep | viewings next 24 h → prep + reminder |
+| A14 | Lost-Lead Close | find lead → close with reason, stop sequences, recycle date |
 
-### 2.4 Broker workflows (B1–B15) — work today
-B1 capture + dedupe + enrich · B2 route unassigned leads · B3 first-response SLA escalation · B4 bulk score/gate · B5 high-value lead brief · B6 run due follow-ups · B7 no-show reschedule · B8 recycle dormant/lost · B9 stale deal review · B10 daily broker digest · B11 AI-vs-human report · B12 source ROI · B13 re-engagement campaign (consent, 30-day rule, kill switch) · B14 discount/commission exception (broker decides) · B15 duplicate scan + merge/unmerge.
+### 2.4 Broker workflows B1–B15 ✅
+B1 capture + dedupe + enrich · B2 route unassigned (rules + load) · B3 SLA escalation · B4 bulk score/gate · B5 high-value brief · B6 due follow-ups · B7 no-show reschedule · B8 recycle dormant/lost · B9 stale deal review · B10 daily digest · B11 AI-vs-human report · B12 source ROI · B13 re-engagement campaign · B14 discount/commission exception · B15 duplicates merge/unmerge.
 
-### 2.5 Gaps
-- No **workflow catalog page** (steps, approval step, "Run with assistant", "Save as playbook"). The Workflows page shows 4 cards marked "Not configured".
-- From `realestate_planning.md` not built: **Property listing**, **Market research**, **Deal documentation**, **Weekly business report**.
-- Nothing yet for: seller/landlord side, sale transaction after the offer, rentals, compliance (KYC/AML), commission invoicing, document expiry.
+### 2.5 Status of the full scope
+56 workflows in `realestate_planning.md`: ✅ 18 · 🟡 7 · 🔑 2 · ❌ 29. The 🟡/❌ ones are N1–N36 below (🔑 need only keys).
 
 ## 3. What we will build
 
-### 3.0 Workflow catalog page (Stage 1)
-- One page listing all workflows (A1–A14, B1–B15 and the 17 new ones), grouped by stage of the client journey: **Leads · Listings · Sale · Rentals · Compliance & money · Insight & marketing**.
-- Each card: name, short description, number of steps, who uses it (agent / broker), external-send badge.
-- Opening a card: numbered steps with the approval step highlighted and **[you]** steps marked; buttons **Run now** (starts the playbook, live card in chat), **Run with assistant** (chat walks through it), **Save as playbook** (one copy only, no duplicates).
-- Same look as the existing real-estate pages (no redesign).
+### 3.0 Workflow catalog page (Stage 0)
+One page with every workflow (A, B, N) grouped like the planning doc: Lead acquisition · Buyer engagement · Property operations · Viewings · Deals & transactions · Rentals · Marketing · Brokerage & team · Retention. Card = name, description, step count, role, "sends outside" badge, status. Open a card = numbered steps with ⛔ and **[you]** highlighted; buttons **Run now** (live card in chat), **Run with assistant**, **Save as playbook** (one copy, no duplicates). Same look as existing pages.
 
-### 3.1 Listings (seller / landlord side)
+### 3.1 Property operations
+| Code | Workflow | Steps |
+|---|---|---|
+| N1 | Property onboarding | capture owner + property → create owner contact + property → collect owner ID, title deed (flag missing) → listing agreement pack (Form A details, commission %, term) → ⛔ → send to owner → **[you]** Form A on Dubai REST, enter number → status "Mandate signed" |
+| N2 | Listing verification | check required fields (price, size, location, photos, amenities) → check documents (title deed, Form A, owner ID, NOC if needed) → completeness score + missing list → tasks to the agent → mark "Verified" |
+| N3 | Property listing | pick verified property → write title + description (EN, optional AR) + highlights → **[you]** Trakheesi permit, enter number (publishing blocked without it) → ⛔ text/photos/price → publish (N6) → status "Listed", 14-day review |
+| N4 | Inventory availability | daily: listings older than N days or with an offer/reservation → ask owner/agent to confirm still available (⛔ before owner message) → update status (available / reserved / sold / rented / off-market) → unmatch from shortlists if gone |
+| N5 | Property valuation | area/type/size → comparable listings and closed deals in the app + web research with sources (browser tool) → price per sq ft, range, reasoning → save report to Documents → ⛔ → share with owner |
+| N6 | Listing distribution | approved listing → portal API when Property Finder / Bayut keys exist 🔑, else export file + copy-ready text → website/social posts drafts → ⛔ → publish/export → store portal ids + permit/QR per channel |
+| N7 | Listing expiry monitoring | daily scan Form A end, Trakheesi permit end, exclusivity end → alert agent 30/14/7 days before → renewal pack (N1 steps) → ⛔ → send to owner |
+| N8 | Property performance | weekly: enquiries, viewings, offers per listing vs similar → flag stale + price-change suggestion → owner update draft → ⛔ → send → record owner answer, update price (new permit reminder) |
 
-**N1 Seller / Landlord Onboarding** (agent)
-1. Capture owner and property (from chat, form or lead).
-2. Create/update the owner contact and the property record.
-3. Collect documents: owner Emirates ID / passport, title deed; flag what is missing.
-4. Price estimate: comparable listings and past deals in the app for the same area/type/size (range + reasoning).
-5. Prepare the listing agreement pack (**Form A** details pre-filled, commission %, term).
-6. ⛔ Approval: you review the pack and price.
-7. Send the pack to the owner (email/Telegram).
-8. **[you]** Sign Form A on Dubai REST → enter the Form A number; property status becomes "Mandate signed".
-Done when: property has owner, documents, price range and Form A number.
+### 3.2 Viewing & appointment operations
+| Code | Workflow | Steps |
+|---|---|---|
+| N9 | Agent scheduling | agent working hours + calendar + open viewings → workload per agent → suggest best agent/slot for new viewings → rebalance overloaded days (broker ⛔) → notify agents |
+| N33 | Viewing feedback (upgrade A6) | after viewing: ask buyer for feedback (⛔ when approval mode on) → extract likes/dislikes, budget change → update lead preferences → re-run matching (A4) → next action |
 
-**N2 Listing Launch** (agent; covers "Property listing" in the planning doc)
-1. Pick the property with a signed mandate.
-2. Check readiness: photos, size, price, Form A, documents.
-3. Write the listing: title, description (EN, optional AR), highlights, amenities.
-4. **[you]** Apply for the **Trakheesi advertising permit** → enter permit number (Helm blocks publishing without it).
-5. ⛔ Approval: you review the listing text, photos and price.
-6. Publish: portal API when partner keys exist (Property Finder / Bayut); otherwise export file + copy-ready text for upload.
-7. Mark property "Listed", start enquiry tracking, set a 14-day review.
-Done when: permit number stored, listing approved, published or exported.
+### 3.3 Deal & transaction operations (sale)
+| Code | Workflow | Steps |
+|---|---|---|
+| N10 | Offer preparation | buyer offer details (price, cash/mortgage, deposit, dates, conditions) → check vs asking price + broker rules (B14 if exception) → offer summary with comparables → ⛔ → send to seller → deal stage "Offer made" |
+| N11 | Negotiation assistance | record seller answer (accept / counter / reject) → offer history timeline → draft counter reply → ⛔ → send → loop until accepted or closed → on accept start N12/N13 |
+| N12 | Reservation management | reserve property (status "Reserved", removed from matching) → reservation deposit + expiry date → reminders before expiry → release or convert to MOU |
+| N13 | Deal documentation | checklist: IDs, title deed, Form F, 10% deposit cheque, NOC, mortgage letters, fees → Form F (MOU) details from the deal → ⛔ → **[you]** sign Form F on Dubai REST, enter MOU number → drafts saved to Documents with versions |
+| N14 | KYC collection | ID for every party (person or company) → expiry/name checks, missing list → cash payments ≥ threshold (default AED 55,000) or virtual assets → flag "goAML report" → **[you]** file on goAML, enter reference → retention date (default 5 years) → deal cannot close while KYC incomplete (broker override with logged reason) |
+| N15 | Transaction closing | milestones: MOU → NOC requested/issued (reminders) → mortgage stages → cost sheet (DLD fee, trustee fee, commission, balance) → ⛔ → send to parties → **[you]** book trustee office, enter date → reminders with document list → **[you]** title deed number → deal "Closed won" (evidence required), start N17, N24 |
+| N16 | Payment tracking | payment plan per deal (deposit, mortgage release, balance, commission) → due dates + reminders → record evidence (cheque/transfer) → overdue alerts → shows in Reports |
+| N17 | Handover coordination | checklist: keys, access cards, utilities, service charges, snags → schedule handover (calendar) → reminders → sign-off → start N28 |
+| N18 | Failed deal recovery | deals closed lost/fallen through → reason analysis → still-active buyer/seller → alternative properties/buyers (matching) → recovery message ⛔ → send → new deal or close |
 
-**N3 Stale Listing Review** (agent; scheduled weekly)
-1. Find listings with few enquiries/viewings in N days.
-2. Compare price with similar listings and recent deals.
-3. Suggest: price change, new photos, better description or new channel.
-4. Draft the message to the owner with the suggestion.
-5. ⛔ Approval.
-6. Send to the owner; record the owner's answer; update price/listing if agreed (new permit reminder if needed).
+### 3.4 Rental operations
+| Code | Workflow | Steps |
+|---|---|---|
+| N34 | New tenancy | tenant offer (rent, cheques, start, deposit) → tenant documents (ID, visa, passport) → tenancy contract details → ⛔ (agent + landlord) → send → record signatures + cheques → **[you]** Ejari, enter number → move-in checklist → property "Rented" with lease end |
+| N35 | Tenancy renewal | daily: leases ending → alert before the 90-day notice deadline → **[you]** enter allowed increase from DLD rental index (evidence kept) → renewal/notice draft → ⛔ → send → record answer → renew (**[you]** Ejari renewal) or vacating checklist + relist (N3) |
+| N36 | Maintenance request | capture request + photos (chat/Telegram/email) → urgency + task → vendor quote requests ⛔ → record quotes → compare + recommend → ⛔ landlord → book vendor → track to done → cost on property record |
 
-### 3.2 Sale transaction
+### 3.5 Marketing & growth
+| Code | Workflow | Steps |
+|---|---|---|
+| N19 | Market research | what to research (area, type, sale/rent, budget) → app data + web research with sources → comparables, price/sq ft, trend → summary saved to Documents → optional ⛔ → send to client |
+| N20 | Marketing campaign (upgrade B13) | audience (consented leads/clients/owners) + property/area → creatives + message per channel with opt-out → consent, 30-day rule, cap → budget entry → ⛔ → send in batches (kill switch) → track replies |
+| N21 | Lead generation | import approved sourced list (CSV/portal/website form) with source + consent basis → dedupe (B15) → enrich (B1) → only consented contacts enter outreach (N20) |
+| N22 | Campaign performance | per campaign: spend, reach, replies, leads, viewings, deals, revenue → cost per lead/deal → attribution to leads → recommendations → in Reports |
 
-**N4 Offer & Negotiation** (agent + broker)
-1. Record the buyer's offer on the deal (price, terms, cheque/mortgage, dates).
-2. Check against asking price and broker rules (discount/commission exception → B14 if needed).
-3. Draft the offer summary for the seller.
-4. ⛔ Approval.
-5. Send to the seller; record accept / counter / reject; loop counter-offers on the deal timeline.
-6. On acceptance: deal stage "Offer accepted", start N5.
+### 3.6 Brokerage & team
+| Code | Workflow | Steps |
+|---|---|---|
+| N23 | Team target tracking | broker sets monthly/quarterly targets (deals, revenue, listings) per agent/team → progress daily → at-risk alerts → forecast from pipeline |
+| N24 | Commission management | on close/rent signed: commission (sale %/rent %, VAT) + agent split + co-broker share → invoice → ⛔ broker → send → reminders due/+7/+14 → record payment → agent payout + reconciliation (expected vs received) |
+| N25 | Approval routing | broker policies: which action types/amounts need whose approval (agent, broker, owner) → route approval cards → escalate if no answer in N hours → audit |
+| N26 | Compliance monitoring | scan required documents per deal/listing/tenancy stage, expiring IDs/permits/contracts, KYC gaps, deadlines (NOC, notice, Ejari) → tasks + alerts → client reminders after ⛔ |
+| N27 | Weekly business report | pull leads, conversion, pipeline, closes, commission (expected vs received), spend, expenses, agent performance, SLA → completeness check → vs last period, flag changes → draft → ⛔ → share (email/Telegram/PDF) |
+| N31 | Lead distribution (upgrade B2) | add agent availability (calendar/leave), expertise (area, type, language), territory → assignment with reason → broker override → audit |
+| N32 | Lost lead analysis (upgrade A14/B8) | lost reasons by source/agent/stage → recoverable list (budget changed, timing) → feeds recycling (A10/B8) |
 
-**N5 Deal Documentation: Form F (MOU) → Transfer** (agent; covers "Deal documentation")
-1. Build the deal checklist: buyer and seller IDs, title deed, Form F, 10% deposit cheque, developer NOC, mortgage letters (if any), DLD fee (setting, default 4%), trustee fee, agency fee.
-2. Prepare the Form F (MOU) details from the deal.
-3. ⛔ Approval: you check the terms.
-4. **[you]** Create/sign Form F on Dubai REST → enter MOU number; record deposit cheque.
-5. Request developer **NOC**: draft the request, track status, remind every N days.
-6. Mortgage branch (if any): hand over to N6.
-7. Calculate the money at transfer (DLD fee, trustee fee, commission, balance) and draft a cost sheet for both parties.
-8. ⛔ Approval of the cost sheet, then send.
-9. **[you]** Book the trustee office appointment → enter date; reminders to all parties with the document list.
-10. **[you]** Transfer completed → enter title deed number; deal "Closed won"; start N7 and N12.
+### 3.7 Customer retention
+| Code | Workflow | Steps |
+|---|---|---|
+| N28 | Post-sale follow-up | thank-you + review request draft → ⛔ → send → 30/90-day check-ins (approval mode respected) → yearly anniversary + market value update |
+| N29 | Referral management | ask satisfied clients for referrals (⛔) → referred leads tagged with referrer → referral status + thank-you/reward tracking |
+| N30 | Repeat business identification | past buyers/landlords/tenants → signals (lease ending, investment interest, value growth) → "likely to move/sell/invest" list → re-engagement draft ⛔ |
 
-**N6 Mortgage Tracking** (agent)
-1. Record bank, amount, broker/bank contact.
-2. Track: pre-approval → valuation → final offer letter → release letter (seller's mortgage, if any).
-3. Remind before each deadline; notify agent when a stage is late.
-4. Missing-document requests to the buyer (draft → ⛔ approval → send).
+### 3.8 Finance additions (from Reports & Finance)
+Expenses and marketing spend entry (category, amount, date, property/campaign) → used by N22, N27; revenue forecast from pipeline × stage probability; SLA and pending-task report.
 
-**N7 Handover & After-sale** (agent)
-1. Handover checklist: keys, access cards, utilities (DEWA), service charges, snag list.
-2. Draft thank-you + review request.
-3. ⛔ Approval, then send.
-4. Ask for referrals after 30 days (approval first).
-5. Add the client to anniversary check-ins (yearly, opt-out respected).
-
-### 3.3 Rentals
-
-**N8 New Tenancy** (agent)
-1. Record tenant offer: rent, number of cheques, start date, deposit.
-2. Collect tenant documents (ID, visa, passport); flag missing.
-3. Prepare tenancy contract details.
-4. ⛔ Approval (you and landlord).
-5. Send to both parties; record signatures and cheques.
-6. **[you]** Register **Ejari** → enter Ejari number.
-7. Move-in checklist and reminders; property becomes "Rented" with lease end date.
-
-**N9 Tenancy Renewal** (agent; scheduled daily)
-1. Find leases ending soon; alert **before the 90-day notice deadline** (setting).
-2. Check rent against the DLD rental index (**[you]** enter the allowed increase from the DLD calculator, Helm keeps the evidence).
-3. Draft the renewal offer / notice for the landlord to approve.
-4. ⛔ Approval.
-5. Send to the tenant; record the answer.
-6. Renew: new contract details, cheques, **[you]** Ejari renewal number; or start vacating checklist.
-
-**N10 Maintenance Request** (agent / property manager)
-1. Capture the request from the tenant (chat/Telegram/email) with photos.
-2. Classify urgency; create a task.
-3. Ask vendors for quotes (draft → ⛔ approval → send); record quotes.
-4. Compare quotes; recommend one.
-5. ⛔ Approval by the landlord.
-6. Book the vendor; track to done; close with cost on the property's record.
-
-### 3.4 Compliance & money
-
-**N11 Client KYC / AML Check** (agent; runs inside N4/N5/N8)
-1. Collect ID for every party (individual or company documents).
-2. Check names, expiry dates, missing documents.
-3. Flag when cash payments (single or linked) reach the threshold (setting, default AED 55,000) or any virtual-asset payment → "goAML report needed".
-4. **[you]** File the report on goAML → enter reference number.
-5. Keep records for 5 years (retention setting); deal cannot close while KYC is incomplete (broker can override with a reason, logged).
-
-**N12 Commission Invoice & Collection** (agent + broker)
-1. On deal close/rent signed: calculate commission (sale % or rent %, setting) and agent split.
-2. Prepare the invoice (VAT setting, due date, bank details).
-3. ⛔ Approval.
-4. Send the invoice; mark "Sent".
-5. Payment reminders at due date and +7/+14 days (approval mode respected).
-6. Record payment; agent payout line; shows in Reports & Finance.
-
-**N13 Document Expiry & Missing Documents** (scheduled daily)
-1. Scan documents and records for expiry dates: IDs, permits (Trakheesi), Form A, tenancy contracts, Ejari.
-2. Flag missing signatures / missing required documents per deal stage.
-3. Notify the owner of the record; create tasks; client reminder only after ⛔ approval.
-
-### 3.5 Insight & marketing
-
-**N14 Market Research** (agent/broker; covers "Market research")
-1. Ask what to research (area, type, budget, sale/rent).
-2. Collect data: listings and deals in the app + web research through the browser tool (sources saved).
-3. Comparable sales and rents, price per sq ft, trend.
-4. Summary with sources; save to Documents.
-5. Optional: ⛔ approval, then send to the client.
-
-**N15 Weekly Business Report** (broker; scheduled weekly; covers "Weekly business report")
-1. Pull leads, conversion, pipeline, deals closed, commission, marketing spend, agent performance.
-2. Check the period and data completeness.
-3. Compare with last week / month; flag unusual changes.
-4. Draft the report.
-5. ⛔ Approval.
-6. Share (email/Telegram/PDF) to the chosen people.
-
-**N16 Marketing Campaign** (agent/broker)
-1. Choose audience (consented leads/clients only) and property/area.
-2. Draft message per channel (email, Telegram, WhatsApp), with opt-out line.
-3. Check consent, 30-day rule, send cap.
-4. ⛔ Approval.
-5. Send in batches; kill switch available.
-6. Track replies/enquiries; campaign result into Reports (spend vs leads vs deals).
-
-**N17 Daily Briefing** (agent and broker; scheduled every morning)
-1. Today's viewings, meetings and deadlines (NOC, mortgage, Ejari, renewal notices).
-2. Follow-ups due and leads waiting for a reply.
-3. Approvals waiting for you; overdue invoices.
-4. One short summary in chat + push.
-
-## 4. New data needed
+## 4. New data (all additive, owner-scoped migrations)
 | Table | For |
 |---|---|
-| `re_contacts` (owners, landlords, tenants, developers, vendors) | N1, N8, N10 |
-| `re_listings` (permit no., Form A no., status, portal ids, review date) | N1–N3 |
-| `re_deal_steps` / deal checklist (MOU no., NOC, mortgage stage, trustee date, title deed no.) | N4–N7 |
-| `re_offers` (offer / counter history) | N4 |
-| `re_tenancies` (rent, cheques, start/end, Ejari no., notice date) | N8, N9 |
-| `re_maintenance` + vendor quotes | N10 |
-| `re_kyc` (party, documents, cash flags, goAML ref, retention date) | N11 |
-| `re_invoices` + payments + agent payouts | N12 |
-| `re_settings` additions (fees, notice days, AML threshold, commission %, VAT) | all |
-All additive (new tables/columns, migrations), scoped by owner like today.
+| `re_contacts` (owners, landlords, tenants, developers, partner brokers, vendors) | N1, N34, N36, Team & Partners |
+| `re_listings` (Form A no., permit no., expiry dates, portal ids, status, verification score) | N1–N8 |
+| `re_offers` (offer/counter history) | N10, N11 |
+| `re_reservations` | N12 |
+| `re_deal_milestones` (MOU no., NOC, mortgage stages, trustee date, title deed no., evidence) | N13, N15, N17 |
+| `re_payments` (plan lines, due, paid, evidence) | N16, N24 |
+| `re_kyc` (party, documents, expiry, cash flags, goAML ref, retention) | N14, N26 |
+| `re_tenancies` (rent, cheques, start/end, Ejari no., notice date) | N34, N35 |
+| `re_maintenance` + quotes | N36 |
+| `re_campaigns` + spend, `re_expenses` | N20, N22, N27 |
+| `re_targets` | N23 |
+| `re_commissions` (invoice, split, payout, received) | N24 |
+| `re_approval_policies` | N25 |
+| `re_agent_profiles` (hours, expertise, territory, languages) | N9, N31 |
+| settings additions (fees, notice days, AML threshold, commission %, VAT, retention) | all |
 
-## 5. Stages (each: build → tests → screenshots → `Docs/test.md` evidence → your review)
-| Stage | Builds | Size |
+Documents get version history + audit (Documents section).
+
+## 5. Build stages (each: build → API test per workflow → UI check → typecheck/build → full regression → `Docs/test.md` → your review)
+| Stage | Builds | Planning phase |
 |---|---|---|
-| 1 | Workflow catalog page + A1–A14 / B1–B15 in it + Save as playbook (no duplicates) + Run now / Run with assistant | Small |
-| 2 | Listings: N1, N2, N3 + `re_contacts`, `re_listings` | Medium |
-| 3 | Sale: N4, N5, N6, N7 + offers, deal checklist | Large |
-| 4 | Rentals: N8, N9, N10 + tenancies, maintenance | Medium |
-| 5 | Compliance & money: N11, N12, N13 + KYC, invoices | Medium |
-| 6 | Insight & marketing: N14, N15, N16, N17 | Medium |
-| 7 | End-to-end test: one sale and one rental from first enquiry to after-sale, as agent and broker; updated demo + deck | Small |
+| 0 | Workflow catalog page (all A/B/N, status, Run now / with assistant / Save as playbook) | all |
+| 1 | Finish Phase 1: N10 offers, N11 negotiation, N31 distribution, N33 viewing feedback | Phase 1 |
+| 2 | Property operations: N1–N8 + contacts, listings | Phase 2 |
+| 3 | Sale transaction: N12–N17 + reservations, milestones, payments, KYC | Phase 2 |
+| 4 | Commission N24 + rentals N34–N36 | Phase 2 |
+| 5 | Brokerage: N9, N23, N25, N26, N27, N32 + expenses, targets, policies | Phase 3 |
+| 6 | Marketing & retention: N18, N19–N22, N28–N30 | Phase 3 |
+| 7 | End-to-end proof: one sale and one rental from first enquiry to after-sale, agent + broker, screenshots, demo + deck update | all |
 
-Tests per stage: API test suite per workflow (every step, approval pause/resume, decline path, missing-data path, owner isolation), UI check of the catalog and run card, typechecks/builds, full regression.
+Tests per workflow: every step, approval pause/resume, decline path, missing-data path, idempotency (rerun sends nothing twice), owner isolation, [you] steps stay "waiting" until a number is entered.
 
 ## 6. Limits (honest)
-- Government steps stay **[you]**: Dubai REST (Form A, Form F), Trakheesi, Ejari, DLD transfer, goAML. Helm prepares, checks, reminds and records; it never claims they are done.
-- Portal publishing needs Property Finder / Bayut partner keys; without them Helm exports for upload.
-- WhatsApp / SMS / calls need their provider keys (code exists).
-- Legal amounts and rules are settings with defaults; please confirm them with your broker/legal team.
-- Market research uses the app's data plus public web pages; it is not an official DLD valuation.
+- Government steps stay **[you]** (Dubai REST, Trakheesi, Ejari, DLD transfer, goAML).
+- Portal publishing needs Property Finder / Bayut partner keys; otherwise export for upload.
+- WhatsApp, SMS, AI calls, LiveKit, CRM need their keys (code exists, mock-tested).
+- Legal amounts/rules are settings with defaults — confirm with your broker/legal team.
+- Valuation/market research uses app data + public web pages; not an official DLD valuation.
 
-## 7. Questions for you before Stage 1
-1. Sale **and** rental both needed, or sale first?
-2. Off-plan (developer projects, Oqood, payment plans) — add as a later stage or skip?
-3. Commission defaults: sale % and rent % you use; VAT on invoices yes/no.
-4. Who approves what: agent approves own sends, broker approves invoices/reports/exceptions — correct?
-5. Arabic listing text needed?
+## 7. Defaults I will use unless you say otherwise
+Sale and rental both · off-plan (Oqood, payment plans) as a later add-on · commission 2% sale / 5% rent + 5% VAT (settings) · agent approves own client messages, broker approves invoices, reports, exceptions, policies · English listings with optional Arabic.
 
 ## Sources
 - Bayut – selling property in Dubai: https://www.bayut.com/mybayut/sell-property-dubai-guide/
-- Engel & Völkers – property transfer process: https://www.engelvoelkers.com/ae/en/resources/property-transfer-in-dubai-understanding-the-legal-process
+- Engel & Völkers – property transfer: https://www.engelvoelkers.com/ae/en/resources/property-transfer-in-dubai-understanding-the-legal-process
 - Bayut – contracts and documents: https://www.bayut.com/mybayut/contracts-documentation-buying-properties-dubai/
 - DLD – Real Estate Ad Permit: https://dubailand.gov.ae/en/eservices/real-estate-permit-application/
 - DLD brokerage practice guide: https://dubailand.gov.ae/media/i31iv1n0/real-estate-brokerage-practice-guide_en.pdf
 - Bayut – Trakheesi: https://www.bayut.com/mybayut/trakheesi
 - Gulf News – 90-day notice: https://gulfnews.com/business/property/dubai-tenants-get-more-clarity-on-rent-increases-along-with-90-day-notice-1.500038641
 - Mondaq – tenancy renewal: https://www.mondaq.com/landlord-tenant-leases/1821204/how-to-renew-a-tenancy-contract-in-dubai-%7c-rules-fees-timeline
-- MoE circular – real estate AML report (AED 55,000): https://sedd.ae/documents/35529/89238/Circular+No.+5-2022+MOE_REAR+final+clean.pdf/4beba33c-019b-ed77-26bb-ec5b19819e1f
-- MoE – 5-year record keeping: https://www.moet.gov.ae/en/-/ministry-of-economy-obligates-real-estate-brokers-agents-in-the-country-to-maintain-records-transactions-data-for-at-least-five-years
+- MoE circular – AML report AED 55,000: https://sedd.ae/documents/35529/89238/Circular+No.+5-2022+MOE_REAR+final+clean.pdf/4beba33c-019b-ed77-26bb-ec5b19819e1f
+- MoE – 5-year records: https://www.moet.gov.ae/en/-/ministry-of-economy-obligates-real-estate-brokers-agents-in-the-country-to-maintain-records-transactions-data-for-at-least-five-years

@@ -162,7 +162,9 @@
 | `Docs/test.md` | Verification checklist/evidence | Indirect | Active |
 | `Docs/book-api.md` | API status/verification | Partial (no lead API rows yet) | Active |
 | `Docs/approve.md` | Physical/user sign-off evidence | Yes (when signed) | Active log |
-| `Docs/real estate/realestate_planning.md` | RE workspace sections + lead execution pointer | Yes | Active |
+| `Docs/real estate/realestate_planning.md` | RE complete scope: sections, 56 workflows with status today, phases | Yes | Active |
+| `Docs/real estate/New_planning_additions.md` | Owner's scope proposal (merged into `realestate_planning.md`) | Yes | Reference |
+| `Docs/real estate/workflows_plan.md` | Complete-product workflow plan N1–N36 (steps, data, stages RE-E2E-0..7) | Yes | Active planning |
 | `Docs/real estate/agent.md` | Agent role/sections + lead activity/chat controls | Yes | Active |
 | `Docs/real estate/broker.md` | Broker role/sections + lead activity/chat controls | Yes | Active |
 | `Docs/real estate/lead/README.md` | Lead index + MVP/non-negotiables | Yes | Active |

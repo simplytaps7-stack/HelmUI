@@ -1,5 +1,7 @@
 # Agent — Workflows (Lead-focused)
 
+> Lead catalog only. The complete product adds N1–N36 (properties, deals, rentals, compliance, commission, marketing, retention): `Docs/real estate/workflows_plan.md`.
+
 ## Summary
 - **Total workflows designed:** 14 (agent view).
 - **Prebuilt (ready templates):** 8
