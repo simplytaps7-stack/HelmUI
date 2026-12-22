@@ -3,7 +3,4 @@ declare module 'react/jsx-runtime';
 declare module 'react-dom/client';
 declare module 'lucide-react';
 declare module 'markdown-it';
-declare module '@copilotkit/react-core';
-declare module '@copilotkit/react-ui';
-declare module '@copilotkit/react-ui/styles.css';
 declare module '@fontsource-variable/plus-jakarta-sans';

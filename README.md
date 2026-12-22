@@ -2,7 +2,7 @@
 
 # Helm
 
-**Cross-device workspace UI â€” one React codebase, packaged for Web, Desktop, and Mobile, with optional CopilotKit AI.**
+**Cross-device workspace UI â€” one React codebase, packaged for Web, Desktop, and Mobile.**
 
 <p>
   <a href="#-quick-start-runnable"><img alt="Quick Start" src="https://img.shields.io/badge/Quick_Start-runnable-2ea44f?style=for-the-badge"></a>
@@ -29,7 +29,6 @@
 - [ðŸ’» Run (Development)](#-run-development)
 - [ðŸ–¥ï¸ Desktop (Tauri)](#-desktop-tauri)
 - [ðŸ“± Mobile (Capacitor)](#-mobile-capacitor)
-- [ðŸ¤– CopilotKit Setup](#-copilotkit-setup)
 - [ðŸŽ¨ Cross-Device UI](#-cross-device-ui)
 - [ðŸ› ï¸ Known Dev Issues & Fixes](#-known-dev-issues--fixes)
 - [âš ï¸ Caveats](#-caveats)
@@ -404,14 +403,9 @@ Expected when configured: `configured:true` with your selected `model`/`provider
       <td>Icons, markdown rendering, responsive/safe-area styling.</td>
     </tr>
     <tr>
-      <td>Interactive AI</td>
-      <td><strong>CopilotKit</strong> (<code>@copilotkit/react-core</code>, <code>@copilotkit/react-ui</code>)</td>
-      <td>In-app assistant UI, readable context, frontend actions.</td>
-    </tr>
-    <tr>
       <td>AI runtime / API</td>
-      <td><strong>@copilotkit/runtime</strong>, <strong>Express 4</strong>, <strong>OpenAI SDK</strong>, <strong>cors</strong>, <strong>dotenv</strong>, <strong>tsx</strong></td>
-      <td><code>/api/copilotkit</code> endpoint connecting UI to LLM.</td>
+      <td><strong>Express 4</strong>, <strong>OpenAI SDK</strong>, <strong>cors</strong>, <strong>dotenv</strong>, <strong>tsx</strong></td>
+      <td><code>/v1</code> API connecting the UI to the LLM and tools.</td>
     </tr>
     <tr>
       <td>Desktop packaging</td>
@@ -688,7 +682,7 @@ pie showData title HelmUI Backend Progress (Plan Steps 0-12)
 cd C:\Users\Tapas\Documents\projects\Dubai_competetion_projects\experiment\helm
 pnpm install
 Copy-Item apps\api\.env.example apps\api\.env
-# Set OPENAI_API_KEY in apps/api/.env for CopilotKit
+# Set LLM_API_KEY in apps/api/.env for the AI assistant
 ```
 
 <details>
@@ -717,10 +711,9 @@ pnpm dev:api
 |---|---|
 | `pnpm dev` | Web + API in parallel |
 | `pnpm dev:web` | Vite web app only |
-| `pnpm dev:api` | CopilotKit/Express API only |
+| `pnpm dev:api` | Express API only |
 
 > [!IMPORTANT]
-> The web UI is designed to load even when Copilot runtime is unavailable. The Copilot popup enables when `/api/copilotkit` is reachable.
 
 ---
 
@@ -752,25 +745,6 @@ pnpm mobile:ios
 
 ---
 
-## ðŸ¤– CopilotKit Setup
-
-1. Create env file:
-   ```powershell
-   Copy-Item apps\api\.env.example apps\api\.env
-   ```
-2. Set `OPENAI_API_KEY` in `apps/api/.env`.
-3. Start API: `pnpm dev:api`.
-4. Start web: `pnpm dev:web`.
-
-| Setting | Value |
-|---|---|
-| Frontend packages | `@copilotkit/react-core`, `@copilotkit/react-ui` |
-| Runtime package | `@copilotkit/runtime` |
-| Default dev endpoint | `/api/copilotkit` (proxied to local API) |
-| Override endpoint | `VITE_COPILOT_RUNTIME_URL` |
-
----
-
 ## ðŸŽ¨ Cross-Device UI
 
 The UI is modified from one place:
@@ -793,10 +767,7 @@ The UI is modified from one place:
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| `Failed to resolve import "@copilotkit/react-core"` / `@copilotkit/react-ui` | Dependencies missing/not linked | Run `pnpm install` at repo root. If needed: `pnpm --filter @helm/web add @copilotkit/react-core @copilotkit/react-ui`. |
-| `Cannot find package 'dotenv'` in `apps/api` | API deps missing | Run `pnpm install`, or `pnpm --filter @helm/api add dotenv express cors openai @copilotkit/runtime tsx`. |
-| Copilot popup not visible | Runtime unreachable or no API key | Set `OPENAI_API_KEY` in `apps/api/.env`; confirm `http://localhost:8787/api/copilotkit`. UI still loads without runtime. |
-| `Expected 1-2 arguments, but got 3` in API handler | CopilotKit handler signature mismatch | Use `return handler(req, res);` in `apps/api/src/index.ts`. |
+| `Cannot find package 'dotenv'` in `apps/api` | API deps missing | Run `pnpm install`, or `pnpm --filter @helm/api add dotenv express cors openai tsx`. |
 | `ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL` / missing node_modules | Interrupted or filtered install | Run full `pnpm install` from repo root. |
 | Vite/PostCSS parse error with odd leading character | UTF-8 BOM in file | Re-save file as UTF-8 without BOM. |
 | Vite build/dev hangs or times out | Stale Node/Vite process or env issue | Stop Node processes, retry `pnpm install`, then `pnpm --filter @helm/web dev` or `build`. |
@@ -816,8 +787,8 @@ Same product, same screens and the same flow as the original (Chat first; Chat, 
 | **Real AI chat** | The main chat uses a real model with tools (`ai.ts`, `agent.ts`) built on the app's existing functions: read/search mail, draft email, propose event, create goal, track a website, remember, open a screen. Emails and calendar changes always become an approval card first. |
 | **AI providers** | Picks automatically: Claude (when hosted as a Claude artifact), OpenAI via `POST /api/chat` (set `OPENAI_API_KEY` in `apps/api/.env`), or the original scripted replies. |
 | **Approvals do things** | Approving an event adds it to the calendar; approving an email marks it sent (sample workspace until Gmail is connected). |
-| **Performance** | CopilotKit loads only when its runtime is usable: main bundle 4.06 MB â†’ ~430 KB. `pnpm --filter @helm/web build:static` builds a host-anywhere version. |
-| **Fixes** | No blocking 503 banner without an API key; Copilot bubble no longer covers the mobile nav; "$1,000" text; duplicate status card. |
+| **Performance** | `pnpm --filter @helm/web build:static` builds a host-anywhere version. |
+| **Fixes** | No blocking 503 banner without an API key; "$1,000" text; duplicate status card. |
 
 ---
 
@@ -830,7 +801,6 @@ Same product, same screens and the same flow as the original (Chat first; Chat, 
 
 > [!IMPORTANT]
 > **Runtime & data**
-> - CopilotKit requires a reachable runtime endpoint and `OPENAI_API_KEY`.
 > - Current workspace data is local/mock; real cross-device sync needs backend auth + database.
 
 > [!CAUTION]

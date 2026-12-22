@@ -13,7 +13,6 @@
     "worker:once": "tsx src/worker.ts --once"
   },
   "dependencies": {
-    "@copilotkit/runtime": "^1.54.1",
     "@huggingface/transformers": "4.3.2",
     "@livekit/agents": "1.12.1",
     "@livekit/agents-plugin-openai": "1.12.1",
