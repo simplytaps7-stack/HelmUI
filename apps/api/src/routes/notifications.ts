@@ -3,7 +3,11 @@ import { and, desc, eq } from "drizzle-orm";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError } from "../middleware/errors.js";
 import { getDb } from "../db/client.js";
-import { notifications } from "../db/schema.js";
+import { notifications, pushSubscriptions } from "../db/schema.js";
+import { z } from "zod";
+import { env } from "../config/env.js";
+import { newId } from "../lib/ids.js";
+import { assertPublicUrl } from "../lib/net-guard.js";
 
 export const notificationsRouter = Router();
 
@@ -62,4 +66,25 @@ notificationsRouter.post("/read-all", requireAuth, async (req, res, next) => {
   } catch (err) {
     next(err);
   }
+});
+
+// Web Push subscription. The server will POST to the endpoint, so it gets the same outbound-URL guard as other fetches, https only.
+notificationsRouter.get("/push/key", requireAuth, (_req, res) => { res.json({ publicKey: env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY ? env.VAPID_PUBLIC_KEY : null }); });
+const subSchema = z.object({ endpoint: z.string().trim().url().max(1000), keys: z.object({ p256dh: z.string().trim().regex(/^[A-Za-z0-9_-]{40,200}$/), auth: z.string().trim().regex(/^[A-Za-z0-9_-]{8,100}$/) }) });
+notificationsRouter.post("/push/subscribe", requireAuth, async (req, res, next) => {
+  try {
+    const b = subSchema.safeParse(req.body);
+    if (!b.success || !b.data.endpoint.startsWith("https://")) return next(new AppError({ code: "invalid_subscription", message: "Push subscription is not valid", status: 400, retryable: false }));
+    await assertPublicUrl(b.data.endpoint);
+    await getDb().insert(pushSubscriptions).values({ id: newId("psub"), userId: req.user!.id, endpoint: b.data.endpoint, p256dh: b.data.keys.p256dh, auth: b.data.keys.auth })
+      .onConflictDoUpdate({ target: pushSubscriptions.endpoint, set: { userId: req.user!.id, p256dh: b.data.keys.p256dh, auth: b.data.keys.auth } });
+    res.status(201).json({ ok: true });
+  } catch (err) { next(err); }
+});
+notificationsRouter.post("/push/unsubscribe", requireAuth, async (req, res, next) => {
+  try {
+    const endpoint = String(req.body?.endpoint ?? "");
+    await getDb().delete(pushSubscriptions).where(and(eq(pushSubscriptions.endpoint, endpoint), eq(pushSubscriptions.userId, req.user!.id)));
+    res.json({ ok: true });
+  } catch (err) { next(err); }
 });

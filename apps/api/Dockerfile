@@ -31,5 +31,5 @@ COPY --from=build /repo/apps/api/src/db/migrations /repo/apps/api/dist/db/migrat
 COPY apps/api/package.json ./apps/api/package.json
 WORKDIR /repo/apps/api
 EXPOSE 8787
-CMD ["sh", "-c", "node dist/db/migrate.js && node dist/index.js"]
+CMD ["sh", "-c", "node dist/db/migrate.js || echo '[helm-api] migrations failed, starting anyway so the app can show the error'; node dist/index.js"]
 

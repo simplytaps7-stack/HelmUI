@@ -924,3 +924,13 @@ ode payload_api/docproc/test_workflow2_classification.mjs PASS. python payload_a
 - Fixed: `App.tsx` was UTF-16 and Vite could not load it; chat attach picker used missing imports; garbled characters in Playbooks and Agent screens.
 - Not tested: real AI provider, real Google sign-in, Gmail/Calendar, live desktop and browser containers, Unsplash photos.
 - Physical UI sign-off: pending user.
+
+## Domain 2 (Small Business) - Shared core updates and fixes (2026-12-22)
+- Typecheck and build: API PASS, web PASS. Migrations 0026-0028 applied.
+- `node payload_api/small_business/test_small_business_ui.mjs`: all PASS (includes approving a run in chat, the desktop window and sign out).
+- `python payload_api/small_business/test_shared_fixes.py`: 12/12 PASS.
+- PASS: re_leads, core_c1, computer_s1 (34/34), governance, hachi_h1, harness2, workflows_h2, step4-8, step10-14, step16, step19, workflow_step1-4, 6, 7.
+- Not passing here: step2 (stale 501 expectation), step3 (needs Docker), step17/18 (runner starts Windows `cmd`).
+- Checked by hand: backup AI provider answers when the main one is down (mock), a push is delivered once to a local receiver, a bad `.env` value shows a clear startup error.
+- Not tested: real AI, real Google sign-in, real browser push service, live KDE desktop and browser containers.
+- Physical UI sign-off: pending user.

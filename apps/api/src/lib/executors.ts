@@ -197,8 +197,8 @@ export async function executeApprovedAction(action: ActionRow, userId: string, o
     const op = asString(d.op) === "launch" ? "launch" : "bash";
     const command = asString(d.command);
     if (!command) return { status: "failed", result: "Desktop command missing.", metadata: { outcome: "failed", delivery: "not_applicable", provider: "kde" } };
-    const r = await kdeControl(`/${op}`, { method: "POST", body: JSON.stringify(op === "bash" ? { command, timeout: Number(d.timeout) || 30, idempotencyKey: opts?.idempotencyKey || `action:${action.id}:execute` } : { command }) });
-    if (!r.ok) return { status: "failed", result: `Desktop ${op} failed (${r.status}).`, metadata: { outcome: "failed", delivery: "not_applicable", provider: "kde", error: (r.body as any)?.error ?? null } };
+    const r = await kdeControl(`/${op}`, { method: "POST", body: JSON.stringify(op === "bash" ? { command, timeout: Math.min(120, Math.max(1, Number(d.timeout) || 30)), idempotencyKey: opts?.idempotencyKey || `action:${action.id}:execute` } : { command }) });
+    if (!r.ok) return { status: "failed", result: `Desktop ${op} failed (${r.status})${(r.body as any)?.error?.message ? `: ${String((r.body as any).error.message).slice(0, 160)}` : "."}`, metadata: { outcome: "failed", delivery: "not_applicable", provider: "kde", error: (r.body as any)?.error ?? null } };
     return { status: "succeeded", result: `Desktop ${op} ran (approved): ${command.slice(0, 120)}`, metadata: { outcome: "accepted_by_provider", delivery: "not_applicable", provider: "kde", output: r.body } };
   }
 

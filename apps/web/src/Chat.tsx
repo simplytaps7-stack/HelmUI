@@ -7,7 +7,9 @@ import { AssistantMarkdown } from './markdown';
 import { statusLabel } from './utils';
 import { UiCardView } from './GenerativeCards';
 import type { ChatCard, ChoicePanel, UiCard } from './types';
-import { DesktopConsole } from './DesktopConsole';
+import { DesktopConsole, openDesktopWindow } from './DesktopConsole';
+
+const inDesktopWindow = new URLSearchParams(window.location.search).get('view') === 'desktop';
 
 /** Live step trail + sources under an assistant answer: what the AI is doing and what it used. */
 function RunTrailView({ trail }: { trail: { steps: any[]; sources: any[] } }) {
@@ -96,7 +98,8 @@ function BrowserCardInline({ browserId }: { browserId: string }) {
     if (desktop || live === 'fallback' || !imgRef.current.src.startsWith('data:image/jpeg;base64,')) imgRef.current.src = shotUrl;
   }, [shotUrl, desktop, live]);
   if (!b) return null;
-  const liveDesktop = desktop && (showDesktopLive || controlling);
+  // The desktop allows one live viewer: never embed a second one inside the desktop window, and never mount a hidden one.
+  const liveDesktop = desktop && (showDesktopLive || controlling) && !inDesktopWindow;
   const viewSrc = shotUrl;
   async function sendBrowserInput(body: Record<string, unknown>) {
     if (!b || desktop) return;
@@ -122,7 +125,7 @@ function BrowserCardInline({ browserId }: { browserId: string }) {
         <span className="chip">{desktop ? b.status : (live === 'live' ? 'live' : b.status)}</span>
       </div>
       <div style={{ background:'#111', borderRadius: 10, overflow:'hidden', border:'1px solid var(--line)', position:'relative', maxWidth: 520 }}>
-        {desktop && <div style={{ width: '100%', aspectRatio: '16 / 9', minHeight: 220, maxHeight: 320, background: 'var(--bg)', display: liveDesktop ? 'block' : 'none' }}><DesktopConsole minimal compact /></div>}
+        {liveDesktop && <div style={{ width: '100%', aspectRatio: '16 / 9', minHeight: 220, maxHeight: 320, background: 'var(--bg)' }}><DesktopConsole minimal compact /></div>}
         <img ref={imgRef} src={viewSrc} alt={desktop ? 'Desktop preview' : 'Live browser preview'} style={{width:'100%', display: liveDesktop ? 'none' : 'block', minHeight:120, maxHeight:220, objectFit:'cover', background:'#111', cursor: controlling ? 'pointer' : 'default'}} draggable={false}
               onClick={async (e) => { if (desktop || !controlling) return; const p = mapPoint(e); if (p) await sendBrowserInput({ type: 'click', x: p.x, y: p.y }); }}
               onWheel={async (e) => { if (desktop || !controlling) return; await sendBrowserInput({ type: 'scroll', deltaY: Math.round(e.deltaY) }); }}
@@ -137,12 +140,13 @@ function BrowserCardInline({ browserId }: { browserId: string }) {
         <Btn small primary onClick={async () => {
           if (desktop) {
             setShowDesktopLive(true);
+            openDesktopWindow(); // before awaiting, or the browser blocks the popup
             if (!controlling) await controlBrowser(b.id, 'take_control');
             return;
           }
           if (!controlling) await controlBrowser(b.id, 'take_control');
           open({ type: 'browser', browser: { ...b, controlState: 'human', status: 'human_control' } as any });
-        }}>{desktop ? (controlling ? 'Desktop control active' : 'Open control desktop') : (controlling ? 'Open control' : 'Take control')}</Btn>
+        }}>{desktop ? 'Open desktop control' : (controlling ? 'Open control' : 'Take control')}</Btn>
         <Btn small onClick={async () => {
           if (desktop && controlling) setShowDesktopLive(false);
           await controlBrowser(b.id, controlling ? 'return_to_agent' : 'take_control');
@@ -219,7 +223,7 @@ function ReviewCardInline({ actionId }: { actionId: string }) {
   const isClick = (a.kind as string) === 'computer.click';
   return (
     <div className="card review-card">
-      <div className="between"><div className="row" style={{ gap: 8 }}><ShieldCheck size={16} color="var(--accent)" /><span className="strong">{isMail ? 'Email draft' : isCmd ? 'Desktop command' : isClick ? (d.mode === 'browser' ? 'Browser action' : 'Desktop action') : 'Calendar event'}</span></div><Chip tone={pending ? 'accent' : a.status === 'succeeded' ? 'success' : undefined}>{pending ? 'Needs approval' : a.status === 'succeeded' ? (isMail ? 'Sent' : isClick ? 'Done' : 'Added') : statusLabel(a.status)}</Chip></div>
+      <div className="between"><div className="row" style={{ gap: 8 }}><ShieldCheck size={16} color="var(--accent)" /><span className="strong">{isMail ? 'Email draft' : isCmd ? 'Desktop command' : isClick ? (d.mode === 'browser' ? 'Browser action' : 'Desktop action') : String(a.kind).startsWith('calendar.') ? 'Calendar event' : 'Action'}</span></div><Chip tone={pending ? 'accent' : a.status === 'succeeded' ? 'success' : undefined}>{pending ? 'Needs approval' : a.status === 'succeeded' ? (isMail ? 'Sent' : isClick ? 'Done' : 'Added') : statusLabel(a.status)}</Chip></div>
       {isClick ? <div className="review-body"><div className="small">Final step: Helm presses this only after you approve</div><div className="review-text"><strong>{d.label}</strong></div></div>
         : isCmd ? <div className="review-body"><div className="small">{d.op === 'launch' ? 'Launch app' : 'Shell command'}: runs only after you approve</div><div className="review-text"><code>{d.command}</code></div></div>
         : isMail ? <div className="review-body"><div className="small">To {(d.to || []).join(', ')}</div><div className="strong">{d.subject}</div><div className="review-text">{d.body}</div></div>
@@ -241,7 +245,7 @@ function CardView({ card, messageId }: { card: ChatCard; messageId: string }) {
 }
 // `panel` is the slide-over version: same conversation and tools, without the page heading and side column.
 export default function ChatScreen({ panel, onClose, onNew }: { panel?: boolean; onClose?: () => void; onNew?: () => void }) {
-  const { runTrail, threads, threadId, sendMessage, addLocalChat, clearThreadMessages, newThread, workspace, agent, shellReady, shellError, authRequired, navigate, aiMode, aiLabel, aiBusy, stopReply, computeMode, setComputeMode, saveIdentity, uploadChatFile } = useStore() as any;
+  const { runTrail, threads, threadId, setThreadId, createBrowser, sendMessage, addLocalChat, clearThreadMessages, newThread, workspace, agent, shellReady, shellError, authRequired, navigate, aiMode, aiLabel, aiBusy, stopReply, computeMode, setComputeMode, saveIdentity, uploadChatFile } = useStore() as any;
   const thread = threads.find((t) => t.id === threadId || (threadId === 'main' && t.main)) || threads[0];
   const [draft, setDraft] = useState('');
   const [focused, setFocused] = useState(false);
@@ -279,6 +283,16 @@ export default function ChatScreen({ panel, onClose, onNew }: { panel?: boolean;
     } finally {
       setUploading(false);
     }
+  }
+
+  async function startSession(mode: 'browser' | 'desktop') {
+    setComputeMode(mode);
+    const label = mode === 'browser' ? 'Browser' : 'Computer';
+    const existing = (workspace.browsers || []).find((b: any) => (b.threadId === threadId || b.threadId === thread.id) && b.mode === mode && b.status !== 'closed' && b.status !== 'error');
+    try {
+      const b = existing || await createBrowser('https://www.google.com', mode);
+      addLocalChat(`/${mode}`, `${label} session ready.`, b?.id ? [{ type: 'browser', browserId: b.id }] : []);
+    } catch (err: any) { setUploadError(err?.message || `Could not start the ${label.toLowerCase()} session.`); }
   }
 
   function parseIdentityCommand(raw: string): { name?: string; avatar?: string } | null {
@@ -428,6 +442,11 @@ export default function ChatScreen({ panel, onClose, onNew }: { panel?: boolean;
             {onNew && <button className="proto-iconbutton" aria-label="New conversation" title="New conversation" onClick={onNew}><SquarePen size={14} /></button>}
             {onClose && <button className="proto-iconbutton" aria-label="Close assistant" title="Close assistant" onClick={onClose}><X size={15} /></button>}
           </header>
+          {/* The desktop window has no sidebar, so conversations and the Browser/Computer switch live here. */}
+          {inDesktopWindow && <div className="re-chat-toolbar">
+            <div className="re-chat-sessions" role="group" aria-label="Conversations">{threads.filter((t: any) => !t.archived).slice(0, 8).map((t: any) => <button key={t.id} className={`re-chat-session ${t.id === thread.id ? 'active' : ''}`} aria-pressed={t.id === thread.id} title={t.name || 'Chat'} onClick={() => setThreadId(t.id)}>{t.name || (t.main ? 'Main chat' : 'Chat')}</button>)}</div>
+            <div className="re-chat-modes" role="group" aria-label="Where the assistant works"><button className={`re-chat-mode ${computeMode !== 'desktop' ? 'active' : ''}`} aria-pressed={computeMode !== 'desktop'} onClick={() => void startSession('browser')}>Browser</button><button className={`re-chat-mode ${computeMode === 'desktop' ? 'active' : ''}`} aria-pressed={computeMode === 'desktop'} onClick={() => void startSession('desktop')}>Computer</button></div>
+          </div>}
           <div className="re-chat-context"><ShieldCheck size={15} /><span>Human approval is required before external actions.</span><b>Protected</b></div>
           <div className="chat-log re-chat-log" aria-live="polite">
             {!visible.length && !thinking && <div className="msg-group assistant"><div className="msg assistant"><p style={{ margin: 0 }}>Hi! I can help organize your business, prepare documents, research information and work across your connected apps.</p><p style={{ margin: '8px 0 0' }}><strong>What would you like to work on today?</strong></p></div></div>}

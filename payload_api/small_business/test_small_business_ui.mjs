@@ -89,6 +89,35 @@ await step('landing', async () => {
   ok('landing refuses an off-site return address', (await guest.evaluate(() => window.next)) === '/');
 });
 
+await step('live run in chat', async () => {
+  await page.goto(BASE); await nav('Chat');
+  const box = page.getByRole('textbox', { name: 'Message Helm' });
+  await box.fill('run Client onboarding'); await box.press('Enter');
+  const card = page.getByTestId('workflow-run-card').last();
+  ok('chat shows the live run and asks for approval', await seen(card.getByTestId('ask-approval'), 25000));
+  await card.getByRole('button', { name: 'Approve' }).click();
+  ok('approving in chat finishes the run', await seen(card.getByText(/^succeeded/), 25000));
+});
+
+await step('desktop window', async () => {
+  const win = await page.context().newPage(); await win.goto(`${BASE}/?view=desktop`);
+  ok('desktop window has chat and zoom', await seen(win.getByRole('button', { name: 'Hide chat' })) && await seen(win.getByRole('textbox', { name: 'Message Helm' })));
+  await win.getByRole('button', { name: 'Hide chat' }).click();
+  ok('desktop window chat can be hidden', await seen(win.getByRole('button', { name: 'Show chat' })));
+  await win.getByRole('button', { name: 'Show chat' }).click();
+  const asked = win.waitForRequest((r) => r.method() === 'POST' && /\/v1\/browser\//.test(r.url()));
+  await win.getByRole('group', { name: 'Where the assistant works' }).getByRole('button', { name: 'Browser' }).click();
+  ok('desktop window can switch to the browser', Boolean(await asked));
+  await win.close();
+});
+
+await step('sign out', async () => {
+  await page.getByRole('button', { name: 'Open settings and identity' }).click();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await page.waitForURL(/small-business-login/);
+  ok('sign out ends the session', (await page.evaluate(() => fetch('/v1/me', { credentials: 'include' }).then((r) => r.status))) === 401);
+});
+
 ok('no page errors', pageErrors.length === 0, pageErrors.join(' | '));
 await browser.close();
 process.exit(failed ? 1 : 0);

@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, notInArray } from "drizzle-orm";
 import { resolveOwnedThread } from "../lib/thread-access.js";
 import { RISKY_LABEL, terminalWindow, TERMINAL_BLOCKED, agentDesktopClicks, agentDesktopTypes, computerRunLimiter } from "../lib/computer-guard.js";
 import { z } from "zod";
@@ -138,7 +138,7 @@ const uiToolDefs: any[] = [
   { type:"function", function:{ name:"desktop_action", description:"Run a deterministic desktop action in an existing desktop session. Primary for agent-desktop semantic control; falls back to KDE primitives. Use snapshot via agent_desktop args ['snapshot','-i','--compact'] then act on refs, then verify. Never type into a terminal window: use type bash (approval-gated).", parameters:{ type:"object", properties:{ sessionId:{type:"string"}, type:{type:"string",enum:["open_url","click","type","key","scroll","wait","screenshot","move","drag","wait_for","observe","launch","bash","clipboard_get","clipboard_set","window_focus","windows","agent_desktop"]}, url:{type:"string"}, x:{type:"number"}, y:{type:"number"}, from_x:{type:"number"}, from_y:{type:"number"}, to_x:{type:"number"}, to_y:{type:"number"}, text:{type:"string"}, key:{type:"string"}, deltaY:{type:"number"}, seconds:{type:"number"}, ms:{type:"number"}, command:{type:"string"}, timeout:{type:"number"}, name:{type:"string"}, contains:{type:"string"}, args:{type:"array",items:{type:["string","number"]}}, mode:{type:"string",enum:["auto","session","fresh"]}, target:{type:"string",description:"Required for click and agent_desktop clicks: the visible label of what you click. Final actions (Submit, Pay, Send, Delete, Confirm...) wait for the user's approval."} }, required:["sessionId","type"] } } },
   { type:"function", function:{ name:"desktop_workflow", description:"Create/manage a deterministic desktop workflow recording (screenshots + optional video) for the active desktop session.", parameters:{ type:"object", properties:{ sessionId:{type:"string"}, op:{type:"string",enum:["start","step","stop","status","list"]}, name:{type:"string"}, label:{type:"string"}, note:{type:"string"}, video:{type:"boolean"}, fps:{type:"number"} }, required:["sessionId","op"] } } },
   { type:"function", function:{ name:"create_approval_action", description:"Create a backend approval action and render approval card. Sensitive/external actions must use this.", parameters:{ type:"object", properties:{ title:{type:"string"}, kind:{type:"string",enum:["email.send","calendar.create","calendar.update","calendar.delete"]}, data:{type:"object"} }, required:["title","kind","data"] } } },
-  { type:"function", function:{ name:"control_app", description:"Operate the Helm app for the user like a mouse, with a visible pointer in their browser: open a screen, click a button/tab/link by its visible label, type into a field (by its label or placeholder), scroll, or point at something to show where it is. Screens: chat, activity, workflow, apps, settings, mail, calendar, files, computer, goals, ideas, tasks, memory, connections, today. It never presses Approve/Deny/Send/Delete/Pay/Sign out: tell the user to press those. Up to 10 steps.", parameters:{ type:"object", properties:{ steps:{ type:"array", items:{ type:"object", properties:{ action:{type:"string",enum:["open","click","type","scroll","point"]}, target:{type:"string"}, text:{type:"string"} }, required:["action"] } } }, required:["steps"] } } },
+  { type:"function", function:{ name:"control_app", description:"Operate the Helm app for the user like a mouse, with a visible pointer in their browser: open a screen, click a button/tab/link by its visible label, type into a field (by its label or placeholder), scroll, or point at something to show where it is. Screens: chat, activity, workflow, apps, settings, mail, calendar, files, computer, goals, ideas, tasks, memory, connections, today, overview, business areas, AI workflows, clients, sales, finance, operations, team, meetings, reports. It never presses Approve/Deny/Send/Delete/Pay/Sign out: tell the user to press those. Up to 10 steps.", parameters:{ type:"object", properties:{ steps:{ type:"array", items:{ type:"object", properties:{ action:{type:"string",enum:["open","click","type","scroll","point"]}, target:{type:"string"}, text:{type:"string"} }, required:["action"] } } }, required:["steps"] } } },
   { type:"function", function:{ name:"show_plan", description:"Before a multi-step job (checks, reports, several tools), show the plan as numbered steps so the user sees what will happen. Then do the steps.", parameters:{ type:"object", properties:{ title:{type:"string"}, steps:{type:"array", items:{type:"string"}} }, required:["title","steps"] } } },
   ...agentToolDefs,
 ];
@@ -303,7 +303,7 @@ async function executeUiTool(name: string, args: any, ctx: { userId: string; thr
       // Arbitrary shell on the desktop is high risk: it waits for the user's approval instead of running now.
       const command = String(args.command || "").trim();
       if (!command) throw new Error("command is required");
-      const action = await recordAction(ctx.userId, `Run on desktop: ${command.slice(0, 80)}`, "desktop.command", { op: type, command, timeout: Number(args.timeout) || 30, sessionId });
+      const action = await recordAction(ctx.userId, `Run on desktop: ${command.slice(0, 80)}`, "desktop.command", { op: type, command, timeout: Math.min(120, Math.max(1, Number(args.timeout) || 30)), sessionId } /* seconds, 1..120 like the desktop accepts */);
       cards.push({ type:"review", actionId: action.id });
       return { cards, result: { ok:true, sessionId, type, status: "awaiting_review", actionId: action.id, note: "Command not run yet: it runs once the user approves it." } };
     } else if (type === "clipboard_get") {
@@ -334,7 +334,11 @@ async function executeUiTool(name: string, args: any, ctx: { userId: string; thr
     await getDb().insert(browserSessionEvents).values({ id: newId("bse"), sessionId, userId: ctx.userId, kind: "input", title: "Desktop action", detail: type, metadata: { action: body, ok: r.ok, status: r.status }, createdAt: new Date() });
     await getDb().update(browserSessions).set({ status: r.ok ? "active" : "error", updatedAt: new Date(), lastError: r.ok ? null : ((r.body as any)?.error || { code: "desktop_action_failed", message: "Desktop action failed", retryable: true }) }).where(eq(browserSessions.id, sessionId));
     if (!r.ok) return { cards, result: { ok:false, sessionId, type, error: (r.body as any)?.error || r.body, fallback: "Use KDE primitive action (click/type/key/bash) if agent_desktop semantic action failed." } };
-    return { cards, result: { ok:true, sessionId, type, result: r.body } };
+    // Screenshots are base64 PNGs (~100k+ chars): sending them as text blows the token cap and the model cannot see them anyway.
+    const out = r.body && typeof r.body === "object" ? Object.fromEntries(Object.entries(r.body as any).map(([k, v]) => typeof v === "string" && v.length > 4000 ? [k, `[${k} omitted: ${v.length} chars; the user sees the live desktop. Use observe, windows or agent_desktop snapshot to read the screen.]`] : [k, v])) : r.body;
+    const outJson = JSON.stringify(out ?? null);
+    // shortcut: long results (accessibility snapshots) are cut to 6k chars to stay under the per-turn token cap; upgrade to ref-aware trimming if the AI misses elements.
+    return { cards, result: { ok:true, sessionId, type, result: outJson.length > 6000 ? `${outJson.slice(0, 6000)} …[truncated ${outJson.length - 6000} chars]` : out } };
   }
   else if (name === "desktop_workflow") {
     const sessionId = String(args.sessionId || "").trim();
@@ -356,7 +360,12 @@ async function executeUiTool(name: string, args: any, ctx: { userId: string; thr
   else if (name === "create_approval_action") {
     const kind = String(args.kind||"");
     if (!["email.send","calendar.create","calendar.update","calendar.delete"].includes(kind)) throw new Error("Unsupported action kind");
-    const action = await recordAction(ctx.userId, String(args.title||"Approval required"), kind, (args.data && typeof args.data==="object") ? args.data as Record<string,unknown> : {});
+    const data = (args.data && typeof args.data==="object") ? args.data as Record<string,unknown> : {};
+    // An approval card the executor cannot carry out (no recipient, no date, no event id) only misleads the user: refuse it here.
+    const need: Record<string, string[]> = { "email.send": ["to","subject"], "calendar.create": ["title","start"], "calendar.update": ["eventId"], "calendar.delete": ["eventId"] };
+    const missing = need[kind].filter(f => !(f === "eventId" ? (data.eventId || data.id) : (Array.isArray(data[f]) ? (data[f] as unknown[]).length : String(data[f] ?? "").trim())));
+    if (missing.length) throw new Error(`${kind} needs ${missing.join(", ")} in data. This tool is only for email and calendar; desktop commands go through desktop_action (bash/launch).`);
+    const action = await recordAction(ctx.userId, String(args.title||"Approval required"), kind, data);
     cards.push({ type:"review", actionId: action.id });
     return { cards, result: { ok:true, actionId: action.id, status: action.status } };
   }
@@ -545,7 +554,7 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
 
     const tryPlaybookFastPath = async (): Promise<{ handled: boolean; text?: string; done?: boolean }> => {
       const raw = body.prompt.trim();
-      const m = raw.match(/^(?:run|execute|playbook|run playbook|execute playbook)\s*[:\-]?\s+(.+)$/i);
+      const m = raw.match(/^(?:run|execute|playbook|run playbook|execute playbook|\/?workflow)\s*[:\-]?\s+(.+)$/i);
       const nameQuery = (m ? m[1] : raw).trim().replace(/^["']|["']$/g, "");
       if (!nameQuery || nameQuery.length > 160) return { handled: false };
       // only fast-path explicit run commands or exact-ish name matches
@@ -571,17 +580,21 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       }
       if (!ver) return { handled: true, text: `Playbook "${match.name}" has no saved version to run.` };
       const { run, created } = await startWorkflowRun({ userId, playbookId: match.id, version: ver.version, input: { source: 'chat-fast-path', prompt: raw }, idempotencyKey: `chat:${runId}:${match.id}:${ver.version}` });
-      await pushCard({ type: 'ui', card: { kind: 'table', title: `Workflow run ${created ? 'started' : 'reused'}`, columns: ['Field', 'Value'], rows: [['Playbook', match.name], ['Version', `v${ver.version} (${ver.status})`], ['Run', String(run.id)], ['Status', String((run as any).status)], ['Mode', 'deterministic fast path']] } });
+      // Open the stream before pushCard writes card events, otherwise headers are already sent.
+      if (wantsStream) {
+        res.setHeader("Content-Type", "text/event-stream");
+        res.setHeader("Cache-Control", "no-cache");
+        res.setHeader("Connection", "keep-alive");
+        emit("run.started", { runId, threadId: body.threadId, assistantMessageId });
+      }
+      // Live card: the client subscribes to /v1/workflow-runs/:id/events and re-reads the run on every event.
+      await pushCard({ type: 'ui', card: { kind: 'workflow_run', runId: String(run.id), title: `${match.name} · v${ver.version}`, created } });
       await pushCard({ type: 'ui', card: { kind: 'buttons', title: 'Workflow actions', buttons: [{ id: 'open-workflows', label: 'Open Workflows', variant: 'primary', openSection: 'workflow' }, { id: 'run-again', label: 'Run again', prompt: `run ${match.name}` }] } });
 
       const terminal = new Set(['succeeded','failed','cancelled']);
       const base = `${created ? 'Started' : 'Reused'} playbook "${match.name}" v${ver.version} (${ver.status}) directly (deterministic fast path, no LLM planning).\nRun: ${(run as any).id}\nOpen Workflows to watch live timeline/evidence.`;
       full = base + `\nStatus: ${(run as any).status}`;
       if (wantsStream) {
-        res.setHeader("Content-Type", "text/event-stream");
-        res.setHeader("Cache-Control", "no-cache");
-        res.setHeader("Connection", "keep-alive");
-        emit("run.started", { runId, threadId: body.threadId, assistantMessageId });
         emit("message.delta", { runId, assistantMessageId, delta: full });
         await getDb().update(threadMessages).set({ text: full, cards, updatedAt: new Date() }).where(eq(threadMessages.id, assistantMessageId));
       }
@@ -603,7 +616,7 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
           if (wantsStream) emit('message.delta', { runId, assistantMessageId, delta });
           await getDb().update(threadMessages).set({ text: full, cards, updatedAt: new Date() }).where(eq(threadMessages.id, assistantMessageId));
         }
-        if (terminal.has(String(latest.status))) break;
+        if (terminal.has(String(latest.status)) || running?.status === 'waiting_approval') break; // the live card carries the Approve button
         await new Promise((r) => setTimeout(r, 1500));
       }
 
@@ -755,11 +768,19 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
     const agentName = String(identity?.name || "Helm").trim() || "Helm";
     const agentTone = String((identity as any)?.tone || "warm").trim() || "warm";
     const agentPov = String((identity as any)?.pov || "").trim();
+    const liveMode = body.computeMode === "desktop" ? "desktop" : "browser";
+    // The model can only act on a session it knows the id of; give it the newest live one for the chosen mode.
+    const [liveSession] = await getDb().select({ id: browserSessions.id }).from(browserSessions)
+      .where(and(eq(browserSessions.userId, userId), eq(browserSessions.mode, liveMode), notInArray(browserSessions.status, ["closed", "error"])))
+      .orderBy(desc(browserSessions.updatedAt)).limit(1);
     const systemPrompt = [
       `You are ${agentName}, the user's personal AI assistant in Helm.`,
+      liveSession ? `Open ${liveMode} session: ${liveSession.id}. Use this sessionId for ${liveMode === "desktop" ? "desktop_action/desktop_workflow" : "browser_action"} (for desktop: observe or screenshot first, then act, then verify).` : "",
+      "Only say a task is done after a tool result confirms it; if you did not run a tool or it failed, say so plainly.",
       `Tone: ${agentTone}.`,
       agentPov ? `Point of view / personality instructions: ${agentPov}` : "",
       "Use tools when they match the request. Step 11 real task tools (execute directly when asked): create_goal, list_goals, list_tasks, read_email, search_email, draft_email, remember, open_screen. propose_event creates an approval-gated calendar action (no direct calendar mutation) and you must say approval is required. track_website is not implemented. For UI cards use show_* tools. For browser/desktop requests call open_browser_session. For Playwright browser sessions (brs_*) use browser_action to navigate/click/type/key/scroll/wait/select/read/screenshot in sequence. For desktop control use desktop_action/desktop_workflow. For sensitive/external actions also use create_approval_action when appropriate; never claim external side effects are done without approval flow. Keep text concise and report actual tool results.",
+      "Format replies as short plain Markdown (bold, lists). Never output HTML tags or buttons; suggest follow-ups as plain text.",
       UNTRUSTED_SYSTEM_RULE,
       "For jobs with 3 or more steps, call show_plan first, then carry out the steps.",
       await domainInstructions(),
@@ -787,16 +808,20 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
     let step = 0;
     const runSources: Source[] = [];
     const computerLimit = computerRunLimiter();
-    for (let round = 0; round < 5; round++) {
+    let computerFocus = false; // after the first desktop/browser step, only send those tools: the full toolbox is ~9k tokens per round
+    const computerTools = uiToolDefs.filter((t: any) => ["desktop_action", "desktop_workflow", "browser_action", "create_approval_action"].includes(t.function?.name));
+    for (let round = 0; round < 8; round++) { // desktop tasks need look -> act -> verify rounds
       let completion: any;
       try {
-        completion = await aiComplete({ messages, tools: uiToolDefs, tool_choice: "auto" }, { userId, threadId: body.threadId, runId, purpose: "chat", signal: controller.signal, turn });
+        completion = await aiComplete({ messages, tools: computerFocus ? computerTools : uiToolDefs, tool_choice: "auto" }, { userId, threadId: body.threadId, runId, purpose: "chat", signal: controller.signal, turn });
       } catch (e: any) {
         if (e instanceof AppError && (e.code === "budget_exceeded" || e.code === "ai_unavailable")) { full = `I had to stop: ${e.message}`; await persistMessageState(full); if (wantsStream) emit("message.delta", { runId, assistantMessageId, delta: full }); break; }
         throw e;
       }
       const msg: any = completion.choices[0]?.message || {};
       if (msg.tool_calls?.length) {
+        hadToolCalls = true; // tool replies must never be served from the response cache
+        if (msg.tool_calls.some((tc: any) => /^(desktop_|browser_action)/.test(tc.function?.name || ""))) computerFocus = true;
         messages.push(msg);
         for (const tc of msg.tool_calls) {
           let args: any = {};
@@ -830,7 +855,15 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       if (full) { await persistMessageState(full); if (wantsStream) emit("message.delta", { runId, assistantMessageId, delta: full }); }
       break;
     }
-    const finalText = full || (cards.length ? "Rendered interactive UI." : "Done.");
+    if (!full && hadToolCalls) {
+      // Out of rounds with only tool calls: ask once more, without tools, for an honest summary of what happened.
+      try {
+        const sum: any = await aiComplete({ messages: [...messages, { role: "user", content: "Stop using tools. In 1-3 sentences, say what you actually did and what is still not done, based only on the tool results above." }], tools: computerFocus ? computerTools : uiToolDefs, tool_choice: "none" }, { userId, threadId: body.threadId, runId, purpose: "chat", signal: controller.signal, turn });
+        full = String(sum.choices[0]?.message?.content || "");
+      } catch { /* fall through to the plain notice */ }
+      if (full) { await persistMessageState(full); if (wantsStream) emit("message.delta", { runId, assistantMessageId, delta: full }); }
+    }
+    const finalText = full || (cards.length ? "Rendered interactive UI." : hadToolCalls ? "I ran some steps but could not confirm the result. Please check and try again." : "No reply came back, so nothing is confirmed. Please try again.");
     if (runSources.length) emit("run.sources", { runId, assistantMessageId, sources: runSources });
     await finalize("succeeded", finalText);
     if (!hadToolCalls && cards.length === 0) chatResponseCacheSet(cacheKey, { text: finalText, cards: [] }, 120_000);

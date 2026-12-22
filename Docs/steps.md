@@ -1210,3 +1210,9 @@ eplication checkpoint has wrong magic 2001363197 instead of 307747550; no 5432 l
 - Keep: assistant chat, harness, Hachi, computer/browser, playbooks, approvals, connectors, library, memory. No backend, schema or API change.
 - Clients and Sales use the existing `/v1/re/leads` data; stored stages are unchanged, only labels differ.
 - DoD: all sections reachable on desktop and mobile; 12 workflows can run with the assistant or save as playbooks with an approval step; typechecks, builds and UI smoke pass; evidence in `Docs/test.md`.
+
+## Domain 2 (Small Business) - Shared core updates and fixes (2026-12-22, user requested)
+- Merge `Developement` (Computer S1 safety, P1 AI pointer, Core C1) and port the general, non-real-estate fixes from the Real Estate branch. The visible design stays unchanged.
+- Ported: env loader and startup errors, backup AI provider, web push, Google sign-in errors shown in the app, computer/browser session fixes, resizable desktop window, live run card with approval in chat, app error banner, sign out in Settings.
+- Not ported: WhatsApp/Telegram/SMS/voice/CRM channels (built on the property lead model, send without an approval step), demo login, relaxed Google state check.
+- DoD: typechecks and builds pass; backend regressions and UI smoke pass; evidence in `Docs/test.md`.

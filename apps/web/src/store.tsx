@@ -10,6 +10,9 @@ import { browserAddress, browserSite, nowIso, uid } from './utils';
 
 export type RunTrail = { runId?: string; steps: { step: number; tool: string; summary?: string; status: 'running' | 'done' | 'failed'; ms?: number; error?: string }[]; sources: { type: string; id: string; label?: string }[] };
 
+// An empty reply must not read as success.
+const NO_REPLY = 'No reply came back, so nothing is confirmed. Please try again.';
+
 type Ctx = {
   workspace: Workspace; agent: AgentWorkspace; threads: Thread[]; section: Section; detail?: Detail; threadId: string; toast: string;
   aiMode: AiMode; aiLabel: string; aiBusy: boolean; stopReply: () => void;
@@ -19,7 +22,8 @@ type Ctx = {
   navigate: (s: Section) => void; open: (d?: Detail) => void; close: () => void; notify: (msg: string) => void; ask: (text: string) => void;
   setThreadId: (id: string) => void; newThread: (opts?: { name?: string; select?: boolean }) => Promise<string | null>; renameThread: (id: string, name: string) => void; archiveThread: (id: string, archived: boolean) => void; deleteThread: (id: string) => Promise<void>;
   sendMessage: (text: string, attachmentFileIds?: string[]) => void; chooseOption: (threadId: string, messageId: string, optionId: string) => void;
-  addLocalChat: (command: string, reply: string) => void;
+  addLocalChat: (command: string, reply: string, cards?: any[]) => void;
+  signOut: () => Promise<void>;
   clearThreadMessages: () => Promise<void>;
   refresh: () => void; refreshFiles: () => Promise<void>; saveIdentity: (patch: Partial<AgentWorkspace['identity']>) => void; addMemory: (text: string) => void; updateMemory: (id: string, text: string) => void; forgetMemory: (id: string) => void;
   markNotificationRead: (id: string) => void; createGoal: (input: { title: string; description: string; category: string; milestones: string[] }) => void;
@@ -225,6 +229,7 @@ export function Provider({ children }: { children: ReactNode }) {
       try {
         me = await api.get<MePayload>('/v1/me');
       } catch (e) {
+        if (!(e instanceof ApiClientError && e.status === 401)) throw e; // API down or broken is not "signed out"
         // Dev convenience: auto-create a local dev session when available (no Google login prompt).
         const dev = await api.post<any>('/v1/auth/dev-session', {}).catch(() => null);
         if (dev && dev.ok) {
@@ -366,7 +371,7 @@ export function Provider({ children }: { children: ReactNode }) {
         },
         onCompleted: (data) => {
           const targetId = activeRunRef.current?.assistantMessageId || assistantId;
-          patchMessage(tid, targetId, m => ({ ...m, text: data.text || m.text || 'Done.', cards: Array.isArray(data.cards) ? data.cards : m.cards }));
+          patchMessage(tid, targetId, m => ({ ...m, text: data.text || m.text || NO_REPLY, cards: Array.isArray(data.cards) ? data.cards : m.cards }));
         },
         onToolStarted: (d) => trail(d.assistantMessageId, t => ({ ...t, runId: d.runId, steps: [...t.steps.filter(x => x.step !== d.step), { step: d.step, tool: d.tool, summary: d.summary, status: 'running' }] })),
         onToolCompleted: (d) => trail(d.assistantMessageId, t => ({ ...t, steps: t.steps.map(x => x.step === d.step ? { ...x, status: d.ok ? 'done' : 'failed', ms: d.ms, error: d.error?.message } : x) })),
@@ -424,7 +429,7 @@ export function Provider({ children }: { children: ReactNode }) {
         instructions: buildInstructions(wsRef.current, agentRef.current), history, tools, signal: controller.signal,
         onText: t => patchMessage(tid, assistantId, m => ({ ...m, text: t })),
       });
-      patchMessage(tid, assistantId, m => ({ ...m, text: text || m.text || 'Done.' }));
+      patchMessage(tid, assistantId, m => ({ ...m, text: text || m.text || NO_REPLY }));
     } catch (e: any) {
       const stopped = controller.signal.aborted || e?.name === 'AbortError';
       const msg = stopped ? 'Stopped.' : e?.code === 'rate_limited' ? 'I am getting a lot of requests right now - please try again in a moment.' : e?.code === 'not_granted' ? 'AI access was not granted, so I will use demo replies for now.' : `Sorry - something went wrong (${e?.message || 'unknown error'}).`;
@@ -564,11 +569,11 @@ export function Provider({ children }: { children: ReactNode }) {
       try { await api.post(`/v1/threads/${tid}/clear-messages`, {}); }
       catch (err) { console.error(err); notify('Failed to clear chat on server.'); void loadThreadMessages(tid); }
     },
-    addLocalChat: (command: string, reply: string) => {
+    addLocalChat: (command: string, reply: string, cards?: any[]) => {
       const tid = threadId;
       const now = Date.now();
       appendMessage(tid, { id: `cmd-${now}`, role: 'user', text: command });
-      appendMessage(tid, { id: `cmdr-${now}`, role: 'assistant', text: reply });
+      appendMessage(tid, { id: `cmdr-${now}`, role: 'assistant', text: reply, cards: cards?.length ? cards : undefined });
     },
     chooseOption,
     saveIdentity: (patch) => {
@@ -828,7 +833,12 @@ export function Provider({ children }: { children: ReactNode }) {
       }
     },
     shellReady, shellError, authRequired,
-  }), [workspace, agent, threads, section, detail, threadId, toast, aiMode, aiLabel, aiBusy, runTrail, theme, autoWorkflowRecording, shellReady, shellError, authRequired, computerTab, desktopMinimized, desktopWarmed]); // eslint-disable-line react-hooks/exhaustive-deps
+    signOut: async () => {
+      try { await api.post('/v1/auth/logout', {}); }
+      catch (err) { if (!(err instanceof ApiClientError && err.status === 401)) { notify('Could not sign out. Please try again.'); return; } }
+      window.location.replace(`${import.meta.env.BASE_URL}small-business-login.html`);
+    },
+  }), [workspace, agent, threads, section, detail, threadId, toast, aiMode, aiLabel, aiBusy, runTrail, theme, autoWorkflowRecording, shellReady, shellError, authRequired, computerTab, desktopMinimized, desktopWarmed, computeModeByThread]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return createElement(Store.Provider, { value }, children);
 }

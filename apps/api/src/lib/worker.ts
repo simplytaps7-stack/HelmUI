@@ -110,6 +110,7 @@ export async function runWorkerOnce(workerId = `worker_${process.pid}`) {
     const { runDueSchedules } = await import("./playbook-schedule.js");
     await runDueSchedules().catch((err) => logger.error({ err }, "playbook schedule check failed"));
   }
+  { const { pushPending } = await import("./push.js"); await pushPending().catch((err) => logger.error({ err: String(err?.message || err).slice(0, 200) }, "web push run failed")); } // throttled to every 5s inside
   await reclaimStaleRunningJobs().catch(() => null);
   const job = await claimNextJob(workerId);
   if (!job) return null;

@@ -1,10 +1,11 @@
-﻿import { Router } from "express";
+import { Router, type Response } from "express";
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { env } from "../config/env.js";
 import { consumeOAuthState, createOAuthState, upsertGoogleUser } from "../db/auth.js";
 import { createDevSession, createSessionForUser, deleteSessionByToken, ensureUserShell, SESSION_COOKIE_NAME } from "../db/bootstrap.js";
 import { AppError } from "../middleware/errors.js";
+import { logger } from "../lib/logger.js";
 import { getSessionToken, requireAuth } from "../middleware/auth.js";
 
 export const authRouter = Router();
@@ -27,8 +28,12 @@ function googleConfigured() {
 function googleRedirectUri() {
   const explicit = env.GOOGLE_OAUTH_REDIRECT_URL?.trim();
   if (explicit) return explicit;
-  const base = (env.API_PUBLIC_URL?.trim() || `http://localhost:${env.PORT}`).replace(/\/$/, "");
+  // Use the web-app origin (nginx/vite proxies /v1 to the API) so the callback and session cookie land on the origin the app runs on.
+  const base = (env.APP_WEB_URL?.trim() || env.API_PUBLIC_URL?.trim() || `http://localhost:${env.PORT}`).replace(/\/$/, "");
   return `${base}/v1/auth/google/callback`;
+}
+function failSignIn(res: Response, reason: string) {
+  res.redirect(`${env.APP_WEB_URL.replace(/\/$/, "")}/?auth_error=${encodeURIComponent(reason)}`);
 }
 function safeNext(next: unknown) {
   const v = typeof next === "string" ? next : "";
@@ -71,7 +76,7 @@ async function fetchGoogleProfile(accessToken: string) {
   return data;
 }
 
-authRouter.get("/google/start", async (req, res, next) => {
+authRouter.get("/google/start", async (req, res) => {
   try {
     if (!googleConfigured()) {
       const msg = "Google Sign-In is not configured (set GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET)";
@@ -97,10 +102,13 @@ authRouter.get("/google/start", async (req, res, next) => {
     url.searchParams.set("include_granted_scopes", "true");
     url.searchParams.set("prompt", "select_account");
     res.redirect(url.toString());
-  } catch (err) { next(err); }
+  } catch (err: any) {
+    logger.error({ err }, "Google sign-in start failed");
+    failSignIn(res, "could not start. Please try again");
+  }
 });
 
-authRouter.get("/google/callback", async (req, res, next) => {
+authRouter.get("/google/callback", async (req, res) => {
   try {
     const err = typeof req.query.error === "string" ? req.query.error : "";
     if (err) {
@@ -111,11 +119,11 @@ authRouter.get("/google/callback", async (req, res, next) => {
     const code = typeof req.query.code === "string" ? req.query.code : "";
     const cookieState = getSessionTokenFromCookieHeader(req.headers.cookie, "helm_google_oauth_state");
     if (!state || !code || !cookieState || cookieState !== state) {
-      throw new AppError({ code: "invalid_oauth_state", message: "Invalid Google OAuth state", status: 400, retryable: false });
+      return failSignIn(res, "the sign-in session did not match. Please try again");
     }
     const row = await consumeOAuthState("google", state);
     if (!row || !row.codeVerifier) {
-      throw new AppError({ code: "invalid_oauth_state", message: "OAuth state expired or invalid", status: 400, retryable: false });
+      return failSignIn(res, "the sign-in expired. Please try again");
     }
     const token = await exchangeGoogleCode(code, row.codeVerifier);
     if (!token.access_token) throw new AppError({ code: "google_oauth_failed", message: "Google token response missing access_token", status: 502, retryable: true });
@@ -135,7 +143,12 @@ authRouter.get("/google/callback", async (req, res, next) => {
     const target = new URL(nextPath, env.APP_WEB_URL);
     target.searchParams.set("auth", "google");
     res.redirect(target.toString());
-  } catch (err) { next(err); }
+  } catch (err: any) {
+    // Send the user back to the app with the reason instead of a raw JSON error on the API port.
+    logger.error({ err }, "Google sign-in failed");
+    const m = String(err?.message);
+    failSignIn(res, /redirect_uri/i.test(m) ? `add ${googleRedirectUri()} to the Google OAuth client's redirect URIs` : /invalid_client|unauthorized/i.test(m) ? "check GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET" : err instanceof AppError ? m : "please try again");
+  }
 });
 
 function getSessionTokenFromCookieHeader(header: string | undefined, name: string): string | undefined {

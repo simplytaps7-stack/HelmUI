@@ -1,4 +1,4 @@
-﻿{
+{
   "name": "@helm/browser-worker",
   "private": true,
   "version": "0.1.0",
@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "playwright": "^1.52.0"
+    "playwright":"1.65.2"
   },
   "devDependencies": {
     "@types/node": "^22.13.14",

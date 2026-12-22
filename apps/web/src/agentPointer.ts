@@ -18,6 +18,7 @@ export const BLOCKED = /\b(approve|deny|reject|send|delete|remove|pay|purchase|c
 const SCREENS: Record<string, Section> = {
   chat: "chat", activity: "activity", workflow: "workflow", workflows: "workflow", playbooks: "workflow", apps: "apps", settings: "apps", mail: "mail", email: "mail", inbox: "mail",
   calendar: "calendar", files: "files", documents: "files", computer: "computer", desktop: "computer", browser: "computer", goals: "goals", ideas: "ideas", tasks: "tasks",
+  overview: "biz-overview", home: "biz-overview", "business overview": "biz-overview", "business areas": "biz-areas", "ai workflows": "biz-workflows", operations: "biz-operations", clients: "biz-clients", customers: "biz-clients", leads: "biz-clients", sales: "biz-sales", finance: "biz-finance", invoices: "biz-finance", "business documents": "biz-documents", team: "biz-team", meetings: "biz-meetings", reports: "biz-reports",
   memory: "memory", connections: "connections", connectors: "connections", today: "today", library: "library", onesphere: "onesphere",
 };
 export const screenFor = (name = "") => SCREENS[name.trim().toLowerCase().replace(/\s+/g, " ").replace(/ screen$/, "")];

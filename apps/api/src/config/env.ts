@@ -1,4 +1,32 @@
-import "dotenv/config";
+import { parse as parseDotenv } from "dotenv";
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+// Read .env from the start folder, apps/api/.env and the repo-root .env, wherever the API is started from.
+// Earlier files win; a later file (or the file over an empty real env var) fills keys left blank.
+// Logged so a missing key is traceable to the file that should have set it.
+function loadEnvFiles() {
+  if (process.env.HELM_SKIP_ENV_FILES === "1") return; // tests: only the env they pass
+  const here = fileURLToPath(new URL(".", import.meta.url)); // src/config or dist/config
+  const paths = [...new Set([resolve(process.cwd(), ".env"), resolve(here, "../../.env"), resolve(here, "../../../../.env")])];
+  for (const p of paths) {
+    if (!existsSync(p)) {
+      if (existsSync(`${p}.txt`)) console.warn(`[helm-api] found ${p}.txt - rename it to .env (Windows hid the .txt)`);
+      continue;
+    }
+    const buf = readFileSync(p);
+    const utf16 = buf[0] === 0xff && buf[1] === 0xfe; // Windows editors often save UTF-16; dotenv would read it as nothing
+    const vars = parseDotenv((utf16 ? buf.toString("utf16le") : buf.toString("utf8")).replace(/^\uFEFF/, ""));
+    let applied = 0;
+    for (const [k, v] of Object.entries(vars)) {
+      if ((process.env[k] ?? "").trim() === "" && v.trim() !== "") { process.env[k] = v; applied++; }
+    }
+    console.log(`[helm-api] .env loaded: ${p} (${Object.keys(vars).length} keys, ${applied} applied${utf16 ? ", UTF-16 file" : ""})`);
+  }
+  if (!paths.some(existsSync)) console.warn(`[helm-api] no .env found; looked in: ${paths.join(" | ")}`);
+}
+loadEnvFiles();
 import { z } from "zod";
 
 const EnvSchema = z.object({
@@ -23,6 +51,10 @@ const EnvSchema = z.object({
   COMPOSIO_BASE_URL: z.string().default("https://backend.composio.dev/api/v3"),
   COMPOSIO_GMAIL_AUTH_CONFIG_ID: z.string().optional(),
   COMPOSIO_GOOGLECALENDAR_AUTH_CONFIG_ID: z.string().optional(),
+  // Web Push: generate once with `npx web-push generate-vapid-keys`. Unset = in-app alerts only.
+  VAPID_PUBLIC_KEY: z.string().optional(),
+  VAPID_PRIVATE_KEY: z.string().optional(),
+  VAPID_SUBJECT: z.string().default("mailto:push@helm.local"),
   APP_WEB_URL: z.string().default("http://localhost:5173"),
   API_PUBLIC_URL: z.string().optional(),
   GOOGLE_CLIENT_ID: z.string().optional(),
@@ -46,16 +78,23 @@ const EnvSchema = z.object({
   AI_TIMEOUT_MS: z.coerce.number().int().positive().optional(),
   AI_MAX_RETRIES: z.coerce.number().int().min(0).max(5).optional(),
   LLM_FALLBACK_MODEL: z.string().optional(),
+  LLM_FALLBACK_API_KEY: z.string().optional(),
+  LLM_FALLBACK_BASE_URL: z.string().optional(),
   AI_TURN_TOKEN_CAP: z.coerce.number().int().min(0).optional(),
   AI_SESSION_TOKEN_CAP: z.coerce.number().int().min(0).optional(),
   AI_DAILY_TOKEN_CAP: z.coerce.number().int().min(0).optional(),
   NET_GUARD_ALLOW_PRIVATE: z.enum(["true","false"]).optional(),
 });
 
-const parsed = EnvSchema.safeParse(process.env);
+// A blank line in .env (KEY=) means "not set": otherwise "" coerces to 0 and fails positive()/enum checks.
+const rawEnv = Object.fromEntries(Object.entries(process.env).filter(([, v]) => v === undefined || v.trim() !== ""));
+const parsed = EnvSchema.safeParse(rawEnv);
 if (!parsed.success) {
-  console.error("Invalid environment variables", parsed.error.flatten().fieldErrors);
-  throw new Error("Invalid environment variables");
+  const lines = Object.entries(parsed.error.flatten().fieldErrors)
+    .map(([k, errs]) => `  - ${k}=${JSON.stringify(process.env[k])}: ${(errs || []).join("; ")}. Fix the value or delete the line in apps/api/.env.`);
+  console.error(`[helm-api] Invalid environment variables:\n${lines.join("\n")}`);
+  // No values in this message: it is shown in the web app.
+  throw new Error(`Invalid settings in apps/api/.env: ${Object.entries(parsed.error.flatten().fieldErrors).map(([k, e]) => `${k} (${(e || []).join("; ")})`).join(", ")}. Fix or delete those lines and restart the API.`);
 }
 
 export const env = parsed.data;
@@ -89,7 +128,26 @@ export const aiLimits = {
   timeoutMs: env.AI_TIMEOUT_MS ?? 45_000,
   maxRetries: env.AI_MAX_RETRIES ?? 2,
   fallbackModel: env.LLM_FALLBACK_MODEL?.trim() || undefined,
+  // Optional second provider: when set, the fallback model is called there instead of on the primary provider.
+  fallbackApiKey: env.LLM_FALLBACK_API_KEY?.trim() || undefined,
+  fallbackBaseURL: env.LLM_FALLBACK_BASE_URL?.trim() || undefined,
   turnTokenCap: env.AI_TURN_TOKEN_CAP ?? 60_000,
   sessionTokenCap: env.AI_SESSION_TOKEN_CAP ?? 400_000,
   dailyTokenCap: env.AI_DAILY_TOKEN_CAP ?? 1_000_000,
 };
+
+// Startup report: every integration whose keys are missing, so "no API key" shows up at boot, not at first use.
+export function missingConfig(): { key: string; effect: string }[] {
+  const has = (...ks: (string | undefined)[]) => ks.every((v) => Boolean(v?.trim()));
+  const checks: [boolean, string, string][] = [
+    [has(env.DATABASE_URL), "DATABASE_URL", "nothing is saved; DB-backed endpoints fail"],
+    [aiConfig.provider !== "scripted", "LLM_API_KEY (or OPENAI_API_KEY)", "AI replies use scripted templates"],
+    [has(env.LLM_FALLBACK_API_KEY), "LLM_FALLBACK_API_KEY", "no second LLM if the main one fails"],
+    [has(env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET), "GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET", "Google Sign-In is off"],
+    [has(env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY), "VAPID_PUBLIC_KEY + VAPID_PRIVATE_KEY", "no push alerts with the app closed"],
+  ];
+  const out = checks.filter(([ok]) => !ok).map(([, key, effect]) => ({ key, effect }));
+  const secure = typeof env.AUTH_COOKIE_SECURE === "string" ? env.AUTH_COOKIE_SECURE === "true" : env.NODE_ENV === "production";
+  if (secure && env.APP_WEB_URL.startsWith("http://")) out.push({ key: "AUTH_COOKIE_SECURE=false (or serve over https)", effect: "login cookies are dropped on plain http, so sign-in loops back to the login page" });
+  return out;
+}

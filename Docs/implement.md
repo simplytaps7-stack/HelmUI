@@ -676,3 +676,7 @@ ode payload_api/docproc/test_workflow4_search.mjs PASS (8/8: auth 401, upload+pr
 ## Domain 2 (Small Business) - Workspace UI and landing page (2026-12-22)
 - Real Estate screens replaced by the Small Business workspace and landing page; existing assistant, harness, computer/browser and playbook features kept. No backend/schema/API change.
 - Evidence: `Docs/test.md` (same heading). Status: implemented, automated checks pass. Not signed off (pending user).
+
+## Domain 2 (Small Business) - Shared core updates and fixes (2026-12-22)
+- `Developement` core updates and the general Real Estate branch fixes added to Small Business; message channels left out. Migration `0028_web_push`.
+- Evidence: `Docs/test.md` (same heading). Status: implemented, automated checks pass except those listed there. Not signed off (pending user).

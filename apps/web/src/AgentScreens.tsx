@@ -112,6 +112,43 @@ export function TaskDetail({ taskId }: { taskId: string }) {
   </Sheet>;
 }
 
+/** Push alerts that arrive with Helm closed. Hidden when the browser or the server cannot send them. */
+function PushSettingsCard() {
+  const { notify } = useStore();
+  const [key, setKey] = useState<string | null>(null);
+  const [on, setOn] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const current = async () => (await navigator.serviceWorker.getRegistration('/sw.js'))?.pushManager.getSubscription();
+  useEffect(() => {
+    if (!('serviceWorker' in navigator && 'PushManager' in window)) return;
+    api.get<{ publicKey: string | null }>('/v1/notifications/push/key').then(async (r) => { setKey(r.publicKey); setOn(!!(await current())); }).catch(() => {});
+  }, []);
+  if (!key) return null;
+  const toggle = async () => {
+    setBusy(true);
+    try {
+      if (on) {
+        const sub = await current();
+        if (sub) { await api.post('/v1/notifications/push/unsubscribe', { endpoint: sub.endpoint }); await sub.unsubscribe(); }
+        setOn(false);
+      } else {
+        if (await Notification.requestPermission() !== 'granted') { notify('Notifications are blocked for this site. Allow them in your browser settings.'); return; }
+        await navigator.serviceWorker.register('/sw.js');
+        const reg = await navigator.serviceWorker.ready;
+        const raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+        const sub = (await reg.pushManager.getSubscription()) ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
+        await api.post('/v1/notifications/push/subscribe', sub.toJSON());
+        setOn(true);
+      }
+    } catch (e: any) { notify(e?.message || 'Could not change push alerts.'); }
+    finally { setBusy(false); }
+  };
+  return <Card style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+    <SectionHeading title="Push alerts" />
+    <label className="row" style={{ gap: 8, alignItems: 'center' }}><input type="checkbox" checked={on} disabled={busy} onChange={() => void toggle()} /> Alert me on this device, even when Helm is closed</label>
+  </Card>;
+}
+
 /** P1: lets the user see and tune the pointer the AI uses to operate the app. */
 function PointerSettingsCard() {
   const { navigate, notify } = useStore();
@@ -259,7 +296,7 @@ export function TasksScreen() {
 }
 
 export function MemoryScreen() {
-  const { agent, addMemory, updateMemory, forgetMemory, saveIdentity } = useStore();
+  const { agent, workspace, addMemory, updateMemory, forgetMemory, saveIdentity, signOut } = useStore();
   const [memory, setMemory] = useState('');
   const [name, setName] = useState(agent.identity.name);
   const [tone, setTone] = useState(agent.identity.tone);
@@ -374,6 +411,7 @@ export function MemoryScreen() {
       <Field label="Remember something about me" value={memory} onChange={(e:any)=>setMemory(e.target.value)} placeholder="I prefer morning meetings" />
       <Btn disabled={!memory.trim()} onClick={()=>{ addMemory(memory.trim()); setMemory(''); }}>Remember</Btn>
     </Card>
+    <Card><div className="between"><span>Signed in as {workspace.profile.email || workspace.profile.name}</span><Btn small onClick={() => void signOut()}>Sign out</Btn></div></Card>
   </div>;
 }
 
@@ -600,7 +638,7 @@ export function AppsScreen() {
           <span className="small">Saved locally in this browser. Server-side settings backend not implemented.</span>
         </div>
       </Card>}
-      {settingsTab === 'general' && <PointerSettingsCard />}
+      {settingsTab === 'general' && <><PointerSettingsCard /><PushSettingsCard /></>}
 
       {settingsTab === 'members' && <Card style={{display:'flex',flexDirection:'column',gap:14}}>
         <SectionHeading title="Members" />

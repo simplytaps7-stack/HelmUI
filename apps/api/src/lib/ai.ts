@@ -18,11 +18,24 @@ export type AiCallContext = {
   turn?: { tokens: number }; // shared across the rounds of one chat turn
 };
 
+const makeClient = (apiKey: string, baseURL?: string) => new OpenAI({ fetch: globalThis.fetch as any /* global fetch honors HTTPS_PROXY (NODE_USE_ENV_PROXY); SDK node-fetch does not */, apiKey, ...(baseURL ? { baseURL } : {}), timeout: aiLimits.timeoutMs, maxRetries: aiLimits.maxRetries });
 let cached: OpenAI | null = null;
+let cachedFallback: OpenAI | null = null;
 export function aiClient() {
   if (!aiConfig.apiKey) throw new AppError({ code: "ai_not_configured", message: "No AI provider configured", status: 503, retryable: false });
-  cached ??= new OpenAI({ apiKey: aiConfig.apiKey, ...(aiConfig.baseURL ? { baseURL: aiConfig.baseURL } : {}), timeout: aiLimits.timeoutMs, maxRetries: aiLimits.maxRetries });
+  cached ??= makeClient(aiConfig.apiKey, aiConfig.baseURL);
   return cached;
+}
+// Fallback provider: its own key/base URL if set, else the primary provider's client.
+function fallbackClient() {
+  if (!aiLimits.fallbackApiKey) return aiClient();
+  cachedFallback ??= makeClient(aiLimits.fallbackApiKey, aiLimits.fallbackBaseURL || aiConfig.baseURL);
+  return cachedFallback;
+}
+/** Main + fallback chain as configured (names only, never keys). */
+export function aiChain() {
+  return { main: { model: aiConfig.model, provider: aiConfig.provider, configured: !!aiConfig.apiKey },
+    fallback: aiLimits.fallbackModel ? { model: aiLimits.fallbackModel, provider: aiLimits.fallbackApiKey ? "separate" : "same" } : null };
 }
 
 function budgetError(scope: string, used: number, cap: number) {
@@ -62,13 +75,16 @@ const fallbackWorthy = (e: any) => !aborted(e) && (e?.status === undefined || e?
 
 export async function aiComplete(params: Record<string, any>, ctx: AiCallContext): Promise<OpenAI.Chat.Completions.ChatCompletion & { modelUsed: string }> {
   await assertAiBudget(ctx);
-  const client = aiClient();
-  const models = [params.model || aiConfig.model, ...(aiLimits.fallbackModel && aiLimits.fallbackModel !== (params.model || aiConfig.model) ? [aiLimits.fallbackModel] : [])];
+  const main = params.model || aiConfig.model;
+  const fb = aiLimits.fallbackModel;
+  // A separate fallback provider is worth trying even with the same model name.
+  const steps: { client: OpenAI; model: string }[] = [{ client: aiClient(), model: main },
+    ...(fb && (fb !== main || aiLimits.fallbackApiKey) ? [{ client: fallbackClient(), model: fb }] : [])];
   let lastErr: any;
-  for (const model of models) {
+  for (const [i, { client, model }] of steps.entries()) {
     try {
       const out: any = await client.chat.completions.create({ ...params, model, stream: false } as any, { signal: ctx.signal, ...(ctx.timeoutMs ? { timeout: ctx.timeoutMs } : {}) });
-      await record(ctx, model, out?.usage, model === models[0] ? "ok" : "fallback");
+      await record(ctx, model, out?.usage, i === 0 ? "ok" : "fallback");
       return Object.assign(out, { modelUsed: model });
     } catch (e: any) {
       lastErr = e;

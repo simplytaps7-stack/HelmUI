@@ -9,6 +9,7 @@ import { workerFetch } from "../lib/browser-worker.js";
 import { newId } from "../lib/ids.js";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError, validateBody } from "../middleware/errors.js";
+import { resolveOwnedThread } from "../lib/thread-access.js";
 
 export const browserRouter = Router();
 
@@ -86,13 +87,15 @@ browserRouter.post("/sessions", requireAuth, validateBody(createSchema), async (
   try {
     const userId = req.user!.id;
     const body = req.body as z.infer<typeof createSchema>;
+    let threadId: string | null = null;
     if (body.threadId) {
-      const [thread] = await getDb().select().from(threads).where(and(eq(threads.id, body.threadId), eq(threads.userId, userId))).limit(1);
+      const thread = await resolveOwnedThread(userId, body.threadId); // accepts the web app's "main" alias, like chat does
       if (!thread) throw new AppError({ code: "not_found", message: "Thread not found", status: 404, retryable: false });
+      threadId = thread.id;
     }
     const now = new Date();
     const row = {
-      id: newId("brs"), userId, threadId: body.threadId ?? null, mode: "browser", provider: "playwright-worker",
+      id: newId("brs"), userId, threadId, mode: "browser", provider: "playwright-worker",
       status: "starting", controlState: "agent", title: body.title?.trim() || "Browser session", url: body.url || "",
       screenshotArtifactId: null, lastError: null,
       metadata: {}, createdAt: now, updatedAt: now, closedAt: null,

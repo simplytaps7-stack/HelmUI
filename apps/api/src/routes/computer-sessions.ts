@@ -8,6 +8,7 @@ import { kdeControl } from "../lib/kde-control.js";
 import { newId } from "../lib/ids.js";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError, validateBody } from "../middleware/errors.js";
+import { resolveOwnedThread } from "../lib/thread-access.js";
 
 export const computerSessionsRouter = Router();
 
@@ -103,13 +104,15 @@ computerSessionsRouter.post("/sessions", requireAuth, validateBody(createSchema)
   try {
     const userId = req.user!.id;
     const body = req.body as z.infer<typeof createSchema>;
+    let threadId: string | null = null;
     if (body.threadId) {
-      const [thread] = await getDb().select().from(threads).where(and(eq(threads.id, body.threadId), eq(threads.userId, userId))).limit(1);
+      const thread = await resolveOwnedThread(userId, body.threadId); // accepts the web app's "main" alias, like chat does
       if (!thread) throw new AppError({ code: "not_found", message: "Thread not found", status: 404, retryable: false });
+      threadId = thread.id;
     }
     const now = new Date();
     const row = {
-      id: newId("dks"), userId, threadId: body.threadId ?? null, mode: "desktop", provider: "kde-desktop",
+      id: newId("dks"), userId, threadId, mode: "desktop", provider: "kde-desktop",
       status: "starting", controlState: "agent", title: body.title?.trim() || "Desktop session", url: body.url || "",
       screenshotArtifactId: null, lastError: null,
       metadata: { desktop: "kde" },
