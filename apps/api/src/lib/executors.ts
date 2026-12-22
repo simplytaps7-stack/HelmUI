@@ -1,4 +1,5 @@
 import { and, desc, eq } from "drizzle-orm";
+import { CONTACT_KINDS } from "./approval-policy.js";
 import { env } from "../config/env.js";
 import { getDb } from "../db/client.js";
 import { actionAudits } from "../db/schema.js";
@@ -141,6 +142,7 @@ async function claimEmailSendAttempt(actionId: string, userId: string, idempoten
 
 export async function executeApprovedAction(action: ActionRow, userId: string, opts?: { idempotencyKey?: string | null }): Promise<ActionExecutionResult> {
   if (action.kind === "email.send") return await executeEmailSendAction(action, userId, opts);
+  if (CONTACT_KINDS.includes(action.kind)) return await (await import("./channels.js")).executeContactAction(action, userId);
 
   if (action.kind === "calendar.create") {
     if (!composioConfigured() || !providerAuthConfigId("google-calendar")) {

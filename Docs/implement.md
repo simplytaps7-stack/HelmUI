@@ -680,3 +680,7 @@ ode payload_api/docproc/test_workflow4_search.mjs PASS (8/8: auth 401, upload+pr
 ## Domain 2 (Small Business) - Shared core updates and fixes (2026-12-22)
 - `Developement` core updates and the general Real Estate branch fixes added to Small Business; message channels left out. Migration `0028_web_push`.
 - Evidence: `Docs/test.md` (same heading). Status: implemented, automated checks pass except those listed there. Not signed off (pending user).
+
+## Domain 2 (Small Business) - Client channels with approval (2026-12-22)
+- Client channels added (`lib/channels.ts`, `routes/channels.ts`, migration `0029_client_channels`).
+- Evidence: `Docs/test.md` (same heading). Status: implemented, automated checks pass with a fake provider. Not signed off (pending user).

@@ -7,6 +7,7 @@ import { AssistantMarkdown } from './markdown';
 import { statusLabel } from './utils';
 import { UiCardView } from './GenerativeCards';
 import type { ChatCard, ChoicePanel, UiCard } from './types';
+import { CHANNEL_NAME } from './BusinessScreens';
 import { DesktopConsole, openDesktopWindow } from './DesktopConsole';
 
 const inDesktopWindow = new URLSearchParams(window.location.search).get('view') === 'desktop';
@@ -221,10 +222,12 @@ function ReviewCardInline({ actionId }: { actionId: string }) {
   const isMail = a.kind === 'email.send';
   const isCmd = (a.kind as string) === 'desktop.command';
   const isClick = (a.kind as string) === 'computer.click';
+  const contact = ({ 'message.send': `${CHANNEL_NAME[d.channel]} message`, 'call.start': 'Phone call', 'crm.sync': 'CRM update' } as any)[a.kind];
   return (
     <div className="card review-card">
-      <div className="between"><div className="row" style={{ gap: 8 }}><ShieldCheck size={16} color="var(--accent)" /><span className="strong">{isMail ? 'Email draft' : isCmd ? 'Desktop command' : isClick ? (d.mode === 'browser' ? 'Browser action' : 'Desktop action') : String(a.kind).startsWith('calendar.') ? 'Calendar event' : 'Action'}</span></div><Chip tone={pending ? 'accent' : a.status === 'succeeded' ? 'success' : undefined}>{pending ? 'Needs approval' : a.status === 'succeeded' ? (isMail ? 'Sent' : isClick ? 'Done' : 'Added') : statusLabel(a.status)}</Chip></div>
-      {isClick ? <div className="review-body"><div className="small">Final step: Helm presses this only after you approve</div><div className="review-text"><strong>{d.label}</strong></div></div>
+      <div className="between"><div className="row" style={{ gap: 8 }}><ShieldCheck size={16} color="var(--accent)" /><span className="strong">{contact || (isMail ? 'Email draft' : isCmd ? 'Desktop command' : isClick ? (d.mode === 'browser' ? 'Browser action' : 'Desktop action') : String(a.kind).startsWith('calendar.') ? 'Calendar event' : 'Action')}</span></div><Chip tone={pending ? 'accent' : a.status === 'succeeded' ? 'success' : undefined}>{pending ? 'Needs approval' : a.status === 'succeeded' ? (isMail ? 'Sent' : isClick ? 'Done' : 'Added') : statusLabel(a.status)}</Chip></div>
+      {contact ? <div className="review-body"><div className="small">{a.kind === 'crm.sync' ? `Send to ${d.to}` : `To ${d.client} · ${d.to}`}</div><div className="review-text">{d.body || (a.kind === 'call.start' ? `Helm rings ${d.ring} first, then connects ${d.client}.` : [d.name, d.email, d.phone, d.service, d.budget].filter(Boolean).join(' · '))}</div></div>
+        : isClick ? <div className="review-body"><div className="small">Final step: Helm presses this only after you approve</div><div className="review-text"><strong>{d.label}</strong></div></div>
         : isCmd ? <div className="review-body"><div className="small">{d.op === 'launch' ? 'Launch app' : 'Shell command'}: runs only after you approve</div><div className="review-text"><code>{d.command}</code></div></div>
         : isMail ? <div className="review-body"><div className="small">To {(d.to || []).join(', ')}</div><div className="strong">{d.subject}</div><div className="review-text">{d.body}</div></div>
         : <div className="review-body"><div className="strong">{d.title}</div><div className="small">{new Date(d.start).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} " {new Date(d.end).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}{d.location ? ` - ${d.location}` : ''}</div></div>}

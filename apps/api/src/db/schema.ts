@@ -1006,6 +1006,8 @@ export const reLeads = pgTable("re_leads", {
   budget: varchar("budget", { length: 80 }).notNull().default(""),
   source: varchar("source", { length: 80 }).notNull().default("manual"),
   stage: varchar("stage", { length: 32 }).notNull().default("new"),
+  telegramChatId: varchar("telegram_chat_id", { length: 40 }).notNull().default(""),
+  contactOptOutAt: timestamp("contact_opt_out_at", { withTimezone: true }), // client wrote STOP
   notes: text("notes").notNull().default(""),
   nextFollowUpAt: timestamp("next_follow_up_at", { withTimezone: true }),
   lastActivityAt: timestamp("last_activity_at", { withTimezone: true }).notNull().defaultNow(),

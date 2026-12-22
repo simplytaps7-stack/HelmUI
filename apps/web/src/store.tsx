@@ -30,6 +30,7 @@ type Ctx = {
   toggleMilestone: (goalId: string, milestoneId: string) => void; setGoalStatus: (goalId: string, status: Goal['status']) => void;
   createMonitor: (input: Omit<Monitor, 'id' | 'taskId' | 'status' | 'nextCheckAt' | 'checks'>) => void; monitorAction: (id: string, action: 'pause' | 'resume' | 'stop' | 'check') => void;
   acceptIdea: (id: string) => Promise<void>; dismissIdea: (id: string) => Promise<void>; refreshIdeas: () => Promise<void>;
+  refreshActions: () => Promise<void>;
   createAction: (kind: ActionProposal['kind'], data: Record<string, unknown>, title: string) => Promise<ActionProposal>; decideAction: (id: string, decision: 'approve' | 'deny') => Promise<void>;
   saveDraft: (draft: EmailDraft & { id?: string }) => void; triageMail: (id: string, patch: { unread?: boolean; label?: string }) => Promise<any>; createTaskFromEmail: (mail: any) => Promise<any>; importAttachment: (mail: Mail, attachmentId: string) => Promise<Artifact>; fillFile: (fileId: string, values: Record<string, string | boolean>) => Promise<Artifact>; importFile: (input: { name: string; mimeType?: string; text?: string; contentBase64?: string; url?: string; source?: string; folder?: string; metadata?: Record<string, unknown> }) => Promise<Artifact>; uploadChatFile: (file: File) => Promise<Artifact>; deleteFile: (id: string) => Promise<void>; moveFile: (id: string, folder: string) => Promise<Artifact>;
   createBrowser: (url: string, mode?: 'browser' | 'desktop') => Promise<BrowserSession>; closeBrowser: (id: string) => Promise<void>; controlBrowser: (id: string, action: 'take_control' | 'return_to_agent') => Promise<void>;
@@ -645,6 +646,7 @@ export function Provider({ children }: { children: ReactNode }) {
         notify(err instanceof ApiClientError ? `${err.code}: ${err.message}` : 'Failed to refresh ideas.');
       }
     },
+    refreshActions: bootstrapShell,
     createAction: async (kind, data, title) => {
       try {
         const res = await api.post<{ action: ActionDto }>('/v1/actions', { title, kind, data });

@@ -3,6 +3,7 @@ import { getDb } from "../db/client.js";
 import { actions, actionAudits, activityEntries } from "../db/schema.js";
 import { claimNextJob, completeJob, failJob, heartbeatJob, JOB_HEARTBEAT_MS, reclaimStaleRunningJobs } from "./jobs.js";
 import { executeApprovedAction } from "./executors.js";
+import { isSendOnce } from "./approval-policy.js";
 import { newId } from "./ids.js";
 import { refreshIdeasForUser } from "./ideas.js";
 import { syncCalendarForUser, syncMailForUser } from "./sync-jobs.js";
@@ -22,7 +23,7 @@ async function handleActionExecute(job: any): Promise<Record<string, unknown>> {
   if (["succeeded", "denied", "cancelled", "expired"].includes(action.status)) return { skipped: true, status: action.status };
   if (action.status === "outcome_unknown" || action.status === "executing") return { skipped: true, status: action.status, reason: "outcome_unknown_or_inflight_requires_reconciliation" };
   // EWF-1 safety: email.send has exactly one execution owner (approve path). Never resend from worker.
-  if (action.kind === "email.send") return { skipped: true, status: action.status, reason: "email_send_worker_execution_disabled" };
+  if (isSendOnce(action.kind)) return { skipped: true, status: action.status, reason: "email_send_worker_execution_disabled" };
   const out = await executeApprovedAction({ id: action.id, kind: action.kind, data: (action.data ?? {}) as Record<string, unknown>, title: action.title }, userId, { idempotencyKey: `action:${action.id}:execute` });
   const now = new Date();
   await getDb().update(actions).set({ status: out.status, result: out.result, error: out.status === "failed" ? out.result : null, updatedAt: now, decidedAt: action.decidedAt ?? now }).where(eq(actions.id, action.id));
@@ -111,6 +112,7 @@ export async function runWorkerOnce(workerId = `worker_${process.pid}`) {
     await runDueSchedules().catch((err) => logger.error({ err }, "playbook schedule check failed"));
   }
   { const { pushPending } = await import("./push.js"); await pushPending().catch((err) => logger.error({ err: String(err?.message || err).slice(0, 200) }, "web push run failed")); } // throttled to every 5s inside
+  void (await import("./channels.js")).pollTelegram(); // not awaited: a slow Telegram must not hold up jobs. Throttled and error-safe inside
   await reclaimStaleRunningJobs().catch(() => null);
   const job = await claimNextJob(workerId);
   if (!job) return null;

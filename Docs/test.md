@@ -934,3 +934,9 @@ ode payload_api/docproc/test_workflow2_classification.mjs PASS. python payload_a
 - Checked by hand: backup AI provider answers when the main one is down (mock), a push is delivered once to a local receiver, a bad `.env` value shows a clear startup error.
 - Not tested: real AI, real Google sign-in, real browser push service, live KDE desktop and browser containers.
 - Physical UI sign-off: pending user.
+
+## Domain 2 (Small Business) - Client channels with approval (2026-12-22)
+- `payload_api/small_business/test_channels.py` (fake provider): 27/27 PASS. Start the API with the settings from `--env`.
+- UI smoke `test_small_business_ui.mjs`: all PASS, including preparing a client message up to the approval. API and web typecheck and build PASS. Migration 0029 applied.
+- Regressions PASS: re_leads, governance, harness2, workflows_h2, core_c1, step7, 8, 11, 12, 14, shared fixes. step3 needs Docker (one check).
+- Not tested: real WhatsApp, Twilio, Telegram, HubSpot accounts. Physical UI sign-off: pending user.

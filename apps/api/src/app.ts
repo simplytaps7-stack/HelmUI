@@ -41,6 +41,7 @@ import { filesRouter } from "./routes/files.js";
 import { registerHealthRoutes } from "./routes/health.js";
 import { hydrationRouter } from "./routes/hydration.js";
 import { ideasRouter } from "./routes/ideas.js";
+import { channelWebhooksRouter, channelsRouter } from "./routes/channels.js";
 import { reLeadsRouter } from "./routes/re-leads.js";
 import { goalsRouter } from "./routes/goals.js";
 import { meRouter } from "./routes/me.js";
@@ -66,6 +67,7 @@ export function createApp() {
   );
   const corsOrigin = env.CORS_ORIGIN === "*" ? true : env.CORS_ORIGIN.split(",").map((s) => s.trim());
   app.use(cors({ origin: corsOrigin, credentials: true }));
+  app.use("/v1/channels/webhooks", channelWebhooksRouter); // before the JSON parser: signatures cover the raw body
   app.use(express.json({ limit: "2mb" }));
   app.use(cookieParser());
   app.use(optionalAuth);
@@ -93,6 +95,7 @@ export function createApp() {
   app.use("/v1/tasks", tasksRouter);
   app.use("/v1/ideas", ideasRouter);
   app.use("/v1/re/leads", reLeadsRouter);
+  app.use("/v1/channels", channelsRouter);
   app.use("/v1/goals", goalsRouter);
   app.use("/v1/playbooks/:id/runs", playbookRunsRouter);
   app.use("/v1/workflow-runs", workflowRunsRouter);

@@ -92,8 +92,9 @@ await step('landing', async () => {
 await step('live run in chat', async () => {
   await page.goto(BASE); await nav('Chat');
   const box = page.getByRole('textbox', { name: 'Message Helm' });
+  await box.waitFor(); await page.waitForTimeout(2000); // let the history load, then take the card this run adds
+  const cards = page.getByTestId('workflow-run-card'); const card = cards.nth(await cards.count());
   await box.fill('run Client onboarding'); await box.press('Enter');
-  const card = page.getByTestId('workflow-run-card').last();
   ok('chat shows the live run and asks for approval', await seen(card.getByTestId('ask-approval'), 25000));
   await card.getByRole('button', { name: 'Approve' }).click();
   ok('approving in chat finishes the run', await seen(card.getByText(/^succeeded/), 25000));
@@ -105,14 +106,28 @@ await step('desktop window', async () => {
   await win.getByRole('button', { name: 'Hide chat' }).click();
   ok('desktop window chat can be hidden', await seen(win.getByRole('button', { name: 'Show chat' })));
   await win.getByRole('button', { name: 'Show chat' }).click();
-  const asked = win.waitForRequest((r) => r.method() === 'POST' && /\/v1\/browser\//.test(r.url()));
+  const asked = win.waitForRequest((r) => r.method() === 'POST' && /\/v1\/browser\//.test(r.url()), { timeout: 8000 }).catch(() => win.getByText('Browser session ready.').last().waitFor()); // an existing session is reused
   await win.getByRole('group', { name: 'Where the assistant works' }).getByRole('button', { name: 'Browser' }).click();
-  ok('desktop window can switch to the browser', Boolean(await asked));
+  ok('desktop window can switch to the browser', await asked.then(() => true, () => false));
   await win.close();
 });
 
+await step('client messages', async () => {
+  await page.goto(BASE); await nav('Business areas');
+  await page.getByRole('button', { name: /Meetings & Communication/ }).first().click();
+  await page.getByRole('button', { name: 'New message' }).click();
+  const sheet = page.locator('.sheet').filter({ hasText: /Contact a client|No channel is connected/ });
+  ok('client message sheet opens', await seen(sheet));
+  if (await sheet.getByLabel('Channel').count()) { // the API has channel keys: go up to the approval, not past it
+    const clients = sheet.getByLabel('Client'); const value = await clients.locator('option').filter({ hasText: '+' }).first().getAttribute('value');
+    await clients.selectOption(value); await sheet.getByLabel('Channel').selectOption('sms');
+    await sheet.getByLabel('Message').fill('Your quote is ready.'); await sheet.getByRole('button', { name: 'Review and approve' }).click();
+    ok('message waits for approval', await seen(page.getByText('One last look')) && await seen(page.getByText('Your quote is ready.').first()));
+  }
+});
+
 await step('sign out', async () => {
-  await page.getByRole('button', { name: 'Open settings and identity' }).click();
+  await page.goto(BASE); await page.getByRole('button', { name: 'Open settings and identity' }).click();
   await page.getByRole('button', { name: 'Sign out' }).click();
   await page.waitForURL(/small-business-login/);
   ok('sign out ends the session', (await page.evaluate(() => fetch('/v1/me', { credentials: 'include' }).then((r) => r.status))) === 401);

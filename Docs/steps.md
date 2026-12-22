@@ -1216,3 +1216,10 @@ eplication checkpoint has wrong magic 2001363197 instead of 307747550; no 5432 l
 - Ported: env loader and startup errors, backup AI provider, web push, Google sign-in errors shown in the app, computer/browser session fixes, resizable desktop window, live run card with approval in chat, app error banner, sign out in Settings.
 - Not ported: WhatsApp/Telegram/SMS/voice/CRM channels (built on the property lead model, send without an approval step), demo login, relaxed Google state check.
 - DoD: typechecks and builds pass; backend regressions and UI smoke pass; evidence in `Docs/test.md`.
+
+## Domain 2 (Small Business) - Client channels with approval (2026-12-22, user approved)
+- WhatsApp, SMS, Telegram, phone calls and CRM updates for clients. Each one is an approval card first; sent at most once, never retried automatically.
+- Incoming messages are stored under the client (new senders become clients) and notify the owner. STOP blocks further contact. Helm never replies by itself.
+- Only the account in `CHANNELS_OWNER_EMAIL` can use the channels. UI: one panel in Meetings & Communication.
+- Not in scope: AI voice that talks to clients on its own, WhatsApp templates, voice-note transcription, native Salesforce/Zoho (use the CRM webhook).
+- DoD: `test_channels.py`, UI smoke, typechecks, builds and action regressions pass; evidence in `Docs/test.md`.

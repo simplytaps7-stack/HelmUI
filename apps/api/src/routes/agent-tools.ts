@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { getDb } from "../db/client.js";
 import { actions, activityEntries, agentToolRuns, calendarEventsCache, goalMilestones, goals, mailDrafts, mailMessages, taskEvents, tasks } from "../db/schema.js";
+import { listMessages, proposeContact } from "../lib/channels.js";
 import { newId } from "../lib/ids.js";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError, validateBody } from "../middleware/errors.js";
@@ -19,8 +20,7 @@ import { searchDocumentEvidence } from "../lib/document-search.js";
 
 export const agentToolsRouter = Router();
 
-type ToolName =
-  | "read_email" | "search_email" | "search_document_evidence" | "list_mail" | "draft_email" | "list_drafts" | "get_draft" | "update_draft" | "triage_email" | "create_task"
+type ToolName = "contact_client" | "client_messages" | "read_email" | "search_email" | "search_document_evidence" | "list_mail" | "draft_email" | "list_drafts" | "get_draft" | "update_draft" | "triage_email" | "create_task"
   | "propose_event" | "send_email" | "create_goal" | "list_goals"
   | "list_tasks" | "open_screen" | "remember" | "track_website"
   | "skills_list" | "skill_view" | "procedure_skills_list" | "procedure_skill_view"
@@ -201,6 +201,10 @@ const defs: ToolDef[] = [
       const action = await createReviewAction(userId, { title: `Send email: ${body.subject}`, kind: "email.send", data: { to: body.to, cc: body.cc || [], bcc: body.bcc || [], subject: body.subject, body: body.body, ...(body.draftId ? { draftId: body.draftId } : {}) } });
       return { action, note: "Approval required before email is sent. Execution may return outcome_unknown; delivery is not confirmed." };
     } },
+  { name: "contact_client", description: "Prepare a WhatsApp, SMS or Telegram message, a phone call, or a CRM update for one of the user's clients. Creates an approval card; nothing is sent until the user approves. `client` is a name, phone, email or id. Messages need `body`. A call needs `ring`, the user's own phone number, which rings first.", risk: "high", requiresApproval: true, inputSchema: { type:"object", properties:{ client:{type:"string"}, via:{type:"string",enum:["whatsapp","sms","telegram","call","crm"]}, body:{type:"string"}, ring:{type:"string"} }, required:["client","via"] },
+    async execute({ userId, input }) { return { action: await proposeContact(userId, input), note: "Waiting for the user's approval. Nothing has been sent." }; } },
+  { name: "client_messages", description: "Read recent WhatsApp, SMS and Telegram messages and calls, newest first. Optionally for one client.", risk: "low", requiresApproval: false, inputSchema: { type:"object", properties:{ client:{type:"string"} } },
+    async execute({ userId, input }) { return { messages: await listMessages(userId, z.object({ client: z.string().trim().min(1).max(320).optional() }).parse(input ?? {}).client) }; } },
   { name: "create_goal", description: "Create a goal.", risk: "low", requiresApproval: false, inputSchema: { type:"object", properties:{ title:{type:"string"}, description:{type:"string"} }, required:["title"] },
     async execute({ userId, input }) {
       const body = schemas.create_goal.parse(input);

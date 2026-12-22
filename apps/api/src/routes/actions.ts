@@ -9,7 +9,7 @@ import { newId } from "../lib/ids.js";
 import { executeApprovedAction, EMAIL_SEND_EXECUTION_LEASE_MS } from "../lib/executors.js";
 import { enqueueJob, completeJob, failJob } from "../lib/jobs.js";
 import { resumeWorkflowRunAfterApproval } from "../lib/workflow-runs.js";
-import { ACTION_KINDS, actionExpiryDate, actionIsSideEffect, assertActionKindAllowed, computeActionHash, evaluateActionDecision, isActionExpired } from "../lib/approval-policy.js";
+import { ACTION_KINDS, CONTACT_KINDS, isSendOnce, actionExpiryDate, actionIsSideEffect, assertActionKindAllowed, computeActionHash, evaluateActionDecision, isActionExpired } from "../lib/approval-policy.js";
 
 export { computeActionHash };
 
@@ -76,6 +76,13 @@ async function recordActivity(userId: string, entry: { title: string; detail?: s
 }
 
 async function maybeExpire(row: typeof actions.$inferSelect) {
+  if (row.status === "executing" && CONTACT_KINDS.includes(row.kind) && Date.now() - row.updatedAt.getTime() > EMAIL_SEND_EXECUTION_LEASE_MS) {
+    // The server stopped while sending: never resend, tell the owner to check.
+    const result = "Interrupted while sending, so it may or may not have gone out. It was not sent again.";
+    const [stale] = await getDb().update(actions).set({ status: "outcome_unknown", result, updatedAt: new Date() }).where(and(eq(actions.id, row.id), eq(actions.status, "executing"))).returning();
+    if (stale) await recordAudit({ actionId: row.id, userId: row.userId, event: "outcome_unknown", detail: { reason: "stale_executing" } });
+    return stale ?? row;
+  }
   if (row.status !== "awaiting_review") return row;
   if (row.expiresAt.getTime() > Date.now()) return row;
   const now = new Date();
@@ -267,7 +274,7 @@ async function decide(req: any, res: any, next: any, decision: "approve" | "deny
     } else if (isSideEffect) {
       // EWF-1: email.send has exactly one execution owner (this inline approval path).
       // Do not enqueue a worker-executable email.send job; worker replay must never send.
-      const job = action.kind === "email.send"
+      const job = isSendOnce(action.kind)
         ? null
         : await enqueueJob({ userId, kind: `action.execute.${action.kind}`, payload: { actionId: action.id }, idempotencyKey: `action:${action.id}:execute` });
       jobId = (job as any)?.id || null;
@@ -343,10 +350,10 @@ async function decide(req: any, res: any, next: any, decision: "approve" | "deny
             await recordAudit({ actionId: id, userId, event: "execution.accepted_by_provider", idempotencyKey: idempotencyKey ? `${idempotencyKey}:accepted` : `action:${id}:accepted_by_provider`, requestHash: action.hash, detail: { ...execMeta } });
           }
         } catch (err: any) {
-          if (action.kind === "email.send") {
+          if (isSendOnce(action.kind)) {
             status = "outcome_unknown";
-            result = err?.message || "Email send outcome unknown";
-            execMeta = { outcome: "outcome_unknown", delivery: "unconfirmed", provider: "gmail", jobId, errorCode: err?.code || "executor_exception", errorMessage: err?.message || String(err) };
+            result = err?.message || "Send outcome unknown";
+            execMeta = { outcome: "outcome_unknown", delivery: "unconfirmed", provider: action.kind === "email.send" ? "gmail" : action.kind, jobId, errorCode: err?.code || "executor_exception", errorMessage: err?.message || String(err) };
           } else {
             status = "failed";
             result = err?.message || "Execution failed";

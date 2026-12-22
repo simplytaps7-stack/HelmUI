@@ -51,6 +51,24 @@ const EnvSchema = z.object({
   COMPOSIO_BASE_URL: z.string().default("https://backend.composio.dev/api/v3"),
   COMPOSIO_GMAIL_AUTH_CONFIG_ID: z.string().optional(),
   COMPOSIO_GOOGLECALENDAR_AUTH_CONFIG_ID: z.string().optional(),
+  // Client channels. The business owner's sign-in email; only that account can send or see replies. Unset = channels off.
+  CHANNELS_OWNER_EMAIL: z.string().optional(),
+  WHATSAPP_TOKEN: z.string().optional(),
+  WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),
+  WHATSAPP_APP_SECRET: z.string().optional(),
+  WHATSAPP_VERIFY_TOKEN: z.string().optional(),
+  WHATSAPP_API_BASE: z.string().default("https://graph.facebook.com/v21.0"),
+  TWILIO_ACCOUNT_SID: z.string().optional(),
+  TWILIO_AUTH_TOKEN: z.string().optional(),
+  TWILIO_FROM_NUMBER: z.string().regex(/^\+[1-9]\d{7,14}$/, "use the full number, like +15551234567").optional(),
+  TWILIO_API_BASE: z.string().default("https://api.twilio.com/2010-04-01"),
+  TELEGRAM_BOT_TOKEN: z.string().optional(),
+  TELEGRAM_BOT_USERNAME: z.string().optional(),
+  TELEGRAM_API_BASE: z.string().default("https://api.telegram.org"),
+  HUBSPOT_TOKEN: z.string().optional(),
+  HUBSPOT_API_BASE: z.string().default("https://api.hubapi.com"),
+  CRM_WEBHOOK_URL: z.string().url().optional(),
+  CRM_WEBHOOK_SECRET: z.string().optional(),
   // Web Push: generate once with `npx web-push generate-vapid-keys`. Unset = in-app alerts only.
   VAPID_PUBLIC_KEY: z.string().optional(),
   VAPID_PRIVATE_KEY: z.string().optional(),
@@ -145,6 +163,7 @@ export function missingConfig(): { key: string; effect: string }[] {
     [has(env.LLM_FALLBACK_API_KEY), "LLM_FALLBACK_API_KEY", "no second LLM if the main one fails"],
     [has(env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET), "GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET", "Google Sign-In is off"],
     [has(env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY), "VAPID_PUBLIC_KEY + VAPID_PRIVATE_KEY", "no push alerts with the app closed"],
+    [has(env.CHANNELS_OWNER_EMAIL), "CHANNELS_OWNER_EMAIL", "WhatsApp, SMS, Telegram, calls and CRM are off"],
   ];
   const out = checks.filter(([ok]) => !ok).map(([, key, effect]) => ({ key, effect }));
   const secure = typeof env.AUTH_COOKIE_SECURE === "string" ? env.AUTH_COOKIE_SECURE === "true" : env.NODE_ENV === "production";

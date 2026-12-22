@@ -116,6 +116,55 @@ function SalesPanel({ onTab }: { onTab: (s: Section) => void }) {
   </Panel>;
 }
 
+/* ---------- Client messages: WhatsApp, SMS, Telegram, calls and CRM ---------- */
+export const CHANNEL_NAME: Record<string, string> = { whatsapp: 'WhatsApp', sms: 'SMS', telegram: 'Telegram', call: 'Phone call', crm: 'CRM update' };
+type ClientMessage = { id: string; direction: 'in' | 'out'; channel: string; leadId: string; client: string; body: string; status: string; at: string };
+type ChannelsInfo = { enabled: boolean; channels: Record<string, boolean>; messages: ClientMessage[] };
+
+function MessagesPanel() {
+  const { workspace, open } = useStore();
+  const [info, setInfo] = useState<ChannelsInfo | null>(null); const [error, setError] = useState(''); const [to, setTo] = useState<Partial<ClientMessage> | null>(null);
+  const load = () => api.get<ChannelsInfo>('/v1/channels').then((r) => { setInfo(r); setError(''); }).catch((e) => setError(e?.message || 'Could not load messages'));
+  // Reload when an approval is decided, and every 15s so replies appear while the page is open.
+  useEffect(() => { load(); const t = setInterval(load, 15_000); return () => clearInterval(t); }, [workspace.actions]);
+  const openMessage = (m: ClientMessage) => { const a = workspace.actions.find((x) => x.id === m.id); if (m.direction === 'in') setTo(m); else if (a) open({ type: 'review', action: a }); };
+  return <Panel title="Client messages" action={<button className="biz-btn primary" onClick={() => setTo({})}><Plus size={14} /> New message</button>}>
+    <ErrorNotice error={error} />
+    <Rows icon={MessagesSquare} rows={(info?.messages || []).slice(0, 8).map((m) => ({ id: m.id, title: `${m.direction === 'in' ? 'From' : 'To'} ${m.client} · ${CHANNEL_NAME[m.channel]}`, detail: m.body, meta: m.direction === 'in' ? when(m.at) : statusLabel(m.status), onClick: () => openMessage(m) }))} empty="WhatsApp, SMS and Telegram messages with your clients appear here." />
+    {to && info && <ContactSheet info={info} start={to} onClose={() => setTo(null)} />}
+  </Panel>;
+}
+
+function ContactSheet({ info, start, onClose }: { info: ChannelsInfo; start: Partial<ClientMessage>; onClose: () => void }) {
+  const { open, workspace, notify, refreshActions } = useStore();
+  const { leads, error: leadsError } = useLeads();
+  const ready = Object.keys(CHANNEL_NAME).filter((k) => info.channels[k]);
+  const [client, setClient] = useState(start.leadId || ''); const [via, setVia] = useState(ready.includes(start.channel || '') ? start.channel! : ready[0] || '');
+  const [body, setBody] = useState(''); const [ring, setRing] = useState(() => localStorage.getItem('helm.ringPhone') || ''); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
+  const thread = info.messages.filter((m) => m.leadId === client).slice(0, 5).reverse();
+  const isMessage = via !== 'call' && via !== 'crm';
+  const submit = async (e: any) => { e.preventDefault(); setBusy(true); setError('');
+    try {
+      const { action } = await api.post<any>('/v1/channels/contact', { client, via, ...(isMessage ? { body } : {}), ...(via === 'call' ? { ring } : {}) });
+      if (via === 'call') localStorage.setItem('helm.ringPhone', ring);
+      await refreshActions(); const full = await api.get<any>(`/v1/actions/${action.id}`); onClose(); open({ type: 'review', action: full.action });
+    } catch (err: any) { setError(err?.message || 'Could not prepare it'); setBusy(false); } };
+  const copyLink = async () => { setError(''); try { const { url } = await api.get<any>(`/v1/channels/telegram-link/${client}`); if (!url) throw new Error('Add TELEGRAM_BOT_USERNAME to the API settings first.'); await navigator.clipboard.writeText(url); notify('Telegram link copied. Send it to your client.'); } catch (err: any) { setError(err?.message || 'Could not copy the link'); } };
+  if (!ready.length) return <Sheet title="Client messages" subtitle="No channel is connected yet." onClose={onClose}><p className="muted">{info.enabled ? 'Add your WhatsApp, Twilio, Telegram or CRM keys to the API settings, then restart Helm.' : 'Set CHANNELS_OWNER_EMAIL to your sign-in email in the API settings, add your WhatsApp, Twilio, Telegram or CRM keys, then restart Helm.'}</p></Sheet>;
+  return <Sheet title={start.leadId ? `Reply to ${start.client}` : 'Contact a client'} subtitle="You approve it on the next screen before anything is sent." onClose={onClose}>
+    <form className="stack" onSubmit={submit}>
+      <div className="field"><label htmlFor="contact-client">Client</label><select className="input" id="contact-client" required value={client} onChange={(e) => setClient(e.target.value)}><option value="">Choose a client</option>{leads.map((l) => <option key={l.id} value={l.id}>{l.name}{l.phone ? ` · ${l.phone}` : ''}</option>)}</select></div>
+      <div className="field"><label htmlFor="contact-via">Channel</label><select className="input" id="contact-via" value={via} onChange={(e) => setVia(e.target.value)}>{ready.map((k) => <option key={k} value={k}>{CHANNEL_NAME[k]}</option>)}</select></div>
+      {thread.map((m) => <div key={m.id} className="small"><strong>{m.direction === 'in' ? m.client : 'You'}:</strong> {m.body} <span className="muted">· {when(m.at)}</span></div>)}
+      {isMessage && <div className="field"><label htmlFor="contact-body">Message</label><textarea className="input" id="contact-body" required rows={4} maxLength={via === 'sms' ? 1600 : 4096} value={body} onChange={(e) => setBody(e.target.value)} /></div>}
+      {via === 'call' && <div className="field"><label htmlFor="contact-ring">Your phone (rings first)</label><input className="input" id="contact-ring" required type="tel" placeholder="+971501234567" value={ring} onChange={(e) => setRing(e.target.value)} /></div>}
+      {via === 'crm' && <p className="muted">Sends this client’s name, contact details, service and stage to your CRM.</p>}
+      <ErrorNotice error={error || leadsError} />
+      <div className="row wrap"><button className="biz-btn primary" type="submit" disabled={busy}><ShieldCheck size={14} /> Review and approve</button>{via === 'telegram' && client && <button className="biz-btn" type="button" onClick={copyLink}>Copy Telegram link</button>}</div>
+    </form>
+  </Sheet>;
+}
+
 /* ---------- Building blocks ---------- */
 function Panel({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return <section className="re-card biz-panel"><div className="biz-panel-head"><h3>{title}</h3>{action}</div>{children}</section>;
@@ -241,6 +290,7 @@ function AreaLive({ id, onTab }: { id: Section; onTab: (s: Section) => void }) {
   if (id === 'biz-team') return <Panel title="Open tasks" action={<button className="biz-btn primary" onClick={() => open({ type: 'delegate' })}><Plus size={14} /> New task</button>}><Rows icon={ListTodo} rows={openTasks.slice(0, 10).map((t) => ({ id: t.id, title: t.title, detail: when(t.updatedAt), meta: statusLabel(t.status), onClick: () => open({ type: 'task', taskId: t.id }) }))} empty="No open tasks. Create one or ask your assistant to plan the work." /></Panel>;
   if (id === 'biz-meetings') { const now = Date.now(); const events = w.events.filter((e) => new Date(e.end || e.start).getTime() >= now).sort((a, b) => a.start.localeCompare(b.start)).slice(0, 6); return <>
     <Panel title="Upcoming meetings" action={link('Open calendar', 'calendar')}><Rows icon={CalendarClock} rows={events.map((e) => ({ id: e.id, title: e.title || 'Untitled event', detail: e.location || e.description, meta: when(e.start), onClick: () => open({ type: 'event', event: e }) }))} empty="No upcoming meetings. Connect Google Calendar in Apps to sync them." /></Panel>
+    <MessagesPanel />
     <Panel title="Latest messages" action={link('Open mail', 'mail')}><Rows icon={Mail} rows={w.mail.slice(0, 6).map((m) => ({ id: m.id, title: m.subject || '(no subject)', detail: m.sender || m.from, meta: m.unread ? 'Unread' : when(m.date), onClick: () => open({ type: 'mail', mail: m }) }))} empty="No messages yet. Connect Gmail in Apps to sync your inbox." /></Panel>
   </>; }
   return <ReportsPanel openTasks={openTasks.length} doneTasks={agent.tasks.filter((t) => t.status === 'succeeded').length} approvals={approvals.length} files={w.files} />;
