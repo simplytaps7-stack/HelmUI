@@ -7,7 +7,7 @@ import { AssistantMarkdown } from './markdown';
 import { statusLabel } from './utils';
 import { UiCardView } from './GenerativeCards';
 import type { ChatCard, ChoicePanel, UiCard } from './types';
-import { DesktopConsole } from './DesktopConsole';
+import { DesktopConsole, openDesktopWindow } from './DesktopConsole';
 
 function TaskCardInline({ taskId }: { taskId: string }) {
   const { agent, open } = useStore();
@@ -109,11 +109,13 @@ function BrowserCardInline({ browserId }: { browserId: string }) {
           if (desktop) {
             setShowDesktopLive(true);
             if (!controlling) await controlBrowser(b.id, 'take_control');
+            openDesktopWindow();
             return;
           }
           if (!controlling) await controlBrowser(b.id, 'take_control');
           open({ type: 'browser', browser: { ...b, controlState: 'human', status: 'human_control' } as any });
-        }}>{desktop ? (controlling ? 'Desktop control active' : 'Open control desktop') : (controlling ? 'Open control' : 'Take control')}</Btn>
+        }}>{desktop ? (controlling ? 'Open desktop control' : 'Open desktop control') : (controlling ? 'Open control' : 'Take control')}</Btn>
+        {desktop && <Btn small onClick={() => openDesktopWindow()}>Pop out</Btn>}
         <Btn small onClick={async () => {
           if (desktop && controlling) setShowDesktopLive(false);
           await controlBrowser(b.id, controlling ? 'return_to_agent' : 'take_control');
