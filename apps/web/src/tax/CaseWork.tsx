@@ -46,7 +46,7 @@ export function Reconciliation({ n, save }: { n: Notice; save: Save }) {
       <td>{r.issue}</td><td style={{ whiteSpace: 'normal' }}>{r.particular}<div className="tx-sub" style={{ fontSize: 10 }}>{r.sourceB}</div></td><td>{r.amountA ? `₹${r.amountA}` : '—'}</td>
       <td><input aria-label={`Record amount ${r.issue}`} defaultValue={r.amountB || ''} disabled={frozen} style={{ width: 100 }} onBlur={(e) => { const v = e.currentTarget.value.trim(); if (v !== (r.amountB || '')) edit(k, { amountB: v || null }); }} /></td>
       <td>{r.difference ? `₹${r.difference}` : '—'}</td><td>{r.result}</td>
-      <td style={{ minWidth: 200 }}><input aria-label={`Explanation ${r.issue}`} defaultValue={r.explanation || ''} disabled={frozen} style={{ width: '100%' }} onBlur={(e) => { const v = e.currentTarget.value.trim(); if (v !== (r.explanation || '')) edit(k, { explanation: v }); }} /></td></tr>
+      <td style={{ minWidth: 200 }}><input aria-label={`Explanation ${r.issue}`} defaultValue={r.explanation || ''} disabled={frozen} placeholder={r.result?.startsWith('Unmatched') ? 'Required — explain the difference' : ''} style={{ width: '100%', ...(r.result?.startsWith('Unmatched') && !r.explanation ? { borderColor: '#b84c47' } : {}) }} onBlur={(e) => { const v = e.currentTarget.value.trim(); if (v !== (r.explanation || '')) edit(k, { explanation: v }); }} /></td></tr>
       : <tr key={k}><td>—</td><td>{r.particular}</td><td>{r.amount}</td><td colSpan={4}>{r.result}</td></tr>)}</tbody></table></div> : <p className="tx-sub">No reconciliation yet — run the investigation (Issues tab).</p>}
   </div>;
 }

@@ -39,6 +39,7 @@ const ts = Date.now();
   await tab('Reconciliation'); await p.waitForSelector('[data-testid="recon"]');
   await p.fill('[aria-label="Record amount Issue 01"]', '18,00,000'); await p.click('[data-testid="recon"] h3'); await p.waitForSelector('text=Unmatched — ₹40,000', { timeout: 10000 });
   ok(true, 'reconciliation recomputes difference from CA figure'); await shot('tn3-recon');
+  ok((await p.getAttribute('[aria-label="Explanation Issue 01"]', 'placeholder')) === 'Required — explain the difference', 'unmatched row asks for an explanation');
   await p.fill('[aria-label="Record amount Issue 01"]', '18,40,000'); await p.click('[data-testid="recon"] h3'); await p.waitForTimeout(1200);
 
   await tab('Legal rules'); await p.waitForSelector('[data-testid="legal"] >> text=Unverified');

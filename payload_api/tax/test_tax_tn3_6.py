@@ -84,6 +84,20 @@ ok("WU-09 only verified citation used in draft", "Section 142(1) of the Income-t
 groups = {c["group"] for c in d["validation"]["checks"]}
 ok("WU-13 validation report has all groups", groups == {"Notice coverage", "Factual", "Evidence", "Legal", "Submission"}, groups)
 ok("draft ready -> Pending approval", n["status"] == "Pending approval" and d["validation"]["ready"], [c for c in d["validation"]["checks"] if not c["ok"]])
+if bank:  # WU plan §4: financial mismatch must be explained before approval
+    rec = a("GET", f"/v1/tax/notices/{nid}")[1]["notice"]["reconcile"]
+    isbank = lambda r: r.get("issue") and "Bank" in r["particular"]
+    body = a("PATCH", f"/v1/tax/notices/{nid}", {"reconcile": [dict(r, amountB="18,00,000", explanation="") if isbank(r) else r for r in rec]})[1]
+    chk = next(c for c in body["notice"]["draft"]["validation"]["checks"] if c["id"] == "recon-explained")
+    ok("unexplained reconciliation difference fails validation", not chk["ok"] and "Unmatched" in chk["detail"] and body["notice"]["status"] == "Needs consultant input", chk)
+    ok("approval blocked while the difference is unexplained", a("POST", f"/v1/tax/notices/{nid}/approve", {})[0] == 409)
+    ok("assistant points to the Reconciliation tab", "reconciliation difference" in a("POST", f"/v1/tax/notices/{nid}/assistant", {"message": "what next?"})[1]["notice"]["chat"][-1]["text"])
+    rec = body["notice"]["reconcile"]
+    body = a("PATCH", f"/v1/tax/notices/{nid}", {"reconcile": [dict(r, explanation="Cash sales deposited; balance from opening cash in hand") if isbank(r) else r for r in rec]})[1]
+    ok("CA explanation clears the check", next(c for c in body["notice"]["draft"]["validation"]["checks"] if c["id"] == "recon-explained")["ok"])
+    rec = body["notice"]["reconcile"]
+    a("PATCH", f"/v1/tax/notices/{nid}", {"reconcile": [dict(r, amountB=r["amountA"], explanation="") if isbank(r) else r for r in rec]})
+    a("PATCH", f"/v1/tax/notices/{nid}", {"draft": {"text": d["text"]}})
 bad = d["text"] + "\nA further Rs. 7,77,777 was received."
 s, body = assoc("PATCH", f"/v1/tax/notices/{nid}", {"draft": {"text": bad}})
 ok("WU-13 edited draft re-validated server-side (invented amount)", s == 200 and not next(c for c in body["notice"]["draft"]["validation"]["checks"] if c["id"] == "amounts")["ok"] and body["notice"]["status"] == "Needs consultant input", s)
@@ -98,7 +112,7 @@ for k in (1, 2, 3):
     s, body = a("POST", f"/v1/tax/notices/{nid}/return", {"kind": "re-verify" if k == 1 else "redraft", "task": f"Round {k}: add the deposit explanation"})
     n = body["notice"] if s == 200 else {}
     ok(f"return round {k} -> new version + AI chat reply", s == 200 and n["draft"]["version"] == k + 1 and n["chat"][-1]["who"] == "AI" and n["chat"][-2]["who"] == "CA" and n["rounds"] == k, s)
-ok("re-verify logged evidence re-match in chat", "re-matched evidence" in a("GET", f"/v1/tax/notices/{nid}")[1]["notice"]["chat"][1]["text"])
+ok("re-verify logged evidence re-match in chat", any("re-matched evidence" in m["text"] for m in a("GET", f"/v1/tax/notices/{nid}")[1]["notice"]["chat"] if m["who"] == "AI"))
 ok("3 rounds -> loop flag", n.get("loopFlag") and n["loopFlag"]["rounds"] == 3)
 s, body = a("POST", f"/v1/tax/notices/{nid}/return", {"kind": "redraft", "task": "Round 4 please"})
 ok("4th return -> manual takeover", s == 409 and body["error"]["code"] == "manual_takeover", s)

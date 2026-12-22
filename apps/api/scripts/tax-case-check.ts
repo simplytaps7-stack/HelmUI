@@ -43,4 +43,10 @@ ok("working paper does not claim the client's reconciliation statement", () => {
 ok("period written out in words is accepted", () => { assert.ok(saysPeriod("for the Assessment Year  2025-26", "AY 2025-26")); assert.ok(!saysPeriod("for AY 2024-25", "AY 2025-26")); });
 ok("question re-typed with curly quotes still counts", () => assert.ok(asks('1. Furnish invoices for “Professional   charges”.', 'Furnish invoices for "Professional charges"')));
 ok("words ending in rs are not amounts", () => assert.ok(validateDraft(text + "\nAnswers 1 and 2 follow.", cc, ann).checks.find((x) => x.id === "amounts")!.ok));
+ok("unexplained reconciliation difference blocks; explanation clears it", () => {
+  const diff = { ...rec[0], amountB: "18,00,000", difference: "40,000", result: "Unmatched — ₹40,000", explanation: "" };
+  const c3: Case = { ...cc, reconcile: [diff, ...rec.slice(1)] }, t3 = templateDraft(c3, annexures(c3));
+  assert.ok(!validateDraft(t3, c3, annexures(c3)).checks.find((x) => x.id === "recon-explained")!.ok);
+  const c4: Case = { ...cc, reconcile: [{ ...diff, explanation: "Opening cash balance deposited" }, ...rec.slice(1)] };
+  assert.ok(validateDraft(templateDraft(c4, annexures(c4)), c4, annexures(c4)).checks.find((x) => x.id === "recon-explained")!.ok); });
 console.log(`\n${n}/${n} passed`);

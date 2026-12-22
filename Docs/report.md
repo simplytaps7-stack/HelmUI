@@ -10,7 +10,7 @@ Replace the real-estate web app with a premium tool for tax consultants. A gover
 
 ## 2. Result in one paragraph
 
-The full notice lifecycle (master workflow WU-01..WU-16, phases TN-0..TN-6) is built, tested and pushed, plus an "Ask AI" chat assistant on every case and firm roles for CAs and associates. All six platform gaps found at the start (G1-G6) are closed. Every automated suite passed on the last run, and the system was run by hand against a real AI model (Kilo gateway): the assistant used its tools correctly and the AI-written reply passed every rule and validation check. Overall about **97%** of the goal is done; what remains is one safety rule, the user's physical sign-off, and quality limits of the free AI model.
+The full notice lifecycle (master workflow WU-01..WU-16, phases TN-0..TN-6) is built, tested and pushed, plus an "Ask AI" chat assistant on every case and firm roles for CAs and associates. All six platform gaps found at the start (G1-G6) are closed. Every automated suite passed on the last run, and the system was run by hand against a real AI model (Kilo gateway): the assistant used its tools correctly and the AI-written reply passed every rule and validation check. Overall about **99%** of the goal is done; all 12 safety rules are enforced (the last one completed 2026-12-22); what remains is the user's physical sign-off and quality limits of the free AI model.
 
 ## 3. What was delivered, by phase
 
@@ -36,7 +36,7 @@ The full notice lifecycle (master workflow WU-01..WU-16, phases TN-0..TN-6) is b
 
 ## 5. Quality evidence
 
-- **Automated:** 4 logic self-checks (53 assertions), 7 API smoke suites (153 checks), 5 browser suites (64 checks) — all green on the last run; api + web typecheck and build pass. Details per suite in `Docs/status.md` §4.
+- **Automated:** 4 logic self-checks (54 assertions), 7 API smoke suites (157 checks), 5 browser suites (65 checks) — all green on the last run; api + web typecheck and build pass. Details per suite in `Docs/status.md` §4.
 - **Real AI run (by hand, Kilo gateway, free model):**
   - Assistant: found and verified evidence, ran the investigation, listed what was missing and named the real buttons to use.
   - Draft: request answered in 20 s, letter finished in the background in about 4 minutes; attempts 1-2 paraphrased one question and were rebuilt; attempt 3 passed every rule and validation check.
@@ -51,13 +51,13 @@ The full notice lifecycle (master workflow WU-01..WU-16, phases TN-0..TN-6) is b
 | Assistant invented a button and called a verified document missing | Assistant given the real list of tabs/buttons and each document's true state |
 | False failures: "Assessment Year" written out, curly quotes, "Answers 1" read as Rs 1 | Validation made tolerant to these; real gaps still blocked |
 | A missing document could be cited as "Annexure B (…)" | Now blocked |
+| Safety rule "financial mismatch → investigation task" was not enforced | Unmatched reconciliation difference now blocks approval until the CA explains it; Reconciliation tab marks the field; assistant points to it |
 | Earlier: wrong toast on failed save, expired memory not purged, line numbers off by 3, phone layout cut off, upload size limits | Fixed in TN-0..TN-2 (see `Docs/test.md`) |
 
 ## 7. Open items and risks
 
 | Item | Impact | Suggested next step |
 |---|---|---|
-| Safety rule "financial mismatch → investigation task" not enforced | An unexplained reconciliation difference can reach approval | Finish the started fix (blocking check + assistant hint); patch exists outside the repo |
 | Physical UI sign-off | Not yet confirmed by a person | User clicks through the case journey and records it in `Docs/approve.md` |
 | Free AI model is slow and sometimes fails checks | Waits of minutes; Helm falls back to the template | Use a faster/paid model for production |
 | Legal library covers 5 sections, no case law | CA adds citations by hand for other sections | Extend the library section by section |
@@ -67,4 +67,4 @@ The full notice lifecycle (master workflow WU-01..WU-16, phases TN-0..TN-6) is b
 
 ## 8. Conclusion
 
-The tax notice workspace now covers the whole journey from a received notice to a submitted, approved reply and its follow-up, with the CA in control of every decision and the AI doing the preparation. It works with a real AI model. Before production: enforce the remaining safety rule, obtain the user's sign-off, and choose a faster AI model.
+The tax notice workspace now covers the whole journey from a received notice to a submitted, approved reply and its follow-up, with the CA in control of every decision and the AI doing the preparation. It works with a real AI model. Before production: obtain the user's sign-off and choose a faster AI model.

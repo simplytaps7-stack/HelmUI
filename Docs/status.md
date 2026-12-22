@@ -1,6 +1,6 @@
 # HelmUI Status (Tax Notice Workspace)
 
-**Updated:** 2026-12-22
+**Updated:** 2026-12-22 (safety rule TN-17 completed)
 **Branch:** `Domain-Plan-03-Taxation-Auditing-Workspace` (all work below is pushed; last code commit `e6db9eb`, last docs commit before this file `4656428`)
 **Sources:** `Docs/implement.md`, `Docs/test.md` (TN-00..TN-23), `Docs/book-api.md` (TN-0..TN-6 + Step Evidence), `Docs/Tax_notice/setup.md` (gaps G1-G6), `Docs/Tax_notice/tax_notice_response_reply.md` (WU-01..WU-16).
 **Rule:** "Done" = implemented and verified with the tests named here. Physical UI sign-off is the user's and is **not** given yet.
@@ -13,9 +13,9 @@
 | Gaps G1-G6 (memory, retention, reset, firm roles, legal verification, client upload) | 100% | All closed |
 | Case assistant ("Ask AI" chat dock) | 100% code | Built, tested with fake and real AI |
 | Real AI (Kilo gateway, `kilo-auto/free`) | Working | Chat + drafting verified by hand; AI letter passed every check on attempt 3 |
-| Safety rules (WU plan §4, TN-17) | ~90% | 11 of 12 enforced; "financial mismatch -> investigation task" not enforced (see §6) |
+| Safety rules (WU plan §4, TN-17) | 100% | All 12 enforced and tested (2026-12-22) |
 | Physical UI sign-off | 0% | Waiting for the user |
-| **Overall tax notice goal** | **~97%** | Remaining: §6 items + user sign-off |
+| **Overall tax notice goal** | **~99%** | Remaining: user sign-off (§6) |
 
 Platform figures from the previous status (not re-checked this round): backend platform 78%, workflow/agent substrate 72%.
 
@@ -26,6 +26,7 @@ Platform figures from the previous status (not re-checked this round): backend p
 3. **Investigation (WU-07..09)** — findings per issue (support class, supporting/contradicting records, CA questions), reconciliation worksheet (difference recomputed from the CA's figure), legal list. Citations stay **Unverified** until a CA verifies them on an https `.gov.in` / `.nic.in` source; period warnings for the Income-tax Act 2025 / GST s.74A.
 4. **Strategy checkpoint (WU-10)** — no draft until a CA validates the response strategy; any change clears the validation.
 5. **Draft + validation (WU-11..13)** — server drafts (AI up to 3 tries, else rule template), annexures A.. from verified files plus a reconciliation working paper, validation report (coverage, factual, evidence, legal, submission). Every edit is re-checked on the server. Slow AI drafts run in the background; the case is locked and the page refreshes itself.
+5b. **Financial mismatch** — an unmatched reconciliation difference blocks approval until the CA explains it (Reconciliation tab); Helm's assistant points to it.
 6. **CA decision loop (WU-14)** — *Approve & lock* (exception needs a written reason) or *Return to Helm* (re-verify or redraft with a task). Helm replies in the case chat with what changed and what it could not resolve; versions keep every decision. Round 3 flags the case; a 4th return is refused (CA finishes by hand). Any edit after approval withdraws it.
 7. **Submission (WU-15)** — checklist; only the approved, unchanged version; acknowledgement number required; the submitted text and annexure fingerprints (sha256) are kept; everything frozen afterwards. Filing on the portal is done by the person — Helm never logs in or files.
 8. **Follow-up (WU-16)** — hearing / further information / demand / relief / appeal / closed, with new dates; follow-up notices linked both ways.
@@ -42,11 +43,11 @@ Platform figures from the previous status (not re-checked this round): backend p
 
 | Suite | Result |
 |---|---|
-| `apps/api/scripts/tax-intake-check.ts` / `tax-evidence-check.ts` / `tax-case-check.ts` / `tax-retention-check.ts` | 11/11 · 14/14 · 22/22 · 6/6 |
-| `payload_api/tax/test_tax_tn0.py` / `tn1` / `tn2` / `tn3_6` | 26/26 · 15/15 · 24/24 · 56/56 |
+| `apps/api/scripts/tax-intake-check.ts` / `tax-evidence-check.ts` / `tax-case-check.ts` / `tax-retention-check.ts` | 11/11 · 14/14 · 23/23 · 6/6 |
+| `payload_api/tax/test_tax_tn0.py` / `tn1` / `tn2` / `tn3_6` | 26/26 · 15/15 · 24/24 · 60/60 |
 | `test_tax_assistant.py` (no AI; `AI=1` with fake model) / `test_tax_background.py` | 11/11 (+2/2) · 7/7 |
 | `test_tax_memory_recall.py` (fake model) | 12/12 |
-| UI (Playwright): `ui_tn0_persistence` / `ui_tn1_intake` / `ui_tn2_evidence` / `ui_tn3_6` / `ui_assistant` | 15/15 · 15/15 · 12/12 · 16/16 · 6/6 |
+| UI (Playwright): `ui_tn0_persistence` / `ui_tn1_intake` / `ui_tn2_evidence` / `ui_tn3_6` / `ui_assistant` | 15/15 · 15/15 · 12/12 · 17/17 · 6/6 |
 | api + web typecheck and build | pass |
 | Real AI (Kilo gateway), by hand | assistant uses tools and names real buttons; draft request returns in 20 s, letter finished in background (~4 min) and passed every check on attempt 3 |
 
@@ -61,7 +62,6 @@ Platform figures from the previous status (not re-checked this round): backend p
 | Item | State |
 |---|---|
 | Physical UI sign-off (`Docs/approve.md`) | Waiting for the user |
-| Safety rule "financial mismatch -> investigation task" | Not enforced: an unmatched reconciliation difference can reach approval without an explanation. A fix (blocking validation check + "what's next" hint) was started, stopped on request, **not committed**; patch kept outside the repo |
 | Real AI quality | Free model is slow (minutes per draft) and its letters may fail checks; Helm then falls back to the rule template and says so |
 | Legal library | Statute pointers for the 5 rule-pack sections only; no case law |
 | Background jobs | Tracked in memory (one API process); a restart leaves status "Drafting" and the CA drafts again |

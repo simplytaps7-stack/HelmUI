@@ -239,7 +239,9 @@ taxNoticesRouter.patch("/:id", requireAuth, validateBody(patchSchema), async (re
       const textChanged = rest.draft && hash(rest.draft.text) !== old.approval.textHash;
       if (textChanged || material.some((k) => k !== "draft")) { delete data.approval; set.status = "Needs consultant input"; events.push(textChanged ? "Draft edited after approval — approval withdrawn" : "Case facts changed after approval — approval withdrawn"); }
     }
-    if (rest.draft && !data.approval && !rest.status) set.status = draftReady(data.draft) ? "Pending approval" : "Needs consultant input";
+    // A draft edit, or a fact change under a waiting draft, moves the case by the server's checks.
+    if (!data.approval && !rest.status && data.draft?.text && (rest.draft || (material.length && ["Pending approval", "Needs consultant input"].includes(prev.status))))
+      set.status = draftReady(data.draft) ? "Pending approval" : "Needs consultant input";
     const out = await store(c, prev, data, set);
     for (const e of events) await addEvent(prev.id, c.firmId, c.actor, e);
     res.json({ notice: events.length ? dto((await own(c, prev.id)), await eventsFor([prev.id])) : out });
@@ -573,6 +575,8 @@ function nextStep(row: Row) {
   if (gaps.length) out.push(`${gaps.length} document(s) still missing or doubtful (${gaps.slice(0, 3).map((e) => e.doc).join(", ")}${gaps.length > 3 ? "…" : ""}) — use "Request missing documents" on the Documents tab to send the client a link.`);
   if (!d.findings?.length) return [...out, "Next: run the investigation — say \"investigate\"."].join(" ");
   if (!d.strategy?.validatedBy) return [...out, "Next: a CA must review and validate the response strategy (Issues tab → Validate strategy). Then I can draft."].join(" ");
+  const diff = ((d.reconcile ?? []) as any[]).filter((r) => r.issue && r.result?.startsWith("Unmatched") && !r.explanation?.trim());
+  if (diff.length) out.push(`${diff.length} reconciliation difference(s) not explained (${diff.map((r) => `${r.issue}: ${r.result}`).join("; ")}) — add the explanation on the Reconciliation tab.`);
   const unv = ((d.legal ?? []) as any[]).filter((l) => l.status !== "Verified");
   if (unv.length) out.push(`${unv.length} legal citation(s) unverified — they stay out of the reply until a CA verifies them (Legal rules tab).`);
   if (!d.draft?.text) return [...out, "Next: say \"draft the reply\"."].join(" ");

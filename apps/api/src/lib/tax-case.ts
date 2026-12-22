@@ -240,6 +240,8 @@ export function validateDraft(text: string, c: Case, ann: Annex[]): { checks: VC
   const t = text, lo = t.toLowerCase(), f = c.intake?.fields ?? {}, p = packFor(c);
   const add = (group: string, id: string, label: string, ok: boolean, detail: string, blocking = true): VCheck => ({ id, group, label, ok, detail: ok ? "" : detail, blocking });
   const known = new Set<number>([...c.issues.map((i) => num(i.amount)), ...c.reconcile.flatMap((r) => [num(r.amountA), num(r.amountB), num(r.difference)])].filter((x) => Number.isFinite(x)));
+  // WU plan §4 "financial mismatch -> investigation task": an unmatched difference needs the CA's explanation before the reply goes out.
+  const unexplained = c.reconcile.filter((r) => r.issue && r.result?.startsWith("Unmatched") && !r.explanation?.trim());
   const amounts = [...t.matchAll(/(?:₹|\bRs\.?|\bINR)\s*([\d,]+(?:\.\d+)?)/gi)].map((m) => m[1]);
   const strange = amounts.filter((a) => !known.has(num(a)));
   const cited = [...t.matchAll(/Annexure\s+([A-Z]\d*)\b/g)].map((m) => m[1]);
@@ -250,6 +252,7 @@ export function validateDraft(text: string, c: Case, ann: Annex[]): { checks: VC
     add("Notice coverage", "every-question", "Every question answered", c.issues.every((i) => asks(t, i.ask)), `Missing: ${c.issues.filter((i) => !asks(t, i.ask)).map((i) => i.ask.slice(0, 50)).join("; ")}`),
     add("Notice coverage", "every-document", "Every requested document considered", c.evidence.filter((e) => e.auto && e.verification !== "Not applicable").every((e) => lo.includes(e.doc.toLowerCase())), `Not mentioned: ${c.evidence.filter((e) => e.auto && e.verification !== "Not applicable" && !lo.includes(e.doc.toLowerCase())).map((e) => e.doc).join(", ")}`),
     add("Factual", "taxpayer", "Correct taxpayer", t.includes(c.client) && (!f.pan || t.includes(f.pan.value)) && (!f.gstin || t.includes(f.gstin.value)), "Taxpayer name / PAN / GSTIN missing from the reply"),
+    add("Factual", "recon-explained", "Every reconciliation difference is explained", !unexplained.length, `Explain on the Reconciliation tab: ${unexplained.map((r) => `${r.issue} ${r.particular} (${r.result})`).join("; ")}`),
     add("Factual", "period", "Correct assessment year / period", saysPeriod(t, c.period), `State ${c.period}`),
     add("Factual", "amounts", "Every amount comes from the case records", !strange.length, `Not in the notice or reconciliation: ₹${strange.join(", ₹")} — remove or support it`),
     add("Evidence", "annexures-exist", "Every cited annexure exists", !unknownAnn.length, `Unknown annexure(s): ${unknownAnn.join(", ")}`),
