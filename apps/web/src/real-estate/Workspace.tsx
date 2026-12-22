@@ -152,6 +152,15 @@ export default function Workspace() {
     return () => window.removeEventListener('mousedown', close);
   }, [userMenuOpen]);
   const [aiQ, setAiQ] = useState('');
+  const [dockSize,setDockSize]=useState(()=>{ try { const v=JSON.parse(localStorage.getItem('helm.aiDock.size')||''); const w=Number(v?.w), h=Number(v?.h); return {w:Number.isFinite(w)?Math.min(1400,Math.max(360,w)):520,h:Number.isFinite(h)?Math.min(1100,Math.max(420,h)):760}; } catch { return {w:520,h:760}; } });
+  useEffect(()=>{ try { localStorage.setItem('helm.aiDock.size', JSON.stringify(dockSize)); } catch {} },[dockSize]);
+  const dockResize = (e: React.MouseEvent) => {
+    e.preventDefault(); e.stopPropagation();
+    const startX=e.clientX, startY=e.clientY, startW=dockSize.w, startH=dockSize.h;
+    const onMove=(ev:MouseEvent)=>{ const maxW=Math.max(360, window.innerWidth-24); const maxH=Math.max(420, window.innerHeight-110); setDockSize({ w: Math.min(maxW, Math.max(360, startW + (startX-ev.clientX))), h: Math.min(maxH, Math.max(420, startH + (startY-ev.clientY))) }); };
+    const onUp=()=>{ window.removeEventListener('mousemove',onMove); window.removeEventListener('mouseup',onUp); };
+    window.addEventListener('mousemove',onMove); window.addEventListener('mouseup',onUp);
+  };
   const thread = (store.threads || []).find((t:any)=>t.id === store.threadId) || (store.threads || [])[0];
   const chatMsgs = (thread?.messages || []).filter((m:any)=> (m.role==='user'||m.role==='assistant') && (m.text || m.role==='user' || m.cards?.length)).slice(-12);
   const aiBusy = !!store.aiBusy;
@@ -917,34 +926,36 @@ export default function Workspace() {
         </div>
         <div id="toast" className={"toast"+(toastMsg?' show':'')}>{toastMsg}</div>
 
-        <button className={"ai-fab"+(chatOpen?' open':'')} onClick={()=>setChatOpen(v=>!v)} aria-label={chatOpen?'Close AI assistant':'Open AI assistant'}>
-          <span className="ai-fab-ico">{chatOpen ? '×' : '✦'}</span>
+                <button className={"ai-fab"+(chatOpen?' open':'')} onClick={()=>setChatOpen(v=>!v)} aria-label={chatOpen?'Close AI assistant':'Open AI assistant'}>
+          <span className="ai-fab-ico">{chatOpen ? '\u00d7' : '\u2726'}</span>
           {!chatOpen && <span className="ai-fab-tag">Ask AI</span>}
         </button>
-        {chatOpen && <div className="ai-dock" role="dialog" aria-label="AI assistant">
+        {chatOpen && <div className="ai-dock" role="dialog" aria-label="AI assistant" style={{width:`min(${dockSize.w}px, calc(100vw - 24px))`, height:`min(${dockSize.h}px, calc(100vh - 120px))`}}>
+          <div className="ai-dock-resize" title="Drag to resize" onMouseDown={dockResize} />
           <div className="ai-dock-head">
             <div className="ai-dock-id">
-              <span className="ai-dock-avatar">✦</span>
+              <span className="ai-dock-avatar">{"\u2726"}</span>
               <div><b>HelmUI Assistant</b><small>{broker ? 'Briefings, decisions, execution' : 'Follow-ups, listings, next steps'}</small></div>
             </div>
             <div className="ai-dock-actions">
-              {(['browser','desktop'] as const).map(mode=>(<button key={mode} className="ai-dock-mini" style={{width:'auto',padding:'0 8px',fontWeight:store.computeMode===mode?700:400,opacity:store.computeMode===mode?1:0.6}} aria-pressed={store.computeMode===mode} onClick={()=>store.setComputeMode?.(mode)} title={`Run agent actions in ${mode==='browser'?'a browser':'the computer'} session`}>{mode==='browser'?'Browser':'Computer'}</button>))}
-              <button className="ai-dock-mini" onClick={()=>go('aiworkspace')} title="Open full AI workspace">↗</button>
-              <button className="ai-dock-mini" onClick={()=>setChatOpen(false)} title="Close">×</button>
+              {(['browser','desktop'] as const).map(mode=>(<button key={mode} className="ai-dock-mini ai-dock-mode" aria-pressed={store.computeMode===mode} onClick={()=>store.setComputeMode?.(mode)} title={`Run agent actions in ${mode==='browser'?'a browser':'the computer'} session`}>{mode==='browser'?'Browser':'Computer'}</button>))}
+              <button className="ai-dock-mini" onClick={()=>go('aiworkspace')} title="Open full AI workspace">{"\u2197"}</button>
+              <button className="ai-dock-mini" onClick={()=>setDockSize({w:560,h:760})} title="Reset size">{"\u2922"}</button>
+              <button className="ai-dock-mini" onClick={()=>setChatOpen(false)} title="Close">{"\u00d7"}</button>
             </div>
           </div>
           <div className="ai-dock-body">
             <div className="ai-dock-msgs" ref={dockMsgs}>
               {!chatMsgs.length && <div className="ai-dock-msg ai">{broker ? 'Ready to help. Ask me to brief a major account, review a strategic decision, or summarise delegated execution.' : 'Ready to help. Ask me to draft a follow-up, prepare a viewing message, or suggest the next best action for a lead.'}</div>}
-              {chatMsgs.map((m:any,i:number)=>(<div key={m.id||i}><div className={"ai-dock-msg "+(m.role==='user'?'me':'ai')}>{String(m.text||'').trim() || (m.role==='assistant' && aiBusy ? 'Thinking…' : '')}</div>{(m.cards||[]).filter((c:any)=>c?.type==='ui' && (c.card?.kind==='workflow_run'||c.card?.kind==='table')).map((c:any,j:number)=><UiCardView key={c.card.runId||j} card={c.card} messageId={m.id} />)}</div>))}
-              {aiBusy && <div className="ai-dock-msg ai">Thinking…</div>}
+              {chatMsgs.map((m:any,i:number)=>(<div key={m.id||i}><div className={"ai-dock-msg "+(m.role==='user'?'me':'ai')}>{String(m.text||'').trim() || (m.role==='assistant' && aiBusy ? 'Thinking\u2026' : '')}</div>{(m.cards||[]).filter((c:any)=>c?.type==='ui' && (c.card?.kind==='workflow_run'||c.card?.kind==='table')).map((c:any,j:number)=><UiCardView key={c.card.runId||j} card={c.card} messageId={m.id} />)}</div>))}
+              {aiBusy && <div className="ai-dock-msg ai">Thinking\u2026</div>}
             </div>
             <div className="ai-dock-suggest">
               {(broker ? ['Brief my major accounts','Review strategic decisions','Summarise delegated execution'] : ['Draft a lead follow-up','Prepare a viewing message','Next best action']).map((q)=>(<button key={q} onClick={()=>askAi(q)}>{q}</button>))}
             </div>
             <div className="ai-dock-compose">
-              <textarea rows={2} placeholder="Ask for a briefing, follow-up, or decision..." value={aiQ} onChange={e=>setAiQ(e.target.value)} onKeyDown={e=>{ if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); askAi(); } }} />
-              <button className="ai-dock-send" onClick={()=>askAi()} disabled={aiBusy || !String(aiQ||'').trim()}>{aiBusy ? '…' : '↑'}</button>
+              <textarea rows={3} placeholder="Ask for a briefing, follow-up, or decision..." value={aiQ} onChange={e=>setAiQ(e.target.value)} onKeyDown={e=>{ if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); askAi(); } }} />
+              <button className="ai-dock-send" onClick={()=>askAi()} disabled={aiBusy || !String(aiQ||'').trim()}>{aiBusy ? '\u2026' : '\u2191'}</button>
             </div>
           </div>
         </div>}
