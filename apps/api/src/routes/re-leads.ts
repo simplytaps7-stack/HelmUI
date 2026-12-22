@@ -251,6 +251,19 @@ reLeadsRouter.post("/outreach", requireAuth, async (req, res, next) => {
   try { const { leadOutreach } = await import("../lib/re-lead-tools.js"); res.json(await leadOutreach(req.user!.id, req.body)); } catch (e) { next(e); }
 });
 
+// Workflow catalog "Save as playbook": installs the A/B catalog playbooks once (idempotent, no copies).
+reLeadsRouter.post("/workflows/install", requireAuth, validateBody(z.object({ code: z.string().regex(/^[AB]\d{1,2}$/) }).strict()), async (req, res, next) => {
+  try {
+    const savedCodes = async () => new Set((await getDb().select({ code: sql<string>`${playbooks.metadata}->>'leadCatalogCode'` }).from(playbooks)
+      .where(and(eq(playbooks.userId, req.user!.id), sql`${playbooks.metadata}->>'leadCatalogCode' is not null`))).map((r) => r.code));
+    const code = String(req.body.code), before = await savedCodes();
+    const { ensureLeadPlaybooks } = await import("../lib/re-lead-tools.js");
+    await ensureLeadPlaybooks(req.user!.id);
+    if (!(await savedCodes()).has(code)) throw new AppError({ code: "not_found", message: `Workflow ${code} is not in the catalog`, status: 404, retryable: false });
+    res.json({ code, alreadySaved: before.has(code) });
+  } catch (e) { next(e); }
+});
+
 reLeadsRouter.get("/assignees", requireAuth, async (req, res, next) => {
   try { res.json({ assignees: await assignableUsers(req.user!.id) }); } catch (e) { next(e); }
 });
