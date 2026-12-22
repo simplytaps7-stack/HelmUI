@@ -80,7 +80,7 @@ async function fetchGoogleProfile(accessToken: string) {
   return data;
 }
 
-authRouter.get("/google/start", async (req, res, next) => {
+authRouter.get("/google/start", async (req, res) => {
   try {
     if (!googleConfigured()) {
       const msg = "Google Sign-In is not configured (set GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET)";
@@ -106,7 +106,10 @@ authRouter.get("/google/start", async (req, res, next) => {
     url.searchParams.set("include_granted_scopes", "true");
     url.searchParams.set("prompt", "select_account");
     res.redirect(url.toString());
-  } catch (err) { next(err); }
+  } catch (err: any) {
+    logger.warn({ err }, "google sign-in start failed");
+    res.redirect(`${env.APP_WEB_URL.replace(/\/$/, "")}/?auth_error=${encodeURIComponent(`Google sign-in could not start (${err?.message || "unknown error"})`)}`);
+  }
 });
 
 authRouter.get("/google/callback", async (req, res, next) => {
@@ -151,7 +154,9 @@ authRouter.get("/google/callback", async (req, res, next) => {
   } catch (err) {
     // A browser is mid-redirect here: send it back to the app with a message instead of a raw JSON error page.
     logger.warn({ err }, "google sign-in callback failed");
-    const msg = err instanceof AppError ? err.message : "Google sign-in failed. Please try again.";
+    const raw = String((err as any)?.message || "");
+    const hint = /redirect_uri/i.test(raw) ? ` (add ${googleRedirectUri()} to the Google OAuth client's redirect URIs)` : /invalid_client|unauthorized/i.test(raw) ? " (check GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET)" : "";
+    const msg = (err instanceof AppError ? err.message : "Google sign-in failed. Please try again.") + hint;
     res.redirect(`${env.APP_WEB_URL.replace(/\/$/, "")}/?auth_error=${encodeURIComponent(msg)}`);
   }
 });

@@ -14,7 +14,7 @@ export function TaxLanding(props: { onGoogleSignIn: () => void; onDevSignIn: () 
 
   const devSignIn = async () => {
     setBusy(true); setError('');
-    try { await props.onDevSignIn(); } catch (e: any) { setError(String(e?.message || e) || 'Developer sign-in is unavailable.'); } finally { setBusy(false); }
+    try { await props.onDevSignIn(); } catch (e: any) { setError(String(e?.message || e) || 'Demo sign-in is unavailable.'); } finally { setBusy(false); }
   };
 
   return (
@@ -62,8 +62,9 @@ export function TaxLanding(props: { onGoogleSignIn: () => void; onDevSignIn: () 
       <div className={`tx-modal-bg${open ? ' tx-open' : ''}`} onClick={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
         <div className="tx-modal" role="dialog" aria-modal="true" aria-label="Sign in">
           <div className="tx-mark">H</div><h2>Welcome to Helm</h2><p>Sign in to your professional workspace. Access is limited to authorised users in your organisation.</p>
+          <button className="tx-login" style={{ width: "100%" }} onClick={devSignIn} disabled={busy}>{busy ? "Signing in…" : "Enter demo workspace (judges, no Google)"}</button>
+          <div className="tx-fine" style={{ margin: "12px 0 8px" }}>or continue with</div>
           <button className="tx-google" onClick={props.onGoogleSignIn} disabled={busy}><Google />Continue with Google</button>
-          <button className="tx-login" style={{ width: "100%", marginTop: 10 }} onClick={devSignIn} disabled={busy}>{busy ? "Signing in…" : "Sign in with local session"}</button>
           {(error || props.notice) && <div className="tx-fine" style={{ color: '#b84c47' }} role="alert">{error || props.notice}</div>}
           <div className="tx-fine">Google OAuth must be configured with your authorised domain and client ID before sign-in is enabled.</div>
           <button onClick={() => setOpen(false)} style={{ marginTop: 18, border: 0, background: 'none', color: '#7c8981', fontSize: 11 }}>Cancel</button>

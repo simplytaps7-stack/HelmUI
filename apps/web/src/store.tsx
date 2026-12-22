@@ -131,7 +131,7 @@ export function Provider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<string>('paper');
   const [autoWorkflowRecording, setAutoWorkflowRecordingState] = useState<boolean>(false);
   const [workspaceRole, setWorkspaceRoleState] = useState<'agent' | 'broker'>('agent');
-  const [section, setSection] = useState<Section>('chat');
+  const [section, setSection] = useState<Section>('tax'); // tax pages; assistant screens switch it via navigate()
   const [detail, setDetail] = useState<Detail | undefined>();
   const [threadId, setThreadId] = useState('main');
   const [toast, setToast] = useState('');
@@ -195,7 +195,7 @@ export function Provider({ children }: { children: ReactNode }) {
         return { ...t, messages: msgs };
       }));
     } catch (err) {
-      console.error(err);
+      if (!(err instanceof ApiClientError && err.status === 401)) console.error(err); // signed out (landing page): nothing to load
     }
   };
 
@@ -227,7 +227,7 @@ export function Provider({ children }: { children: ReactNode }) {
       try {
         me = await api.get<MePayload>('/v1/me');
       } catch (e) {
-        // Unauthenticated: show the real estate landing/login page.
+        // Unauthenticated: show the landing/login page.
         setAuthRequired(true);
         setShellError(undefined);
         setShellReady(true);
@@ -323,7 +323,7 @@ export function Provider({ children }: { children: ReactNode }) {
     setWorkspace(initialWorkspace);
     setAgent(initialAgent);
     setThreads(initialThreads);
-    setSection('chat');
+    setSection('tax');
     setDetail(undefined);
   };
 

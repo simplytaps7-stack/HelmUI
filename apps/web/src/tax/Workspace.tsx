@@ -3,6 +3,12 @@ import { packFor, PACKS, type Notice } from './rules';
 import { Approval, Assistant, draftReady, Investigation, Legal, Reconciliation, Submission, SUBMITTED, Team, Validation } from './CaseWork';
 import { SEED } from './seed';
 import { api, ApiClientError } from '../api';
+import ChatScreen from '../Chat';
+import { useStore } from '../store';
+import { Details } from '../Details';
+import { ActivityScreen, ComputerScreen, FilesScreen } from '../Screens';
+import { AppsScreen, GoalsScreen, MemoryScreen, TasksScreen } from '../AgentScreens';
+import PlaybooksScreen from '../PlaybooksScreen';
 import './tax-workspace.css';
 
 // Cases are stored by the API (/v1/tax/notices). Older builds kept them in this browser under KEY; they are moved to the account once.
@@ -14,7 +20,15 @@ const toCreate = (x: Notice) => ({
   draft: x.draft || null, approval: x.approval || null, timeline: [...x.timeline].slice(0, 200).reverse(),
 });
 
-type Page = 'dashboard' | 'case' | 'approvals';
+type Page = 'dashboard' | 'case' | 'approvals' | AssistPage;
+// Shared assistant screens (same as the other domains). The store's section drives them, so their own navigate() calls land here too.
+type AssistPage = 'ai' | 'computer' | 'activity' | 'workflows' | 'tasks' | 'library' | 'apps' | 'settings';
+const ASSIST: [AssistPage, string, string, string][] = [
+  ['ai', '✳', 'AI workspace', 'chat'], ['computer', '◎', 'Browser & computer', 'computer'], ['activity', '◷', 'Activity & approvals', 'activity'],
+  ['workflows', '⌘', 'Workflows', 'workflow'], ['tasks', '✓', 'Tasks & goals', 'tasks'], ['library', '▤', 'Documents', 'library'],
+  ['apps', '⚯', 'Connectors & apps', 'apps'], ['settings', '⚙', 'Memory & settings', 'memory'],
+];
+const SECTION_PAGE: Record<string, AssistPage> = { chat: 'ai', computer: 'computer', activity: 'activity', workflow: 'workflows', tasks: 'tasks', goals: 'tasks', ideas: 'tasks', onesphere: 'tasks', library: 'library', files: 'library', apps: 'apps', connections: 'apps', memory: 'settings' };
 type Tab = 'overview' | 'issues' | 'evidence' | 'reconcile' | 'legal' | 'draft' | 'approval' | 'submission' | 'timeline';
 const TABS: [Tab, string][] = [['overview', 'Overview'], ['issues', 'Issues & questions'], ['evidence', 'Documents & evidence'], ['reconcile', 'Reconciliation'], ['legal', 'Legal rules'], ['draft', 'Response draft'], ['approval', 'Review & approval'], ['submission', 'Submission & follow-up'], ['timeline', 'Activity timeline']];
 const DONE = ['Approved', ...SUBMITTED.filter((x) => !['Further information requested', 'Hearing scheduled', 'Demand raised', 'Appeal required'].includes(x))];
@@ -111,7 +125,9 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
       throw e;
     }
   }
-  const go = (p: Page, id?: string, t: Tab = 'overview') => { if (id) setCaseId(id); setPage(p); setTab(t); setNote(''); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const store = useStore() as any;
+  useEffect(() => { const p = SECTION_PAGE[store.section]; if (p) setPage(p); }, [store.section]);
+  const go = (p: Page, id?: string, t: Tab = 'overview') => { if (id) setCaseId(id); setPage(p); setTab(t); setNote(''); store.navigate(ASSIST.find((a) => a[0] === p)?.[3] || 'tax'); window.scrollTo({ top: 0, behavior: 'smooth' }); };
 
   const open = notices.filter((x) => !DONE.includes(x.status));
   const stats = [
@@ -209,7 +225,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
   }
 
   const pill = (p: string) => <span className={`tx-pill tx-${p.toLowerCase()}`}>{p}</span>;
-  const crumb = page === 'case' ? 'Notice Investigation' : page === 'approvals' ? 'Review & Approval' : 'Notice & Response';
+  const crumb = page === 'case' ? 'Notice Investigation' : page === 'approvals' ? 'Review & Approval' : ASSIST.find((a) => a[0] === page)?.[2] || 'Notice & Response';
   const userInitials = initials(props.userName) || 'ME';
   const allOk = !!n && draftReady(n);
   const pack = n && packFor(n);
@@ -267,11 +283,15 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
           <div className="tx-brand"><div className="tx-brandmark">H</div><div className="tx-brandname">helm<small>TAX CONSULTANT</small></div></div>
           <div className="tx-workspace-label">Workspace</div>
           <nav className="tx-nav">
-            {[['⌂', 'Overview'], ['♙', 'Clients'], ['▤', 'Documents'], ['▦', 'Tax Computation'], ['◷', 'Advance Tax'], ['✓', 'Tax Verification']].map(([i, l]) => <button key={l} onClick={() => toast(`${l} is not part of this release yet`)}><span className="tx-ico">{i}</span>{l}</button>)}
-            <button className={page !== 'approvals' ? 'tx-active' : ''} onClick={() => go('dashboard')}><span className="tx-ico">▣</span>Notice &amp; Response <span className="tx-count">{open.length}</span></button>
+            {[['⌂', 'Overview'], ['♙', 'Clients'], ['▦', 'Tax Computation'], ['◷', 'Advance Tax'], ['✓', 'Tax Verification']].map(([i, l]) => <button key={l} onClick={() => toast(`${l} is not part of this release yet`)}><span className="tx-ico">{i}</span>{l}</button>)}
+            <button className={page === 'dashboard' || page === 'case' ? 'tx-active' : ''} onClick={() => go('dashboard')}><span className="tx-ico">▣</span>Notice &amp; Response <span className="tx-count">{open.length}</span></button>
             <button className={page === 'approvals' ? 'tx-active' : ''} onClick={() => go('approvals')}><span className="tx-ico">◉</span>Review &amp; Approval</button>
             <button onClick={() => setTeam(true)}><span className="tx-ico">♙</span>Team &amp; roles</button>
             <button onClick={() => toast('Reports & Export is not part of this release yet')}><span className="tx-ico">▥</span>Reports &amp; Export</button>
+          </nav>
+          <div className="tx-workspace-label">Assistant</div>
+          <nav className="tx-nav">
+            {ASSIST.map(([id, i, l]) => <button key={id} className={page === id ? 'tx-active' : ''} onClick={() => go(id)}><span className="tx-ico">{i}</span>{l}</button>)}
           </nav>
           <div className="tx-side-bottom"><div className="tx-help-card"><b>Need a hand with a case?</b><p>Get guidance on evidence, deadlines and your next best action.</p><button onClick={() => go('approvals')}>Open review queue ↗</button></div>
             <div className="tx-profile"><div className="tx-avatar">{userInitials}</div><div><b>{props.userName}</b><small>Tax Consultant</small></div><button style={{ marginLeft: 'auto', border: 0, background: 'none', color: '#8da99c', fontSize: 11 }} onClick={props.onSignOut} title="Sign out">Sign out</button></div></div>
@@ -316,6 +336,21 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
               {caseTab}
             </section>}
 
+            {page === 'ai' && <section className="tx-page tx-active">
+              <div className="tx-pagehead"><div><div className="tx-eyebrow">Your AI assistant</div><h1>AI workspace</h1><p>Chat sessions with Browser and Computer: research, browse and work on the desktop with the assistant.</p></div></div>
+              <div className="tx-panel" style={{ padding: 0, overflow: 'hidden', minHeight: 560 }}><ChatScreen embedded /></div>
+            </section>}
+            {page !== 'ai' && ASSIST.some((a) => a[0] === page) && <section className="tx-page tx-active tx-assist">
+              <div className="tx-pagehead"><div><div className="tx-eyebrow">Your AI assistant</div><h1>{ASSIST.find((a) => a[0] === page)?.[2]}</h1></div></div>
+              {page === 'computer' && <ComputerScreen />}
+              {page === 'activity' && <ActivityScreen />}
+              {page === 'workflows' && <PlaybooksScreen />}
+              {page === 'tasks' && <><TasksScreen /><GoalsScreen /></>}
+              {page === 'library' && <FilesScreen />}
+              {page === 'apps' && <AppsScreen />}
+              {page === 'settings' && <MemoryScreen />}
+            </section>}
+
             {page === 'approvals' && <section className="tx-page tx-active">
               <div className="tx-pagehead"><div><div className="tx-eyebrow">Professional oversight</div><h1>Review &amp; Approval</h1><p>Drafts that match every rule wait here for your approval. Drafts that could not be fixed by rebuilding need your input.</p></div></div>
               <div className="tx-panel"><div className="tx-table-wrap"><table><thead><tr><th>Client / Case ID</th><th>Section</th><th>Rule check</th><th>Attempts</th><th>Deadline</th><th>Status</th><th></th></tr></thead><tbody>
@@ -326,7 +361,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
           </div>
         </main>
       </div>
-      <nav className="tx-mobile-nav"><button className={page === 'dashboard' ? 'tx-active' : ''} onClick={() => go('dashboard')}><span>▣</span>Notices</button><button className={page === 'case' ? 'tx-active' : ''} onClick={() => go('case', n?.id)}><span>⌕</span>Investigate</button><button className={page === 'approvals' ? 'tx-active' : ''} onClick={() => go('approvals')}><span>◉</span>Approval</button><button onClick={() => setModal(true)}><span>＋</span>New</button><button onClick={props.onSignOut}><span>⎋</span>Sign out</button></nav>
+      <nav className="tx-mobile-nav"><button className={page === 'dashboard' ? 'tx-active' : ''} onClick={() => go('dashboard')}><span>▣</span>Notices</button><button className={page === 'case' ? 'tx-active' : ''} onClick={() => go('case', n?.id)}><span>⌕</span>Investigate</button><button className={page === 'approvals' ? 'tx-active' : ''} onClick={() => go('approvals')}><span>◉</span>Approval</button><button className={page === 'ai' ? 'tx-active' : ''} onClick={() => go('ai')}><span>✳</span>AI</button><button onClick={() => setModal(true)}><span>＋</span>New</button><button onClick={props.onSignOut}><span>⎋</span>Sign out</button></nav>
       <div className={`tx-overlay${modal ? ' tx-show' : ''}`} onClick={(e) => { if (e.target === e.currentTarget) setModal(false); }}>
         <form className="tx-modal" ref={formRef} onSubmit={(e) => { e.preventDefault(); register(e.currentTarget); }}>
           <h3>{linkTo ? `Register follow-up notice for ${linkTo.ref}` : 'Register a new notice'}</h3><p>Upload the original notice and capture what the rule check needs.</p>
@@ -354,6 +389,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
       </div>
       {page === 'case' && n && <Assistant key={n.id} n={n} onNotice={putNotice} toast={toast} />}
       {team && <Team onClose={() => setTeam(false)} toast={toast} />}
+      <Details />
       <div className="tx-toast" style={{ opacity: toastMsg ? 1 : 0 }} role="status">{toastMsg}</div>
     </div>
   );

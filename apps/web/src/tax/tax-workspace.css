@@ -133,7 +133,7 @@
 .txw .tx-sidebar{display:none}
 .txw .tx-topbar{padding:0 20px;height:62px}
 .txw .tx-content{padding:23px 20px 90px}
-.txw .tx-grid-main{grid-template-columns:1fr}
+.txw .tx-grid-main{grid-template-columns:minmax(0,1fr)}
 .txw .tx-rightcol{grid-template-columns:1fr 1fr}
 .txw .tx-mobile-nav{display:flex;position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);z-index:10;justify-content:space-around;padding:8px 4px calc(8px + env(safe-area-inset-bottom));box-shadow:0 -5px 20px #132e210a}
 .txw .tx-mobile-nav button{border:0;background:none;color:#829087;font-size:9px;display:grid;gap:4px;justify-items:center}
