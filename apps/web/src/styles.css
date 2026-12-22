@@ -265,14 +265,6 @@
   --orange: var(--warm-soft);
   --shadow: var(--shadow-md);
 
-  /* CopilotKit popup uses the same colours */
-  --copilot-kit-primary-color: var(--accent);
-  --copilot-kit-contrast-color: var(--on-accent);
-  --copilot-kit-background-color: var(--surface);
-  --copilot-kit-secondary-color: var(--surface-2);
-  --copilot-kit-secondary-contrast-color: var(--text);
-  --copilot-kit-separator-color: var(--line);
-  --copilot-kit-muted-color: var(--muted);
 
   font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-size: 16px;
@@ -521,9 +513,6 @@ html:not(.desktop) .chat-dock { bottom: calc(80px + var(--safe-bottom)); }
 .md p { margin: 0 0 8px; } .md p:last-child { margin-bottom: 0; } .md ul, .md ol { margin: 0 0 8px; padding-left: 20px; } .md li { margin: 2px 0; }
 .md code { background: var(--surface-2); padding: 1px 5px; border-radius: 5px; font-size: .92em; } .md a { color: var(--accent-strong); }
 
-/* CopilotKit floating button: keep it clear of the bottom nav on phones */
-html:not(.desktop) .copilotKitButton { bottom: calc(160px + var(--safe-bottom)) !important; width: 48px !important; height: 48px !important; }
-html:not(.desktop) .copilotKitWindow { bottom: calc(160px + var(--safe-bottom)) !important; }
 
 /* ---------- Animations ---------- */
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }

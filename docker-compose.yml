@@ -68,7 +68,6 @@
       context: .
       dockerfile: apps/web/Dockerfile
       args:
-        VITE_DISABLE_COPILOT: ${VITE_DISABLE_COPILOT:-0}
         VITE_DESKTOP_URL: ${VITE_DESKTOP_URL:-http://localhost:3000}
     depends_on:
       api:

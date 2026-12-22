@@ -2,13 +2,7 @@
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import { pinoHttp } from "pino-http";
-import {
-  CopilotRuntime,
-  OpenAIAdapter,
-  copilotRuntimeNodeHttpEndpoint,
-} from "@copilotkit/runtime";
-import OpenAI from "openai";
-import { env, aiConfig } from "./config/env.js";
+import { env } from "./config/env.js";
 import { logger } from "./lib/logger.js";
 import { optionalAuth } from "./middleware/auth.js";
 import { errorHandler, notFound } from "./middleware/errors.js";
@@ -129,28 +123,6 @@ export function createApp() {
   app.use("/v1/files", filesRouter);
   app.use("/internal/ocr", internalOcrRouter);
   app.use("/v1", hydrationRouter);
-
-  app.use("/api/copilotkit", (req, res) => {
-    if (!aiConfig.apiKey) {
-      return res.status(503).json({
-        error: {
-          code: "openai_not_configured",
-          message: "LLM_API_KEY/OPENAI_API_KEY is not set. Add it to apps/api/.env to enable CopilotKit.",
-          retryable: false,
-        },
-      });
-    }
-
-    const openai = new OpenAI({ fetch: globalThis.fetch as any /* global fetch honors HTTPS_PROXY (NODE_USE_ENV_PROXY); SDK node-fetch does not */, apiKey: aiConfig.apiKey, ...(aiConfig.baseURL ? { baseURL: aiConfig.baseURL } : {}) });
-    const serviceAdapter = new OpenAIAdapter({ openai, model: aiConfig.model });
-    const runtime = new CopilotRuntime();
-    const handler = copilotRuntimeNodeHttpEndpoint({
-      endpoint: "/api/copilotkit",
-      runtime,
-      serviceAdapter,
-    });
-    return handler(req, res);
-  });
 
   app.use(notFound);
   app.use(errorHandler);

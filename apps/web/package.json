@@ -8,11 +8,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit --skipLibCheck",
-    "build:static": "VITE_DISABLE_COPILOT=1 vite build --base ./"
+    "build:static": "vite build --base ./"
   },
   "dependencies": {
-    "@copilotkit/react-core": "^1.54.1",
-    "@copilotkit/react-ui": "^1.54.1",
     "@fontsource-variable/plus-jakarta-sans": "^5.3.0",
     "@xyflow/react": "^13.0.3",
     "livekit-client": "2.26.3",
