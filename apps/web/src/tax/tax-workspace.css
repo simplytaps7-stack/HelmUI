@@ -67,8 +67,8 @@
 .txw .tx-panel-head h3{font:700 14px Manrope;margin:0}
 .txw .tx-panel-head p{margin:4px 0 0;color:#8a968f;font-size:10px}
 .txw .tx-textlink{border:0;background:transparent;color:var(--green);font-size:11px;font-weight:700}
-.txw .tx-table-tools{padding:0 20px 13px;display:flex;gap:8px;align-items:center}
-.txw .tx-filter{border:1px solid #e8ede9;border-radius:8px;padding:8px 10px;color:#65736b;background:#fff;font-size:11px}
+.txw .tx-table-tools{padding:0 20px 13px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.txw .tx-filter{border:1px solid #e8ede9;border-radius:8px;padding:8px 10px;color:#65736b;background:#fff;font-size:11px;max-width:100%}
 .txw .tx-table-wrap{overflow:auto}
 .txw table{border-collapse:collapse;width:100%;min-width:690px}
 .txw th{text-align:left;color:#929d96;font-size:9px;text-transform:uppercase;letter-spacing:.8px;font-weight:700;padding:11px 15px;border-top:1px solid #f0f2f0;border-bottom:1px solid #edf0ed;background:#fbfcfb}
