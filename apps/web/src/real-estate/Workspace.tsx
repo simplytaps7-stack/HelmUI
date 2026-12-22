@@ -6,6 +6,7 @@ import { useStore } from '../store';
 import { api } from '../api';
 import ChatScreen from '../Chat';
 import { UiCardView } from '../GenerativeCards';
+import { AssistantMarkdown } from '../markdown';
 
 type Role = 'agent' | 'broker';
 type PageId = 'overview'|'leads'|'properties'|'deals'|'marketing'|'workflows'|'calendar'|'team'|'documents'|'reports'|'identity'|'aiworkspace'|'chatactivity'|'browser'|'apps'|'management';
@@ -947,7 +948,7 @@ export default function Workspace() {
           <div className="ai-dock-body">
             <div className="ai-dock-msgs" ref={dockMsgs}>
               {!chatMsgs.length && <div className="ai-dock-msg ai">{broker ? 'Ready to help. Ask me to brief a major account, review a strategic decision, or summarise delegated execution.' : 'Ready to help. Ask me to draft a follow-up, prepare a viewing message, or suggest the next best action for a lead.'}</div>}
-              {chatMsgs.map((m:any,i:number)=>(<div key={m.id||i}><div className={"ai-dock-msg "+(m.role==='user'?'me':'ai')}>{String(m.text||'').trim() || (m.role==='assistant' && aiBusy ? 'Thinking\u2026' : '')}</div>{(m.cards||[]).filter((c:any)=>c?.type==='ui' && (c.card?.kind==='workflow_run'||c.card?.kind==='table')).map((c:any,j:number)=><UiCardView key={c.card.runId||j} card={c.card} messageId={m.id} />)}</div>))}
+              {chatMsgs.map((m:any,i:number)=>(<div key={m.id||i}><div className={"ai-dock-msg "+(m.role==='user'?'me':'ai')}>{m.role!=='user' && String(m.text||'').trim() ? <AssistantMarkdown text={String(m.text)} /> : (String(m.text||'').trim() || (m.role==='assistant' && aiBusy ? 'Thinking\u2026' : ''))}</div>{(m.cards||[]).filter((c:any)=>c?.type==='ui' && (c.card?.kind==='workflow_run'||c.card?.kind==='table')).map((c:any,j:number)=><UiCardView key={c.card.runId||j} card={c.card} messageId={m.id} />)}</div>))}
               {aiBusy && <div className="ai-dock-msg ai">Thinking\u2026</div>}
             </div>
             <div className="ai-dock-suggest">

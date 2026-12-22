@@ -195,7 +195,7 @@ export function Provider({ children }: { children: ReactNode }) {
         return { ...t, messages: msgs };
       }));
     } catch (err) {
-      console.error(err);
+      if (!(err instanceof ApiClientError && err.status === 401)) console.error(err); // signed out (landing page): nothing to load
     }
   };
 

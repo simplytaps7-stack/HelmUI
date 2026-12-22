@@ -7,7 +7,8 @@ import { useStore } from './store';
 
 function readStoredNumber(key: string, fallback: number, min: number, max: number) {
   try {
-    const v = Number(localStorage.getItem(key));
+    const raw = localStorage.getItem(key);
+    const v = raw === null || raw === '' ? NaN : Number(raw); // nothing stored yet -> fallback (Number(null) is 0)
     return Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
   } catch { return fallback; }
 }
@@ -119,7 +120,7 @@ export function DesktopWindowView() {
   const [copied, setCopied] = useState(false);
   const [computerThreadId, setComputerThreadId] = useState<string | null>('main');
   const [chatOpen, setChatOpen] = useState(() => { try { return localStorage.getItem('helm.desktop.chatOpen') !== 'off'; } catch { return true; } });
-  const [chatWidth, setChatWidth] = useState(() => readStoredNumber('helm.desktop.chatWidth', 420, 280, 900));
+  const [chatWidth, setChatWidth] = useState(() => readStoredNumber('helm.desktop.chatWidth', 420, 340, 900));
   const [zoom, setZoom] = useState(() => readStoredNumber('helm.desktop.zoom', 100, 50, 200));
   const [dragging, setDragging] = useState(false);
   const mainRef = useRef<HTMLDivElement>(null);
@@ -155,8 +156,8 @@ export function DesktopWindowView() {
       const rect = mainRef.current?.getBoundingClientRect();
       const total = rect?.width || window.innerWidth;
       const next = startW + (startX - ev.clientX);
-      const max = Math.max(280, Math.min(900, total - 360));
-      setChatWidth(Math.min(max, Math.max(280, next)));
+      const max = Math.max(340, Math.min(900, total - 360));
+      setChatWidth(Math.min(max, Math.max(340, next)));
     };
     const onUp = () => { setDragging(false); window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); };
     window.addEventListener('mousemove', onMove);
@@ -207,7 +208,7 @@ export function DesktopWindowView() {
         <div className="desktop-console-foot"><div className="small muted">Drag the divider to resize. Use +/- to zoom the desktop view. Use Raw desktop if embedding is limited.</div></div>
       </div>
       {chatOpen && <div className="desktop-splitter" role="separator" aria-orientation="vertical" aria-label="Resize chat panel" title="Drag to resize" onMouseDown={startDrag} />}
-      {chatOpen && <div className="desktop-console-chat desktop-window-chat" aria-label="Chat" style={{ width: chatWidth, minWidth: 280, maxWidth: 900 }}>
+      {chatOpen && <div className="desktop-console-chat desktop-window-chat" aria-label="Chat" style={{ width: chatWidth, minWidth: 340, maxWidth: 900 }}>
         <div className="desktop-console-chat-inner">{computerThreadId ? <ChatScreen /> : <div className="small muted" style={{padding:16}}>Preparing computer chat...</div>}</div>
       </div>}
     </div>

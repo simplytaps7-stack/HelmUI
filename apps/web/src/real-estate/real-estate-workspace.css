@@ -115,3 +115,4 @@
 
 /* Sticky sidebar must scroll when its items exceed the viewport height (laptop screens). */
 .re21 .side{overflow-y:auto}
+.re21 .ai-dock-msg .md{white-space:normal}.re21 .ai-dock-msg .md>*:first-child{margin-top:0}.re21 .ai-dock-msg .md>*:last-child{margin-bottom:0}.re21 .ai-dock-msg .md p,.re21 .ai-dock-msg .md ul,.re21 .ai-dock-msg .md ol{margin:0 0 6px}.re21 .ai-dock-msg .md ul,.re21 .ai-dock-msg .md ol{padding-left:18px}
