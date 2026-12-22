@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-export const ACTION_KINDS = ["email.send", "calendar.create", "calendar.update", "calendar.delete", "workflow.approval", "desktop.command"] as const;
+export const ACTION_KINDS = ["email.send", "calendar.create", "calendar.update", "calendar.delete", "workflow.approval", "desktop.command", "computer.click"] as const;
 export type ActionKind = typeof ACTION_KINDS[number];
 export type ActionRisk = "low" | "medium" | "high" | "critical";
 export type ActionDecision = "approve" | "deny";
@@ -11,6 +11,7 @@ const ACTION_POLICY: Record<ActionKind, { risk: ActionRisk; requiresApproval: bo
   "calendar.update": { risk: "high", requiresApproval: true, sideEffect: true, defaultExpiryMs: 24 * 60 * 60 * 1000 },
   "calendar.delete": { risk: "critical", requiresApproval: true, sideEffect: true, defaultExpiryMs: 24 * 60 * 60 * 1000 },
   "desktop.command": { risk: "high", requiresApproval: true, sideEffect: true, defaultExpiryMs: 24 * 60 * 60 * 1000 },
+  "computer.click": { risk: "high", requiresApproval: true, sideEffect: true, defaultExpiryMs: 60 * 60 * 1000 },
   "workflow.approval": { risk: "medium", requiresApproval: true, sideEffect: false, defaultExpiryMs: 24 * 60 * 60 * 1000 },
 };
 

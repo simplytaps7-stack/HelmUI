@@ -7,10 +7,10 @@ import {
   OpenAIAdapter,
   copilotRuntimeNodeHttpEndpoint,
 } from "@copilotkit/runtime";
-import OpenAI from "openai";
 import { env, aiConfig } from "./config/env.js";
 import { logger } from "./lib/logger.js";
-import { optionalAuth } from "./middleware/auth.js";
+import { optionalAuth, requireAuth } from "./middleware/auth.js";
+import { aiClient, assertAiBudget } from "./lib/ai.js";
 import { errorHandler, notFound } from "./middleware/errors.js";
 import { requestId } from "./middleware/request-id.js";
 import { csrfProtection } from "./middleware/csrf.js";
@@ -44,6 +44,7 @@ import { ideasRouter } from "./routes/ideas.js";
 import { reLeadsRouter } from "./routes/re-leads.js";
 import { goalsRouter } from "./routes/goals.js";
 import { meRouter } from "./routes/me.js";
+import { coreRouter } from "./routes/core.js";
 import { notificationsRouter } from "./routes/notifications.js";
 import { tasksRouter } from "./routes/tasks.js";
 import { threadMessagesRouter } from "./routes/thread-messages.js";
@@ -97,6 +98,7 @@ export function createApp() {
   app.use("/v1/workflow-runs", workflowRunsRouter);
   app.use("/v1/workflow-recordings", workflowRecordingsRouter);
   app.use("/v1/playbooks", playbooksRouter);
+  app.use("/v1", coreRouter);
   app.use("/v1/threads/:id/messages", threadMessagesRouter);
   app.use("/v1/threads", threadsRouter);
   app.use("/v1/notifications", notificationsRouter);
@@ -113,7 +115,11 @@ export function createApp() {
   app.use("/internal/ocr", internalOcrRouter);
   app.use("/v1", hydrationRouter);
 
-  app.use("/api/copilotkit", (req, res) => {
+  // Login required (it spends the AI key) and the same daily/turn caps as chat.
+  // shortcut: CopilotKit calls are budget-checked but their tokens are not written to ai_usage (the adapter streams without usage); count them if CopilotKit becomes a main path.
+  process.env.COPILOTKIT_TELEMETRY_DISABLED ??= "true"; // privacy: no usage data to CopilotKit unless the operator opts in
+  app.use("/api/copilotkit", requireAuth, async (req, res, next) => {
+    try { if (req.method !== "GET") await assertAiBudget({ userId: req.user!.id }); } catch (e) { return next(e); }
     if (!aiConfig.apiKey) {
       return res.status(503).json({
         error: {
@@ -124,14 +130,14 @@ export function createApp() {
       });
     }
 
-    const openai = new OpenAI({ apiKey: aiConfig.apiKey, ...(aiConfig.baseURL ? { baseURL: aiConfig.baseURL } : {}) });
-    const serviceAdapter = new OpenAIAdapter({ openai, model: aiConfig.model });
+    const serviceAdapter = new OpenAIAdapter({ openai: aiClient(), model: aiConfig.model }); // same timeout/retries as chat
     const runtime = new CopilotRuntime();
     const handler = copilotRuntimeNodeHttpEndpoint({
       endpoint: "/api/copilotkit",
       runtime,
       serviceAdapter,
     });
+    req.url = req.originalUrl; // the runtime matches its full endpoint path; Express strips the mount prefix
     return handler(req, res);
   });
 

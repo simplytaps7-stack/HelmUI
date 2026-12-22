@@ -1,9 +1,9 @@
 ﻿import { Router } from "express";
-import { eq } from "drizzle-orm";
+import { and, desc, eq, gte, sql } from "drizzle-orm";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError, validateBody } from "../middleware/errors.js";
 import { getDb } from "../db/client.js";
-import { userPreferences } from "../db/schema.js";
+import { aiUsage, userPreferences } from "../db/schema.js";
 import { aiUsageToday } from "../lib/ai.js";
 import { aiLimits } from "../config/env.js";
 import { getMePayload, getOrCreatePreferences, preferencesPatchSchema } from "./shell.js";
@@ -42,6 +42,12 @@ meRouter.patch("/preferences", requireAuth, validateBody(preferencesPatchSchema)
 meRouter.get("/ai-usage", requireAuth, async (req, res, next) => {
   try {
     const today = await aiUsageToday(req.user!.id);
-    res.json({ today, caps: { turn: aiLimits.turnTokenCap, session: aiLimits.sessionTokenCap, daily: aiLimits.dailyTokenCap }, fallbackModel: aiLimits.fallbackModel ?? null, timeoutMs: aiLimits.timeoutMs, maxRetries: aiLimits.maxRetries });
+    const groupBy = String(req.query.groupBy || "");
+    const col = groupBy === "purpose" ? aiUsage.purpose : groupBy === "thread" ? aiUsage.threadId : groupBy === "run" ? aiUsage.runId : null;
+    const days = Math.min(Math.max(Number(req.query.days) || 7, 1), 90);
+    const groups = col ? (await getDb().select({ key: col, tokens: sql<number>`coalesce(sum(${aiUsage.totalTokens}),0)`, calls: sql<number>`count(*)` }).from(aiUsage)
+      .where(and(eq(aiUsage.userId, req.user!.id), gte(aiUsage.createdAt, new Date(Date.now() - days * 86400000)))).groupBy(col).orderBy(desc(sql`sum(${aiUsage.totalTokens})`)).limit(50))
+      .map((g) => ({ key: g.key, tokens: Number(g.tokens), calls: Number(g.calls) })) : undefined;
+    res.json({ today, ...(groups ? { groupBy, days, groups } : {}), caps: { turn: aiLimits.turnTokenCap, session: aiLimits.sessionTokenCap, daily: aiLimits.dailyTokenCap }, fallbackModel: aiLimits.fallbackModel ?? null, timeoutMs: aiLimits.timeoutMs, maxRetries: aiLimits.maxRetries });
   } catch (e) { next(e); }
 });

@@ -136,6 +136,7 @@ async function ensureContext(id: string) {
   await mkdir(profileDir, { recursive: true });
   const context = await chromium.launchPersistentContext(profileDir, {
     headless: process.env.HEADLESS !== "false",
+    executablePath: process.env.CHROMIUM_PATH || undefined, // optional: use a system Chromium instead of Playwright's download
     viewport: { width: 1280, height: 800 },
     locale: "en-US",
     timezoneId: "Asia/Dubai",
@@ -161,6 +162,27 @@ async function snapshot(id: string): Promise<Session> {
   const s: Session = { id, title, url, status: "active", updatedAt: new Date().toISOString() };
   sessions.set(id, s);
   return s;
+}
+
+// Keep in sync with RISKY_LABEL in apps/api/src/lib/computer-guard.ts.
+export const RISKY_LABEL = /\b(submit|pay|payment|purchase|buy|place order|checkout|confirm|approve|authori[sz]e|transfer|file (?:return|now)|e-?verify|send|delete|remove|sign ?out|log ?out)\b/i;
+
+// Label of the control at (x,y), or of the focused control / its form's submit button for Enter; "" when not risky.
+// Plain-text script: bundlers' helper wrappers don't exist inside the page. Fails closed: an unreadable label needs approval.
+const LABEL_SCRIPT = `(([px, py]) => {
+  const text = (el) => el ? (el.innerText || el.value || el.getAttribute("aria-label") || el.getAttribute("title") || "").trim().slice(0, 80) : "";
+  const ctl = (el) => (el && el.closest) ? el.closest("button, a, [role=button], input[type=submit], input[type=button], input[type=image]") : null;
+  if (Number.isFinite(px) && Number.isFinite(py)) return text(ctl(document.elementFromPoint(px, py)));
+  const a = document.activeElement, c = ctl(a);
+  if (c) return text(c);
+  return a && a.form ? text(a.form.querySelector("button[type=submit], input[type=submit], button:not([type])")) : "";
+})`;
+async function riskyLabelAt(page: any, x: number, y: number): Promise<string> {
+  let label: unknown;
+  try { label = await page.evaluate(`${LABEL_SCRIPT}(${JSON.stringify([Number.isFinite(x) ? x : null, Number.isFinite(y) ? y : null])})`); }
+  catch { return "(control could not be read)"; }
+  if (typeof label !== "string") return "(control could not be read)";
+  return RISKY_LABEL.test(label) ? label : "";
 }
 
 const server = createServer(async (req, res) => {
@@ -225,6 +247,11 @@ const server = createServer(async (req, res) => {
       if (hit) return json(res, hit.status, { ...(hit.body as any), idempotent: true });
       const s = await serial(id, async () => {
         const r = await ensureContext(id);
+        // Final actions (Submit/Pay/Send/Delete...) need the user's approval: the API resends them with confirmed=true once approved.
+        if (body.confirmed !== true && (body.type === "click" || (body.type === "key" && /^(Enter|NumpadEnter| |Space)$/.test(String(body.key))))) {
+          const label = await riskyLabelAt(r.page, body.type === "click" ? Number(body.x) : NaN, body.type === "click" ? Number(body.y) : NaN);
+          if (label) throw Object.assign(new Error(`"${label}" is a final action: it needs the user's approval`), { status: 409, code: "needs_approval", label });
+        }
         if (body.type === "click" && Number.isFinite(body.x) && Number.isFinite(body.y)) await r.page.mouse.click(Number(body.x), Number(body.y));
         else if (body.type === "text" && typeof body.text === "string") {
           const text = body.text.slice(0, 10000);
@@ -255,7 +282,7 @@ const server = createServer(async (req, res) => {
     return json(res, 404, { error: { code: "not_found", message: "Not found" } });
   } catch (e: any) {
     const status = Number(e?.status) || 500;
-    return json(res, status, { error: { code: status === 401 ? "unauthorized" : status === 400 ? "invalid_request" : "worker_error", message: String(e?.message || e) } });
+    return json(res, status, { error: { code: e?.code || (status === 401 ? "unauthorized" : status === 400 ? "invalid_request" : "worker_error"), message: String(e?.message || e), ...(e?.label ? { label: e.label } : {}) } });
   }
 });
 

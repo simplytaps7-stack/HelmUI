@@ -599,6 +599,67 @@ ode --check). Execution NOT RUN (blocked: no Helm API + DB).
 o server running. Did not start/modify DB/service/config (unsafe). Helm API temp start on 8790 failed with DB ECONNREFUSED (no listener on 5432).
 - Approval path trace (static): web EmailSheet passes draftId in createAction('email.send', {draftId,...}); store posts to POST /v1/actions (data record passes through). gent-tools.send_email accepts/passes draftId. ctions create schema allows data record. executeEmailSendAction (sole send owner; approval path only, worker disabled for email.send) uses to/subject/body/cc/bcc and provider receipt/claim guards; it does NOT read/apply draftId (no draft status transition/lookup). Direct /v1/mail/send remains 409 approval_required. No real provider send attempted.
 
+## GOV-G1 — Governance before destructive execution (2026-12-16)
+- API typecheck PASS; API build PASS.
+- `payload_api/governance/test_governance.py` 10/10 PASS (script waits, approval bound to command, deny blocks, approve runs, no approve/deny flip either way, file read free, file write gated, sibling-prefix path blocked).
+- `payload_api/workflow_step7/agent_workflow_harness.mjs` 15/15 PASS (adds: agent cannot start draft playbook). Harnesses step1 12/12, step2 8/8, step3 8/8, step4 6/6, step6 12/12 PASS.
+- Smokes: step4 11/11, step5 11/11, step6 7/7, step7 6/6, step8 4/4, step10 17/17, step11 12/12, step12 12/12, step13 10, step14 32/32, step16 14/14, step19 8/8; ewf1 9/10 (track_website: sandbox blocks example.com).
+- Pre-existing, unchanged: step2 1 fail (test still expects 501 stub on /v1/tasks/:id); step3 18/19 (needs Docker); step9/15/17/18/20 need KDE desktop, browser worker or Windows `cmd`.
+
+## H2-01 — Harness 2 self-improvement loop (2026-12-16)
+- API typecheck PASS; API build PASS.
+- `payload_api/harness2/test_harness2.py` 17/17 PASS with LLM editor (model rewrite probed alongside deterministic edits) and 17/17 PASS with no LLM key (composed edits score 3 > best single 2.25 > baseline 0.25).
+- Shows: faults found in practice, data-changing step simulated (task count unchanged), every edit probed, composition, v2 adopted as `tested` draft (not live), human approve+publish, no change for a good skill, lessons recorded and reused, failed run auto-triggers improvement, no pile-up while a draft awaits review.
+- Regressions: procedure skills harness 12/12, step7 harness 15/15, step1 harness 12/12, governance 10/10, step11 12/12, step12 12/12, step14 32/32, step16 14/14; ewf1 9/10 (sandbox blocks example.com, unrelated).
+
+## WF-H2-01 — Workflows: Harness 2, auto-runner, audit, KDE shell gate (2026-12-16)
+- API typecheck/build PASS; web typecheck/build PASS.
+- `payload_api/harness2/test_workflows_h2.py` 18/18 PASS: KDE shell step pauses; failed playbook auto-improved (tool fix, broken link fix, approval on change) as draft; human publish; direct run pauses before change, completes after approval; audit has trigger/requester/version, ordered run+approval events, 0 model tokens; failed KDE click -> wait step + needsRealRun; healthy run -> no change; scheduled published playbook auto-runs; unpublished skipped; workflow lessons shared.
+- Playwright UI click-through (Workflows screen): Run -> Improve (Harness 2) -> "score 0 -> 2, Draft v3 ready" -> Audit panel; 0 page errors. Found and fixed version-number race (auto + manual improvement).
+- Regressions: skills Harness 2 17/17, governance 10/10, step11 12/12, step12 12/12, step14 32/32, step16 14/14, harness step1 12/12, step3 8/8, step6 12/12, step7 15/15; ewf1 9/10 (sandbox blocks example.com).
+
+## H2-02 Greedy compose (2026-12-16)
+- Change: Harness 2 compose keeps a further edit only if it raises the score (skills + playbooks); fixes LLM rewrite undoing earlier fixes.
+- Evidence (fresh DB helm_sync0, API 8787): test_harness2 17/17 PASS twice; test_workflows_h2 18/18 PASS; test_governance 10/10 PASS; API typecheck + build exit 0.
+- Before fix the same suite showed 15/17 and 14/17 on the Tax-Auditing merge.
+
+## HACHI-H1 — AI resilience, caps, untrusted content, network guard, chat shell approval (2026-12-16)
+- API typecheck + build exit 0; web typecheck + build exit 0 (fresh DB helm_sync0, API 8787, migration 0025 applied).
+- `payload_api/hachi_h1/test_hachi_h1.py` 12/12 PASS: `/api/chat` 401 without login; `/v1/me/ai-usage` shape and zero for new user; track_website blocks 127.0.0.1, 169.254.169.254, localhost, 10.0.0.5 (400 `url_not_allowed`); file URL import blocks loopback and ftp; `desktop.command` action awaits review; approved without a desktop ends `failed` (never fake success).
+- Budget cap (manual): seeded 1,100,000 tokens in `ai_usage` for a user, `POST /v1/chat/runs` -> HTTP 429 `budget_exceeded` (`scope: daily, used 1100000, cap 1000000`).
+- Regressions: governance 10/10, harness2 17/17, workflows_h2 18/18, step11 12/12, step14 32/32 PASS.
+
+## CORE-C1 — shared platform: steps, sources, checks, findings, documents, alerts, CopilotKit (2026-12-16)
+- API typecheck exit 0; web typecheck exit 0 (fresh DB helm_sync0, API 8787, migration 0026 applied).
+- `payload_api/core_c1/test_core_c1.py` 26/26 PASS: domain pack loads; 4 built-in checks; duplicates (rows 3,4), match (amount diff INV-3, INV-5 / INV-9 unmatched, "2,000.00" = 2000), missing (row 6), outliers (threshold, round, weekend); bad column 400; other user 404 on files and findings; findings saved with history, invalid status 400; document built in Files with findings + sources, HTML escaped; alerts show open high findings; usage groupBy; trace 404 for unknown run; batch starts 2 runs; `/api/copilotkit` 401 without login, 200 with agent `default` and telemetry off.
+- Live LLM chat run (kilo model): stream events `tool.started`/`tool.completed` x4, `run.sources`; `/v1/runs/:id/trace` gave 4 steps with ms timings, sources (file + finding), cards table+chart, usage 29,834 tokens / 5 calls.
+- Regressions: hachi_h1 12/12, governance 10/10, harness2 17/17, workflows_h2 18/18, step11 12/12, step14 32/32 PASS.
+
+## P1 — AI pointer (2026-12-16, Developement)
+- Static: `pnpm --filter @helm/api typecheck` 0, `pnpm --filter @helm/web typecheck` 0, api/web build exit 0.
+- Browser (Playwright, scratch script, live LLM kilo-auto/free):
+  - Desktop 1440x900: "Using the app pointer: open my Files screen, then open the Activity screen." -> pointer card, arrow + "Helm" label glided to Files then Activity; screen ended on Activity; chat kept both messages + "Using the app for you" card after returning to Chat.
+  - Approve refusal: "Use the app pointer to click the Approve button..." -> run events: `control_app` step 1 `ok:false` `user_decision` ("\"Approve\" is a decision the user makes"), then step 2 "open activity" ok; reply tells the user to press Approve themselves.
+  - Settings (Apps -> Settings -> AI pointer): on/off + Slow/Normal/Fast; "Try it" moved the pointer to the button.
+  - Mobile iPhone 13: touch-dot pointer opened Files; toast "AI pointer: done 1 step".
+  - Page errors: 0.
+- Main-thread alias fix: migration 0027 moved 6 messages, 3 chat runs, 5 usage rows from `main` to the users' main threads; new runs store under `main_usr_...`; messages stay visible after Chat nav and after reload.
+- Smokes after change: core_c1 26/26, hachi_h1 12/12, step11 12/12, step12 12/12. step2 1 failure is old and unrelated (expects 501 stub for `GET /v1/tasks/:id`, now implemented -> 404).
+- Physical sign-off: pending (user).
+
+## S1 — Computer safety (2026-12-17, Developement)
+- Static: api/web/browser-worker typecheck 0; api/web build exit 0; `docker compose --profile desktop config` OK; init scripts `bash -n` OK.
+- `cd apps/api && npx tsx ../../payload_api/computer_s1/check_computer_s1.mts` -> 34/34 PASS:
+  - Real browser worker + Chromium: click "Next" 200; click "Submit return" 409 `needs_approval`; same click with `confirmed` 200; Enter in a form whose button is "Pay now" 409; hostile page that breaks `elementFromPoint` 409 (fails closed).
+  - Terminal guard (fake KDE): typing allowed in Firefox, refused in Konsole, refused when the window can't be read.
+  - Run limits: 41st computer action stopped; same action 3x stopped; repeated scroll allowed; other tools not counted; time limit stops.
+  - Playbook gate: click on Submit/Pay needs approval, Next does not, bash still does.
+  - Executor `computer.click`: approved desktop click calls /click once; approved browser click succeeds.
+- Found while testing: the label script failed under tsx (`__name` helper) and the click went through; fixed by a plain-text page script and failing closed.
+- Container scripts in this sandbox (throwaway user `abc`, removed after): `96-drop-sudo` -> before "may run", after "not allowed to run sudo", sudo group removed. `97-egress-guard` -> abc refused to 169.254.169.254, 10.0.0.1, 172.17.0.1, 192.168.1.1; root unaffected. Rules and user removed afterwards.
+- Smokes after change: governance 10/10, harness2 17/17 + 18/18, core_c1 26/26, hachi_h1 12/12, step11 12/12, step12 12/12, step14 32/32, workflow_step1 2/2, workflow_step2 2/2, approval_policy_harness 8/8, execution_router_harness 6/6. step3 18/19: old environment failure (needs docker container `helmui-postgres-1`).
+- Not run: KDE image build (image host blocked here); live LLM browser/desktop chat. Physical sign-off: pending (user).
+
 ## Digital Document Workflow 1 � Intake & Upload (authorized repair, 2026-12-15)
 
 Scope: Workflow 1 only. Reused existing `POST /v1/files/upload`, existing local file storage, existing `document.process` worker/detection/extraction/evidence path. No OCR/PaddleOCR/migration 0023, no DOCX/XLSX, no `Plan_Backend.md` change, no `Docs/approve.md` sign-off.
@@ -815,6 +876,12 @@ ode payload_api/docproc/test_workflow2_classification.mjs PASS. python payload_a
 | WF5-03 | Basic Files UI compare flow shows result | PASS (code/static) | `apps/web/src/Screens.tsx` adds compare card (left/right selectors, Compare button, summary counts, sourceHash prefixes, changed lines, error states). `pnpm --filter @helm/web typecheck` PASS. No manual browser click-through recorded. |
 | WF5-04 | Regressions: WF4/WF3/WF2/Step 10 | PASS | `pnpm --filter @helm/api typecheck` PASS. `node payload_api/docproc/test_workflow4_search.mjs` PASS. `python payload_api/step10/test_step10.py --base-url http://localhost:8787` => 17/17 PASS. (WF5 test rerun after UI/typecheck also PASS.) |
 
+## MERGE — Tapas15/HelmUI Developement (e1389c6) into Developement (2026-12-17)
+- Brought in 6 commits: WF2 business classification, WF3 extraction sign-off, WF4 document search, WF5 document comparison, design doc, PaddleOCR-VL infra.
+- Conflicts resolved: `business-document-classifier.ts` -> Tapas version (ours was a stand-in added only so the build worked; all callers typecheck); `agent-tools.ts` and `files.ts` -> both import sets kept; `implement.md` -> kept ours + their WF4/WF5 (their WF3 duplicate dropped); `test.md` -> both kept.
+- Static: api/web/browser-worker typecheck 0; api/web build 0; `pnpm install --frozen-lockfile` OK; migrations applied.
+- Our smokes after merge: governance 10/10, harness2 17/17 + 18/18, core_c1 26/26, hachi_h1 12/12, step11 12/12, step12 12/12, step14 32/32, workflow_step1 2/2, workflow_step2 2/2, approval_policy 8/8, execution_router 6/6, computer_s1 34/34.
+- Their tests: workflow4_search all PASS, workflow5_compare 9 PASS, e2e_digital 15 PASS. workflow2_business_classification 23/27: the 4 failures are `model_unavailable` (model `Xenova/all-MiniLM-L6-v2` must download from huggingface.co, blocked in this sandbox), not a merge defect.
 
 ## Domain 6 (Real Estate) - Leads Management (2026-12-16)
 

@@ -17,6 +17,7 @@
     "@xyflow/react": "^13.0.3",
     "lucide-react": "^0.468.0",
     "markdown-it": "^14.1.0",
+    "motion": "^15.0.3",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },

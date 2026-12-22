@@ -9,6 +9,35 @@ import { UiCardView } from './GenerativeCards';
 import type { ChatCard, ChoicePanel, UiCard } from './types';
 import { DesktopConsole } from './DesktopConsole';
 
+/** Live step trail + sources under an assistant answer: what the AI is doing and what it used. */
+function RunTrailView({ trail }: { trail: { steps: any[]; sources: any[] } }) {
+  const { workspace, open } = useStore();
+  const [showSources, setShowSources] = useState(false);
+  if (!trail.steps.length && !trail.sources.length) return null;
+  const icon = (st: string) => st === 'done' ? '✓' : st === 'failed' ? '✕' : '…';
+  return (
+    <div className="run-trail" aria-label="What the assistant did">
+      {trail.steps.map((s) => (
+        <div key={s.step} className={`run-step ${s.status}`}>
+          <span className="run-step-icon" aria-hidden="true">{icon(s.status)}</span>
+          <span>{s.summary || s.tool}</span>
+          {s.ms != null && <span className="muted small">{s.ms < 1000 ? `${s.ms} ms` : `${(s.ms / 1000).toFixed(1)} s`}</span>}
+          {s.error && <span className="small" style={{ color: 'var(--danger, #c0392b)' }}>{s.error}</span>}
+        </div>
+      ))}
+      {trail.sources.length > 0 && (
+        <div>
+          <button type="button" className="run-sources-chip" aria-expanded={showSources} onClick={() => setShowSources(v => !v)}>Used {trail.sources.length} source{trail.sources.length === 1 ? '' : 's'}</button>
+          {showSources && <ul className="run-sources">{trail.sources.map((src) => {
+            const f = src.type === 'file' ? workspace.files.find((x) => x.id === src.id) : null;
+            return <li key={`${src.type}:${src.id}`}><span className="muted small">{src.type}</span> {f ? <button type="button" className="link-btn" onClick={() => open({ type: 'file', file: f })}>{f.name}</button> : src.type === 'url' ? <a href={src.id} target="_blank" rel="noreferrer">{src.id}</a> : (src.label || src.id)}</li>;
+          })}</ul>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function TaskCardInline({ taskId }: { taskId: string }) {
   const { agent, open } = useStore();
   const task = agent.tasks.find((t) => t.id === taskId);
@@ -186,10 +215,14 @@ function ReviewCardInline({ actionId }: { actionId: string }) {
   const d = a.data as any;
   const pending = a.status === 'awaiting_review';
   const isMail = a.kind === 'email.send';
+  const isCmd = (a.kind as string) === 'desktop.command';
+  const isClick = (a.kind as string) === 'computer.click';
   return (
     <div className="card review-card">
-      <div className="between"><div className="row" style={{ gap: 8 }}><ShieldCheck size={16} color="var(--accent)" /><span className="strong">{isMail ? 'Email draft' : 'Calendar event'}</span></div><Chip tone={pending ? 'accent' : a.status === 'succeeded' ? 'success' : undefined}>{pending ? 'Needs approval' : a.status === 'succeeded' ? (isMail ? 'Sent' : 'Added') : statusLabel(a.status)}</Chip></div>
-      {isMail ? <div className="review-body"><div className="small">To {(d.to || []).join(', ')}</div><div className="strong">{d.subject}</div><div className="review-text">{d.body}</div></div>
+      <div className="between"><div className="row" style={{ gap: 8 }}><ShieldCheck size={16} color="var(--accent)" /><span className="strong">{isMail ? 'Email draft' : isCmd ? 'Desktop command' : isClick ? (d.mode === 'browser' ? 'Browser action' : 'Desktop action') : 'Calendar event'}</span></div><Chip tone={pending ? 'accent' : a.status === 'succeeded' ? 'success' : undefined}>{pending ? 'Needs approval' : a.status === 'succeeded' ? (isMail ? 'Sent' : isClick ? 'Done' : 'Added') : statusLabel(a.status)}</Chip></div>
+      {isClick ? <div className="review-body"><div className="small">Final step: Helm presses this only after you approve</div><div className="review-text"><strong>{d.label}</strong></div></div>
+        : isCmd ? <div className="review-body"><div className="small">{d.op === 'launch' ? 'Launch app' : 'Shell command'}: runs only after you approve</div><div className="review-text"><code>{d.command}</code></div></div>
+        : isMail ? <div className="review-body"><div className="small">To {(d.to || []).join(', ')}</div><div className="strong">{d.subject}</div><div className="review-text">{d.body}</div></div>
         : <div className="review-body"><div className="strong">{d.title}</div><div className="small">{new Date(d.start).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} " {new Date(d.end).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}{d.location ? ` - ${d.location}` : ''}</div></div>}
       {a.result && <div className="small" style={{ color: 'var(--success)' }}>{a.result}</div>}
       {pending && <div className="row wrap"><Btn small primary icon={Check} onClick={() => decideAction(a.id, 'approve')}>Approve</Btn><Btn small ghost onClick={() => open({ type: 'review', action: a })}>Review</Btn><Btn small onClick={() => decideAction(a.id, 'deny')}>Decline</Btn></div>}
@@ -208,8 +241,8 @@ function CardView({ card, messageId }: { card: ChatCard; messageId: string }) {
 }
 // `panel` is the slide-over version: same conversation and tools, without the page heading and side column.
 export default function ChatScreen({ panel, onClose, onNew }: { panel?: boolean; onClose?: () => void; onNew?: () => void }) {
-  const { threads, threadId, sendMessage, addLocalChat, clearThreadMessages, newThread, workspace, agent, shellReady, shellError, authRequired, navigate, aiMode, aiLabel, aiBusy, stopReply, computeMode, setComputeMode, saveIdentity, uploadChatFile } = useStore() as any;
-  const thread = threads.find((t) => t.id === threadId) || threads[0];
+  const { runTrail, threads, threadId, sendMessage, addLocalChat, clearThreadMessages, newThread, workspace, agent, shellReady, shellError, authRequired, navigate, aiMode, aiLabel, aiBusy, stopReply, computeMode, setComputeMode, saveIdentity, uploadChatFile } = useStore() as any;
+  const thread = threads.find((t) => t.id === threadId || (threadId === 'main' && t.main)) || threads[0];
   const [draft, setDraft] = useState('');
   const [focused, setFocused] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -220,7 +253,7 @@ export default function ChatScreen({ panel, onClose, onNew }: { panel?: boolean;
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const visible = thread.messages.filter((m) => (m.role === 'user' || m.role === 'assistant') && (m.text || m.cards?.length || m.role === 'user'));
+  const visible = thread.messages.filter((m) => (m.role === 'user' || m.role === 'assistant') && (m.text || m.cards?.length || m.role === 'user' || runTrail[m.id]?.steps.length));
   const lastMsg = thread.messages[thread.messages.length - 1];
   const realAi = aiMode === 'claude' || aiMode === 'openai';
   const thinking = (busy && !realAi) || (aiBusy && !!lastMsg && lastMsg.role === 'assistant' && !lastMsg.text && !lastMsg.cards?.length);
@@ -400,6 +433,7 @@ export default function ChatScreen({ panel, onClose, onNew }: { panel?: boolean;
             {!visible.length && !thinking && <div className="msg-group assistant"><div className="msg assistant"><p style={{ margin: 0 }}>Hi! I can help organize your business, prepare documents, research information and work across your connected apps.</p><p style={{ margin: '8px 0 0' }}><strong>What would you like to work on today?</strong></p></div></div>}
             {visible.map((m) => (
               <div key={m.id} className={`msg-group ${m.role}`}>
+                {m.role === 'assistant' && runTrail[m.id] && <RunTrailView trail={runTrail[m.id]} />}
                 {(m.text || m.role === 'user') && <div className={`msg ${m.role}`}>{m.role === 'assistant' ? <AssistantMarkdown text={m.text} /> : m.text}</div>}
                 {m.cards?.map((c, i) => <div key={i} className="msg-card"><CardView card={c} messageId={m.id} /></div>)}
               </div>

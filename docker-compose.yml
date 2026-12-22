@@ -100,6 +100,11 @@
       TZ: ${TZ:-UTC}
       KDE_CONTROL_TOKEN: ${KDE_CONTROL_TOKEN:-change-me}
       SUBFOLDER: /desktop/
+      KDE_ALLOW_SUDO: ${KDE_ALLOW_SUDO:-false}
+      KDE_EGRESS_GUARD: ${KDE_EGRESS_GUARD:-true}
+      KDE_EGRESS_ALLOW: ${KDE_EGRESS_ALLOW:-}
+    cap_add:
+      - NET_ADMIN # egress guard (iptables) for the AI-driven desktop user
     ports:
       - "${KDE_DESKTOP_PORT:-3000}:3000"
       - "${KDE_DESKTOP_HTTPS_PORT:-3001}:3001"

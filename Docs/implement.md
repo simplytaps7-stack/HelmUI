@@ -589,6 +589,90 @@ ode payload_api/docproc/test_workflow4_search.mjs PASS (8/8: auth 401, upload+pr
 - User asked to replace current design with `Docs/real estate/helmui_design_prototype.html` for Real Estate workspace.
 - Gate: steps/test entries added. Implementing visual/structure replacement in web app (no backend/schema/API changes). Not signed off.
 
+## Harness 2 — self-improvement loop for procedure skills (2026-12-16, verified, autonomy rule)
+- [x] Method from Harness² (google-research/harness2): Propose -> Probe -> Compose per task, plus lessons carried across tasks. Own TypeScript implementation: `apps/api/src/lib/harness2.ts`.
+- [x] Practice mode: read-only tools run; data-changing tools are simulated, never executed. Behavior score: working step +1, failing -1, unguarded change -0.5, repeated read -0.25.
+- [x] Editors: fix_unknown_tool, guard_side_effects, dedupe_steps, drop_failing_step, plus llm_rewrite when an LLM key is set (its output is only a proposal and is probed like the rest).
+- [x] Adopt only if strictly better than the original: new draft version, validated + controlled-tested; goes live only after human approve + publish. Improvement evidence stored as `procedure_skill_runs` status `harness2` (no new tables/migration).
+- [x] Loop: a failed skill run queues `harness2.improve`; skipped while an earlier Harness 2 draft awaits review. Lessons (`GET /v1/procedure-skills/harness2/lessons`) order the next run's edits.
+- [x] API: `POST /v1/procedure-skills/:id/improve` {version?, k?}.
+- Evidence: `Docs/test.md` H2-01. Not done: no UI panel yet; workflows (playbooks) are not yet improved by Harness 2, only procedure skills.
+
+## Workflows: Harness 2, auto-runner, audit record, KDE shell gate (2026-12-16, verified, autonomy rule)
+- [x] Governance: desktop `bash` steps (shell on the KDE machine) pause for approval like `script`.
+- [x] Harness 2 for playbooks (`apps/api/src/lib/harness2-playbooks.ts`): practice probe (structural checks; read-only api tools execute; desktop/browser/script/file/email simulated), editors fix_unknown_tool, fix_broken_dependency, guard_side_effects, add_wait_before_ui_step (real desktop failure -> wait step; browser -> retry; marked needsRealRun), dedupe_steps, drop_failing_step, llm_rewrite. Adopts a draft version; human publishes. Auto-queued after a failed step; recorded as run event `harness2.improvement`; lessons shared with skills.
+- [x] Auto-runner (`apps/api/src/lib/playbook-schedule.ts`): `PUT /v1/playbooks/:id/schedule {everyMinutes|null}`; worker runs the latest PUBLISHED version (trigger `schedule`), skips unpublished playbooks; no chat, no model calls.
+- [x] Audit record: `GET /v1/workflow-runs/:id/audit` (trigger, requester, version, ordered run + approval timeline, step results, approvals, model usage 0 for deterministic runs).
+- [x] UI (Workflows): Auto-run button, Improve (Harness 2), Audit panel with download. Version numbers allocated at insert time (fixes race between automatic and manual improvements; also for procedure skills).
+- Evidence: `Docs/test.md` WF-H2-01. Not verified here: real KDE desktop and browser-worker execution (not available in this sandbox).
+
+## Hachi H1 — AI resilience, spend caps, untrusted content, network guard, chat shell approval (2026-12-16, verified, autonomy rule)
+- [x] Resilient AI calls (`apps/api/src/lib/ai.ts` `aiComplete`): timeout `AI_TIMEOUT_MS`, SDK retries `AI_MAX_RETRIES`, fallback model `LLM_FALLBACK_MODEL` on provider-side errors; used by chat, legacy chat, agent runs, Harness 2 (skills + playbooks).
+- [x] Spend caps + ledger: table `ai_usage` (migration 0025); caps per turn / thread / user-day (`AI_*_TOKEN_CAP`, 0 disables); chat stops with a message, HTTP 429 `budget_exceeded`; `GET /v1/me/ai-usage`.
+- [x] `/api/chat` legacy proxy requires login (was open).
+- [x] Untrusted-content wrapping (`lib/untrusted.ts`): browser, desktop, email, document-evidence, website and skill tool output reaches the model as `untrusted_content` data + system rule.
+- [x] Network guard (`lib/net-guard.ts`): http(s) only, no localhost/private/link-local/metadata (DNS-resolved), redirects re-checked; wired into track_website, file URL import, browser-worker `/sessions` + `/navigate`, desktop open_url / desktop session start. `NET_GUARD_ALLOW_PRIVATE=true` for local LAN testing. Desktop xdg-open URL now single-quoted for bash (was JSON-quoted, `$()` could expand).
+- [x] Chat desktop `bash`/`launch` create a `desktop.command` approval action (review card) instead of running; executor runs it via KDE control after Approve.
+- [x] Docs: README install steps, `.env` key table, features list; `apps/api/.env.example` lists every key; docker-compose passes the AI safety keys; root `.env.example` no longer carries an LLM key.
+- Migration rule: a new migration's journal `when` must be the current time (later than every branch's last migration), or Drizzle skips it on databases that already ran a newer entry.
+- Evidence: `Docs/test.md` HACHI-H1. Not verified here: a live LLM fallback switch (no second provider in sandbox) and approved desktop commands on a real KDE desktop.
+
+## Core C1 — shared platform for every domain (2026-12-16, user: "Cover all"; autonomy rule)
+Built once on `Developement` only. User 2026-12-16: "only we will focus on development branch no pushing to other branch" then "Keep sync for future not for now": the Auto-sync rule stays; it is not run for this step. Domains can later plug in via `apps/api/src/domains/*.ts`.
+- [x] C1.1 Live step events: chat emits `tool.started` / `tool.completed` (name, plain summary, ok, ms); saved in `chat_run_events`.
+- [x] C1.2 Sources: each run records the files/records/URLs its tools used (`run.sources` event).
+- [x] C1.3 Plan -> run -> progress: system rule + `show_plan` (progress card with steps) for multi-step jobs.
+- [x] C1.4 Approvals for every side effect: unchanged rule; new core tools write only internal records.
+- [x] C1.5 Check engine (`lib/checks.ts`): CSV/table checks `duplicates`, `match`, `missing`, `outliers`; domain packs add checks; `POST /v1/checks/run`, tool `run_check`.
+- [x] C1.6 Findings store (table `findings`): severity, evidence, status, history; `/v1/findings`; tool `record_finding`; checks can record findings.
+- [x] C1.7 Document builder: sections + findings + sources -> HTML file in Files (print to PDF); `POST /v1/documents`, tool `build_document`.
+- [x] C1.8 Job trail: `GET /v1/runs/:id/trace` (steps, sources, approvals, cards, tokens).
+- [x] C1.9 Alerts: `GET /v1/alerts`, live and derived from records (approvals waiting, failed/finished runs, open high findings, budget near cap); stored notifications stay at `/v1/notifications`.
+- [x] C1.10 Batch playbook runs: `POST /v1/playbooks/:id/run-batch {inputs[]}`.
+- [x] C1.11 Usage per job: `ai_usage.run_id`; `GET /v1/me/ai-usage?groupBy=purpose|thread|run`.
+- [x] C1.12 Domain packs (`lib/domain-packs.ts`): id, label, AI instructions, checks; `GET /v1/domains`.
+- [x] CopilotKit (user: "continue with copilotkit"): `/api/copilotkit` requires login + AI spend caps; CopilotKit actions/readables for checks, findings, notifications and run trace.
+- [x] Developement UI: step trail + sources under chat answers; notifications bell count. Domain UIs unchanged.
+- Tests: `payload_api/core_c1/test_core_c1.py`; evidence in `Docs/test.md` CORE-C1.
+- Also fixed: CopilotKit never answered (Express strips the mount path, runtime 404'd every request) and the web asked for a non-existent agent "helm"; the web now turns Copilot on only when the signed-in info call succeeds. CopilotKit telemetry defaults off.
+- Not verified here: the step trail, bell alerts and Copilot bubble in a real browser (the browser run was stopped by the user); Copilot tokens are budget-checked but not written to `ai_usage`.
+- Next (proposed, not approved): Copilot only on Findings/Files/Workflow runs/Activity with per-screen actions; remove the hand-off actions.
+
+## P1 — AI pointer: chat controls the Helm app like a mouse (2026-12-16, user request; Developement only)
+User: "create a motion-dev mouse pointer and do setting that controls my apps like a mouse through chat in all windows and mobile".
+- [x] Chat tool `control_app` (steps: open screen, click, type, scroll, point) -> `pointer` card; the browser carries the steps out.
+- [x] Animated pointer (Motion library) glides to each target, shows a click ripple, then acts; works on every screen, sheets and mobile (touch-dot style).
+- [x] Safety: the pointer never presses Approve/Deny/Send/Delete/Pay/Sign out or anything inside an approval card; it stops and says so. Only acts inside the Helm tab.
+- [x] Setting (Apps -> Settings): AI pointer on/off and speed; when off, steps still run without animation.
+- [x] Outside the Helm app (other OS windows) stays with the existing approval-gated desktop control.
+- [x] Fix found while testing (old bug, not from P1): chat runs sent with thread id `main` were saved under the literal id `main`, and the web store only matched real ids, so after pressing the Chat nav new messages vanished until reload. Fix: API stores under the resolved main thread id; web treats `main` as the main thread alias; migration 0027 moves rows saved under `main` to each user's main thread (nothing dropped).
+- Tests: pointer smoke in browser (Playwright, desktop + iPhone 13) and live chat runs; evidence in `Docs/test.md` P1. No separate API test: `control_app` is only reachable through an LLM run, so the refusal is evidenced from the stored run events.
+- Not done: physical sign-off by the user (pending).
+
+
+## S1 — Computer safety (browser + KDE desktop) (2026-12-16, user: "Ok do it"; Developement only)
+Gap items 1, 2, 3, 4, 6 from the computer review.
+- [x] Risky clicks need approval: browser clicks whose element label says Submit/Pay/Confirm/Approve/Transfer/File/Send/Delete/Sign out… pause as a `computer.click` approval (browser worker reads the label at the click point and refuses without `confirmed`); desktop clicks must name their target and risky targets pause the same way. Approved clicks run once via the executor.
+- [x] No typing into terminals: agent type/key (and agent-desktop type/fill/press) are refused when the active desktop window is a terminal; shell work goes through the approval-gated `bash`. Applies to chat and playbook desktop steps. Human actions are not affected.
+- [x] Desktop user has no sudo by default (init script removes it; `KDE_ALLOW_SUDO=true` keeps it).
+- [x] Desktop egress guard: the desktop user's processes cannot reach private/link-local/metadata networks (iptables owner rule, needs `NET_ADMIN`; `KDE_EGRESS_GUARD=false` turns it off, `KDE_EGRESS_ALLOW` adds CIDRs).
+- [x] Per-run limits for computer tools: at most 40 browser/desktop actions and 10 minutes per chat run, and the same action repeated 3 times in a row is stopped.
+- Tests: `payload_api/computer_s1/check_computer_s1.mts` (real browser worker + Playwright page, fake KDE control API, executor, playbook gate, limits) 34/34; sudo and egress scripts run in this sandbox with a throwaway `abc` user. Evidence in `Docs/test.md` S1.
+- Not run: the KDE image itself (its download host is blocked in this sandbox) and a live LLM chat on the browser/desktop. Physical sign-off pending (user).
+- Shortcut: desktop x/y clicks are judged by the label the AI names (`target`); upgrade: read the accessibility element at x,y.
+
+## Workflow 4 - Document Search & Retrieval (BASIC) � signed off (2026-12-15)
+- Scope: owner-scoped basic search over processed markdown derivatives (ile_derivatives kind=markdown, succeeded). Added shared helper pps/api/src/lib/document-search.ts; GET /v1/files/search?q=&limit=&fileId= returns evidence snippets + sourceRef + sourceHash + score; agent tool search_document_evidence reuses helper. Basic Files UI search input/cards in pps/web/src/Screens.tsx.
+- Evidence: pnpm --filter @helm/api typecheck PASS; pnpm --filter @helm/web typecheck PASS; 
+ode payload_api/docproc/test_workflow4_search.mjs PASS (8/8: auth 401, upload+process, search hit with sourceRef/sourceHash/snippet, no-match empty, fileId filter, unknown fileId empty). Regressions PASS: 	est_e2e_digital.mjs, 	est_scanned_pdf_regression.mjs, 	est_workflow2_classification.mjs, Step 10 17/17.
+- Status: **Signed off** by explicit user request (2026-12-15), recorded in Docs/approve.md (DDM-WF4-SIGNOFF). Caveat: no manual browser click-through; cross-user isolation limited by dev-session same-user model (route/DB owner-scope enforced). Next: WF5 Document Comparison (not started; requires step-doc alignment/gate before implementation).
+
+
+## Workflow 5 - Document Comparison (BASIC) — verified (2026-12-15, pending sign-off)
+- Scope: owner-scoped deterministic comparison of two processed markdown derivatives. Added `apps/api/src/lib/document-compare.ts`; `POST /v1/files/compare` (`leftFileId`,`rightFileId`,`maxChanges`) returns diff summary + sourceHash provenance + changed lines. Files UI adds basic compare card (left/right selectors + result).
+- Evidence: `pnpm --filter @helm/api typecheck` PASS; `pnpm --filter @helm/web typecheck` PASS; `node payload_api/docproc/test_workflow5_compare.mjs` PASS (8/8: auth 401, compare result with changed summary+sourceHash+changes, same-file 400, missing file 404). Regressions PASS: WF4 search 8/8, Step 10 17/17.
+- Status: implemented/verified (automated). Not signed off. WF6 next per priority list (after sign-off).
+
 ## Domain 2 (Small Business) - Workspace UI and landing page (2026-12-22)
 - Real Estate screens replaced by the Small Business workspace and landing page; existing assistant, harness, computer/browser and playbook features kept. No backend/schema/API change.
 - Evidence: `Docs/test.md` (same heading). Status: implemented, automated checks pass. Not signed off (pending user).

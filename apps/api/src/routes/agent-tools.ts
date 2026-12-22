@@ -11,6 +11,10 @@ import { AppError, validateBody } from "../middleware/errors.js";
 import { getApprovedSkill, listApprovedSkills } from "../lib/skills.js";
 import { getProcedureSkillDetail, listProcedureSkills } from "../lib/procedure-skills.js";
 import { assertActionKindAllowed, computeActionHash } from "../lib/approval-policy.js";
+import { listChecks, runCheck } from "../lib/checks.js";
+import { createFindings, FINDING_SEVERITIES, FINDING_STATUSES, listFindings, updateFinding } from "../lib/findings.js";
+import { buildDocument } from "../lib/documents.js";
+import { domainPacks } from "../lib/domain-packs.js";
 import { searchDocumentEvidence } from "../lib/document-search.js";
 
 export const agentToolsRouter = Router();
@@ -19,7 +23,8 @@ type ToolName =
   | "read_email" | "search_email" | "search_document_evidence" | "list_mail" | "draft_email" | "list_drafts" | "get_draft" | "update_draft" | "triage_email" | "create_task"
   | "propose_event" | "send_email" | "create_goal" | "list_goals"
   | "list_tasks" | "open_screen" | "remember" | "track_website"
-  | "skills_list" | "skill_view" | "procedure_skills_list" | "procedure_skill_view";
+  | "skills_list" | "skill_view" | "procedure_skills_list" | "procedure_skill_view"
+  | "list_checks" | "run_check" | "record_finding" | "list_findings" | "update_finding" | "build_document";
 
 type ToolDef = {
   name: ToolName;
@@ -53,6 +58,11 @@ const schemas = {
   skill_view: z.object({ name: z.string().trim().min(1).max(64).regex(/^[a-z0-9][a-z0-9_-]{1,63}$/) }).strict(),
   procedure_skills_list: z.object({}).strict().optional().default({}),
   procedure_skill_view: z.object({ id: z.string().trim().min(1).max(64) }).strict(),
+  run_check: z.object({ check: z.string().trim().min(1).max(64), fileIds: z.array(z.string().trim().min(1)).min(1).max(2), params: z.record(z.unknown()).optional().default({}), record: z.boolean().optional().default(false), domain: z.string().trim().max(64).optional() }).strict(),
+  record_finding: z.object({ title: z.string().trim().min(1).max(500), detail: z.string().max(5000).optional().default(""), severity: z.enum(FINDING_SEVERITIES).optional().default("medium"), domain: z.string().trim().max(64).optional(), subjectType: z.string().trim().max(64).optional(), subjectId: z.string().trim().max(64).optional(), evidence: z.array(z.record(z.unknown())).max(50).optional().default([]) }).strict(),
+  list_findings: z.object({ status: z.enum(FINDING_STATUSES).optional(), domain: z.string().trim().max(64).optional(), limit: z.number().int().min(1).max(100).optional().default(30) }).strict().optional().default({}),
+  update_finding: z.object({ id: z.string().trim().min(1), status: z.enum(FINDING_STATUSES), note: z.string().max(2000).optional() }).strict(),
+  build_document: z.object({ title: z.string().trim().min(1).max(200), sections: z.array(z.object({ heading: z.string().trim().min(1).max(200), body: z.string().max(20000) })).max(30).optional().default([]), findingIds: z.array(z.string().trim().min(1)).max(200).optional().default([]), sources: z.array(z.object({ label: z.string().trim().min(1).max(300), ref: z.string().max(300).optional() })).max(100).optional().default([]) }).strict(),
 };
 
 function normalize(v: unknown): unknown {
@@ -260,6 +270,18 @@ const defs: ToolDef[] = [
       const detail = await getProcedureSkillDetail(userId, body.id);
       return detail;
     } },
+  { name: "list_checks", description: "List data checks available for uploaded tables (CSV/JSON): duplicates, match two tables, missing values, unusual entries, plus domain checks.", risk: "low", requiresApproval: false, inputSchema: { type:"object", properties:{} },
+    async execute() { await domainPacks(); return { checks: listChecks() }; } },
+  { name: "run_check", description: "Run a data check on uploaded table files and show the exceptions. params depend on the check (see list_checks). record=true saves exceptions as findings for human review.", risk: "low", requiresApproval: false, inputSchema: { type:"object", properties:{ check:{type:"string"}, fileIds:{type:"array",items:{type:"string"}}, params:{type:"object"}, record:{type:"boolean"}, domain:{type:"string"} }, required:["check","fileIds"] },
+    async execute({ userId, input }) { await domainPacks(); const b = schemas.run_check.parse(input); return runCheck(userId, b); } },
+  { name: "record_finding", description: "Record one finding/exception for human review, with evidence (file ids, rows, links).", risk: "low", requiresApproval: false, inputSchema: { type:"object", properties:{ title:{type:"string"}, detail:{type:"string"}, severity:{type:"string",enum:[...FINDING_SEVERITIES]}, domain:{type:"string"}, subjectType:{type:"string"}, subjectId:{type:"string"}, evidence:{type:"array",items:{type:"object"}} }, required:["title"] },
+    async execute({ userId, input }) { const b = schemas.record_finding.parse(input); const [f] = await createFindings(userId, [{ ...b, source: "ai" }]); return { finding: f }; } },
+  { name: "list_findings", description: "List findings/exceptions with status and evidence.", risk: "low", requiresApproval: false, inputSchema: { type:"object", properties:{ status:{type:"string",enum:[...FINDING_STATUSES]}, domain:{type:"string"}, limit:{type:"number"} } },
+    async execute({ userId, input }) { const b = schemas.list_findings.parse(input || {}); const rows = await listFindings(userId, b); return { findings: rows, count: rows.length }; } },
+  { name: "update_finding", description: "Change a finding's status (accepted, dismissed, query_sent, resolved) with a note; history is kept.", risk: "medium", requiresApproval: false, inputSchema: { type:"object", properties:{ id:{type:"string"}, status:{type:"string",enum:[...FINDING_STATUSES]}, note:{type:"string"} }, required:["id","status"] },
+    async execute({ userId, input }) { const b = schemas.update_finding.parse(input); return { finding: await updateFinding(userId, b.id, { status: b.status, note: b.note, by: "ai" }) }; } },
+  { name: "build_document", description: "Build a working paper / report / summary as a printable document in Files, with findings and a sources appendix.", risk: "low", requiresApproval: false, inputSchema: { type:"object", properties:{ title:{type:"string"}, sections:{type:"array",items:{type:"object",properties:{heading:{type:"string"},body:{type:"string"}}}}, findingIds:{type:"array",items:{type:"string"}}, sources:{type:"array",items:{type:"object",properties:{label:{type:"string"},ref:{type:"string"}}}} }, required:["title"] },
+    async execute({ userId, input }) { const b = schemas.build_document.parse(input); const out = await buildDocument(userId, b); return { ...out, cards: [{ type: "ui", card: { kind: "file", fileId: out.file.id, name: out.file.name, title: out.file.name } }] }; } },
 ];
 
 const toolMap = new Map(defs.map((d) => [d.name, d]));

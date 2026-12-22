@@ -12,15 +12,14 @@ const CopilotLayer = COPILOT_OFF ? null : lazy(() => import("./CopilotLayer"));
 const runtimeUrl = (import.meta.env.VITE_COPILOT_RUNTIME_URL as string | undefined) || "/api/copilotkit";
 
 /**
- * The runtime is "available" only when it answers without a server error.
- * 404 = no runtime, 503 = runtime up but OPENAI_API_KEY missing, 5xx = proxy/API down.
- * Previously anything except 404 enabled CopilotKit, which showed a blocking
- * error banner whenever the API key was missing.
+ * The runtime is "available" only when its info call succeeds for the signed-in user.
+ * 401 = not signed in, 503 = no AI key, 404/5xx = no runtime or API down: all keep CopilotKit off,
+ * so it never shows an error banner.
  */
 async function runtimeAvailable(): Promise<boolean> {
   try {
-    const r = await fetch(runtimeUrl, { method: "GET" });
-    return r.status !== 404 && r.status < 500;
+    const r = await fetch(runtimeUrl, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ method: "info" }) });
+    return r.ok;
   } catch {
     return false;
   }

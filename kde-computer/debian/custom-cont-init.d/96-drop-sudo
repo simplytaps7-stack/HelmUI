@@ -1,0 +1,12 @@
+#!/usr/bin/with-contenv bash
+# Helm: the AI drives this desktop as user abc, so abc gets no admin (sudo) rights unless KDE_ALLOW_SUDO=true.
+if [ "${KDE_ALLOW_SUDO:-false}" = "true" ]; then echo "[helm] sudo kept for abc (KDE_ALLOW_SUDO=true)"; exit 0; fi
+for g in sudo wheel admin; do gpasswd -d abc "$g" >/dev/null 2>&1 || true; done
+for f in /etc/sudoers /etc/sudoers.d/*; do
+  [ -f "$f" ] && sed -i -E '/^[[:space:]]*abc[[:space:]]/d' "$f"
+done
+if command -v sudo >/dev/null 2>&1 && sudo -l -U abc 2>/dev/null | grep -q "may run"; then
+  echo "[helm] WARNING: abc still has sudo rules"
+else
+  echo "[helm] sudo removed for abc"
+fi

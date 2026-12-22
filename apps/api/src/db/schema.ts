@@ -1010,6 +1010,7 @@ export const aiUsage = pgTable("ai_usage", {
   id: varchar("id", { length: 64 }).primaryKey(),
   userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
   threadId: varchar("thread_id", { length: 64 }),
+  runId: varchar("run_id", { length: 64 }),
   purpose: varchar("purpose", { length: 64 }).notNull().default("chat"),
   model: varchar("model", { length: 200 }).notNull().default(""),
   promptTokens: integer("prompt_tokens").notNull().default(0),
@@ -1021,3 +1022,23 @@ export const aiUsage = pgTable("ai_usage", {
   userCreatedIdx: index("ai_usage_user_created_idx").on(table.userId, table.createdAt),
   threadIdx: index("ai_usage_thread_idx").on(table.threadId),
 }));
+
+// Core C1: findings/exceptions shared by every domain (audit exceptions, deal issues, ...).
+export const findings = pgTable("findings", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  domain: varchar("domain", { length: 64 }).notNull().default("general"),
+  subjectType: varchar("subject_type", { length: 64 }).notNull().default(""),
+  subjectId: varchar("subject_id", { length: 64 }).notNull().default(""),
+  severity: varchar("severity", { length: 16 }).notNull().default("medium"),
+  title: varchar("title", { length: 500 }).notNull(),
+  detail: text("detail").notNull().default(""),
+  evidence: jsonb("evidence").$type<Record<string, unknown>[]>().notNull().default([]),
+  status: varchar("status", { length: 32 }).notNull().default("open"),
+  history: jsonb("history").$type<Record<string, unknown>[]>().notNull().default([]),
+  source: varchar("source", { length: 32 }).notNull().default("user"),
+  checkId: varchar("check_id", { length: 64 }),
+  runId: varchar("run_id", { length: 64 }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({ userStatusIdx: index("findings_user_status_idx").on(t.userId, t.status, t.updatedAt) }));

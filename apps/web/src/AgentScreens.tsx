@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDownToLine, ArrowRight, Bell, CalendarDays, CheckCheck, ChevronRight, CircleDollarSign, CreditCard, FileText, Globe2, Grid2x2Plus, Heart, Lightbulb, Mail, Monitor, Plus, RefreshCw, ScrollText, Settings2, Shield, ShieldCheck, SlidersHorizontal, Square, Target, Trash2, UserPlus, Users, X } from 'lucide-react';
 import { useStore } from './store';
+import { getPointerSettings, runPointer, setPointerSettings } from './agentPointer';
 import { api, type TaskDto, type TaskEventDto } from './api';
 import { Btn, Card, CheckRow, Chip, Empty, ErrorNotice, Field, LinkRow, SectionHeading, Sheet } from './ui';
 import { fmtDate, fmtTime, relativeDate, statusLabel } from './utils';
@@ -111,9 +112,26 @@ export function TaskDetail({ taskId }: { taskId: string }) {
   </Sheet>;
 }
 
+/** P1: lets the user see and tune the pointer the AI uses to operate the app. */
+function PointerSettingsCard() {
+  const { navigate, notify } = useStore();
+  const [p, setP] = useState(getPointerSettings());
+  const save = (next: typeof p) => { setP(next); setPointerSettings(next); };
+  return <Card style={{display:'flex',flexDirection:'column',gap:12}}>
+    <SectionHeading title="AI pointer" />
+    <div className="muted">When you ask in chat ("open my files", "click Upload"), Helm moves a pointer and operates the app for you, on every screen and on mobile. It never presses Approve, Deny, Send, Delete or Sign out. Press Esc to stop it.</div>
+    <label className="row" style={{gap:8,alignItems:'center'}}><input type="checkbox" checked={p.enabled} onChange={e=>save({ ...p, enabled: e.target.checked })} /> Show the moving pointer (off: steps still run, without animation)</label>
+    <div className="field"><label>Pointer speed</label><div className="row" style={{gap:8}}>{(['slow','normal','fast'] as const).map(sp => <Btn key={sp} small primary={p.speed===sp} disabled={!p.enabled} onClick={()=>save({ ...p, speed: sp })}>{sp[0].toUpperCase()+sp.slice(1)}</Btn>)}</div></div>
+    <div><Btn small onClick={()=>void runPointer([{ action: 'point', target: 'Try it' }], { navigate, notify })}>Try it</Btn></div>
+  </Card>;
+}
+
 export function NotificationsSheet() {
   const { agent, close, markNotificationRead, open } = useStore();
+  const [alerts, setAlerts] = useState<any[]>([]);
+  useEffect(() => { api.get<{ items: any[] }>('/v1/alerts').then(r => setAlerts(r.items || [])).catch(() => setAlerts([])); }, []);
   return <Sheet title="Notifications" subtitle="Results and decisions that need your attention." onClose={close}>
+    {alerts.length > 0 && <div className="stack" style={{ marginBottom: 12 }}><div className="small muted">Live alerts</div>{alerts.map(a => <Card key={a.id} style={{ display:'flex', flexDirection:'column', gap:4, borderLeft: `3px solid ${a.kind === 'failed' ? 'var(--danger, #c0392b)' : a.kind === 'approval' ? 'var(--accent)' : a.kind === 'limit' ? '#c98a1a' : 'var(--line, #ddd)'}` }}><div style={{ fontWeight:600 }}>{a.title}</div>{a.detail && <div className="small muted">{a.detail}</div>}<div className="small muted">{relativeDate(a.at)}</div></Card>)}</div>}
     <div className="stack">{agent.notifications.map(n => <Card key={n.id} style={{background:n.read?'var(--surface)':'var(--accent-soft)', display:'flex', flexDirection:'column', gap:8}}><div className="between"><div style={{fontWeight:600,fontSize:13}}>{n.title}</div>{!n.read && <Chip>New</Chip>}</div><div className="muted">{n.body}</div><div className="small">{fmtDate(n.createdAt)} - {fmtTime(n.createdAt)}</div><Btn small onClick={()=>{ markNotificationRead(n.id); if(n.taskId) open({type:'task',taskId:n.taskId}); }}>{n.taskId ? 'View task' : n.read ? 'Read' : 'Mark read'}</Btn></Card>)}
     {!agent.notifications.length && <Empty icon={Bell} title="You're all caught up" detail="Results, meaningful changes and requests for your input will appear here." />}</div>
   </Sheet>;
@@ -582,6 +600,7 @@ export function AppsScreen() {
           <span className="small">Saved locally in this browser. Server-side settings backend not implemented.</span>
         </div>
       </Card>}
+      {settingsTab === 'general' && <PointerSettingsCard />}
 
       {settingsTab === 'members' && <Card style={{display:'flex',flexDirection:'column',gap:14}}>
         <SectionHeading title="Members" />
