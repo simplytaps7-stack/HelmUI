@@ -5,11 +5,11 @@
 ## 1. Product/UI snapshot (current)
 - **App shell:** `AppShell` (`App.tsx`) with sidebar (desktop) / topbar + bottom nav + menu sheet (mobile/tablet), theme picker, side chats, notification bell, compute-mode controls (Computer/Browser).
 - **Main nav (6):** Chat, Activity, Workflow, OneSphere, Apps / Connectors, Computer.
-- **Route/section IDs (28):** `chat, activity, workflow, onesphere, ideas, goals, library, tasks, memory, re-overview, re-leads, re-properties, re-deals, re-marketing, re-workflows, re-calendar, re-team, re-documents, re-reports, computer, apps, mail, calendar, files, connections, today` (`types.ts`). Aliases: `today -> chat`, `connections -> apps`, `library/files` share Library screen.
+- **Route/section IDs (29):** `chat, activity, workflow, onesphere, ideas, goals, library, tasks, memory, biz-overview, biz-areas, biz-workflows, biz-operations, biz-clients, biz-sales, biz-finance, biz-documents, biz-team, biz-meetings, biz-reports, computer, apps, mail, calendar, files, connections, today` (`types.ts`). Aliases: `today -> chat`, `connections -> apps`, `library/files` share Library screen.
 - **Screen/view inventory (current):**
   - Primary screens (7): Chat, Activity, Workflow (Playbooks), OneSphere container, Apps/Settings, Computer, Sign-in.
   - OneSphere personal tabs (5): Ideas, Goals, Tasks, Library, Identity.
-  - OneSphere Real Estate tabs (10): Overview, Leads & Clients, Properties, Deals & Sales, Marketing, Workflows, Calendar & Visits, Team & Partners, Documents, Reports & Finance (placeholder panels, “In progress”).
+  - Small Business screens (11): Overview, Business areas, AI workflows, Operations, Clients, Sales, Finance, Documents, Team, Meetings, Reports (`BusinessScreens.tsx`).
   - Standalone/legacy screens (3): Mail, Calendar, Files/Library (also reachable via Apps/Computer/Today); Today dashboard exists but is legacy/redirected.
   - Detail/overlay surfaces (11): Task detail, Notifications, Computer sheet, Review/approval, Mail, Email compose, Event, File, Browser session (Playwright/Desktop variants), Delegate task. + floating desktop sheet behavior.
 - **Card inventory (current):** ~26 reusable card/panel types.
@@ -25,7 +25,7 @@
 | Chat (default) | Central agent interaction | message log, markdown assistant, inline cards, attachments picker, composer, slash commands (`/help/status/whoami/name/avatar/new/clear/reset/stop`), starters, stop/send | empty, busy/thinking, attachment picking/uploading, command, AI demo/connecting/connected |
 | Activity | Work + approvals timeline | filters (All/Needs review/Tasks), delegate CTA, task list, action review list, workspace timeline | empty, pending review, running/waiting/failed/succeeded |
 | Workflow | Playbooks/workflow builder+run view | Playbooks screen (React Flow graph, versions, runs/recordings; read-only execution evidence per product rules) | loading, empty, selected run/node, error |
-| OneSphere | Personal + Real Estate workspace | mode switch (Personal / Professional · Real Estate), tab chips, active sub-screen | tab selected, in-progress RE panels |
+| OneSphere | Personal + Small Business workspace | mode switch (Personal / Professional · Small Business), tab chips, active sub-screen | tab selected |
 | Ideas | Evidence-grounded suggestions | refresh/find ideas, idea cards, Start/Dismiss, evidence links | empty, refreshing, new/dismissed/accepted |
 | Goals | Goals + monitors | goal cards/milestones, goal create sheet, monitor cards/create/check/pause/resume/stop | empty, active/paused/completed |
 | Tasks | Task + related assets | task list, selected task detail summary, related artifacts/files/actions/notifications, open/delete/delegate | empty, selected, busy delete |
@@ -125,7 +125,6 @@ Common vars: `--bg --surface --surface-2 --surface-3 --overlay --text --muted --
 
 ## 8. Gaps / redesign notes (keep in mind)
 - `Today` is legacy/redirected; decide whether to revive dashboard.
-- Real Estate OneSphere tabs are mostly placeholders (“In progress”).
 - Some areas intentionally runtime-dependent/placeholders (live previews, terminal behavior, provider/session availability).
 - Mixed global CSS + inline styles; normalize into tokenized component variants during redesign.
 - Keep approval-before-side-effect, task lifecycle visibility, chat centrality, and responsive/accessibility baselines.

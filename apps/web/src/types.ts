@@ -1,4 +1,4 @@
-﻿export type Section = 'chat' | 'activity' | 'workflow' | 'onesphere' | 'ideas' | 'goals' | 'library' | 'tasks' | 'memory' | 're-overview' | 're-leads' | 're-properties' | 're-deals' | 're-marketing' | 're-workflows' | 're-calendar' | 're-team' | 're-documents' | 're-reports' | 'computer' | 'apps' | 'mail' | 'calendar' | 'files' | 'connections' | 'today';
+﻿export type Section = 'chat' | 'activity' | 'workflow' | 'onesphere' | 'ideas' | 'goals' | 'library' | 'tasks' | 'memory' | 'biz-overview' | 'biz-areas' | 'biz-workflows' | 'biz-operations' | 'biz-clients' | 'biz-sales' | 'biz-finance' | 'biz-documents' | 'biz-team' | 'biz-meetings' | 'biz-reports' | 'computer' | 'apps' | 'mail' | 'calendar' | 'files' | 'connections' | 'today';
 export type WorkspaceMode = 'sample' | 'live';
 export interface Mail {
   id: string; threadId: string; from: string; sender: string; to: string[]; subject: string; body: string; snippet?: string; date: string; unread: boolean; label: string; attachments: string[];

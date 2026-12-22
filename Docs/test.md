@@ -848,3 +848,12 @@ ode payload_api/docproc/test_workflow2_classification.mjs PASS. python payload_a
 - Prototype alignment: page kicker restyled to match `Docs/real estate/helmui_design_prototype.html`; violet button rule scoped to the follow-up card only (was turning every primary button violet).
 - Evidence: test_re_leads 15/15, governance 10/10, workflows_h2 18/18, step11 12/12; API + web typecheck and build exit 0; Playwright: 3 leads added via UI, stage changed, Overview shows them, 0 page errors.
 - Physical UI sign-off: pending user.
+
+## Domain 2 (Small Business) - Workspace UI and landing page (2026-12-22)
+- Web/API typecheck PASS; web/API build PASS; `payload_api/small_business/test_small_business_ui.mjs` PASS (22/22, no page errors). Run: `NODE_PATH=$(npm root -g) node payload_api/small_business/test_small_business_ui.mjs`.
+- Backend regressions PASS: re_leads, step4-8, step10-14, governance, hachi_h1, harness2, workflows_h2.
+- Backend not passing here (backend unchanged by this work): step3 (one check needs Docker), ewf1 (`track_website` needs outside network), step2 (expects a 501 stub for `/v1/tasks/:id` that is now implemented).
+- Assistant panel checked with a local mock model: streamed reply, goal creation, email held for approval.
+- Fixed: `App.tsx` was UTF-16 and Vite could not load it; chat attach picker used missing imports; garbled characters in Playbooks and Agent screens.
+- Not tested: real AI provider, real Google sign-in, Gmail/Calendar, live desktop and browser containers, Unsplash photos.
+- Physical UI sign-off: pending user.

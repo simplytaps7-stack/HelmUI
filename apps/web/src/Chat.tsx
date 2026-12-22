@@ -1,8 +1,8 @@
 // @ts-nocheck
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, Check, FileText, Plus, ShieldCheck, Sparkles, Square, X } from 'lucide-react';
+import { ArrowUp, ArrowUpRight, Check, FileText, Paperclip, ShieldCheck, Sparkles, Square, SquarePen, X } from 'lucide-react';
 import { useStore } from './store';
-import { Btn, Card, CheckRow, Chip } from './ui';
+import { Btn, Card, CheckRow, Chip, ErrorNotice } from './ui';
 import { AssistantMarkdown } from './markdown';
 import { statusLabel } from './utils';
 import { UiCardView } from './GenerativeCards';
@@ -206,7 +206,8 @@ function CardView({ card, messageId }: { card: ChatCard; messageId: string }) {
   if (card.type === 'ui') return <UiCardView card={card.card as UiCard} messageId={messageId} />;
   return null;
 }
-export default function ChatScreen() {
+// `panel` is the slide-over version: same conversation and tools, without the page heading and side column.
+export default function ChatScreen({ panel, onClose, onNew }: { panel?: boolean; onClose?: () => void; onNew?: () => void }) {
   const { threads, threadId, sendMessage, addLocalChat, clearThreadMessages, newThread, workspace, agent, shellReady, shellError, authRequired, navigate, aiMode, aiLabel, aiBusy, stopReply, computeMode, setComputeMode, saveIdentity, uploadChatFile } = useStore() as any;
   const thread = threads.find((t) => t.id === threadId) || threads[0];
   const [draft, setDraft] = useState('');
@@ -357,9 +358,9 @@ export default function ChatScreen() {
   function submit() { const text = draft.trim(); if (!text || busy || aiBusy || uploading) return; send(text); }
 
   const starters: { label: string; run: () => void }[] = [
-    { label: 'Summarize my property leads', run: () => send('Summarize my property leads and what needs attention today.') },
-    { label: 'Prepare a follow-up plan for today', run: () => send('Prepare a follow-up plan for today for my real-estate leads.') },
-    { label: 'Compare recent listings in Whitefield', run: () => send('Compare recent listings in Whitefield and highlight the best options.') },
+    { label: 'Prepare a new client onboarding pack', run: () => send('Help me onboard a new client and prepare the onboarding pack.') },
+    { label: 'Review invoices and payment follow-ups', run: () => send('Help me review outstanding invoices and prepare payment follow-ups.') },
+    { label: 'Research a supplier or business topic', run: () => send('Research a supplier for my business.') },
     { label: 'Review pending approvals', run: () => send('Show pending approvals and what needs my review.') },
   ];
 
@@ -378,21 +379,25 @@ export default function ChatScreen() {
   const showSlash = slashQuery !== null && !draft.slice(1).includes(' ') && !aiBusy && !busy;
   const slashMatches = showSlash ? slashCommands.filter((c) => c.cmd.slice(1).startsWith(slashQuery || '')) : [];
 
-  const showIntro = visible.length <= 2 && !draft;
+  useEffect(() => { if (panel) inputRef.current?.focus(); }, [panel]);
   return (
-    <div className="chat re-chat-page">
-      <div className="re-chat-pagehead">
-        <div className="kicker">Your personal teammate</div>
+    <div className={`chat re-chat-page ${panel ? 'in-panel' : ''}`}>
+      {!panel && <div className="re-chat-pagehead">
+        <div className="biz-eyebrow">Your AI assistant</div>
         <h1 className="re-chat-h1">What can I help move forward?</h1>
-        <div className="re-chat-sub">Ask Helm to plan, research or take action. You stay in control of approvals.</div>
-      </div>
+        <p className="re-chat-sub">Ask Helm to plan, research or take action. You stay in control of approvals.</p>
+      </div>}
       <div className="re-chat-shell">
         <div className="re-card re-chat-main">
-          <div className="re-chat-top">
-            <div><div className="re-chat-top-title">Helm assistant</div><div className="small">Ready to help · Professional workspace</div></div>
-            <span className="pill green">Connected</span>
-          </div>
+          <header className="re-chat-top">
+            <span className="re-chat-brand"><Sparkles size={19} /></span>
+            <div className="grow"><div className="re-chat-top-title">{agent.identity?.name || 'Helm'} AI Assistant</div><div className="small"><span className="dot" /> {realAi ? 'Ready to help' : 'Basic mode'} · Small Business workspace</div></div>
+            {onNew && <button className="proto-iconbutton" aria-label="New conversation" title="New conversation" onClick={onNew}><SquarePen size={14} /></button>}
+            {onClose && <button className="proto-iconbutton" aria-label="Close assistant" title="Close assistant" onClick={onClose}><X size={15} /></button>}
+          </header>
+          <div className="re-chat-context"><ShieldCheck size={15} /><span>Human approval is required before external actions.</span><b>Protected</b></div>
           <div className="chat-log re-chat-log" aria-live="polite">
+            {!visible.length && !thinking && <div className="msg-group assistant"><div className="msg assistant"><p style={{ margin: 0 }}>Hi! I can help organize your business, prepare documents, research information and work across your connected apps.</p><p style={{ margin: '8px 0 0' }}><strong>What would you like to work on today?</strong></p></div></div>}
             {visible.map((m) => (
               <div key={m.id} className={`msg-group ${m.role}`}>
                 {(m.text || m.role === 'user') && <div className={`msg ${m.role}`}>{m.role === 'assistant' ? <AssistantMarkdown text={m.text} /> : m.text}</div>}
@@ -417,6 +422,7 @@ export default function ChatScreen() {
               <div style={{ maxHeight: 230, overflow: 'auto' }}>{workspace.files.length ? workspace.files.map((f: any) => <CheckRow key={f.id} label={f.name} checked={attachments.includes(f.id)} onChange={() => setAttachments((a) => a.includes(f.id) ? a.filter((x) => x !== f.id) : [...a, f.id])} />) : <div className="muted">No files yet. Upload a file to attach it to this chat.</div>}</div>
             </Card>}
             {uploadError && !picking && <ErrorNotice error={uploadError} />}
+            {panel && !picking && <div className="re-chat-quick">{starters.map((s) => <button key={s.label} disabled={aiBusy || busy} onClick={s.run}>{s.label}</button>)}</div>}
             <div className={`composer ${focused ? 'focus' : ''}`} style={{ position: 'relative' }}>
               {showSlash && slashMatches.length > 0 && <div style={{ position: 'absolute', left: 10, right: 10, bottom: 'calc(100% + 8px)', background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 14, boxShadow: '0 8px 28px rgba(0,0,0,.08)', padding: 6, zIndex: 30, maxHeight: 260, overflowY: 'auto' }}>
                 <div className="small" style={{ padding: '6px 8px', fontWeight: 600 }}>Commands</div>
@@ -427,22 +433,22 @@ export default function ChatScreen() {
               </div>}
               {attachments.length > 0 && <div className="row wrap" style={{ gap: 6, padding: 8 }}>{workspace.files.filter((f) => attachments.includes(f.id)).map((f) => <button key={f.id} className="chip accent" style={{ border: 0, padding: '7px 11px', fontSize: 12 }} onClick={() => setAttachments((ids) => ids.filter((id) => id !== f.id))}><FileText size={13} /><span className="truncate" style={{ maxWidth: 180 }}>{f.name}</span><X size={12} /></button>)}</div>}
               <div className="composer-row re-chat-composer-row">
-                <button className="icon-btn" aria-label="Attach a document" title="Attach a document" onClick={() => setPicking(!picking)} style={{ background: picking ? 'var(--accent-soft)' : undefined }} disabled={uploading}><Plus size={22} /></button>
-                <textarea ref={inputRef} rows={1} aria-label="Message Helm" value={draft} onChange={(e) => setDraft(e.target.value)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} placeholder="Message Helm…"
+                <button className="icon-btn" aria-label="Attach a document" title="Attach a document" onClick={() => setPicking(!picking)} style={{ background: picking ? 'var(--accent-soft)' : undefined }} disabled={uploading}><Paperclip size={17} /></button>
+                <textarea ref={inputRef} rows={1} aria-label="Message Helm" value={draft} onChange={(e) => setDraft(e.target.value)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} placeholder="Message your assistant…"
                   onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }} />
-                <button className={`send-btn ${draft.trim() || aiBusy ? 'ready' : ''}`} aria-label={aiBusy ? 'Stop reply' : (uploading ? 'Uploading file' : 'Send message')} title={aiBusy ? 'Stop reply' : (uploading ? 'Wait for upload' : 'Send (Enter)')} disabled={(!draft.trim() && !aiBusy) || uploading} onClick={() => (aiBusy ? stopReply() : submit())}>{aiBusy ? <Square size={16} fill="currentColor" strokeWidth={0} /> : <span style={{fontSize:18,lineHeight:1}}>↑</span>}</button>
+                <button className={`send-btn ${draft.trim() || aiBusy ? 'ready' : ''}`} aria-label={aiBusy ? 'Stop reply' : (uploading ? 'Uploading file' : 'Send message')} title={aiBusy ? 'Stop reply' : (uploading ? 'Wait for upload' : 'Send (Enter)')} disabled={(!draft.trim() && !aiBusy) || uploading} onClick={() => (aiBusy ? stopReply() : submit())}>{aiBusy ? <Square size={16} fill="currentColor" strokeWidth={0} /> : <ArrowUp size={17} />}</button>
               </div>
             </div>
-            <div className="ai-line re-chat-ai-line"><span>Helm can prepare actions; external side effects require your review.</span></div>
+            <div className="ai-line re-chat-ai-line"><span>AI can make mistakes. External actions always wait for your review.</span></div>
           </div>
         </div>
-        <aside className="re-card re-chat-side">
+        {!panel && <aside className="re-card re-chat-side">
           <h4>Suggested starting points</h4>
-          {starters.map(s => <button key={s.label} className="re-chat-suggestion" onClick={s.run}>{s.label}</button>)}
+          {starters.map(s => <button key={s.label} className="re-chat-suggestion" disabled={aiBusy || busy} onClick={s.run}>{s.label}<ArrowUpRight size={13} /></button>)}
           <hr className="re-chat-hr" />
           <h4>Execution principles</h4>
           <p className="small" style={{color:'var(--muted)',lineHeight:1.7,margin:0}}>Tasks show their status, evidence and result. Actions that affect external services pass through an approval step.</p>
-        </aside>
+        </aside>}
       </div>
     </div>
   );

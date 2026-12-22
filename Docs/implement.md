@@ -588,3 +588,7 @@ ode payload_api/docproc/test_workflow4_search.mjs PASS (8/8: auth 401, upload+pr
 ## Domain 6 (Real Estate) — UI design prototype adoption (2026-12-15, in progress)
 - User asked to replace current design with `Docs/real estate/helmui_design_prototype.html` for Real Estate workspace.
 - Gate: steps/test entries added. Implementing visual/structure replacement in web app (no backend/schema/API changes). Not signed off.
+
+## Domain 2 (Small Business) - Workspace UI and landing page (2026-12-22)
+- Real Estate screens replaced by the Small Business workspace and landing page; existing assistant, harness, computer/browser and playbook features kept. No backend/schema/API change.
+- Evidence: `Docs/test.md` (same heading). Status: implemented, automated checks pass. Not signed off (pending user).

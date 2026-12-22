@@ -123,7 +123,7 @@ export function Provider({ children }: { children: ReactNode }) {
   const [threads, setThreads] = useState<Thread[]>(() => initialThreads);
   const [theme, setThemeState] = useState<string>('paper');
   const [autoWorkflowRecording, setAutoWorkflowRecordingState] = useState<boolean>(false);
-  const [section, setSection] = useState<Section>('chat');
+  const [section, setSection] = useState<Section>('biz-overview');
   const [detail, setDetail] = useState<Detail | undefined>();
   const [threadId, setThreadId] = useState('main');
   const [toast, setToast] = useState('');

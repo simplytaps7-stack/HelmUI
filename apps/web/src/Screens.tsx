@@ -292,7 +292,7 @@ export function FilesScreen() {
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
         <input value={newFolder} onChange={(e) => setNewFolder(e.target.value)} placeholder="New folder name" style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid var(--line)', background: 'var(--bg)', minWidth: 180 }} />
         <Btn icon={Folder} onClick={createFolder}>Add folder</Btn>
-        <Btn primary icon={Plus} disabled={busy || uploading} onClick={() => void pick()}>{busy || uploading ? 'Uploadingâ€¦' : 'Upload file'}</Btn>
+        <Btn primary icon={Plus} disabled={busy || uploading} onClick={() => void pick()}>{busy || uploading ? 'Uploading…' : 'Upload file'}</Btn>
       </div>
     </div>
     <div className="small muted">Supported for digital text extraction: digital PDF, TXT, MD, JSON. Scanned/mixed PDFs and images can be uploaded but processing is marked Unsupported until OCR/mixed extraction is enabled.</div>

@@ -1204,3 +1204,9 @@ eplication checkpoint has wrong magic 2001363197 instead of 307747550; no 5432 l
 - Backend: additive `re_leads` schema+migration; CRUD/list/detail/update/delete(archive) with search/filter/pagination/status/follow-up/notes; Zod validation; owner/tenant scoped by `user_id`.
 - Web: wire existing Leads screen + RE overview lead stats to real API/store; create/edit/status/notes/follow-up/archive UI; loading/empty/error states; remove static lead fallbacks from operational Leads surfaces.
 - DoD: required APIs work; persisted in DB; Leads UI uses real backend; RE overview lead stats backend-backed; owner isolation verified; API/web typechecks pass; relevant tests pass; production build passes; evidence in Docs/test.md/implement.md.
+
+## Domain 2 (Small Business) - Workspace UI and landing page (2026-12-22, user requested)
+- Scope: replace the Real Estate web UI with the two designs in `Docs/small_business/` (landing/login and workspace). Web only.
+- Keep: assistant chat, harness, Hachi, computer/browser, playbooks, approvals, connectors, library, memory. No backend, schema or API change.
+- Clients and Sales use the existing `/v1/re/leads` data; stored stages are unchanged, only labels differ.
+- DoD: all sections reachable on desktop and mobile; 12 workflows can run with the assistant or save as playbooks with an approval step; typechecks, builds and UI smoke pass; evidence in `Docs/test.md`.
