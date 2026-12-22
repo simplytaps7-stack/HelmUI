@@ -407,84 +407,92 @@ export default function ChatScreen({ embedded = false }: { embedded?: boolean })
 
   const showIntro = visible.length <= 2 && !draft;
   return (
-    <div className="chat re-chat-page">
-      <div className="re-chat-pagehead">
-        <div className="kicker">Your personal teammate</div>
-        <h1 className="re-chat-h1">What can I help move forward?</h1>
-        <div className="re-chat-sub">Ask Helm to plan, research or take action. You stay in control of approvals.</div>
-      </div>
-      <div className="re-chat-shell">
-        <div className="re-card re-chat-main">
-          <div className="re-chat-top">
-            <div><div className="re-chat-top-title">Helm assistant</div><div className="small">Ready to help Â· Professional workspace</div></div>
-            <span className="pill green">Connected</span>
-          </div>
-          <div className="chat-session-bar" style={{ padding: '10px 18px', borderBottom: '1px solid var(--line)', display: 'flex', gap: 10, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
-            <div className="row" style={{ gap: 6, flexWrap: 'wrap', minWidth: 0, flex: 1 }}>
-              {sessionTabs.map((t: any) => {
-                const active = t.id === threadId;
-                const label = t.name || (t.main ? 'Main chat' : 'Session');
-                return <button key={t.id} type="button" onClick={() => setThreadId(t.id)} title={label} style={{ maxWidth: 170, padding: '6px 10px', borderRadius: 999, border: `1px solid ${active ? 'var(--accent)' : 'var(--line)'}`, background: active ? 'var(--accent-soft)' : 'var(--surface)', color: active ? 'var(--accent)' : 'var(--muted)', fontSize: 11, fontWeight: active ? 700 : 500, cursor: 'pointer', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</button>;
-              })}
-              <button type="button" className="icon-btn" aria-label="New session" title="New session" onClick={() => { void onNewSession(); }} style={{ width: 30, height: 30, borderRadius: 999, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--text)', fontSize: 16, lineHeight: 1 }}>+</button>
-            </div>
-            <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-              <span className="small" style={{ marginRight: 2 }}>Mode</span>
-              <Btn small primary={computeMode !== 'desktop'} onClick={() => { setComputeMode('browser'); void startSession('browser'); }}>Browser</Btn>
-              <Btn small primary={computeMode === 'desktop'} onClick={() => { setComputeMode('desktop'); void startSession('desktop'); }}>Computer</Btn>
+    <div className="chat re-chat-page re-chat-redesign">
+      <div className="re-chat-window">
+        <div className="re-chat-head">
+          <div className="re-chat-head-left">
+            <div className="re-chat-brandmark">{"\u2726"}</div>
+            <div>
+              <div className="re-chat-top-title">Helm AI Assistant</div>
+              <div className="re-chat-head-sub">{busy || aiBusy ? 'Working on it...' : 'Ready to help'} · approvals stay with you</div>
             </div>
           </div>
-          <div className="chat-log re-chat-log" aria-live="polite">
-            {visible.map((m) => (
-              <div key={m.id} className={`msg-group ${m.role}`}>
-                {(m.text || m.role === 'user') && <div className={`msg ${m.role}`}>{m.role === 'assistant' ? <AssistantMarkdown text={m.text} /> : m.text}</div>}
-                {m.cards?.map((c, i) => <div key={i} className="msg-card"><CardView card={c} messageId={m.id} /></div>)}
-              </div>
-            ))}
-            {thinking && <div className="msg-group assistant"><div className="msg assistant typing" aria-label="Helm is typing"><span /><span /><span /></div></div>}
-            <div ref={endRef} />
-          </div>
-          <div className="chat-dock re-chat-dock">
-            {picking && <Card style={{ marginBottom: 10, padding: 15 }}>
-              <div className="between" style={{ gap: 10, marginBottom: 8, alignItems: 'center' }}>
-                <div className="strong">Add a document</div>
-                <div className="row" style={{ gap: 8 }}>
-                  <input ref={fileInputRef} type="file" style={{ display: 'none' }} onChange={(e) => { void onPickLocalFile(e); }} />
-                  <Btn small icon={Paperclip} onClick={() => fileInputRef.current?.click()} disabled={uploading || aiBusy || busy}>{uploading ? 'Uploading...' : 'Upload file'}</Btn>
-                  <Btn small onClick={() => setPicking(false)}>Done</Btn>
-                </div>
-              </div>
-              {uploadError && <ErrorNotice error={uploadError} />}
-              <div className="small" style={{ marginBottom: 8, color: 'var(--muted)' }}>Select an existing file or upload a new one. Files upload with real bytes before sending.</div>
-              <div style={{ maxHeight: 230, overflow: 'auto' }}>{workspace.files.length ? workspace.files.map((f: any) => <CheckRow key={f.id} label={f.name} checked={attachments.includes(f.id)} onChange={() => setAttachments((a) => a.includes(f.id) ? a.filter((x) => x !== f.id) : [...a, f.id])} />) : <div className="muted">No files yet. Upload a file to attach it to this chat.</div>}</div>
-            </Card>}
-            {uploadError && !picking && <ErrorNotice error={uploadError} />}
-            <div className={`composer ${focused ? 'focus' : ''}`} style={{ position: 'relative' }}>
-              {showSlash && slashMatches.length > 0 && <div style={{ position: 'absolute', left: 10, right: 10, bottom: 'calc(100% + 8px)', background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 14, boxShadow: '0 8px 28px rgba(0,0,0,.08)', padding: 6, zIndex: 30, maxHeight: 260, overflowY: 'auto' }}>
-                <div className="small" style={{ padding: '6px 8px', fontWeight: 600 }}>Commands</div>
-                {slashMatches.map((c) => <button key={c.cmd} type="button" onMouseDown={(e) => { e.preventDefault(); setDraft(c.template || c.cmd); requestAnimationFrame(() => inputRef.current?.focus()); }} style={{ width: '100%', display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', padding: '9px 10px', border: 0, borderRadius: 10, background: 'transparent', color: 'inherit', cursor: 'pointer', textAlign: 'left' }}>
-                  <span style={{ fontWeight: 600, fontSize: 13 }}>{c.cmd}</span>
-                  <span className="small" style={{ color: 'var(--muted)' }}>{c.hint}</span>
-                </button>)}
-              </div>}
-              {attachments.length > 0 && <div className="row wrap" style={{ gap: 6, padding: 8 }}>{workspace.files.filter((f) => attachments.includes(f.id)).map((f) => <button key={f.id} className="chip accent" style={{ border: 0, padding: '7px 11px', fontSize: 12 }} onClick={() => setAttachments((ids) => ids.filter((id) => id !== f.id))}><FileText size={13} /><span className="truncate" style={{ maxWidth: 180 }}>{f.name}</span><X size={12} /></button>)}</div>}
-              <div className="composer-row re-chat-composer-row">
-                <button className="icon-btn" aria-label="Attach a document" title="Attach a document" onClick={() => setPicking(!picking)} style={{ background: picking ? 'var(--accent-soft)' : undefined }} disabled={uploading}><Plus size={22} /></button>
-                <textarea ref={inputRef} rows={1} aria-label="Message Helm" value={draft} onChange={(e) => setDraft(e.target.value)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} placeholder="Message Helm…"
-                  onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }} />
-                <button className={`send-btn ${draft.trim() || aiBusy ? 'ready' : ''}`} aria-label={aiBusy ? 'Stop reply' : (uploading ? 'Uploading file' : 'Send message')} title={aiBusy ? 'Stop reply' : (uploading ? 'Wait for upload' : 'Send (Enter)')} disabled={(!draft.trim() && !aiBusy) || uploading} onClick={() => (aiBusy ? stopReply() : submit())}>{aiBusy ? <Square size={16} fill="currentColor" strokeWidth={0} /> : <span style={{fontSize:18,lineHeight:1}}>↑</span>}</button>
-              </div>
-            </div>
-            <div className="ai-line re-chat-ai-line"><span>Helm can prepare actions; external side effects require your review.</span></div>
+          <div className="re-chat-head-right">
+            <span className="re-chat-pill-live">Connected</span>
           </div>
         </div>
-        <aside className="re-card re-chat-side">
-          <h4>Suggested starting points</h4>
-          {starters.map(s => <button key={s.label} className="re-chat-suggestion" onClick={s.run}>{s.label}</button>)}
-          <hr className="re-chat-hr" />
-          <h4>Execution principles</h4>
-          <p className="small" style={{color:'var(--muted)',lineHeight:1.7,margin:0}}>Tasks show their status, evidence and result. Actions that affect external services pass through an approval step.</p>
-        </aside>
+
+        <div className="re-chat-toolbar">
+          <div className="re-chat-sessions">
+            {sessionTabs.map((t: any) => {
+              const active = t.id === threadId;
+              const label = t.name || (t.main ? 'Main chat' : 'Session');
+              return <button key={t.id} type="button" className={`re-chat-session ${active ? 'active' : ''}`} onClick={() => setThreadId(t.id)} title={label}>{label}</button>;
+            })}
+            <button type="button" className="re-chat-session add" aria-label="New session" title="New session" onClick={() => { void onNewSession(); }}>+</button>
+          </div>
+          <div className="re-chat-modes">
+            <span className="small">Mode</span>
+            <button type="button" className={`re-chat-mode ${computeMode !== 'desktop' ? 'active' : ''}`} onClick={() => { setComputeMode('browser'); void startSession('browser'); }}>Browser</button>
+            <button type="button" className={`re-chat-mode ${computeMode === 'desktop' ? 'active' : ''}`} onClick={() => { setComputeMode('desktop'); void startSession('desktop'); }}>Computer</button>
+          </div>
+        </div>
+
+        <div className="chat-log re-chat-log" aria-live="polite">
+          {showIntro && (
+            <div className="re-chat-empty">
+              <div className="re-chat-empty-mark">{"\u2726"}</div>
+              <div className="re-chat-empty-title">What can I help you with?</div>
+              <div className="re-chat-empty-sub">Plan, research, draft, or take action. External side effects always ask for your approval.</div>
+              <div className="re-chat-starters">
+                {starters.map(s => <button key={s.label} className="re-chat-starter" onClick={s.run}>{s.label}</button>)}
+              </div>
+            </div>
+          )}
+          {visible.map((m) => (
+            <div key={m.id} className={`msg-group ${m.role}`}>
+              {m.role === 'assistant' && (m.text || m.cards?.length) && <div className="re-chat-msg-meta"><span className="re-chat-msg-dot" />Helm</div>}
+              {(m.text || m.role === 'user') && <div className={`msg ${m.role}`}>{m.role === 'assistant' ? <AssistantMarkdown text={m.text} /> : m.text}</div>}
+              {m.cards?.map((c, i) => <div key={i} className="msg-card"><CardView card={c} messageId={m.id} /></div>)}
+            </div>
+          ))}
+          {thinking && <div className="msg-group assistant"><div className="re-chat-msg-meta"><span className="re-chat-msg-dot" />Helm</div><div className="msg assistant typing" aria-label="Helm is typing"><span /><span /><span /></div></div>}
+          <div ref={endRef} />
+        </div>
+
+        <div className="chat-dock re-chat-dock">
+          {picking && <Card style={{ marginBottom: 10, padding: 15 }}>
+            <div className="between" style={{ gap: 10, marginBottom: 8, alignItems: 'center' }}>
+              <div className="strong">Add a document</div>
+              <div className="row" style={{ gap: 8 }}>
+                <input ref={fileInputRef} type="file" style={{ display: 'none' }} onChange={(e) => { void onPickLocalFile(e); }} />
+                <Btn small icon={Paperclip} onClick={() => fileInputRef.current?.click()} disabled={uploading || aiBusy || busy}>{uploading ? 'Uploading...' : 'Upload file'}</Btn>
+                <Btn small onClick={() => setPicking(false)}>Done</Btn>
+              </div>
+            </div>
+            {uploadError && <ErrorNotice error={uploadError} />}
+            <div className="small" style={{ marginBottom: 8, color: 'var(--muted)' }}>Select an existing file or upload a new one.</div>
+            <div style={{ maxHeight: 230, overflow: 'auto' }}>{workspace.files.length ? workspace.files.map((f: any) => <CheckRow key={f.id} label={f.name} checked={attachments.includes(f.id)} onChange={() => setAttachments((a) => a.includes(f.id) ? a.filter((x) => x !== f.id) : [...a, f.id])} />) : <div className="muted">No files yet. Upload a file to attach it to this chat.</div>}</div>
+          </Card>}
+          {uploadError && !picking && <ErrorNotice error={uploadError} />}
+          <div className={`composer re-chat-composer ${focused ? 'focus' : ''}`} style={{ position: 'relative' }}>
+            {showSlash && slashMatches.length > 0 && <div className="re-chat-slash">
+              <div className="small" style={{ padding: '6px 8px', fontWeight: 600 }}>Commands</div>
+              {slashMatches.map((c) => <button key={c.cmd} type="button" onMouseDown={(e) => { e.preventDefault(); setDraft(c.template || c.cmd); requestAnimationFrame(() => inputRef.current?.focus()); }} className="re-chat-slash-item">
+                <span style={{ fontWeight: 600, fontSize: 13 }}>{c.cmd}</span>
+                <span className="small" style={{ color: 'var(--muted)' }}>{c.hint}</span>
+              </button>)}
+            </div>}
+            {attachments.length > 0 && <div className="row wrap" style={{ gap: 6, padding: '8px 8px 0' }}>{workspace.files.filter((f) => attachments.includes(f.id)).map((f) => <button key={f.id} className="chip accent" style={{ border: 0, padding: '7px 11px', fontSize: 12 }} onClick={() => setAttachments((ids) => ids.filter((id) => id !== f.id))}><FileText size={13} /><span className="truncate" style={{ maxWidth: 180 }}>{f.name}</span><X size={12} /></button>)}</div>}
+            <div className="composer-row re-chat-composer-row">
+              <button className="icon-btn" aria-label="Attach a document" title="Attach a document" onClick={() => setPicking(!picking)} style={{ background: picking ? 'var(--accent-soft)' : undefined }} disabled={uploading}><Plus size={22} /></button>
+              <textarea ref={inputRef} rows={1} aria-label="Message Helm" value={draft} onChange={(e) => setDraft(e.target.value)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} placeholder="Ask Helm anything..."
+                onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }} />
+              <button className={`send-btn ${draft.trim() || aiBusy ? 'ready' : ''}`} aria-label={aiBusy ? 'Stop reply' : (uploading ? 'Uploading file' : 'Send message')} title={aiBusy ? 'Stop reply' : (uploading ? 'Wait for upload' : 'Send (Enter)')} disabled={(!draft.trim() && !aiBusy) || uploading} onClick={() => (aiBusy ? stopReply() : submit())}>{aiBusy ? <Square size={16} fill="currentColor" strokeWidth={0} /> : <span style={{fontSize:18,lineHeight:1}}>{"\u2191"}</span>}</button>
+            </div>
+          </div>
+          <div className="re-chat-ai-line"><span>Helm can prepare actions; external side effects require your review.</span></div>
+        </div>
       </div>
     </div>
   );
