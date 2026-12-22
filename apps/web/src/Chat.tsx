@@ -189,10 +189,13 @@ function ReviewCardInline({ actionId }: { actionId: string }) {
   const d = a.data as any;
   const pending = a.status === 'awaiting_review';
   const isMail = a.kind === 'email.send';
+  const isCal = String(a.kind).startsWith('calendar.'); // other kinds (desktop command, workflow step) are not events
+  const label = isMail ? 'Email draft' : isCal ? 'Calendar event' : a.kind === 'desktop.command' ? 'Desktop command' : 'Action';
   return (
     <div className="card review-card">
-      <div className="between"><div className="row" style={{ gap: 8 }}><ShieldCheck size={16} color="var(--accent)" /><span className="strong">{isMail ? 'Email draft' : 'Calendar event'}</span></div><Chip tone={pending ? 'accent' : a.status === 'succeeded' ? 'success' : undefined}>{pending ? 'Needs approval' : a.status === 'succeeded' ? (isMail ? 'Sent' : 'Added') : statusLabel(a.status)}</Chip></div>
+      <div className="between"><div className="row" style={{ gap: 8 }}><ShieldCheck size={16} color="var(--accent)" /><span className="strong">{label}</span></div><Chip tone={pending ? 'accent' : a.status === 'succeeded' ? 'success' : undefined}>{pending ? 'Needs approval' : a.status === 'succeeded' ? (isMail ? 'Sent' : isCal ? 'Added' : 'Done') : statusLabel(a.status)}</Chip></div>
       {isMail ? <div className="review-body"><div className="small">To {(d.to || []).join(', ')}</div><div className="strong">{d.subject}</div><div className="review-text">{d.body}</div></div>
+        : !isCal ? <div className="review-body"><div className="strong">{a.title}</div>{d.command && <div className="review-text"><code>{String(d.command)}</code></div>}</div>
         : <div className="review-body"><div className="strong">{d.title}</div><div className="small">{new Date(d.start).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} " {new Date(d.end).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}{d.location ? ` - ${d.location}` : ''}</div></div>}
       {a.result && <div className="small" style={{ color: 'var(--success)' }}>{a.result}</div>}
       {pending && <div className="row wrap"><Btn small primary icon={Check} onClick={() => decideAction(a.id, 'approve')}>Approve</Btn><Btn small ghost onClick={() => open({ type: 'review', action: a })}>Review</Btn><Btn small onClick={() => decideAction(a.id, 'deny')}>Decline</Btn></div>}

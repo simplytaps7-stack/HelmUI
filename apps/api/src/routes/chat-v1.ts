@@ -259,7 +259,7 @@ async function executeUiTool(name: string, args: any, ctx: { userId: string; thr
       // Arbitrary shell on the desktop is high risk: it waits for the user's approval instead of running now.
       const command = String(args.command || "").trim();
       if (!command) throw new Error("command is required");
-      const action = await recordAction(ctx.userId, `Run on desktop: ${command.slice(0, 80)}`, "desktop.command", { op: type, command, timeout: Number(args.timeout) || 30, sessionId });
+      const action = await recordAction(ctx.userId, `Run on desktop: ${command.slice(0, 80)}`, "desktop.command", { op: type, command, timeout: Math.min(120, Math.max(1, Number(args.timeout) || 30)), sessionId } /* seconds, 1..120 like the desktop accepts */);
       cards.push({ type:"review", actionId: action.id });
       return { cards, result: { ok:true, sessionId, type, status: "awaiting_review", actionId: action.id, note: "Command not run yet: it runs once the user approves it." } };
     } else if (type === "clipboard_get") {
@@ -307,7 +307,12 @@ async function executeUiTool(name: string, args: any, ctx: { userId: string; thr
   else if (name === "create_approval_action") {
     const kind = String(args.kind||"");
     if (!["email.send","calendar.create","calendar.update","calendar.delete"].includes(kind)) throw new Error("Unsupported action kind");
-    const action = await recordAction(ctx.userId, String(args.title||"Approval required"), kind, (args.data && typeof args.data==="object") ? args.data as Record<string,unknown> : {});
+    const data = (args.data && typeof args.data==="object") ? args.data as Record<string,unknown> : {};
+    // An approval card the executor cannot carry out (no recipient, no date, no event id) only misleads the user: refuse it here.
+    const need: Record<string, string[]> = { "email.send": ["to","subject"], "calendar.create": ["title","start"], "calendar.update": ["eventId"], "calendar.delete": ["eventId"] };
+    const missing = need[kind].filter(f => !(f === "eventId" ? (data.eventId || data.id) : (Array.isArray(data[f]) ? (data[f] as unknown[]).length : String(data[f] ?? "").trim())));
+    if (missing.length) throw new Error(`${kind} needs ${missing.join(", ")} in data. This tool is only for email and calendar; desktop commands go through desktop_action (bash/launch).`);
+    const action = await recordAction(ctx.userId, String(args.title||"Approval required"), kind, data);
     cards.push({ type:"review", actionId: action.id });
     return { cards, result: { ok:true, actionId: action.id, status: action.status } };
   }
