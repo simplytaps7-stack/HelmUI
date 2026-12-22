@@ -1,23 +1,32 @@
-import { config as loadDotenv } from "dotenv";
-import { existsSync } from "node:fs";
+import { parse as parseDotenv } from "dotenv";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const here = fileURLToPath(new URL(".", import.meta.url)); // src/config or dist/config
-const envFiles = [
-  resolve(process.cwd(), ".env"),
-  resolve(here, "../../.env"),      // apps/api/.env
-  resolve(here, "../../../../.env"), // repo root .env
-];
-for (const p of envFiles) {
-  if (!existsSync(p)) continue;
-  const r = loadDotenv({ path: p, override: false });
-  const parsed = r.parsed || {};
-  // Fill keys left empty by an earlier .env (e.g. apps/api/.env with blank Google creds).
-  for (const [k, v] of Object.entries(parsed)) {
-    if ((process.env[k] ?? "") === "" && v !== "") process.env[k] = v;
+// Read .env from the start folder, apps/api/.env and the repo-root .env, wherever the API is started from.
+// Earlier files win; a later file (or the file over an empty real env var) fills keys left blank.
+// Logged so a missing key is traceable to the file that should have set it.
+function loadEnvFiles() {
+  if (process.env.HELM_SKIP_ENV_FILES === "1") return; // tests: only the env they pass
+  const here = fileURLToPath(new URL(".", import.meta.url)); // src/config or dist/config
+  const paths = [...new Set([resolve(process.cwd(), ".env"), resolve(here, "../../.env"), resolve(here, "../../../../.env")])];
+  for (const p of paths) {
+    if (!existsSync(p)) {
+      if (existsSync(`${p}.txt`)) console.warn(`[helm-api] found ${p}.txt - rename it to .env (Windows hid the .txt)`);
+      continue;
+    }
+    const buf = readFileSync(p);
+    const utf16 = buf[0] === 0xff && buf[1] === 0xfe; // Windows editors often save UTF-16; dotenv would read it as nothing
+    const vars = parseDotenv((utf16 ? buf.toString("utf16le") : buf.toString("utf8")).replace(/^\uFEFF/, ""));
+    let applied = 0;
+    for (const [k, v] of Object.entries(vars)) {
+      if ((process.env[k] ?? "").trim() === "" && v.trim() !== "") { process.env[k] = v; applied++; }
+    }
+    console.log(`[helm-api] .env loaded: ${p} (${Object.keys(vars).length} keys, ${applied} applied${utf16 ? ", UTF-16 file" : ""})`);
   }
+  if (!paths.some(existsSync)) console.warn(`[helm-api] no .env found; looked in: ${paths.join(" | ")}`);
 }
+loadEnvFiles();
 import { z } from "zod";
 
 const EnvSchema = z.object({
@@ -118,7 +127,8 @@ const EnvSchema = z.object({
   NET_GUARD_ALLOW_PRIVATE: z.enum(["true","false"]).optional(),
 });
 
-const parsed = EnvSchema.safeParse(process.env);
+// A blank line in .env (KEY=) means "not set"; otherwise "" fails number/enum checks and the API will not start.
+const parsed = EnvSchema.safeParse(Object.fromEntries(Object.entries(process.env).filter(([, v]) => v === undefined || v.trim() !== "")));
 if (!parsed.success) {
   console.error("Invalid environment variables", parsed.error.flatten().fieldErrors);
   throw new Error("Invalid environment variables");
@@ -162,3 +172,15 @@ export const aiLimits = {
   sessionTokenCap: env.AI_SESSION_TOKEN_CAP ?? 400_000,
   dailyTokenCap: env.AI_DAILY_TOKEN_CAP ?? 1_000_000,
 };
+
+// Startup report: integrations whose keys are missing, so "not configured" shows at boot, not at first use.
+export function missingConfig(): { key: string; effect: string }[] {
+  const has = (...ks: (string | undefined)[]) => ks.every((v) => Boolean(v?.trim()));
+  const out: { key: string; effect: string }[] = [];
+  if (!has(env.DATABASE_URL)) out.push({ key: "DATABASE_URL", effect: "nothing is saved; DB-backed endpoints fail" });
+  if (!has(env.LLM_API_KEY) && !has(env.OPENAI_API_KEY)) out.push({ key: "LLM_API_KEY (or OPENAI_API_KEY)", effect: "AI replies use scripted templates" });
+  if (!has(env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET)) out.push({ key: "GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET", effect: "Google Sign-In is off" });
+  const secure = typeof env.AUTH_COOKIE_SECURE === "string" ? env.AUTH_COOKIE_SECURE === "true" : env.NODE_ENV === "production";
+  if (secure && env.APP_WEB_URL.startsWith("http://")) out.push({ key: "AUTH_COOKIE_SECURE=false (or serve over https)", effect: "login cookies are dropped on plain http, so sign-in loops back to the login page" });
+  return out;
+}

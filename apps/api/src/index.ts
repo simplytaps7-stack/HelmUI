@@ -1,6 +1,6 @@
-﻿import { createServer } from "node:http";
+import { createServer } from "node:http";
 import { createApp } from "./app.js";
-import { env } from "./config/env.js";
+import { env, missingConfig } from "./config/env.js";
 import { logger } from "./lib/logger.js";
 import { closeDb } from "./db/client.js";
 import { ensureDevSeed } from "./db/bootstrap.js";
@@ -8,6 +8,7 @@ import { runWorkerOnce } from "./lib/worker.js";
 import { DATA_PURGE_INTERVAL_MS, DATA_PURGE_ON_STARTUP, DATA_RETENTION_DAYS, purgeExpiredGeneratedData } from "./lib/data-retention.js";
 
 async function main() {
+  for (const m of missingConfig()) logger.warn(`[helm-api] not configured: ${m.key} -> ${m.effect}`);
   if (env.DATABASE_URL) {
     await ensureDevSeed();
     logger.info("database seed ensured");

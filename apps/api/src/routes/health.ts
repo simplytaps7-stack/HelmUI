@@ -1,5 +1,5 @@
-﻿import type { Request, Response } from "express";
-import { env } from "../config/env.js";
+import type { Request, Response } from "express";
+import { env, missingConfig } from "../config/env.js";
 import { checkDbConnection } from "../db/client.js";
 
 export function registerHealthRoutes(app: import("express").Express) {
@@ -22,6 +22,7 @@ export function registerHealthRoutes(app: import("express").Express) {
     res.status(ok ? 200 : 503).json({
       ok,
       checks,
+      notConfigured: missingConfig(),
       ...(db.error && !db.ok ? { errors: { database: db.error } } : {}),
     });
   });
