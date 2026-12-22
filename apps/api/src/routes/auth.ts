@@ -3,7 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { env } from "../config/env.js";
 import { consumeOAuthState, createOAuthState, upsertGoogleUser } from "../db/auth.js";
-import { createDevSession, createSessionForUser, deleteSessionByToken, ensureUserShell, SESSION_COOKIE_NAME } from "../db/bootstrap.js";
+import { createDemoSession, createDevSession, createSessionForUser, deleteSessionByToken, ensureUserShell, SESSION_COOKIE_NAME } from "../db/bootstrap.js";
 import { AppError } from "../middleware/errors.js";
 import { logger } from "../lib/logger.js";
 import { getSessionToken, requireAuth } from "../middleware/auth.js";
@@ -13,6 +13,11 @@ export const authRouter = Router();
 const devSessionSchema = z.object({
   email: z.string().email().optional(),
   name: z.string().trim().min(1).max(200).optional(),
+  role: z.enum(["agent", "broker"]).optional(),
+}).strict().optional();
+
+const demoSessionSchema = z.object({
+  role: z.enum(["agent", "broker"]).default("agent"),
 }).strict().optional();
 
 function cookieSecure() {
@@ -28,7 +33,10 @@ function googleConfigured() {
 function googleRedirectUri() {
   const explicit = env.GOOGLE_OAUTH_REDIRECT_URL?.trim();
   if (explicit) return explicit;
-  const base = (env.API_PUBLIC_URL?.trim() || `http://localhost:${env.PORT}`).replace(/\/$/, "");
+  // Use the web-app origin (nginx/vite proxies /v1 to the API) so the OAuth callback and the
+  // session cookie land on the same origin the SPA runs on. API_PUBLIC_URL alone points at the API
+  // port, which leaves the cookie on the wrong origin in proxy-mode dev.
+  const base = (env.APP_WEB_URL?.trim() || env.API_PUBLIC_URL?.trim() || `http://localhost:${env.PORT}`).replace(/\/$/, "");
   return `${base}/v1/auth/google/callback`;
 }
 function safeNext(next: unknown) {
@@ -163,6 +171,26 @@ function devSessionEnabled() {
   if (env.ALLOW_DEV_SESSION === "false") return false;
   return env.NODE_ENV === "development" || env.NODE_ENV === "test";
 }
+
+function demoLoginEnabled() {
+  if (env.ALLOW_DEMO_LOGIN === "true") return true;
+  if (env.ALLOW_DEMO_LOGIN === "false") return false;
+  return env.NODE_ENV !== "production"; // on by default outside production; set ALLOW_DEMO_LOGIN=true to allow in prod
+}
+
+authRouter.post("/demo-session", (req, res, next) => {
+  if (!demoLoginEnabled()) {
+    return next(new AppError({ code: "not_found", message: "Route not found", status: 404, retryable: false }));
+  }
+  const parsed = demoSessionSchema.safeParse(req.body ?? {});
+  if (!parsed.success) return next(parsed.error);
+  createDemoSession(parsed.data?.role ?? "agent")
+    .then(({ token, expiresAt, user }) => {
+      res.cookie(SESSION_COOKIE_NAME, token, cookieOptions(expiresAt));
+      res.json({ ok: true, expiresAt: expiresAt.toISOString(), user });
+    })
+    .catch(next);
+});
 
 authRouter.post("/dev-session", (req, res, next) => {
   if (!devSessionEnabled()) {

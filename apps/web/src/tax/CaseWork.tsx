@@ -150,7 +150,16 @@ export function Team({ onClose, toast }: { onClose: () => void; toast: (m: strin
 export function Assistant({ n, onNotice, toast }: { n: Notice; onNotice: (x: Notice) => void; toast: (m: string) => void }) {
   const [open, setOpen] = useState(false); const [msg, setMsg] = useState(''); const [wait, setWait] = useState(false);
   const box = useRef(null as HTMLDivElement | null);
+  const [dockSize, setDockSize] = useState(() => { try { const v = JSON.parse(localStorage.getItem('helm.taxDock.size') || ''); const w = Number(v?.w), h = Number(v?.h); return { w: Number.isFinite(w) ? Math.min(1400, Math.max(360, w)) : 520, h: Number.isFinite(h) ? Math.min(1100, Math.max(420, h)) : 760 }; } catch { return { w: 520, h: 760 }; } });
+  useEffect(() => { try { localStorage.setItem('helm.taxDock.size', JSON.stringify(dockSize)); } catch {} }, [dockSize]);
   useEffect(() => { const el = box.current; if (el) el.scrollTop = el.scrollHeight; }, [open, n.chat?.length, wait]);
+  const dockResize = (e: React.MouseEvent) => {
+    e.preventDefault(); e.stopPropagation();
+    const startX = e.clientX, startY = e.clientY, startW = dockSize.w, startH = dockSize.h;
+    const onMove = (ev: MouseEvent) => { const maxW = Math.max(360, window.innerWidth - 24); const maxH = Math.max(420, window.innerHeight - 110); setDockSize({ w: Math.min(maxW, Math.max(360, startW + (startX - ev.clientX))), h: Math.min(maxH, Math.max(420, startH + (startY - ev.clientY))) }); };
+    const onUp = () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); };
+    window.addEventListener('mousemove', onMove); window.addEventListener('mouseup', onUp);
+  };
   const send = async (text: string) => {
     if (!text.trim() || wait) return; setWait(true); setMsg('');
     try { onNotice(((await api.post(`/v1/tax/notices/${n.id}/assistant`, { message: text.trim() })) as { notice: Notice }).notice); }
@@ -158,18 +167,22 @@ export function Assistant({ n, onNotice, toast }: { n: Notice; onNotice: (x: Not
   };
   return <>
     <button className={'ai-fab' + (open ? ' open' : '')} onClick={() => setOpen((v) => !v)} aria-label={open ? 'Close AI assistant' : 'Open AI assistant'} aria-expanded={open}>
-      <span className="ai-fab-ico">{open ? '×' : '✦'}</span>{!open && <span className="ai-fab-tag">Ask AI</span>}</button>
-    {open && <div className="ai-dock" role="dialog" aria-label="AI assistant">
-      <div className="ai-dock-head"><div className="ai-dock-id"><span className="ai-dock-avatar">✦</span><div><b>Helm Assistant</b><small>{n.ref || n.client} · evidence, investigation, drafting</small></div></div>
-        <button className="ai-dock-mini" onClick={() => setOpen(false)} title="Close" aria-label="Close assistant">×</button></div>
+      <span className="ai-fab-ico">{open ? '\u00d7' : '\u2726'}</span>{!open && <span className="ai-fab-tag">Ask AI</span>}</button>
+    {open && <div className="ai-dock" role="dialog" aria-label="AI assistant" style={{ width: `min(${dockSize.w}px, calc(100vw - 24px))`, height: `min(${dockSize.h}px, calc(100vh - 120px))` }}>
+      <div className="ai-dock-resize" title="Drag to resize" onMouseDown={dockResize} />
+      <div className="ai-dock-head"><div className="ai-dock-id"><span className="ai-dock-avatar">{'\u2726'}</span><div><b>Helm Assistant</b><small>{n.ref || n.client} \u00b7 evidence, investigation, drafting</small></div></div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <button className="ai-dock-mini" onClick={() => setDockSize({ w: 560, h: 760 })} title="Reset size" aria-label="Reset size">{'\u2922'}</button>
+          <button className="ai-dock-mini" onClick={() => setOpen(false)} title="Close" aria-label="Close assistant">{'\u00d7'}</button>
+        </div></div>
       <div className="ai-dock-msgs" ref={box} data-testid="assistant-thread">
         {!n.chat?.length && <div className="ai-dock-msg ai">Ready to help with {n.client}. Ask me to find evidence, investigate, draft the reply, or what's next. Approval, legal verification and submission stay with you.</div>}
-        {(n.chat || []).map((m: any, k: number) => <div key={k} className={'ai-dock-msg ' + (m.who === 'AI' ? 'ai' : 'me')}>{bold(m.text)}<small>{m.who === 'AI' ? 'Helm' : m.name} · {when(m.at)}</small></div>)}
-        {wait && <div className="ai-dock-msg ai">Working on it…</div>}
+        {(n.chat || []).map((m: any, k: number) => <div key={k} className={'ai-dock-msg ' + (m.who === 'AI' ? 'ai' : 'me')}>{bold(m.text)}<small>{m.who === 'AI' ? 'Helm' : m.name} \u00b7 {when(m.at)}</small></div>)}
+        {wait && <div className="ai-dock-msg ai">Working on it{'\u2026'}</div>}
       </div>
       <div className="ai-dock-suggest">{["What's next?", 'Find evidence', 'Investigate', 'Draft the reply', 'Do everything'].map((q) => <button key={q} disabled={wait} onClick={() => send(q)}>{q}</button>)}</div>
-      <div className="ai-dock-compose"><textarea rows={2} placeholder="Ask Helm about this case…" aria-label="Message to Helm" value={msg} disabled={wait} onChange={(e) => setMsg(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(msg); } }} />
-        <button className="ai-dock-send" aria-label="Send" onClick={() => send(msg)} disabled={wait || !msg.trim()}>{wait ? '…' : '↑'}</button></div>
+      <div className="ai-dock-compose"><textarea rows={3} placeholder="Ask Helm about this case..." aria-label="Message to Helm" value={msg} disabled={wait} onChange={(e) => setMsg(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(msg); } }} />
+        <button className="ai-dock-send" aria-label="Send" onClick={() => send(msg)} disabled={wait || !msg.trim()}>{wait ? '\u2026' : '\u2191'}</button></div>
     </div>}
   </>;
 }

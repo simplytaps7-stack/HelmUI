@@ -309,8 +309,10 @@ export function Provider({ children }: { children: ReactNode }) {
   };
   const signInDev = async (role: 'agent' | 'broker' = workspaceRole, _email?: string) => {
     try { localStorage.setItem('helm:pendingWorkspaceRole', role); } catch {}
-    const dev = await api.post<any>('/v1/auth/dev-session', {});
-    if (!dev?.ok) throw new Error('Dev session unavailable');
+    // Demo/judge login (no Google, no email required). Falls back to dev-session for local dev.
+    let res = await api.post<any>('/v1/auth/demo-session', { role }).catch(() => null);
+    if (!res?.ok) res = await api.post<any>('/v1/auth/dev-session', {});
+    if (!res?.ok) throw new Error('Demo sign-in unavailable');
     await api.patch('/v1/me/preferences', { workspaceRole: role }).catch(() => {});
     await bootstrapShell();
   };
