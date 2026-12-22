@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "pnpm run db:migrate || echo [helm-api] migrations failed, starting anyway so the app can show the error && tsx watch src/index.ts",
+    "dev": "(pnpm run db:migrate || echo [helm-api] migrations failed, starting anyway so the app can show the error) && tsx watch src/index.ts",
     "db:migrate": "tsx src/db/migrate.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
