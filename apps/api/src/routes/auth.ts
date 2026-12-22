@@ -5,6 +5,7 @@ import { env } from "../config/env.js";
 import { consumeOAuthState, createOAuthState, upsertGoogleUser } from "../db/auth.js";
 import { createDevSession, createSessionForUser, deleteSessionByToken, ensureUserShell, SESSION_COOKIE_NAME } from "../db/bootstrap.js";
 import { AppError } from "../middleware/errors.js";
+import { logger } from "../lib/logger.js";
 import { getSessionToken, requireAuth } from "../middleware/auth.js";
 
 export const authRouter = Router();
@@ -27,7 +28,10 @@ function googleConfigured() {
 function googleRedirectUri() {
   const explicit = env.GOOGLE_OAUTH_REDIRECT_URL?.trim();
   if (explicit) return explicit;
-  const base = (env.API_PUBLIC_URL?.trim() || `http://localhost:${env.PORT}`).replace(/\/$/, "");
+  // Use the web-app origin (nginx/vite proxies /v1 to the API) so the OAuth callback and the
+  // session cookie land on the same origin the SPA runs on. API_PUBLIC_URL alone points at the API
+  // port, which leaves the cookie on the wrong origin in proxy-mode dev.
+  const base = (env.APP_WEB_URL?.trim() || env.API_PUBLIC_URL?.trim() || `http://localhost:${env.PORT}`).replace(/\/$/, "");
   return `${base}/v1/auth/google/callback`;
 }
 function safeNext(next: unknown) {

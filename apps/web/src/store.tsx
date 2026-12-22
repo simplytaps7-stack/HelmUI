@@ -216,8 +216,8 @@ export function Provider({ children }: { children: ReactNode }) {
     try {
       const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
       const authError = params?.get('auth_error');
-      if (authError) {
-        notify(`Google sign-in failed: ${authError}`);
+      if (authError || params?.has('auth')) {
+        if (authError) notify(`Google sign-in failed: ${authError}`);
         params?.delete('auth_error');
         params?.delete('auth');
         const next = `${window.location.pathname}${params?.toString() ? `?${params.toString()}` : ''}${window.location.hash || ''}`;

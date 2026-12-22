@@ -1,4 +1,23 @@
-import "dotenv/config";
+import { config as loadDotenv } from "dotenv";
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = fileURLToPath(new URL(".", import.meta.url)); // src/config or dist/config
+const envFiles = [
+  resolve(process.cwd(), ".env"),
+  resolve(here, "../../.env"),      // apps/api/.env
+  resolve(here, "../../../../.env"), // repo root .env
+];
+for (const p of envFiles) {
+  if (!existsSync(p)) continue;
+  const r = loadDotenv({ path: p, override: false });
+  const parsed = r.parsed || {};
+  // Fill keys left empty by an earlier .env (e.g. apps/api/.env with blank Google creds).
+  for (const [k, v] of Object.entries(parsed)) {
+    if ((process.env[k] ?? "") === "" && v !== "") process.env[k] = v;
+  }
+}
 import { z } from "zod";
 
 const EnvSchema = z.object({
