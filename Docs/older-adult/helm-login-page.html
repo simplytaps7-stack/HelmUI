@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f6f4ee">
+  <title>Sign in | Helm</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --ink: #183c3a;
+      --muted: #667775;
+      --teal: #1e625c;
+      --teal-dark: #174d49;
+      --cream: #f6f4ee;
+      --paper: #fffefa;
+      --line: #dedfd6;
+      --sand: #e9e4d8;
+      --focus: #d59b3c;
+      --shadow: 0 24px 70px rgba(24, 60, 58, .10);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; color: var(--ink); background: var(--cream);
+      font-family: "DM Sans", sans-serif; display: flex; flex-direction: column;
+    }
+    a { color: var(--teal); }
+    .topbar {
+      width: min(1160px, calc(100% - 56px)); margin: 0 auto; height: 88px;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .brand { display: inline-flex; align-items: center; gap: 11px; text-decoration: none; color: var(--ink); }
+    .brand-mark {
+      width: 39px; height: 39px; display: grid; place-items: center; border-radius: 13px;
+      background: var(--teal); color: white; font: 800 22px "Plus Jakarta Sans", sans-serif;
+    }
+    .brand-name { font: 800 25px "Plus Jakarta Sans", sans-serif; letter-spacing: -.8px; }
+    .top-help { font-size: 15px; color: var(--muted); }
+    .top-help a { font-weight: 700; text-decoration: none; margin-left: 5px; }
+    main {
+      flex: 1; width: min(1160px, calc(100% - 56px)); margin: 0 auto 48px;
+      display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 74px;
+    }
+    .story { padding: 30px 0 50px; max-width: 490px; }
+    .eyebrow {
+      display: inline-flex; align-items: center; gap: 9px; padding: 9px 14px;
+      border-radius: 99px; background: #e8eee7; color: var(--teal-dark);
+      font-size: 13px; font-weight: 700; letter-spacing: .03em;
+    }
+    .eyebrow-dot { width: 7px; height: 7px; border-radius: 50%; background: #6c947a; }
+    h1 {
+      margin: 25px 0 17px; font: 700 clamp(38px, 4.5vw, 57px)/1.08 "Plus Jakarta Sans", sans-serif;
+      letter-spacing: -2.5px;
+    }
+    .story p { margin: 0; max-width: 430px; color: var(--muted); font-size: 19px; line-height: 1.7; }
+    .photo-wrap {
+      margin-top: 38px; width: min(100%, 430px); height: 230px; overflow: hidden;
+      border-radius: 24px; position: relative; background: var(--sand);
+    }
+    .photo-wrap img { width: 100%; height: 100%; object-fit: cover; object-position: center 42%; display: block; }
+    .photo-caption {
+      position: absolute; left: 14px; right: 14px; bottom: 14px; padding: 12px 15px;
+      border-radius: 14px; background: rgba(255,254,250,.93); color: var(--ink);
+      font-size: 13px; font-weight: 600; backdrop-filter: blur(8px);
+    }
+    .login-card {
+      width: 100%; max-width: 480px; justify-self: end; padding: 44px;
+      background: var(--paper); border: 1px solid rgba(24,60,58,.07);
+      border-radius: 26px; box-shadow: var(--shadow);
+    }
+    .card-heading { margin-bottom: 30px; }
+    .card-heading h2 {
+      margin: 0 0 9px; font: 700 30px "Plus Jakarta Sans", sans-serif; letter-spacing: -.9px;
+    }
+    .card-heading p { margin: 0; color: var(--muted); font-size: 16px; line-height: 1.5; }
+    .field { margin-bottom: 21px; }
+    label { display: block; margin-bottom: 9px; font-size: 15px; font-weight: 700; }
+    input[type="email"], input[type="password"], input[type="text"] {
+      width: 100%; height: 58px; padding: 0 16px; border: 1.5px solid var(--line);
+      border-radius: 12px; background: #fff; color: var(--ink); font: 500 17px "DM Sans", sans-serif;
+      outline: none; transition: border-color .2s, box-shadow .2s;
+    }
+    input::placeholder { color: #929c96; }
+    input:focus { border-color: var(--teal); box-shadow: 0 0 0 4px rgba(30,98,92,.12); }
+    .password-box { position: relative; }
+    .password-box input { padding-right: 76px; }
+    .show-password {
+      position: absolute; top: 50%; right: 13px; transform: translateY(-50%);
+      border: 0; background: transparent; color: var(--teal); cursor: pointer;
+      font: 700 14px "DM Sans", sans-serif; padding: 8px;
+    }
+    .form-options { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 4px 0 25px; }
+    .remember { display: inline-flex; align-items: center; gap: 10px; color: var(--muted); font-size: 15px; cursor: pointer; }
+    .remember input { width: 19px; height: 19px; accent-color: var(--teal); }
+    .forgot { font-size: 14px; font-weight: 700; text-decoration: none; }
+    .forgot:hover, .top-help a:hover, .signup a:hover { text-decoration: underline; }
+    .submit {
+      width: 100%; min-height: 60px; border: 0; border-radius: 13px; background: var(--teal);
+      color: white; cursor: pointer; font: 700 17px "DM Sans", sans-serif;
+      transition: background .2s, transform .2s;
+    }
+    .submit:hover { background: var(--teal-dark); transform: translateY(-1px); }
+    .submit:focus-visible, .show-password:focus-visible, a:focus-visible, input:focus-visible {
+      outline: 3px solid var(--focus); outline-offset: 3px;
+    }
+    .divider { display: flex; align-items: center; gap: 14px; margin: 25px 0; color: #929c96; font-size: 13px; }
+    .divider::before, .divider::after { content: ""; height: 1px; flex: 1; background: var(--line); }
+    .signup { text-align: center; color: var(--muted); font-size: 15px; }
+    .signup a { font-weight: 700; text-decoration: none; margin-left: 3px; }
+    .notice {
+      display: none; margin-top: 18px; padding: 13px 15px; border-radius: 11px;
+      background: #edf4ed; color: #24584a; font-size: 14px; line-height: 1.5;
+    }
+    footer {
+      width: min(1160px, calc(100% - 56px)); margin: 0 auto; padding: 18px 0 26px;
+      display: flex; justify-content: space-between; gap: 20px; color: #89938d; font-size: 13px;
+      border-top: 1px solid rgba(24,60,58,.10);
+    }
+    footer a { color: var(--muted); text-decoration: none; margin-left: 18px; }
+    @media (max-width: 900px) {
+      main { grid-template-columns: 1fr; gap: 18px; max-width: 560px; }
+      .story { padding: 18px 0 0; }
+      .story p { font-size: 17px; }
+      .photo-wrap { display: none; }
+      .login-card { justify-self: stretch; max-width: none; }
+    }
+    @media (max-width: 560px) {
+      .topbar, main, footer { width: min(100% - 36px, 480px); }
+      .topbar { height: 74px; }
+      .top-help { font-size: 13px; }
+      .brand-name { font-size: 23px; }
+      main { margin-bottom: 35px; }
+      .story { padding-top: 16px; }
+      h1 { font-size: 39px; letter-spacing: -1.8px; margin-top: 20px; }
+      .story p { font-size: 16px; }
+      .login-card { padding: 29px 22px; border-radius: 21px; }
+      .card-heading h2 { font-size: 27px; }
+      .form-options { align-items: flex-start; }
+      .forgot { text-align: right; }
+      footer { flex-direction: column; padding-bottom: 20px; }
+      footer a { margin: 0 15px 0 0; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="index.html" aria-label="Helm home">
+      <span class="brand-mark" aria-hidden="true">h</span>
+      <span class="brand-name">helm</span>
+    </a>
+    <div class="top-help">Need a hand? <a href="mailto:hello@helm.example">Contact us</a></div>
+  </header>
+
+  <main>
+    <section class="story" aria-labelledby="welcome-title">
+      <span class="eyebrow"><span class="eyebrow-dot"></span> A little help, whenever you need it</span>
+      <h1 id="welcome-title">Welcome back.<br>You're in good company.</h1>
+      <p>Sign in to continue to Helm — your friendly place for everyday support, meaningful connection, and a little more confidence online.</p>
+      <div class="photo-wrap">
+        <img src="https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=1000&q=85" alt="A smiling older woman">
+        <div class="photo-caption">Your day, at your pace. We're glad you're here.</div>
+      </div>
+    </section>
+
+    <section class="login-card" aria-labelledby="login-title">
+      <div class="card-heading">
+        <h2 id="login-title">Sign in to Helm</h2>
+        <p>Enter your details below. We'll take it one step at a time.</p>
+      </div>
+      <form id="loginForm">
+        <div class="field">
+          <label for="email">Email address</label>
+          <input id="email" name="email" type="email" placeholder="you@example.com" autocomplete="email" required>
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <div class="password-box">
+            <input id="password" name="password" type="password" placeholder="Enter your password" autocomplete="current-password" required>
+            <button class="show-password" type="button" id="togglePassword" aria-label="Show password" aria-pressed="false">Show</button>
+          </div>
+        </div>
+        <div class="form-options">
+          <label class="remember"><input type="checkbox" name="remember"> Remember me</label>
+          <a class="forgot" href="forgot-password.html">Forgot password?</a>
+        </div>
+        <button class="submit" type="submit">Sign in</button>
+        <div class="notice" id="notice" role="status" aria-live="polite">
+          This is a front-end preview. Connect the form to your authentication service to enable secure sign-in.
+        </div>
+      </form>
+      <div class="divider">New to Helm?</div>
+      <div class="signup">Create an account <a href="signup.html">Get started</a></div>
+    </section>
+  </main>
+
+  <footer>
+    <span>© <span id="year"></span> Helm. Here for the everyday.</span>
+    <nav aria-label="Footer links">
+      <a href="privacy.html">Privacy</a>
+      <a href="terms.html">Terms</a>
+      <a href="mailto:hello@helm.example">Support</a>
+    </nav>
+  </footer>
+
+  <script>
+    const passwordInput = document.getElementById('password');
+    const toggleButton = document.getElementById('togglePassword');
+    toggleButton.addEventListener('click', () => {
+      const showing = passwordInput.type === 'text';
+      passwordInput.type = showing ? 'password' : 'text';
+      toggleButton.textContent = showing ? 'Show' : 'Hide';
+      toggleButton.setAttribute('aria-label', showing ? 'Show password' : 'Hide password');
+      toggleButton.setAttribute('aria-pressed', String(!showing));
+    });
+    document.getElementById('loginForm').addEventListener('submit', (event) => {
+      event.preventDefault();
+      document.getElementById('notice').style.display = 'block';
+    });
+    document.getElementById('year').textContent = new Date().getFullYear();
+  </script>
+</body>
+</html>

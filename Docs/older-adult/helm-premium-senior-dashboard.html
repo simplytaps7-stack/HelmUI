@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Helm — Your Everyday Companion</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+:root{
+ --bg:#f7f5f0;--surface:#fff;--surface2:#f1f0ec;--surface3:#e9e7e1;
+ --text:#1d2420;--muted:#737a75;--faint:#9ba19c;--line:#e8e6df;--line-strong:#d9d6cd;
+ --accent:#0f7a6c;--accent-strong:#096457;--accent-soft:#e1f1ed;--accent-tint:#f0f8f5;
+ --success:#23845c;--success-soft:#e6f4ec;--attention:#b77927;--attention-soft:#fff3df;
+ --danger:#b94b4b;--danger-soft:#faeaea;--violet:#8b70a8;--violet-soft:#f1eafa;
+ --shadow:0 2px 8px rgba(32,40,34,.045),0 12px 30px rgba(32,40,34,.035);
+ --r-sm:12px;--r-md:16px;--r-lg:20px;--r-xl:26px;
+ --sidebar:248px;
+}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:'Plus Jakarta Sans',system-ui,sans-serif;font-size:16px;line-height:1.6}
+button,input{font:inherit}button{cursor:pointer}
+.app{min-height:100vh;display:grid;grid-template-columns:var(--sidebar) minmax(0,1fr)}
+.sidebar{height:100vh;position:sticky;top:0;padding:22px 15px 18px;background:#fbfaf7;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:22px}
+.brand{display:flex;align-items:center;gap:11px;padding:0 10px}
+.brandmark{width:34px;height:34px;border-radius:12px;background:var(--accent);display:grid;place-items:center;color:white;font-weight:800;font-size:18px;box-shadow:0 5px 12px #0f7a6c30}
+.brandname{font-size:17px;font-weight:800;letter-spacing:-.6px}.brandname span{color:var(--muted);font-weight:500}
+.workspace-switch{border:1px solid var(--line);border-radius:14px;background:white;padding:11px 12px;display:flex;align-items:center;justify-content:space-between;text-align:left}
+.ws-left{display:flex;gap:10px;align-items:center}.ws-icon{width:32px;height:32px;border-radius:10px;background:var(--violet-soft);color:#75558f;display:grid;place-items:center;font-size:16px}
+.eyebrow{font-size:10px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--faint)}
+.ws-title{font-size:12px;font-weight:700}.navgroup{display:flex;flex-direction:column;gap:4px}.navlabel{padding:0 11px 7px;font-size:10px;font-weight:800;letter-spacing:.11em;color:#9ba19c;text-transform:uppercase}
+.navitem{min-height:46px;width:100%;border:0;background:transparent;color:#59625c;padding:10px 11px;border-radius:11px;display:flex;align-items:center;gap:12px;text-align:left;font-size:13px;font-weight:600;transition:.15s}
+.navitem:hover{background:#f0efea}.navitem.active{background:var(--accent-soft);color:var(--accent-strong);font-weight:800}
+.navicon{width:19px;text-align:center;font-size:16px}.navcount{margin-left:auto;background:#fff;border:1px solid var(--line);padding:1px 7px;border-radius:20px;font-size:10px;color:var(--muted)}
+.sidebar-bottom{margin-top:auto;display:flex;flex-direction:column;gap:10px}
+.compute{padding:11px;border:1px solid var(--line);background:#fff;border-radius:14px;display:flex;align-items:center;justify-content:space-between}
+.compute strong{display:block;font-size:11px}.compute small{color:var(--muted);font-size:10px}.toggle{width:33px;height:19px;border-radius:20px;background:#c9d0ca;padding:2px}.toggle:after{content:'';display:block;width:15px;height:15px;border-radius:50%;background:white}
+.profile{display:flex;align-items:center;gap:10px;padding:6px 8px}.avatar{width:31px;height:31px;border-radius:50%;background:#e8d8c9;color:#6b5140;display:grid;place-items:center;font-weight:800;font-size:11px}.profile strong{font-size:11px;display:block}.profile small{font-size:10px;color:var(--muted)}
+.main{min-width:0}.topbar{height:70px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 34px;background:rgba(247,245,240,.86);backdrop-filter:blur(14px);position:sticky;top:0;z-index:5}
+.crumb{display:flex;align-items:center;gap:9px;color:var(--muted);font-size:12px}.crumb strong{color:var(--text);font-weight:800}
+.top-actions{display:flex;align-items:center;gap:9px}.iconbutton{width:37px;height:37px;border:1px solid var(--line);background:#fff;border-radius:12px;color:#5f6862;display:grid;place-items:center}
+.primary{min-height:44px;border:0;background:var(--accent);color:#fff;border-radius:12px;padding:10px 15px;font-size:12px;font-weight:800;box-shadow:0 5px 12px #0f7a6c20}.primary:hover{background:var(--accent-strong)}
+.content{max-width:1320px;margin:0 auto;padding:34px 38px 60px}
+.pagehead{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;margin-bottom:27px}
+.kicker{font-size:10px;letter-spacing:.13em;text-transform:uppercase;font-weight:800;color:var(--accent);margin-bottom:8px}
+h1{font-size:34px;line-height:1.2;letter-spacing:-1.1px;margin:0;font-weight:800}
+.subtitle{color:var(--muted);font-size:15px;margin-top:8px}
+.datepill{border:1px solid var(--line);background:white;border-radius:12px;padding:9px 12px;color:var(--muted);font-size:11px;font-weight:700}
+.grid{display:grid;gap:16px}.stats{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:18px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--shadow);min-width:0}
+.stat{padding:18px 19px}.stat-top{display:flex;justify-content:space-between;align-items:center}.stat-label{font-size:13px;color:var(--muted);font-weight:700}.stat-icon{width:31px;height:31px;border-radius:10px;background:var(--accent-tint);color:var(--accent);display:grid;place-items:center}
+.stat-value{font-size:27px;font-weight:800;letter-spacing:-1px;margin:10px 0 2px}.stat-foot{font-size:12px;color:var(--muted)}.up{color:var(--success);font-weight:800}
+.columns{grid-template-columns:minmax(0,1.55fr) minmax(290px,.9fr)}
+.section-card{padding:20px}.section-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}.section-head h3{margin:0;font-size:14px;font-weight:800;letter-spacing:-.25px}.subtle-link{font-size:11px;color:var(--accent);font-weight:800;text-decoration:none}
+.hero-card{position:relative;overflow:hidden;min-height:260px;background:#dce7df}
+.hero-image{position:absolute;inset:0;background:linear-gradient(90deg,rgba(18,31,27,.72),rgba(18,31,27,.05)),url('https://images.unsplash.com/photo-1511895426328-dc8714191300?auto=format&fit=crop&w=1400&q=85') center/cover}
+.hero-copy{position:relative;color:#fff;padding:29px;max-width:470px}.hero-copy .eyebrow{color:#d5e5dc}.hero-copy h2{font-family:'DM Serif Display',serif;font-weight:400;font-size:35px;line-height:1.08;letter-spacing:-.5px;margin:12px 0}.hero-copy p{font-size:12px;color:#e6eee9;max-width:350px}.hero-copy button{margin-top:10px;background:#fff;color:#1d2420;border:0;border-radius:10px;padding:10px 14px;font-weight:800;font-size:11px}
+.activity-list{display:flex;flex-direction:column;gap:0}.activity-row{display:flex;gap:12px;padding:13px 0;border-bottom:1px solid #f0efeb}.activity-row:last-child{border-bottom:0}.activity-icon{width:33px;height:33px;flex:none;border-radius:11px;background:var(--violet-soft);color:#76598e;display:grid;place-items:center}.activity-row strong{font-size:13px;display:block}.activity-row p{font-size:12px;color:var(--muted);margin:3px 0}.activity-row time{font-size:9px;color:var(--faint)}
+.pill{display:inline-flex;align-items:center;gap:5px;border-radius:30px;padding:4px 8px;font-size:9px;font-weight:800;background:var(--surface2);color:#68716b}.pill.green{background:var(--success-soft);color:var(--success)}.pill.amber{background:var(--attention-soft);color:var(--attention)}.pill.violet{background:var(--violet-soft);color:#795b91}.pill.red{background:var(--danger-soft);color:var(--danger)}
+.realestate-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:20px;border-bottom:1px solid var(--line);padding-bottom:12px}
+.tab{min-height:42px;border:0;background:transparent;padding:9px 12px;border-radius:10px;color:var(--muted);font-size:11px;font-weight:700}
+.tab.active{background:var(--accent-soft);color:var(--accent-strong)}
+.property-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.property{overflow:hidden}.property-photo{height:155px;position:relative;background:#e4e2dc}.property-photo img{width:100%;height:100%;object-fit:cover;display:block}.photo-tag{position:absolute;left:12px;top:12px;background:#fff;border-radius:20px;padding:5px 8px;font-size:9px;font-weight:800}.photo-heart{position:absolute;right:12px;top:11px;width:28px;height:28px;border:0;border-radius:50%;background:#ffffffdd}
+.property-body{padding:14px}.property-price{font-size:17px;font-weight:800;letter-spacing:-.5px}.property-address{font-size:10px;color:var(--muted);margin:4px 0 12px}.property-meta{display:flex;gap:12px;border-top:1px solid var(--line);padding-top:10px;color:#626c65;font-size:9px;font-weight:700}
+.property-foot{display:flex;justify-content:space-between;align-items:center;margin-top:12px}
+.lead-table{width:100%;border-collapse:collapse}.lead-table th{text-align:left;color:var(--faint);font-size:11px;letter-spacing:.08em;text-transform:uppercase;padding:10px 8px;border-bottom:1px solid var(--line)}.lead-table td{padding:14px 8px;border-bottom:1px solid #f0efeb;font-size:12px}.lead-person{display:flex;align-items:center;gap:8px}.mini-avatar{width:27px;height:27px;border-radius:50%;display:grid;place-items:center;background:#efe4d7;color:#775d49;font-size:9px;font-weight:800}
+.page-hidden{display:none}.chat-shell{height:calc(100vh - 140px);min-height:560px;display:grid;grid-template-columns:minmax(0,1fr) 255px;gap:17px}.chat-main{display:flex;flex-direction:column;overflow:hidden}.chat-top{padding:18px 21px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between}.chat-log{flex:1;overflow:auto;padding:25px;display:flex;flex-direction:column;gap:18px}.message{max-width:78%;display:flex;gap:10px}.message.user{align-self:flex-end;flex-direction:row-reverse}.bubble{background:#f3f2ee;border-radius:4px 16px 16px 16px;padding:13px 15px;font-size:12px}.user .bubble{background:var(--accent);color:white;border-radius:16px 4px 16px 16px}.bubble p{margin:0}.chat-compose{padding:14px;border-top:1px solid var(--line)}.composer{display:flex;gap:10px;border:1px solid var(--line-strong);border-radius:16px;background:#fff;padding:9px}.composer input{flex:1;border:0;outline:0;font-size:12px;padding:7px}.send{border:0;border-radius:11px;background:var(--accent);color:#fff;width:36px}.chat-side{padding:17px}.chat-side h4{font-size:12px;margin:0 0 12px}.suggestion{padding:11px;border:1px solid var(--line);border-radius:12px;margin-bottom:8px;font-size:10px;color:#606962}
+.mobilebar{display:none}
+@media(max-width:1100px){.stats{grid-template-columns:repeat(2,1fr)}.property-grid{grid-template-columns:repeat(2,1fr)}.columns{grid-template-columns:1fr}.content{padding:27px 24px}}
+@media(max-width:760px){.app{display:block}.sidebar{display:none}.topbar{height:60px;padding:0 15px}.content{padding:23px 15px 90px}.pagehead{align-items:flex-start;flex-direction:column}.stats{gap:10px}.stat{padding:14px}.stat-value{font-size:23px}.property-grid{grid-template-columns:1fr}.chat-shell{height:auto;min-height:calc(100vh - 155px);grid-template-columns:1fr}.chat-side{display:none}.chat-log{min-height:390px;padding:16px}.message{max-width:92%}.mobilebar{display:flex;position:fixed;bottom:0;left:0;right:0;height:65px;background:#fff;border-top:1px solid var(--line);z-index:10;justify-content:space-around;align-items:center;padding-bottom:env(safe-area-inset-bottom)}.mobilebar button{border:0;background:transparent;color:var(--muted);font-size:9px;display:flex;flex-direction:column;gap:3px;align-items:center}.mobilebar button.active{color:var(--accent);font-weight:800}.mobilebar span{font-size:17px}.top-actions .datepill{display:none}}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #d49a3b;outline-offset:3px}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside class="sidebar">
+  <div class="brand"><div class="brandmark">h</div><div class="brandname">helm<span>ui</span></div></div>
+  <button class="workspace-switch"><div class="ws-left"><div class="ws-icon">⌂</div><div><div class="eyebrow">Workspace</div><div class="ws-title">Personal · Everyday Life</div></div></div><span>⌄</span></button>
+  <div class="navgroup"><div class="navlabel">Main workspace</div>
+    <button class="navitem" data-page="chat"><span class="navicon">◉</span>Chat</button>
+    <button class="navitem" data-page="activity"><span class="navicon">◷</span>Activity <span class="navcount">3</span></button>
+    <button class="navitem" data-page="workflow"><span class="navicon">⌘</span>Workflow</button>
+    <button class="navitem active" data-page="realestate"><span class="navicon">⌂</span>My Helm</button>
+  </div>
+  <div class="navgroup"><div class="navlabel">Personal · Everyday Life</div>
+    <button class="navitem sub active" data-tab="My day"><span class="navicon">▦</span>My day</button>
+    <button class="navitem sub" data-tab="My people"><span class="navicon">♙</span>My people</button>
+    <button class="navitem sub" data-tab="My routines"><span class="navicon">⌂</span>My routines</button>
+    <button class="navitem sub" data-tab="Appointments"><span class="navicon">◇</span>Appointments</button>
+    <button class="navitem sub" data-tab="Wellbeing"><span class="navicon">✳</span>Wellbeing</button>
+    <button class="navitem sub" data-tab="Helpful plans"><span class="navicon">⌘</span>Helpful plans</button>
+    <button class="navitem sub" data-tab="Calendar"><span class="navicon">▣</span>Calendar</button>
+    <button class="navitem sub" data-tab="Family & friends"><span class="navicon">♧</span>Family & friends</button>
+    <button class="navitem sub" data-tab="My notes"><span class="navicon">▤</span>My notes</button>
+    <button class="navitem sub" data-tab="My information"><span class="navicon">▥</span>My information</button>
+  </div>
+  <div class="sidebar-bottom">
+    <div class="compute"><div><strong>Helm helper</strong><small>Ready to help</small></div><div class="toggle"></div></div>
+    <div class="profile"><div class="avatar">TK</div><div><strong>My Helm space</strong><small>Your settings</small></div><span style="margin-left:auto;color:#9ba19c">•••</span></div>
+  </div>
+</aside>
+<main class="main" id="mainContent">
+<header class="topbar"><div class="crumb"><span>My Helm</span><span>›</span><strong id="crumbCurrent">Everyday Life · My day</strong></div><div class="top-actions"><span class="datepill">Tuesday, 15 December</span><button class="iconbutton" title="Notifications">♧</button><button class="iconbutton" title="Theme">◐</button><button class="primary" id="newAction">＋ ＋ Add reminder</button></div></header>
+<div class="content">
+<section id="realestate" class="page">
+  <div class="pagehead"><div><div class="kicker">Your personal space</div><h1 id="pageTitle">A clearer view of your day.</h1><div class="subtitle" id="pageSubtitle">Your plans, people and everyday reminders, all in one calm place.</div></div><div class="datepill">⌑ &nbsp; This week &nbsp;⌄</div></div>
+  <div class="realestate-tabs" id="tabs">
+    <button class="tab active" data-tab="My day">My day</button><button class="tab" data-tab="My people">My people</button><button class="tab" data-tab="My routines">My routines</button><button class="tab" data-tab="Appointments">Appointments</button><button class="tab" data-tab="Wellbeing">Wellbeing</button><button class="tab" data-tab="Helpful plans">Helpful plans</button><button class="tab" data-tab="Calendar">Calendar</button><button class="tab" data-tab="Family & friends">Family & friends</button><button class="tab" data-tab="My notes">My notes</button><button class="tab" data-tab="My information">My information</button>
+  </div>
+  <div id="overviewContent">
+    <div class="grid stats">
+      <div class="card stat"><div class="stat-top"><span class="stat-label">Today’s reminders</span><span class="stat-icon">⌂</span></div><div class="stat-value">24</div><div class="stat-foot"><span class="up">↗ 8.2%</span> from last month</div></div>
+      <div class="card stat"><div class="stat-top"><span class="stat-label">People to connect with</span><span class="stat-icon">♙</span></div><div class="stat-value">86</div><div class="stat-foot"><span class="up">↗ 12.4%</span> from last month</div></div>
+      <div class="card stat"><div class="stat-top"><span class="stat-label">Upcoming appointments</span><span class="stat-icon">◇</span></div><div class="stat-value">12</div><div class="stat-foot">4 require follow-up</div></div>
+      <div class="card stat"><div class="stat-top"><span class="stat-label">Helpful tasks</span><span class="stat-icon">▣</span></div><div class="stat-value">9</div><div class="stat-foot">Next visit today, 2:30 PM</div></div>
+    </div>
+    <div class="grid columns">
+      <div class="grid" style="gap:16px">
+        <div class="card hero-card"><div class="hero-image"></div><div class="hero-copy"><div class="eyebrow">Your Helm space</div><h2>Make room for what matters.</h2><p>Stay connected, remember the little things and get friendly help with everyday tasks.</p><button onclick="setTab('My routines')">See today’s plan&nbsp; →</button></div></div>
+        <div class="card section-card"><div class="section-head"><h3>My routines to keep an eye on</h3><a class="subtle-link" href="#" onclick="setTab('My routines');return false">View all reminders →</a></div>
+          <div class="grid property-grid">
+<article class="card property"><div class="property-photo"><img src="https://images.unsplash.com/photo-1511632765486-a01980e01a18?auto=format&fit=crop&w=700&q=85" alt="Family spending time together"><span class="photo-tag">Connection</span></div><div class="property-body"><div class="property-price">Call Maya</div><div class="property-address">Your granddaughter · A little catch-up</div><div class="property-meta"><span>♡ Family</span><span>◷ 10 minutes</span></div><div class="property-foot"><span class="pill green">Suggested today</span><span class="subtle-link">Open →</span></div></div></article>
+<article class="card property"><div class="property-photo"><img src="https://images.unsplash.com/photo-1506126613408-eca07ce68773?auto=format&fit=crop&w=700&q=85" alt="A peaceful green park"><span class="photo-tag">Wellbeing</span></div><div class="property-body"><div class="property-price">A little fresh air</div><div class="property-address">Your afternoon walk · Take it at your pace</div><div class="property-meta"><span>☼ Outdoors</span><span>◷ 15 minutes</span></div><div class="property-foot"><span class="pill green">On your routine</span><span class="subtle-link">Details →</span></div></div></article>
+<article class="card property"><div class="property-photo"><img src="https://images.unsplash.com/photo-1517842645767-c639042777db?auto=format&fit=crop&w=700&q=85" alt="A notebook and pen"><span class="photo-tag">Everyday</span></div><div class="property-body"><div class="property-price">Pick up groceries</div><div class="property-address">Your shopping list is ready to check</div><div class="property-meta"><span>▤ 4 items</span><span>◷ Whenever suits you</span></div><div class="property-foot"><span class="pill violet">Not started</span><span class="subtle-link">View list →</span></div></div></article>
+</div>
+        </div>
+        <div class="card section-card"><div class="section-head"><h3>Your people</h3><a class="subtle-link" href="#" onclick="setTab('My people');return false">View people →</a></div>
+          <table class="lead-table"><thead><tr><th>Person</th><th>A little context</th><th>Connection</th><th>Last in touch</th></tr></thead><tbody>
+          <tr><td><div class="lead-person"><div class="mini-avatar">AR</div><strong>Maya</strong></div></td><td>Granddaughter · Family</td><td><span class="pill green">Close</span></td><td>Today</td></tr>
+          <tr><td><div class="lead-person"><div class="mini-avatar" style="background:#e3e9f3;color:#52617c">SM</div><strong>Arun</strong></div></td><td>Son · Family</td><td><span class="pill amber">Call soon</span></td><td>Yesterday</td></tr>
+          <tr><td><div class="lead-person"><div class="mini-avatar" style="background:#f2e3e7;color:#8b5364">PK</div><strong>Neighbour · Mrs Das</strong></div></td><td>Neighbour · Community</td><td><span class="pill violet">Connected</span></td><td>12 Dec</td></tr>
+          </tbody></table>
+        </div>
+      </div>
+      <div class="grid" style="align-content:start;gap:16px">
+        <div class="card section-card"><div class="section-head"><h3>Your day at a glance</h3><span class="pill">Tuesday</span></div>
+          <div class="activity-list">
+            <div class="activity-row"><div class="activity-icon">▣</div><div><strong>Morning tea · with a friend</strong><p>Community centre · 10:30 AM</p><time>Upcoming</time></div></div>
+            <div class="activity-row"><div class="activity-icon">✉</div><div><strong>Follow up with Siddharth</strong><p>Have a friendly chat</p><time>11:00 AM · Due</time></div></div>
+            <div class="activity-row"><div class="activity-icon">◇</div><div><strong>Take evening medicine</strong><p>Your reminder is here when you need it</p><time>Coming up for review</time></div></div>
+          </div>
+        </div>
+        <div class="card section-card"><div class="section-head"><h3>Helm’s helpful activity</h3><a class="subtle-link" href="#" onclick="goPage('activity');return false">Activity →</a></div>
+          <div class="activity-list">
+            <div class="activity-row"><div class="activity-icon">✳</div><div><strong>Your day is organized</strong><p>Helm’s daily planner</p><span class="pill green">Completed</span></div></div>
+            <div class="activity-row"><div class="activity-icon">⌁</div><div><strong>Person email drafted</strong><p>Coming up for your approval</p><span class="pill amber">Needs your OK</span></div></div>
+            <div class="activity-row"><div class="activity-icon">⌘</div><div><strong>Finding a nearby activity</strong><p>Local community suggestions</p><span class="pill violet">In progress</span></div></div>
+          </div>
+        </div>
+        <div class="card section-card" style="background:#f3eef8;border-color:#e9def2"><div class="eyebrow" style="color:#80639a">A gentle next step</div><h3 style="font-family:'DM Serif Display',serif;font-size:23px;font-weight:400;line-height:1.1;margin:8px 0">One step at a time.</h3><p style="font-size:11px;color:#6e6474">You have a few things coming up. Take your time — Helm is here to help.</p><button class="primary" style="background:#75598c" onclick="goPage('activity')">See today’s plan →</button></div>
+      </div>
+    </div>
+  </div>
+  <div id="tabPlaceholder" class="card section-card page-hidden"><div class="kicker">Workspace section</div><h2 id="placeholderTitle" style="font-family:'DM Serif Display',serif;font-weight:400;font-size:32px;margin:4px 0 8px">My people</h2><p id="placeholderText" style="color:var(--muted);max-width:600px">This section is part of the current HelmUI Everyday Life workspace. The design establishes its page structure while keeping the existing specification's in-progress status visible.</p><div class="pill amber">Preview · Your information stays in your control</div><div style="margin-top:25px;display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px"><div class="card stat"><div class="stat-label">Workspace area</div><div class="stat-value" style="font-size:19px">Organize</div><div class="stat-foot">Structured information and actions</div></div><div class="card stat"><div class="stat-label">Next step</div><div class="stat-value" style="font-size:19px">Review</div><div class="stat-foot">Keep decisions visible and auditable</div></div><div class="card stat"><div class="stat-label">Experience</div><div class="stat-value" style="font-size:19px">Consistent</div><div class="stat-foot">Shared components and design tokens</div></div></div></div>
+</section>
+<section id="chat" class="page page-hidden">
+  <div class="pagehead"><div><div class="kicker">Your friendly companion</div><h1>What would you like help with?</h1><div class="subtitle">Ask Helm a question, make a plan or get help with something on your mind.</div></div></div>
+  <div class="chat-shell">
+    <div class="card chat-main"><div class="chat-top"><div><strong style="font-size:13px">Helm, your companion</strong><div style="font-size:10px;color:var(--muted)">Ready to help · Your personal space</div></div><span class="pill green">Demo preview</span></div>
+      <div class="chat-log" id="chatLog"><div class="message"><div class="avatar" style="background:var(--accent-soft);color:var(--accent)">h</div><div class="bubble"><p>Hello! I’m Helm. I can help with reminders, everyday questions, planning your day or staying in touch with the people who matter. What would you like to do?</p></div></div><div class="message user"><div class="avatar">TK</div><div class="bubble"><p>What do I have planned today?</p></div></div><div class="message"><div class="avatar" style="background:var(--accent-soft);color:var(--accent)">h</div><div class="bubble"><p>You have a few things on your plan today. I can read them aloud, help you prepare, or contact someone after you approve. Nothing will be sent or changed without your say-so.</p></div></div></div>
+      <div class="chat-compose"><div class="composer"><input id="chatInput" placeholder="Type a message to Helm…" /><button class="send" id="sendChat">↑</button></div><div style="font-size:9px;color:var(--faint);margin:8px 4px 0">Demo conversation · Connect an assistant service to enable live help.</div></div>
+    </div>
+    <aside class="card chat-side"><h4>You could ask me</h4><div class="suggestion">What is on my calendar today?</div><div class="suggestion">Remind me to call my family</div><div class="suggestion">Help me write a message</div><div class="suggestion">Explain this in simple words</div><hr style="border:0;border-top:1px solid var(--line);margin:18px 0"><h4>Your choices come first</h4><p style="font-size:10px;color:var(--muted)">Helm will explain what it is doing. It will always ask before sending a message, booking something or changing your information.</p></aside>
+  </div>
+</section>
+<section id="activity" class="page page-hidden"><div class="pagehead"><div><div class="kicker">Your plans and reminders</div><h1>A little help, right on time.</h1><div class="subtitle">See what’s coming up, what Helm has helped with and what needs your attention.</div></div><button class="primary">＋ Add a reminder</button></div><div class="grid stats"><div class="card stat"><div class="stat-label">In progress</div><div class="stat-value">2</div><div class="stat-foot">Helm is helping with these</div></div><div class="card stat"><div class="stat-label">Needs your OK</div><div class="stat-value">3</div><div class="stat-foot">Helm is waiting for your approval</div></div><div class="card stat"><div class="stat-label">Done today</div><div class="stat-value">8</div><div class="stat-foot">Things you’ve finished</div></div><div class="card stat"><div class="stat-label">Coming up</div><div class="stat-value">1</div><div class="stat-foot">Ready when you are</div></div></div><div class="card section-card"><div class="section-head"><h3>Recent activity</h3><span class="pill amber">3 need review</span></div><div class="activity-list"><div class="activity-row"><div class="activity-icon">✉</div><div style="flex:1"><strong>Person follow-up email drafted</strong><p>A note for someone you know · It will not be sent until you approve.</p><span class="pill amber">Coming up for approval</span></div><button class="primary">Review</button></div><div class="activity-row"><div class="activity-icon">⌂</div><div style="flex:1"><strong>Your appointment details</strong><p>Helm is gathering the details you may want before you go.</p><span class="pill violet">In progress</span></div></div><div class="activity-row"><div class="activity-icon">▤</div><div style="flex:1"><strong>Your notes are organized</strong><p>Your saved information is ready to look at.</p><span class="pill green">Completed</span></div></div></div></div></section>
+<section id="workflow" class="page page-hidden"><div class="pagehead"><div><div class="kicker">Everyday helpers</div><h1>Simple routines that make life easier.</h1><div class="subtitle">Helpful step-by-step plans you can use whenever you need them.</div></div><button class="primary">＋ Create a routine</button></div><div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div class="card section-card"><div class="section-head"><h3>Getting ready for an appointment</h3><span class="pill green">Ready</span></div><p style="color:var(--muted);font-size:11px">A simple checklist to help you feel prepared before you leave home.</p><div style="display:flex;gap:8px;margin-top:18px"><span class="pill">5 steps</span><span class="pill">Version 1.2</span></div><button class="primary" style="margin-top:18px">View playbook</button></div><div class="card section-card"><div class="section-head"><h3>Keeping in touch with loved ones</h3><span class="pill green">Ready</span></div><p style="color:var(--muted);font-size:11px">A gentle reminder to call, message or make plans with someone important.</p><div style="display:flex;gap:8px;margin-top:18px"><span class="pill">4 steps</span><span class="pill">Version 1.0</span></div><button class="primary" style="margin-top:18px">View playbook</button></div></div></section>
+</div>
+</main>
+</div>
+<nav class="mobilebar"><button data-mobile="chat"><span>◉</span>Chat</button><button data-mobile="activity"><span>◷</span>Activity</button><button data-mobile="workflow"><span>⌘</span>Workflow</button><button data-mobile="realestate" class="active"><span>⌂</span>Workspace</button></nav>
+<script>
+const pages=['realestate','chat','activity','workflow'];
+function goPage(page){
+ pages.forEach(p=>document.getElementById(p)?.classList.toggle('page-hidden',p!==page));
+ document.querySelectorAll('.navitem[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page || (page==='realestate'&&b.dataset.page==='realestate')));
+ document.querySelectorAll('.mobilebar button').forEach(b=>b.classList.toggle('active',b.dataset.mobile===page));
+ const labels={realestate:'Helm · My day',chat:'Chat with Helm',activity:'Reminders & activity',workflow:'Helpful plans'};
+ document.getElementById('crumbCurrent').textContent=labels[page]||page;
+}
+function setTab(tab){
+ document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
+ document.querySelectorAll('.navitem.sub').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
+ const isMy day=tab==='My day';
+ document.getElementById('overviewContent').classList.toggle('page-hidden',!isMy day);
+ document.getElementById('tabPlaceholder').classList.toggle('page-hidden',isMy day);
+ document.getElementById('placeholderTitle').textContent=tab;
+ const descriptions={'My people':'Keep family, friends and important contacts close at hand.','My routines':'Simple everyday routines and reminders, organized in one place.','Appointments':'See upcoming appointments and the details you may need.','Wellbeing':'Gentle ideas for movement, connection and feeling your best.','Helpful plans':'Easy step-by-step guides for everyday activities.','Calendar':'Keep important dates and plans easy to see.','Family & friends':'Stay connected with the people who matter to you.','My notes':'Keep useful notes and information together.','My information':'Find your saved information in a clear, simple view.'};
+ document.getElementById('placeholderText').textContent=descriptions[tab]||'Your workspace section.';
+ document.getElementById('crumbCurrent').textContent='Everyday Life · '+tab;
+ document.getElementById('pageTitle').textContent=isMy day?'A clearer view of your day.':tab+'.';
+ document.getElementById('pageSubtitle').textContent=isMy day?'Your plans, people and everyday reminders, all in one calm place.':descriptions[tab];
+}
+document.querySelectorAll('[data-page]').forEach(b=>b.addEventListener('click',()=>goPage(b.dataset.page)));
+document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.tab)setTab(b.dataset.tab)}));
+document.querySelectorAll('[data-mobile]').forEach(b=>b.addEventListener('click',()=>goPage(b.dataset.mobile)));
+document.getElementById('newAction').addEventListener('click',()=>{goPage('activity');});
+document.getElementById('sendChat').addEventListener('click',sendMessage);
+document.getElementById('chatInput').addEventListener('keydown',e=>{if(e.key==='Enter')sendMessage()});
+function sendMessage(){const input=document.getElementById('chatInput');const val=input.value.trim();if(!val)return;const log=document.getElementById('chatLog');const row=document.createElement('div');row.className='message user';row.innerHTML='<div class="avatar">TK</div><div class="bubble"></div>';row.querySelector('.bubble').textContent=val;log.appendChild(row);input.value='';log.scrollTop=log.scrollHeight;const reply=document.createElement('div');reply.className='message';reply.innerHTML='<div class="avatar" style="background:var(--accent-soft);color:var(--accent)">h</div><div class="bubble"><p>I can help plan that. I can help you think that through. In the full Helm experience, you stay in control and approve anything before it happens.</p></div>';setTimeout(()=>{log.appendChild(reply);log.scrollTop=log.scrollHeight},350);}
+</script>
+</body>
+</html>
