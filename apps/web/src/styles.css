@@ -660,7 +660,7 @@ html:not(.desktop) .chat-dock { bottom: calc(80px + var(--safe-bottom)); }
 .re-proto .section-head h3{margin:0;font-size:14px;font-weight:800;letter-spacing:-.25px;color:var(--text)}
 .re-proto .subtle-link{font-size:11px;color:var(--accent);font-weight:800;text-decoration:none;background:none;border:0;padding:0;cursor:pointer}
 .re-proto .hero-card{position:relative;overflow:hidden;min-height:260px;background:#dce7df;border-radius:var(--r-lg);border:1px solid var(--line);box-shadow:var(--shadow-md)}
-.re-proto .hero-image{position:absolute;inset:0;background:linear-gradient(90deg,rgba(18,31,27,.72),rgba(18,31,27,.05)),url('https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=1400&q=85') center/cover}
+.re-proto .hero-image{position:absolute;inset:0;background:linear-gradient(90deg,rgba(18,31,27,.72),rgba(18,31,27,.05)),url('https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=1400&q=85') center/cover,url('/re/home-exterior.svg') center/cover}
 .re-proto .hero-copy{position:relative;color:#fff;padding:24px;max-width:470px}
 .re-proto .hero-copy .eyebrow{color:#d5e5dc}
 .re-proto .hero-copy h2{font-family:'DM Serif Display',serif;font-weight:400;font-size:30px;line-height:1.1;letter-spacing:-.4px;margin:10px 0;color:#fff}
@@ -735,7 +735,7 @@ html:not(.desktop) .chat-dock { bottom: calc(80px + var(--safe-bottom)); }
 .re-proto .section-head h3{margin:0;font-size:14px;font-weight:800;letter-spacing:-.25px;color:var(--text)}
 .re-proto .subtle-link{font-size:11px;color:var(--accent);font-weight:800;text-decoration:none;background:none;border:0;padding:0;cursor:pointer}
 .re-proto .hero-card{position:relative;overflow:hidden;min-height:260px;background:#dce7df;border-radius:20px;border:1px solid var(--line);box-shadow:var(--shadow-md)}
-.re-proto .hero-image{position:absolute;inset:0;background:linear-gradient(90deg,rgba(18,31,27,.72),rgba(18,31,27,.05)),url('https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=1400&q=85') center/cover}
+.re-proto .hero-image{position:absolute;inset:0;background:linear-gradient(90deg,rgba(18,31,27,.72),rgba(18,31,27,.05)),url('https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=1400&q=85') center/cover,url('/re/home-exterior.svg') center/cover}
 .re-proto .hero-copy{position:relative;color:#fff;padding:24px;max-width:470px}
 .re-proto .eyebrow,.re-shell .eyebrow{font-size:10px;letter-spacing:.13em;text-transform:uppercase;font-weight:800;color:var(--accent);margin-bottom:8px}
 .re-proto .hero-copy .eyebrow{color:#d5e5dc}

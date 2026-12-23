@@ -278,12 +278,12 @@ export function Provider({ children }: { children: ReactNode }) {
   };
 
   useEffect(() => { void bootstrapShell(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (shellReady) void loadThreadMessages(threadId); }, [threadId, shellReady]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (shellReady && !authRequired) void loadThreadMessages(threadId); }, [threadId, shellReady, authRequired]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!shellReady || shellError) return;
+    if (!shellReady || shellError || authRequired) return; // signed out (landing page): nothing to poll
     const t = setInterval(() => { void refreshBrowserSessions(); }, 4000);
     return () => clearInterval(t);
-  }, [shellReady, !!shellError]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shellReady, !!shellError, authRequired]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { document.documentElement.setAttribute('data-theme', theme); }, [theme]);
   const setTheme = (t: string) => {

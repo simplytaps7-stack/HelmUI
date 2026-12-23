@@ -41,12 +41,19 @@ s, o, _ = judge("POST", "/v1/feedback", {**base, "image": "data:image/svg+xml;ba
 s, o, _ = judge("POST", "/v1/feedback", {**base, "extra": 1}); ok("unknown field refused", s == 400, s)
 s, o, _ = judge("GET", "/v1/feedback/mine?email=judge.one@example.com"); ok("judge sees own feedback", s == 200 and len(o["feedback"]) >= 3, (s, o))
 
+s, o, _ = judge("POST", "/v1/feedback", {**base, "audience": "judge"}); ok("judge cannot send a testimonial", s == 400 and o["error"]["code"] == "testimonial_users_only", (s, o))
+s, o, _ = judge("POST", "/v1/feedback", {**base, "audience": "judge", "kind": "idea", "mayPublish": True, "message": "Show the AML step earlier in the demo"}); J = (o or {}).get("feedback", {})
+ok("judge idea saved as judge, private", s == 201 and J["audience"] == "judge" and J["mayPublish"] is False, (s, o))
+ok("users are the default audience", T["audience"] == "user")
+s, o, _ = judge("POST", "/v1/feedback", {**base, "audience": "admin"}); ok("unknown audience refused", s == 400, s)
 s, o, _ = anon("GET", "/v1/feedback/admin"); ok("results without key -> 401", s == 401, (s, o))
 s, o, _ = anon("GET", "/v1/feedback/admin", headers={"X-Feedback-Key": "wrong-key-wrong-key"}); ok("wrong key -> 401", s == 401, s)
 s, o, _ = judge("GET", "/v1/feedback/admin"); ok("a signed-in judge cannot read results", s == 401, s)
 s, o, _ = anon("GET", "/v1/feedback/admin", headers={"X-Feedback-Key": KEY}); ids = [f["id"] for f in (o or {}).get("feedback", [])]
 ok("owner reads results + summary with key", s == 200 and T["id"] in ids and I["id"] in ids and o["summary"]["byKind"]["issue"] >= 1 and o["summary"]["averageRating"] is not None, (s, o and o.get("summary")))
 ok("results never include raw image data", s == 200 and all("image" not in f for f in o["feedback"]))
+s, o, _ = anon("GET", "/v1/feedback/admin?audience=judge", headers={"X-Feedback-Key": KEY}); ok("filter judges only; summary counts both groups", s == 200 and o["feedback"] and all(f["audience"] == "judge" for f in o["feedback"]) and o["summary"]["judges"] >= 1 and o["summary"]["users"] >= 1, (s, o and o.get("summary")))
+s, o, _ = anon("GET", "/v1/feedback/admin?kind=testimonial", headers={"X-Feedback-Key": KEY}); ok("every testimonial comes from a user", s == 200 and all(f["audience"] == "user" for f in o["feedback"]), s)
 s, o, _ = anon("GET", "/v1/feedback/admin?kind=testimonial", headers={"X-Feedback-Key": KEY}); ok("filter by type", s == 200 and all(f["kind"] == "testimonial" for f in o["feedback"]), s)
 s, body, h = anon("GET", f"/v1/feedback/admin/{I['id']}/image", headers={"X-Feedback-Key": KEY}, raw=True)
 ok("screenshot served as real PNG with nosniff", s == 200 and body[:8] == bytes.fromhex("89504e470d0a1a0a") and h.get("Content-Type") == "image/png" and h.get("X-Content-Type-Options") == "nosniff", (s, h and h.get("Content-Type")))
@@ -55,7 +62,7 @@ s, o, _ = anon("PATCH", f"/v1/feedback/admin/{I['id']}", {"status": "planned"}, 
 s, o, _ = anon("PATCH", f"/v1/feedback/admin/{I['id']}", {"status": "deleted"}, headers={"X-Feedback-Key": KEY}); ok("unknown status refused", s == 400, s)
 s, _, _ = judge("POST", "/v1/feedback", {**base, "kind": "issue", "message": '=HYPERLINK("http://evil","x") and "quotes", commas'})
 s, body, h = anon("GET", "/v1/feedback/admin/export.csv", headers={"X-Feedback-Key": KEY}, raw=True); txt = body.decode("utf-8-sig") if s == 200 else ""
-ok("CSV export: header, all rows, download name", s == 200 and txt.startswith("createdAt,kind,rating") and "judge.one@example.com" in txt and "helmui-feedback-" in (h.get("Content-Disposition") or ""), (s, h and h.get("Content-Disposition")))
+ok("CSV export: header, all rows, download name", s == 200 and txt.startswith("createdAt,audience,kind,rating") and "judge.one@example.com" in txt and "helmui-feedback-" in (h.get("Content-Disposition") or ""), (s, h and h.get("Content-Disposition")))
 ok("CSV export: formulas neutralised, quotes escaped", "\"'=HYPERLINK(\"\"http://evil\"\"" in txt, txt[-300:])
 s, _, _ = anon("GET", "/v1/feedback/admin/export.csv"); ok("CSV export needs the key", s == 401, s)
 print(f"\n{sum(results)}/{len(results)} passed"); sys.exit(0 if all(results) else 1)

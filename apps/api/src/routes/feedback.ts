@@ -31,6 +31,7 @@ export function checkImage(dataUrl: string): { type: string; b64: string } {
 }
 
 const submitSchema = z.object({
+  audience: z.enum(["user", "judge"]).optional().default("user"),
   kind: z.enum(KINDS),
   name: z.string().trim().min(1, "Name is required").max(120),
   email: z.string().trim().email("Enter a valid email").max(200),
@@ -42,15 +43,16 @@ const submitSchema = z.object({
   image: z.string().max(Math.ceil(MAX_IMAGE * 1.4) + 100).nullable().optional(),
 }).strict();
 
-const dto = (r: typeof feedback.$inferSelect) => ({ id: r.id, kind: r.kind, role: r.role, name: r.name, email: r.email, phone: r.phone, rating: r.rating, message: r.message, page: r.page, mayPublish: r.mayPublish, hasImage: !!r.image, status: r.status, createdAt: r.createdAt.toISOString() });
+const dto = (r: typeof feedback.$inferSelect) => ({ id: r.id, audience: r.audience, kind: r.kind, role: r.role, name: r.name, email: r.email, phone: r.phone, rating: r.rating, message: r.message, page: r.page, mayPublish: r.mayPublish, hasImage: !!r.image, status: r.status, createdAt: r.createdAt.toISOString() });
 
 feedbackRouter.post("/", requireAuth, validateBody(submitSchema), async (req, res, next) => {
   try {
     const b = req.body as z.infer<typeof submitSchema>;
+    if (b.audience === "judge" && b.kind === "testimonial") throw bad("testimonial_users_only", "Testimonials are for users. As a judge, please choose Issue, Idea or Other.");
     const img = b.image ? checkImage(b.image) : null;
     const [pref] = await getDb().select({ role: userPreferences.workspaceRole }).from(userPreferences).where(eq(userPreferences.userId, req.user!.id)).limit(1);
     const [row] = await getDb().insert(feedback).values({
-      id: newId("fb"), userId: req.user!.id, role: String(pref?.role ?? ""), name: b.name, email: b.email.toLowerCase(), phone: b.phone,
+      id: newId("fb"), userId: req.user!.id, role: String(pref?.role ?? ""), audience: b.audience, name: b.name, email: b.email.toLowerCase(), phone: b.phone,
       kind: b.kind, rating: b.kind === "testimonial" ? (b.rating ?? null) : null, message: b.message, page: b.page, mayPublish: b.kind === "testimonial" && b.mayPublish,
       image: img?.b64 ?? null, imageType: img?.type ?? null, userAgent: String(req.headers["user-agent"] ?? "").slice(0, 300),
     }).returning();
@@ -79,19 +81,20 @@ feedbackRouter.get("/admin", async (req, res, next) => {
   try {
     requireAdminKey(req);
     const kind = KINDS.includes(String(req.query.kind) as any) ? String(req.query.kind) : null;
-    const rows = await getDb().select().from(feedback).where(kind ? eq(feedback.kind, kind) : sql`true`).orderBy(desc(feedback.createdAt)).limit(500);
-    const all = await getDb().select({ kind: feedback.kind, status: feedback.status, rating: feedback.rating }).from(feedback);
+    const audience = ["user", "judge"].includes(String(req.query.audience)) ? String(req.query.audience) : null;
+    const rows = await getDb().select().from(feedback).where(and(kind ? eq(feedback.kind, kind) : sql`true`, audience ? eq(feedback.audience, audience) : sql`true`)).orderBy(desc(feedback.createdAt)).limit(500);
+    const all = await getDb().select({ kind: feedback.kind, status: feedback.status, rating: feedback.rating, audience: feedback.audience }).from(feedback);
     const rated = all.filter((r) => r.rating != null);
     res.json({
       feedback: rows.map(dto),
-      summary: { total: all.length, new: all.filter((r) => r.status === "new").length, byKind: Object.fromEntries(KINDS.map((k) => [k, all.filter((r) => r.kind === k).length])), averageRating: rated.length ? Math.round(10 * rated.reduce((a, r) => a + r.rating!, 0) / rated.length) / 10 : null, ratings: rated.length },
+      summary: { total: all.length, users: all.filter((r) => r.audience === "user").length, judges: all.filter((r) => r.audience === "judge").length, new: all.filter((r) => r.status === "new").length, byKind: Object.fromEntries(KINDS.map((k) => [k, all.filter((r) => r.kind === k).length])), averageRating: rated.length ? Math.round(10 * rated.reduce((a, r) => a + r.rating!, 0) / rated.length) / 10 : null, ratings: rated.length },
     });
   } catch (e) { next(e); }
 });
 // Spreadsheet copy of every entry (no images). Cells starting with = + - @ get a leading ' so Excel never runs them as formulas.
 export function toCsv(rows: Record<string, unknown>[]): string {
   const cell = (v: unknown) => { let t = v == null ? "" : String(v); if (/^[=+\-@\t\r]/.test(t)) t = `'${t}`; return `"${t.replace(/"/g, '""')}"`; };
-  const cols = ["createdAt", "kind", "rating", "status", "name", "email", "phone", "role", "page", "mayPublish", "hasImage", "message", "id"];
+  const cols = ["createdAt", "audience", "kind", "rating", "status", "name", "email", "phone", "role", "page", "mayPublish", "hasImage", "message", "id"];
   return [cols.join(","), ...rows.map((r) => cols.map((c) => cell(r[c])).join(","))].join("\r\n") + "\r\n";
 }
 feedbackRouter.get("/admin/export.csv", async (req, res, next) => {

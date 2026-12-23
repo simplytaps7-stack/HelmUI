@@ -1084,6 +1084,7 @@ export const feedback = pgTable("feedback", {
   id: varchar("id", { length: 64 }).primaryKey(),
   userId: varchar("user_id", { length: 64 }).references(() => users.id, { onDelete: "set null" }),
   role: varchar("role", { length: 20 }).notNull().default(""),
+  audience: varchar("audience", { length: 10 }).notNull().default("user"), // user | judge
   name: varchar("name", { length: 120 }).notNull(),
   email: varchar("email", { length: 200 }).notNull(),
   phone: varchar("phone", { length: 40 }).notNull().default(""),

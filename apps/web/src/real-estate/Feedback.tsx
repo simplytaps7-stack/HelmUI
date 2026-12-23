@@ -30,10 +30,11 @@ export function shrinkImage(file: File): Promise<string> {
 
 export function FeedbackDialog({ open, onClose, page, defaultKind = 'testimonial' }: { open: boolean; onClose: () => void; page: string; defaultKind?: string }) {
   const saved = (() => { try { return JSON.parse(localStorage.getItem(ME_KEY) || '{}'); } catch { return {}; } })();
-  const [kind, setKind] = useState(defaultKind); const [rating, setRating] = useState(0); const [message, setMessage] = useState('');
+  const [audience, setAudience] = useState(saved.audience || 'user'); const [kind, setKind] = useState(defaultKind); const [rating, setRating] = useState(0); const [message, setMessage] = useState('');
   const [name, setName] = useState(saved.name || ''); const [email, setEmail] = useState(saved.email || ''); const [phone, setPhone] = useState(saved.phone || '');
   const [mayPublish, setMayPublish] = useState(true); const [image, setImage] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [sent, setSent] = useState(0);
-  useEffect(() => { if (open) { setKind(defaultKind); setErr(''); } }, [open, defaultKind]);
+  useEffect(() => { if (open) { setKind(audience === 'judge' && defaultKind === 'testimonial' ? 'issue' : defaultKind); setErr(''); } }, [open, defaultKind]);
+  const pickAudience = (a: string) => { setAudience(a); if (a === 'judge' && kind === 'testimonial') setKind('issue'); };
   if (!open) return null;
   const pick = async (f?: File | null) => { if (!f) return; setErr(''); try { setImage(await shrinkImage(f)); } catch (e: any) { setErr(e.message); } };
   const reset = () => { setMessage(''); setRating(0); setImage(''); setErr(''); };
@@ -43,8 +44,8 @@ export function FeedbackDialog({ open, onClose, page, defaultKind = 'testimonial
     if (message.trim().length < 3) return setErr('Please write a few words.');
     setBusy(true);
     try {
-      await api.post('/v1/feedback', { kind, name: name.trim(), email: email.trim(), phone: phone.trim(), rating: kind === 'testimonial' && rating ? rating : null, message: message.trim(), page, mayPublish: kind === 'testimonial' && mayPublish, image: image || null });
-      localStorage.setItem(ME_KEY, JSON.stringify({ name: name.trim(), email: email.trim(), phone: phone.trim() }));
+      await api.post('/v1/feedback', { audience, kind, name: name.trim(), email: email.trim(), phone: phone.trim(), rating: kind === 'testimonial' && rating ? rating : null, message: message.trim(), page, mayPublish: kind === 'testimonial' && mayPublish, image: image || null });
+      localStorage.setItem(ME_KEY, JSON.stringify({ name: name.trim(), email: email.trim(), phone: phone.trim(), audience }));
       setSent((n) => n + 1); reset();
     } catch (e: any) { setErr(e?.message || 'Could not send. Please try again.'); } finally { setBusy(false); }
   };
@@ -54,7 +55,9 @@ export function FeedbackDialog({ open, onClose, page, defaultKind = 'testimonial
     <div className="wf-card-top"><span className="wf-code">FEEDBACK · {page || 'workspace'}</span><button type="button" className="btn light" aria-label="Close feedback" onClick={onClose}>✕</button></div>
     <h2 className="panel-title" style={{ margin: '8px 0 4px' }}>Help us improve HelmUI</h2>
     {sent > 0 && <p className="fb-thanks" role="status">Thank you! {sent === 1 ? 'Your feedback was saved.' : `${sent} pieces of feedback saved.`} You can send more anytime.</p>}
-    <div className="wf-filters" role="radiogroup" aria-label="Feedback type">{KINDS.map((x) => <button type="button" key={x.id} role="radio" aria-checked={kind === x.id} className={'wf-chip' + (kind === x.id ? ' on' : '')} onClick={() => setKind(x.id)}>{x.label}</button>)}</div>
+    <div className="wf-filters" role="radiogroup" aria-label="I am a"><span className="fb-iam">I am a</span>{[['user', 'User'], ['judge', 'Judge']].map(([id, label]) => <button type="button" key={id} role="radio" aria-checked={audience === id} className={'wf-chip' + (audience === id ? ' on' : '')} onClick={() => pickAudience(id)}>{label}</button>)}</div>
+    {audience === 'judge' && <p className="sub" style={{ margin: '0 0 6px' }}>Judges' feedback is private to the HelmUI team and is never shown as a testimonial.</p>}
+    <div className="wf-filters" role="radiogroup" aria-label="Feedback type">{KINDS.filter((x) => audience === 'user' || x.id !== 'testimonial').map((x) => <button type="button" key={x.id} role="radio" aria-checked={kind === x.id} className={'wf-chip' + (kind === x.id ? ' on' : '')} onClick={() => setKind(x.id)}>{x.label}</button>)}</div>
     {kind === 'testimonial' && <div className="fb-stars" role="radiogroup" aria-label="Rating">{[1, 2, 3, 4, 5].map((n) => <button type="button" key={n} role="radio" aria-checked={rating === n} aria-label={`${n} star${n > 1 ? 's' : ''}`} className={n <= rating ? 'on' : ''} onClick={() => setRating(n)}>★</button>)}</div>}
     <label className="fb-label">Your feedback<textarea className="search" rows={4} value={message} onChange={(e) => setMessage(e.target.value)} placeholder={k.hint} aria-label="Your feedback" /></label>
     <div className="fb-shot">

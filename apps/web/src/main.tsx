@@ -7,6 +7,9 @@ import { Provider } from './store'
 import { AppErrorBanner, AppErrorBoundary } from './AppErrors'
 import '@fontsource-variable/plus-jakarta-sans'
 import './styles.css'
+import { installImageFallback } from './imageFallback'
+
+installImageFallback()
 
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

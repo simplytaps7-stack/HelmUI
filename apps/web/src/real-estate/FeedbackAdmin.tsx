@@ -18,13 +18,13 @@ function Shot({ id, k }: { id: string; k: string }) {
 
 export default function FeedbackAdmin() {
   const [key, setKey] = useState(sessionStorage.getItem(KEY) || ''); const [input, setInput] = useState('');
-  const [data, setData] = useState<any>(null); const [kind, setKind] = useState(''); const [err, setErr] = useState('');
+  const [data, setData] = useState<any>(null); const [kind, setKind] = useState(''); const [who, setWho] = useState(''); const [err, setErr] = useState('');
   const load = async (k = key) => {
     setErr('');
-    try { const r = await call(`/v1/feedback/admin${kind ? `?kind=${kind}` : ''}`, k); setData(await r.json()); sessionStorage.setItem(KEY, k); setKey(k); }
+    try { const q = new URLSearchParams({ ...(kind ? { kind } : {}), ...(who ? { audience: who } : {}) }).toString(); const r = await call(`/v1/feedback/admin${q ? `?${q}` : ''}`, k); setData(await r.json()); sessionStorage.setItem(KEY, k); setKey(k); }
     catch (e: any) { setErr(e.message); if (/wrong/i.test(e.message)) { sessionStorage.removeItem(KEY); setKey(''); } }
   };
-  useEffect(() => { if (key) void load(); }, [kind]);
+  useEffect(() => { if (key) void load(); }, [kind, who]);
   const mark = async (id: string, status: string) => { try { await call(`/v1/feedback/admin/${id}`, key, { method: 'PATCH', body: JSON.stringify({ status }) }); void load(); } catch (e: any) { setErr(e.message); } };
   const stars = (n: number | null) => (n ? '★'.repeat(n) + '☆'.repeat(5 - n) : '');
 
@@ -39,20 +39,21 @@ export default function FeedbackAdmin() {
     <div className="wf-card-top"><div><div className="eyebrow">HELMUI · PRELIMINARY FEEDBACK</div><h1 className="heading" style={{ margin: '6px 0' }}>What users and judges say</h1></div>
       <div className="actions"><button className="btn" onClick={async () => { try { const r = await call('/v1/feedback/admin/export.csv', key); const u = URL.createObjectURL(await r.blob()); const a = document.createElement('a'); a.href = u; a.download = `helmui-feedback-${new Date().toISOString().slice(0, 10)}.csv`; a.click(); URL.revokeObjectURL(u); } catch (e: any) { setErr(e.message); } }}>Download CSV</button><button className="btn light" onClick={() => void load()}>Refresh</button><button className="btn light" onClick={() => { sessionStorage.removeItem(KEY); setKey(''); setData(null); }}>Lock</button></div></div>
     <div className="fbadmin-tiles">
-      <div><b>{s.total}</b><small>total</small></div><div><b>{s.new}</b><small>new</small></div>
+      <div><b>{s.total}</b><small>total</small></div><div><b>{s.users}</b><small>from users</small></div><div><b>{s.judges}</b><small>from judges</small></div><div><b>{s.new}</b><small>new</small></div>
       <div><b>{s.averageRating ?? '—'}</b><small>average rating ({s.ratings})</small></div>
       {Object.entries(s.byKind).map(([k, n]: any) => <div key={k}><b>{n}</b><small>{k}</small></div>)}
     </div>
+    <div className="wf-filters" role="tablist" aria-label="From">{[['', 'Everyone'], ['user', 'Users'], ['judge', 'Judges']].map(([k, l]) => <button key={l} role="tab" aria-selected={who === k} className={'wf-chip' + (who === k ? ' on' : '')} onClick={() => setWho(k)}>{l}</button>)}</div>
     <div className="wf-filters" role="tablist" aria-label="Feedback type">{['', 'testimonial', 'issue', 'idea', 'other'].map((k) => <button key={k || 'all'} role="tab" aria-selected={kind === k} className={'wf-chip' + (kind === k ? ' on' : '')} onClick={() => setKind(k)}>{k || 'All'}</button>)}</div>
     {err && <p className="fb-err" role="alert">{err}</p>}
     {!data.feedback.length && <p className="sub">No feedback yet.</p>}
     {data.feedback.map((f: any) => <article key={f.id} className="wf-card" style={{ marginBottom: 12, minHeight: 0 }}>
-      <div className="wf-card-top"><span className="wf-code">{f.kind.toUpperCase()} · {f.role || 'user'} · {f.page || '—'} · {new Date(f.createdAt).toLocaleString()}</span>
+      <div className="wf-card-top"><span className="wf-code">{f.audience === 'judge' ? 'JUDGE' : 'USER'} · {f.kind.toUpperCase()} · {f.role || '—'} · {f.page || '—'} · {new Date(f.createdAt).toLocaleString()}</span>
         <select aria-label="Status" value={f.status} onChange={(e) => void mark(f.id, e.target.value)}>{['new', 'reviewed', 'planned', 'done'].map((x) => <option key={x}>{x}</option>)}</select></div>
       {f.rating && <div style={{ color: '#c89b3c', fontSize: 18 }} aria-label={`${f.rating} of 5 stars`}>{stars(f.rating)}</div>}
       <p style={{ whiteSpace: 'pre-wrap', margin: '6px 0' }}>{f.message}</p>
       {f.hasImage && <Shot id={f.id} k={key} />}
-      <small style={{ display: 'block', marginTop: 8, color: '#8a7f8e' }}>{f.name} · <a href={`mailto:${f.email}`}>{f.email}</a>{f.phone ? ` · ${f.phone}` : ''}{f.kind === 'testimonial' ? (f.mayPublish ? ' · may be shown publicly' : ' · private, do not publish') : ''}</small>
+      <small style={{ display: 'block', marginTop: 8, color: '#8a7f8e' }}>{f.name} · <a href={`mailto:${f.email}`}>{f.email}</a>{f.phone ? ` · ${f.phone}` : ''}{f.kind === 'testimonial' && f.audience === 'user' ? (f.mayPublish ? ' · may be shown as a testimonial' : ' · private, do not publish') : ' · private'}</small>
     </article>)}
   </main></div>;
 }
