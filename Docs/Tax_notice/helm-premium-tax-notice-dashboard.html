@@ -32,7 +32,119 @@ main{min-width:0}.topbar{height:72px;background:rgba(255,255,255,.86);backdrop-f
 @media(max-width:1200px){.stats{grid-template-columns:repeat(3,1fr)}.hero-art img{width:105px;height:95px}.content{padding:28px 25px}}
 @media(max-width:900px){.app{grid-template-columns:1fr}.sidebar{display:none}.topbar{padding:0 20px;height:62px}.content{padding:23px 20px 90px}.grid-main{grid-template-columns:1fr}.rightcol{grid-template-columns:1fr 1fr}.mobile-nav{display:flex;position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);z-index:10;justify-content:space-around;padding:8px 4px calc(8px + env(safe-area-inset-bottom));box-shadow:0 -5px 20px #132e210a}.mobile-nav button{border:0;background:none;color:#829087;font-size:9px;display:grid;gap:4px;justify-items:center}.mobile-nav button.active{color:var(--green);font-weight:700}.mobile-nav span{font-size:17px}}
 @media(max-width:600px){.topbar{padding:0 14px}.search{width:145px}.content{padding:20px 13px 90px}.pagehead{display:block}.pagehead h1{font-size:24px}.actions{margin-top:15px}.hero{padding:22px;min-height:0}.hero h2{font-size:18px}.hero-art{display:none}.stats{grid-template-columns:repeat(2,1fr);gap:9px}.stat{padding:12px}.stat strong{font-size:22px}.rightcol{grid-template-columns:1fr}.panel-head{padding:16px}.table-tools{padding:0 14px 12px}.case-hero{display:block}.case-hero .actions{margin-top:15px}.issue-grid{grid-template-columns:1fr}.case-meta{gap:12px}.btn{padding:9px 11px}}
-</style></head>
+</style>
+<style>
+/* Premium Helm visual system — aligned with helm-premium-senior-dashboard */
+@import url('https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+:root{
+ --ink:#1d2420;--muted:#737a75;--line:#e8e6df;--paper:#f7f5f0;--white:#fff;
+ --green:#0f7a6c;--green2:#096457;--mint:#e1f1ed;--gold:#b77927;--red:#b94b4b;
+ --shadow:0 2px 8px rgba(32,40,34,.045),0 12px 30px rgba(32,40,34,.035);
+ --r:20px;
+}
+body{background:var(--paper);color:var(--ink);font-family:'Plus Jakarta Sans',system-ui,sans-serif;font-size:13px;line-height:1.6}
+.app{grid-template-columns:248px minmax(0,1fr)}
+.sidebar{background:#fbfaf7;color:#59625c;border-right:1px solid var(--line);padding:23px 15px 18px}
+.brand{padding:0 10px 18px;gap:11px}
+.brandmark{width:36px;height:36px;border-radius:12px;background:var(--green);color:#fff;box-shadow:0 5px 12px #0f7a6c30}
+.brandname{font:800 17px 'Plus Jakarta Sans',sans-serif;letter-spacing:-.6px;color:var(--ink)}
+.brandname small{color:#8a958e;letter-spacing:1.5px;font-size:9px}
+.workspace-label{color:#9ba19c;letter-spacing:.11em;padding:0 11px 9px}
+.nav{gap:4px}
+.nav button{min-height:43px;border-radius:11px;color:#59625c;padding:10px 11px;font-size:12px;font-weight:600}
+.nav button:hover{background:#f0efea;color:var(--ink)}
+.nav button.active{background:var(--mint);color:var(--green2);box-shadow:none;font-weight:800}
+.nav .count{background:#fff;color:var(--green);border:1px solid var(--line);padding:2px 7px}
+.help-card{background:#fff;border:1px solid var(--line);border-radius:15px;padding:14px;margin:18px 2px;box-shadow:var(--shadow)}
+.help-card b{color:var(--ink);font:800 12px 'Plus Jakarta Sans',sans-serif}
+.help-card p{color:var(--muted);font-size:10px}
+.help-card button{background:var(--mint);color:var(--green2);border-radius:9px}
+.profile{border-top:1px solid var(--line);padding:15px 7px 0}
+.profile b{color:var(--ink)}.profile small{color:var(--muted)}
+.avatar{background:#e8d8c9;color:#6b5140}
+.topbar{height:70px;background:rgba(247,245,240,.88);border-bottom:1px solid var(--line);padding:0 34px}
+.crumb{color:var(--muted);font-size:12px}.crumb strong{color:var(--ink);font-weight:800}
+.search{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 13px;font:500 11px 'Plus Jakarta Sans',sans-serif}
+.iconbtn{width:37px;height:37px;border:1px solid var(--line);background:#fff;border-radius:12px;color:#5f6862}
+.content{max-width:1440px;padding:32px 36px 60px}
+.pagehead{align-items:flex-end;margin-bottom:23px}
+.eyebrow{color:var(--green);font-size:10px;letter-spacing:.13em;font-weight:800}
+.pagehead h1{font:800 32px/1.2 'Plus Jakarta Sans',sans-serif;letter-spacing:-1.1px;color:var(--ink)}
+.pagehead p{font-size:13px;color:var(--muted);margin-top:8px}
+.btn{border:1px solid var(--line);background:#fff;color:#59625c;border-radius:12px;padding:10px 14px;font:800 11px 'Plus Jakarta Sans',sans-serif;box-shadow:none;min-height:42px}
+.btn.primary{background:var(--green);border-color:var(--green);color:#fff;box-shadow:0 5px 12px #0f7a6c20}
+.hero{min-height:220px;border-radius:22px;background:linear-gradient(110deg,#173b33 0%,#20584b 72%,#2d6657 100%);padding:30px 32px;margin-bottom:19px;box-shadow:var(--shadow)}
+.hero:after{width:340px;height:340px;right:110px;top:-190px;border-color:#ffffff20;box-shadow:0 0 0 35px #ffffff08,0 0 0 70px #ffffff06}
+.hero-copy{max-width:620px}
+.hero-tag{color:#c2ddd0;font-size:10px;letter-spacing:.14em;font-weight:800}
+.hero h2{font:400 32px/1.12 'DM Serif Display',Georgia,serif;letter-spacing:-.3px;margin:12px 0 9px;max-width:510px}
+.hero p{font-size:12px;line-height:1.7;color:#dce9e2;max-width:475px}
+.hero .hero-btn{margin-top:13px;background:#fff;color:#1d4b40;border-radius:10px;padding:11px 14px;font:800 11px 'Plus Jakarta Sans',sans-serif}
+.hero-art{margin-right:18px;gap:0}
+.hero-art img{width:118px;height:128px;object-fit:cover;border-radius:17px;border:3px solid #ffffff42;box-shadow:0 12px 28px #071b1640}
+.hero-art img:first-child{transform:rotate(-6deg)}
+.hero-art img:last-child{transform:rotate(5deg);margin-left:-25px;margin-top:25px}
+.stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;margin-bottom:19px}
+.stat{background:#fff;border:1px solid var(--line);border-radius:18px;padding:16px 18px;box-shadow:var(--shadow)}
+.stat-top{font-size:11px;color:var(--muted);font-weight:700}
+.stat-icon{width:31px;height:31px;border-radius:10px;background:#f0f8f5;color:var(--green)}
+.stat strong{font:800 27px 'Plus Jakarta Sans',sans-serif;letter-spacing:-1px;color:var(--ink);margin:8px 0 1px}
+.stat small{font-size:10px;color:var(--muted)}.stat small em{color:var(--green);font-style:normal;font-weight:800}
+.grid-main{grid-template-columns:minmax(0,1.6fr) minmax(285px,.82fr);gap:16px}
+.panel{background:#fff;border:1px solid var(--line);border-radius:19px;box-shadow:var(--shadow)}
+.panel-head{padding:19px 20px 14px}
+.panel-head h3{font:800 14px 'Plus Jakarta Sans',sans-serif;color:var(--ink)}
+.panel-head p{font-size:10px;color:var(--muted)}
+.textlink{color:var(--green);font:800 11px 'Plus Jakarta Sans',sans-serif}
+.table-tools{padding:0 19px 13px;gap:8px}
+.filter{border:1px solid var(--line);border-radius:10px;padding:9px 11px;background:#fff;color:#626c65;font:600 10px 'Plus Jakarta Sans',sans-serif}
+table{min-width:690px}
+th{background:#fbfaf7;color:#9ba19c;font-size:9px;letter-spacing:.09em;padding:12px 14px;border-color:var(--line)}
+td{font-size:10px;padding:14px;color:#59625c;border-color:#f0efeb}
+tbody tr:hover{background:#fbfaf7}
+.clientmark{width:31px;height:31px;border-radius:10px;background:var(--mint);color:var(--green2)}
+.client b{font-size:11px;color:var(--ink)}.client small{font-size:9px;color:#9ba19c}
+.pill{font-size:9px;padding:5px 9px;border-radius:30px;font-weight:800}
+.critical{background:#faeaea;color:var(--red)}.high{background:#fff3df;color:#a36b22}.normal{background:#e6f4ec;color:#23845c}
+.deadline{color:var(--red);font-weight:800}
+.rightcol{gap:15px}
+.deadline-list{padding:0 19px 15px}
+.deadline-item{padding:12px 0;border-color:#f0efeb}
+.datebox{width:42px;height:45px;border-radius:11px;background:#f1f0ec}
+.datebox b{font:800 17px 'Plus Jakarta Sans',sans-serif;color:var(--ink)}
+.datebox small{font-size:8px;color:var(--muted)}
+.deadline-item .detail b{font-size:11px;color:var(--ink)}.deadline-item .detail small{font-size:9px;color:var(--muted)}
+.days{color:var(--red);font-weight:800}
+.activity{padding:0 19px 16px}
+.activity-row{padding:11px 0}
+.activity-dot{width:29px;height:29px;border-radius:10px;background:var(--mint);color:var(--green)}
+.activity-row b{font-size:10px;color:var(--ink)}.activity-row small{color:var(--muted)}
+.bottom-note{background:#e1f1ed;color:#55776b;border-radius:13px;padding:14px 16px;font-size:10px}
+.bottom-note strong{color:var(--green2)}
+.case-hero{background:#fff;border:1px solid var(--line);border-radius:19px;box-shadow:var(--shadow);padding:21px}
+.case-meta span{font-size:10px;color:var(--muted)}.case-meta b{font-size:11px;color:var(--ink)}
+.tabs{border-color:var(--line)}
+.tabs button{font:700 11px 'Plus Jakarta Sans',sans-serif;padding:12px 14px;color:var(--muted)}
+.tabs button.active{color:var(--green);border-color:var(--green)}
+.issue-grid{gap:14px}.issue{padding:20px;border-radius:17px}
+.issue h4{font:800 13px 'Plus Jakarta Sans',sans-serif;color:var(--ink)}
+.issue p{font-size:11px;line-height:1.65;color:var(--muted)}
+.evidence{background:#f0f8f5;color:#527064;border-radius:10px;padding:9px 11px;font-size:10px}
+.overlay{background:#172b25c9;backdrop-filter:blur(5px)}
+.modal{border:1px solid var(--line);border-radius:20px;padding:26px;box-shadow:0 25px 80px #0003}
+.modal h3{font:800 18px 'Plus Jakarta Sans',sans-serif;color:var(--ink)}
+.modal p{font-size:11px;color:var(--muted)}
+.drop{background:#f7f5f0;border-color:#c7d9cf;border-radius:15px}
+.mobile-nav{background:#fff;border-top:1px solid var(--line);box-shadow:0 -5px 20px #132e2108}
+.mobile-nav button{color:var(--muted);font:600 9px 'Plus Jakarta Sans',sans-serif}
+.mobile-nav button.active{color:var(--green)}
+#toast{background:#173b33!important;border-radius:12px!important;font:700 11px 'Plus Jakarta Sans',sans-serif!important}
+@media(max-width:1200px){.stats{grid-template-columns:repeat(3,minmax(0,1fr))}.content{padding:28px 25px}}
+@media(max-width:900px){.app{grid-template-columns:1fr}.sidebar{display:none}.topbar{padding:0 20px}.content{padding:23px 20px 90px}.grid-main{grid-template-columns:1fr}.rightcol{grid-template-columns:1fr 1fr}}
+@media(max-width:600px){.topbar{padding:0 14px}.search{width:145px}.content{padding:20px 13px 90px}.pagehead{display:block}.pagehead h1{font-size:27px}.actions{margin-top:14px}.hero{padding:23px;min-height:0}.hero h2{font-size:26px}.hero-art{display:none}.stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.stat{padding:13px}.stat strong{font-size:23px}.rightcol{grid-template-columns:1fr}.case-hero{display:block}}
+</style>
+
+</head>
 <body>
 <div class="app">
 <aside class="sidebar">
