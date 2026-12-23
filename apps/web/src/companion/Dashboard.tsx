@@ -55,7 +55,11 @@ export default function Dashboard() {
   const [bell, setBell] = useState(false), [feedback, setFeedback] = useState(false), [more, setMore] = useState(false);
   const alerts = useNotifications(notify);
   const load = async () => { try { setHome(await api.get(`/v1/companion/home?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC')}`)); setFailed(''); } catch (e) { setFailed(errText(e)); } };
-  useEffect(() => { document.title = 'Helm — Your everyday companion'; if (new URLSearchParams(window.location.search).has('page')) window.history.replaceState(null, '', '/'); const t = setInterval(load, 60_000); return () => clearInterval(t); }, []);
+  useEffect(() => { document.title = 'Helm — Your everyday companion'; if (new URLSearchParams(window.location.search).has('page')) window.history.replaceState(null, '', '/'); }, []);
+  const alarm = home?.alert;
+  useEffect(() => { const t = setInterval(load, alarm?.state === 'open' ? 10_000 : 60_000); return () => clearInterval(t); }, [alarm?.state]);
+  // Only while an alert is open, and only when the person allowed it in My information.
+  useEffect(() => { if (alarm?.state === 'open' && !alarm.located && home.profile.shareLocation) navigator.geolocation?.getCurrentPosition((g) => void api.post(`/v1/companion/alerts/${alarm.id}/location`, { lat: g.coords.latitude, lng: g.coords.longitude }).catch(() => {}), () => {}, { enableHighAccuracy: true, timeout: 20_000 }); }, [alarm?.id, alarm?.state]);
   useEffect(() => { if (!aiBusy) void load(); }, [aiBusy, section]); // chat and the other tabs change this data
   useEffect(() => { setMore(false); setBell(false); }, [section]);
   /** Runs a change, reloads, and says what went wrong in plain words. Returns true when it worked. */
@@ -99,6 +103,7 @@ export default function Dashboard() {
       <main className={`hd-content ${page === 'chat' || page === 'workflow' ? 'hd-full' : ''}`} id="hd-content" tabIndex={-1}>
         <div className="hd-pagehead"><div className="hd-kicker">{kicker}</div><h1>{page === 'oa-day' && name !== 'My Helm' ? `Hello, ${name}.` : title}</h1><p>{sub}</p></div>
         {failed && <div className="hd-error" role="alert">{failed} <button className="hd-link" onClick={() => void load()}>Try again</button></div>}
+        {alarm && <div className={`hd-alert ${alarm.state === 'answered' ? 'hd-answered' : ''}`} role="alert"><div className="hd-grow"><strong>{alarm.state === 'answered' ? `${alarm.by} has answered and is helping you.` : alarm.state === 'open' ? `I alerted ${alarm.contacts.join(', ')}. Waiting for an answer.` : 'Nobody has answered yet.'}</strong><p>{alarm.state === 'open' ? `If nobody answers, ${alarm.round < 3 ? 'I will alert them again' : 'I will tell you'} at ${new Date(alarm.nextAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. ` : ''}In danger? Call {p.emergencyNumber} now.</p></div><a className="hd-danger" href={tel(p.emergencyNumber)}>Call {p.emergencyNumber}</a><button className="hd-soft" onClick={() => void act(() => api.post(`/v1/companion/alerts/${alarm.id}/ok`, {}), "I'm glad. The alerts have stopped.")}>I'm OK now</button></div>}
         {personal && <div className="hd-tabs">{TABS.map(([id, , label]) => <button key={id} className={page === id ? 'hd-active' : ''} aria-current={page === id ? 'page' : undefined} onClick={() => navigate(id)}>{label}</button>)}</div>}
         {!home && page.startsWith('oa-') && !failed && <p className="hd-muted" role="status">Getting your day ready…</p>}
         {home && page === 'oa-day' && <MyDay {...tab} workspace={workspace} waiting={waiting} />}

@@ -110,12 +110,22 @@ function PersonForm({ value, act, onClose }) {
     <ErrorNotice error={error} /><button className="hd-primary">Save</button>
   </form></Sheet>;
 }
+function DailyUpdate({ home, act }) {
+  const who = home.people.filter((p) => p.type === 'person' && p.updates).map((p) => p.name).join(', '), time = home.profile.familyUpdateTime;
+  const save = (v) => void act(() => api.patch(`${C}/profile`, { familyUpdateTime: v }), v ? `Your update goes out every day at ${clock(v)}.` : 'Daily updates are off.');
+  return <Box title="Daily update for your family">
+    <Toggle label="Send it every day by itself" hint={who ? `To ${who}. It says only how many planned things you finished.` : 'First choose who: press Change next to a person and switch on "May get daily updates".'} on={Boolean(time)} onChange={(v) => save(v ? '19:00' : '')} />
+    {time && <div className="hd-form"><Field label="Time" type="time" value={time} onChange={(e) => e.target.value && save(e.target.value)} /></div>}
+  </Box>;
+}
 export function FamilyTab({ home, act }) {
   const [edit, setEdit] = useState(null);
   return <><Box title="People and services" action={<button className="hd-primary" onClick={() => setEdit(NOBODY)}>＋ Add</button>}>
     {home.people.map((p) => <div key={p.id} className="hd-row"><span className="hd-avatar" aria-hidden="true">{p.name.slice(0, 1).toUpperCase()}</span><div className="hd-grow"><strong>{p.name}</strong><p>{[p.relation, p.phone, p.email].filter(Boolean).join(' · ') || 'No phone or email yet'}</p><p>{p.updates && <span className="hd-pill hd-green">Daily updates</span>} {p.emergency && <span className="hd-pill hd-amber">Emergency contact</span>}</p></div><div className="hd-buttons"><button className="hd-soft" aria-label={`Change ${p.name}`} onClick={() => setEdit(p)}>Change</button><Remove what={p.name} onYes={() => void act(() => api.delete(`${C}/people/${p.id}`), `${p.name} was removed.`)} /></div></div>)}
     {!home.people.length && <Empty>Add the people you love, and the services you trust.</Empty>}
-  </Box><p className="hd-muted hd-pad">Helm never shares your conversations. Nobody gets anything unless you say yes.</p>
+  </Box>
+  <DailyUpdate home={home} act={act} />
+  <p className="hd-muted hd-pad">Helm never shares your conversations. Nobody gets anything unless you say yes.</p>
   {edit && <PersonForm value={edit} act={act} onClose={() => setEdit(null)} />}</>;
 }
 
@@ -151,7 +161,8 @@ export function InformationTab({ home, act }) {
       <Box title="Reminders"><Toggle label="Evening summary" hint="A short note at 8 in the evening, only for you." on={p.eveningSummary} onChange={(v) => now({ eveningSummary: v })} /></Box>
       <Box title="Urgent help">
         <form className="hd-form" onSubmit={(e) => { e.preventDefault(); now({ emergencyNumber: f.emergencyNumber }, 'Emergency number saved.'); }}><Field label="Emergency number where you live" type="tel" required value={f.emergencyNumber} onChange={(e) => set('emergencyNumber', e.target.value)} /><button className="hd-soft">Save number</button></form>
-        <Toggle label="Alert my emergency contacts at once" hint="When you ask for urgent help, Helm writes to them without asking you again." on={p.emergencyPreauth} onChange={(v) => now({ emergencyPreauth: v })} />
+        <Toggle label="Alert my emergency contacts at once" hint="When you ask for urgent help, Helm writes to them without asking you again, and repeats it after 5 and 10 minutes if nobody answers." on={p.emergencyPreauth} onChange={(v) => now({ emergencyPreauth: v })} />
+        <Toggle label="Show them where I am" hint="Only after you ask for urgent help, and only to the contacts who are alerted." on={p.shareLocation} onChange={(v) => { if (v) navigator.geolocation?.getCurrentPosition(() => {}, () => {}); now({ shareLocation: v }); }} />
         <p className="hd-muted">Helm cannot detect a fall or an illness. It acts only when you ask.</p>
       </Box>
     </div>

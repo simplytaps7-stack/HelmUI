@@ -6,10 +6,16 @@ import { reRecords } from "../db/schema.js";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError, validateBody } from "../middleware/errors.js";
 import { WORKFLOWS, addRec, addReminders, answerReminder, categoryOf, dayPlan, ensureProfile, getRec, listRecs, log, patchRec, people, personOf, saveProfile } from "../lib/companion.js";
+import { alertLocation, alertOk, currentAlert, familyUpdateStart, helpAnswer, helpView } from "../lib/companion-alerts.js";
+import { rateLimit } from "../middleware/rate-limit.js";
 import { addDays, localParts, nextOccurrence, zonedToUtc } from "../lib/companion-time.js";
 
 // Helm Personal Companion: what the dashboard shows and edits. Workflows start from chat and run on /v1/workflow-runs.
 export const companionRouter = Router();
+// For an emergency contact without an account: the private link in the alert is the key. Reading never counts as an answer (phones preview links).
+const helpBody = z.object({ token: z.string().regex(/^[\w-]{32}$/) }).strict(), helpLimit = rateLimit("companion-help", { windowMs: 60_000, max: 40 });
+companionRouter.post("/help", helpLimit, validateBody(helpBody), async (req, res, next) => { try { res.json(await helpView(req.body.token)); } catch (e) { next(e); } });
+companionRouter.post("/help/answer", helpLimit, validateBody(helpBody), async (req, res, next) => { try { res.json(await helpAnswer(req.body.token)); } catch (e) { next(e); } });
 companionRouter.use(requireAuth);
 const h = (fn: (req: any, uid: string) => Promise<unknown>, status = 200) => async (req: any, res: any, next: any) => { try { res.status(status).json(await fn(req, req.user!.id)); } catch (e) { next(e); } };
 const timezone = z.string().max(64).refine((tz) => { try { new Intl.DateTimeFormat("en", { timeZone: tz }); return tz.length > 0; } catch { return false; } }, "Unknown time zone");
@@ -23,17 +29,20 @@ const noteDto = (r: any) => ({ id: r.id, text: r.data.text, createdAt: r.created
 companionRouter.get("/home", h(async (req, uid) => {
   const tz = timezone.safeParse(req.query.tz), profile = await ensureProfile(uid, tz.success ? tz.data : undefined);
   const today = localParts(new Date(), profile.timezone).date;
-  const [who, reminders, notes, cases, day, tomorrow] = await Promise.all([people(uid), listRecs(uid, "oa_reminder"), listRecs(uid, "oa_note"), listRecs(uid, "oa_case"), dayPlan(uid), dayPlan(uid, addDays(today, 1))]);
-  return { profile, people: who, reminders: reminders.filter((r) => r.status === "active").map(reminderDto), notes: notes.reverse().slice(0, 200).map(noteDto), today: day, tomorrow,
+  const [who, reminders, notes, cases, day, tomorrow, alert] = await Promise.all([people(uid), listRecs(uid, "oa_reminder"), listRecs(uid, "oa_note"), listRecs(uid, "oa_case"), dayPlan(uid), dayPlan(uid, addDays(today, 1)), currentAlert(uid)]);
+  return { profile, alert, people: who, reminders: reminders.filter((r) => r.status === "active").map(reminderDto), notes: notes.reverse().slice(0, 200).map(noteDto), today: day, tomorrow,
     cases: cases.filter((r) => ["done", "working"].includes(r.status)).reverse().slice(0, 30).map((r) => ({ id: r.id, title: r.title, status: r.status, workflow: (r.data as any).workflow, say: (r.data as any).say ?? "", runId: (r.data as any).runId ?? null, updatedAt: r.updatedAt })) };
 }));
 companionRouter.get("/day/:date", h(async (req, uid) => dayPlan(uid, z.string().regex(/^\d{4}-\d{2}-\d{2}$/).parse(req.params.date))));
+companionRouter.post("/alerts/:id/ok", h(async (req, uid) => alertOk(uid, req.params.id)));
+companionRouter.post("/alerts/:id/location", validateBody(z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).strict()), h(async (req, uid) => alertLocation(uid, req.params.id, req.body)));
 companionRouter.get("/catalog", h(async () => ({ workflows: WORKFLOWS.map((w) => ({ code: w.code, name: w.name, description: w.description, steps: w.steps.map((s) => s.title) })) })));
 
 const profilePatch = z.object({ name: text(60), language: need(40), speech: z.enum(["slow", "normal"]), readAloud: z.boolean(), textSize: z.enum(["normal", "large", "xlarge"]), likes: z.array(need(80)).max(20), city: text(80), timezone,
-  emergencyNumber: z.string().trim().regex(/^\+?\d{2,15}$/, "Please enter only digits"), emergencyPreauth: z.boolean(), eveningSummary: z.boolean(), shopping: z.array(need(80)).max(60) }).partial().strict();
+  emergencyNumber: z.string().trim().regex(/^\+?\d{2,15}$/, "Please enter only digits"), emergencyPreauth: z.boolean(), eveningSummary: z.boolean(), shareLocation: z.boolean(), familyUpdateTime: z.string().regex(/^$|^([01]\d|2[0-3]):[0-5]\d$/), shopping: z.array(need(80)).max(60) }).partial().strict();
 companionRouter.patch("/profile", validateBody(profilePatch), h(async (req, uid) => {
-  const before = await ensureProfile(uid), profile = await saveProfile(uid, req.body);
+  const before = await ensureProfile(uid), profile = await saveProfile(uid, { ...req.body, ...(req.body.familyUpdateTime ? { lastFamilyUpdate: familyUpdateStart(req.body.familyUpdateTime, req.body.timezone ?? before.timezone) } : {}) });
+  if (req.body.familyUpdateTime !== undefined) await log(uid, req.body.familyUpdateTime ? `Daily family update switched on for ${req.body.familyUpdateTime}` : "Daily family update switched off");
   if (before.timezone !== profile.timezone) for (const r of await listRecs(uid, "oa_reminder")) { // "8 in the morning" stays 8 in the morning after moving
     const d = r.data as any; if (r.status === "active" && d.days?.length) await patchRec(r, { dueAt: nextOccurrence(d.time, d.days, profile.timezone, new Date()), data: { notified: false } });
   }

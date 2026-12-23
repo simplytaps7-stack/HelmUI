@@ -1,6 +1,6 @@
-﻿import { and, eq, isNull } from "drizzle-orm";
+﻿import { and, eq, gt, isNull } from "drizzle-orm";
 import { getDb } from "./client.js";
-import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { authAccounts, oauthStates, sessions, users } from "./schema.js";
 import { newId } from "../lib/ids.js";
@@ -111,4 +111,28 @@ export async function consumeOAuthState(provider: string, state: string) {
   if (row.expiresAt.getTime() < Date.now()) return null;
   await getDb().update(oauthStates).set({ consumedAt: new Date() }).where(eq(oauthStates.id, row.id));
   return row;
+}
+
+// ---------- password reset: one-time link, only its hash is stored ----------
+const resetHash = (token: string) => createHash("sha256").update(token).digest("hex");
+/** null when there is no password account for this email. */
+export async function createPasswordReset(email: string) {
+  const [a] = await getDb().select({ userId: authAccounts.userId }).from(authAccounts).where(and(eq(authAccounts.provider, "password"), eq(authAccounts.providerAccountId, email))).limit(1);
+  if (!a) return null;
+  const token = randomBytes(32).toString("base64url");
+  await getDb().insert(oauthStates).values({ id: newId("rst"), provider: "reset", state: resetHash(token), codeVerifier: a.userId, expiresAt: new Date(Date.now() + 30 * 60_000) } as any);
+  return token;
+}
+/** Uses the link once, sets the password and ends every session. */
+export async function resetPassword(token: string, password: string) {
+  const hash = await hashPassword(password);
+  return getDb().transaction(async (tx) => {
+    const [row] = await tx.update(oauthStates).set({ consumedAt: new Date() }).where(and(eq(oauthStates.provider, "reset"), eq(oauthStates.state, resetHash(token)), isNull(oauthStates.consumedAt), gt(oauthStates.expiresAt, new Date()))).returning();
+    if (!row?.codeVerifier) return null;
+    const [acc] = await tx.update(authAccounts).set({ rawProfile: { hash }, emailVerified: true } as any).where(and(eq(authAccounts.provider, "password"), eq(authAccounts.userId, row.codeVerifier))).returning();
+    if (!acc) return null;
+    await tx.update(oauthStates).set({ consumedAt: new Date() }).where(and(eq(oauthStates.provider, "reset"), eq(oauthStates.codeVerifier, row.codeVerifier), isNull(oauthStates.consumedAt)));
+    await tx.delete(sessions).where(eq(sessions.userId, row.codeVerifier));
+    return (await tx.select().from(users).where(eq(users.id, row.codeVerifier)).limit(1))[0] ?? null;
+  });
 }

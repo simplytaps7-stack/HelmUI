@@ -1,6 +1,6 @@
 // Helm Personal Companion for older adults (Docs/older-adult/companion_step.md). Data lives in re_records (oa_* kinds);
 // WF-01..WF-10 are playbooks on the normal runner: open -> draft -> ok (asks when something leaves Helm) -> send -> finish.
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { and, asc, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../db/client.js";
@@ -8,15 +8,16 @@ import { activityEntries, calendarEventsCache, notifications, reRecords, users, 
 import { env } from "../config/env.js";
 import { AppError } from "../middleware/errors.js";
 import { DAYS, addDays, localParts, nextOccurrence, parseWhen, resolveWhen, sayAt, sayDays, sayTime, zonedToUtc } from "./companion-time.js";
-import { GENERIC_GUIDE, GUIDES, scamCheck } from "./companion-know.js";
+import { GENERIC_GUIDE, GUIDES, reportPlace, scamCheck } from "./companion-know.js";
 import { newId } from "./ids.js";
+import { sendSystemEmail } from "./mail.js";
 import { ensureLeadPlaybooks, runApproved, sendSms, sendWhatsapp, twilioConfigured } from "./re-lead-tools.js";
 import { facts, sendEmail } from "./re-ops.js";
 
 export type Rec = typeof reRecords.$inferSelect;
 export type Link = { label: string; href: string };
 export type Channel = "sms" | "whatsapp" | "email";
-type Out = { id: string; to: string; name: string; channel: Channel; address: string; subject: string; body: string; status?: string; result?: string; href: string };
+type Out = { id: string; to: string; name: string; channel: Channel; address: string; subject: string; body: string; status?: string; result?: string; href: string; token?: string };
 const bad = (code: string, message: string, status = 400) => new AppError({ code, message, status, retryable: false });
 const has = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
 const joinAnd = (a: string[]) => (a.length > 1 ? `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}` : a[0] ?? "");
@@ -25,7 +26,7 @@ const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // ---------- records ----------
 export const PROFILE_DEFAULTS = {
   name: "", language: "English", speech: "normal" as "slow" | "normal", readAloud: false, textSize: "normal" as "normal" | "large" | "xlarge", likes: [] as string[], city: "",
-  timezone: "UTC", emergencyNumber: "112", emergencyPreauth: false, eveningSummary: false, onboardedAt: null as string | null, shopping: [] as string[], difficulties: {} as Record<string, number>,
+  timezone: "UTC", emergencyNumber: "112", emergencyPreauth: false, eveningSummary: false, onboardedAt: null as string | null, shopping: [] as string[], shareLocation: false, familyUpdateTime: "", difficulties: {} as Record<string, number>,
 };
 export type Profile = typeof PROFILE_DEFAULTS;
 const profileId = (userId: string) => `oa_profile_${createHash("sha256").update(userId).digest("hex").slice(0, 24)}`; // one per user, even when two first loads race
@@ -60,7 +61,7 @@ export async function patchRec(r: Rec, patch: { title?: string; status?: string;
 export async function log(userId: string, title: string, detail = "", status = "succeeded", meta: Record<string, unknown> = {}) {
   await getDb().insert(activityEntries).values({ id: newId("act"), userId, title: title.slice(0, 300), detail: detail.slice(0, 2000), status, taskId: null, actionId: null, metadata: { kind: "companion", ...meta } } as any);
 }
-async function notify(userId: string, title: string, body: string, meta: Record<string, unknown>) {
+export async function notify(userId: string, title: string, body: string, meta: Record<string, unknown>) {
   await getDb().insert(notifications).values({ id: newId("ntf"), userId, title: title.slice(0, 300), body, read: false, taskId: null, actionId: null, metadata: meta } as any);
 }
 async function displayName(userId: string, p: Profile) {
@@ -85,7 +86,7 @@ const channelOf = (p: Person): Channel | null => (p.channel === "email" && p.ema
 const deviceLink = (channel: Channel, address: string, subject: string, body: string) =>
   channel === "sms" ? `sms:${digits(address)}?&body=${encodeURIComponent(body)}` : channel === "whatsapp" ? `https://wa.me/${address.replace(/\D/g, "")}?text=${encodeURIComponent(body)}` : `mailto:${address}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 const callLink = (label: string, phone: string): Link => ({ label, href: `tel:${digits(phone)}` });
-function message(p: Person, subject: string, body: string): Out | null {
+export function message(p: Person, subject: string, body: string): Out | null {
   const channel = channelOf(p); if (!channel) return null;
   const address = channel === "email" ? p.email : p.phone;
   return { id: createHash("sha256").update(`${p.id}\n${body}`).digest("hex").slice(0, 12), to: p.id, name: p.name, channel, address, subject, body, href: deviceLink(channel, address, subject, body) };
@@ -173,8 +174,8 @@ export async function runCompanionReminders(now = new Date()) {
 const SERVICE = /\b(plumber|electrician|cleaner|carpenter|gardener|handyman|locksmith|painter|decorator|window cleaner|chimney sweep|roofer|mechanic)\b/i;
 const items = (t: string) => t.replace(/^.*?\b(?:add|buy|order|need|get|for|list|grocer(?:y|ies))\b:?/i, "").replace(/\b(?:to|on|from) (?:my |the )?(?:shopping |grocery )?list\b.*$/i, "").replace(/\b(?:from|at) the (?:shop|store|supermarket)\b|\bplease\b|\bfor me\b/gi, "")
   .split(/,|\band\b|\n|;/i).map((s) => s.replace(/^\s*(?:some|a few|also|my|the|groceries|shopping|to buy|buy)\b/i, "").replace(/[.!?]+$/, "").trim()).filter((s) => s.length > 1 && s.length < 80 && !/^(groceries|shopping|food|things|list|it|them|some)$/i.test(s)).slice(0, 40);
-type Ctx = { userId: string; profile: Profile; people: Person[]; name: string; now: Date };
-const context = async (userId: string): Promise<Ctx> => { const profile = await ensureProfile(userId); return { userId, profile, people: await people(userId), name: await displayName(userId, profile), now: new Date() }; };
+export type Ctx = { userId: string; profile: Profile; people: Person[]; name: string; now: Date };
+export const context = async (userId: string): Promise<Ctx> => { const profile = await ensureProfile(userId); return { userId, profile, people: await people(userId), name: await displayName(userId, profile), now: new Date() }; };
 type Fields = Record<string, any>;
 const strip = (t: string) => t.replace(/^\s*(?:\/?workflow|run|execute)\s+wf-?\d{1,2}\b\s*[:\-]?\s*/i, "").trim();
 
@@ -257,6 +258,12 @@ async function wfOpen(userId: string, input: unknown, key: string | null) {
   return { caseId: r.id, understood: Object.keys(fields).filter((k) => k !== "said") };
 }
 
+/** The daily update: counts only, because titles can be private. */
+export async function updateFor(c: Ctx, p: Person) {
+  const d = await dayPlan(c.userId), done = d.items.filter((i) => i.state === "done").length, left = d.items.filter((i) => ["due", "later"].includes(i.state)).length;
+  return message(p, `An update from ${c.name}`, `Hello ${p.name},\n\nToday ${c.name} ${d.items.length ? `has finished ${done} of ${d.items.length} planned things${left ? `, with ${left} still to come` : ""}` : "had nothing planned"}.\n\nSent by Helm, ${c.name}'s AI assistant, with ${c.name}'s permission.`);
+}
+export const helpLink = (token: string) => `${env.APP_WEB_URL.replace(/\/$/, "")}/?help#${token}`; // after #, so it never reaches a server log
 const caseInput = z.object({ caseId: z.string().min(1).max(64) }).strict();
 type Draft = { say: string; outbox?: (Out | null)[]; links?: Link[]; ask?: string; data?: Record<string, any> };
 const DRAFTS: Record<string, (c: Ctx, f: Fields, r: Rec) => Promise<Draft>> = {
@@ -271,8 +278,7 @@ const DRAFTS: Record<string, (c: Ctx, f: Fields, r: Rec) => Promise<Draft>> = {
     let p = c.people.find((x) => x.id === f.personId)!; if (f.channel && (f.channel === "email" ? p.email : p.phone)) p = { ...p, channel: f.channel };
     if (f.kind === "update") {
       if (!p.updates) throw bad("not_allowed", "Daily updates are not allowed for this person."); // switched off since the request
-      const d = await dayPlan(c.userId), done = d.items.filter((i) => i.state === "done").length, left = d.items.filter((i) => ["due", "later"].includes(i.state)).length; // counts only: titles can be private
-      return { say: `I wrote a short update for ${p.name}.`, outbox: [message(p, `An update from ${c.name}`, `Hello ${p.name},\n\nToday ${c.name} has finished ${done} of ${d.items.length} planned things${left ? `, with ${left} still to come` : ""}.\n\nSent by Helm, ${c.name}'s AI assistant, with ${c.name}'s permission.`)] };
+      return { say: `I wrote a short update for ${p.name}.`, outbox: [await updateFor(c, p)] };
     }
     return { say: `I wrote this message to ${p.name}.`, outbox: [message(p, `A message from ${c.name}`, `Hello ${p.name},\n\n${c.name} asked me to pass this on:\n"${f.message}"\n\nSent by Helm, ${c.name}'s AI assistant.`)] };
   },
@@ -296,13 +302,16 @@ const DRAFTS: Record<string, (c: Ctx, f: Fields, r: Rec) => Promise<Draft>> = {
     return { say: `${g.title}. We'll go one step at a time.\n\nStep 1 of ${g.steps.length}: ${g.steps[0]}\n\nSay "next" when you have done it, "repeat" to hear it again, or "it didn't work".`, data: { guide: { title: g.title, steps: g.steps, at: 0 } } }; },
   "WF-09": async (c, f) => {
     const s = scamCheck(f.content), p = c.people.find((x) => x.id === f.personId) ?? c.people.find((x) => x.type === "person" && x.emergency && channelOf(x));
-    return { say: s.say, data: { risk: s.risk, signs: s.signs }, ...(s.risk !== "low" && p ? { outbox: [message(p, `${c.name} got a suspicious message`, `Hello ${p.name},\n\n${c.name} received something that looks suspicious and would like your advice before doing anything:\n"${f.content.slice(0, 600)}"\n\nPlease contact ${c.name} directly. Do not open any link in it.\n\nSent by Helm, ${c.name}'s AI assistant.`)] } : {}) };
+    const place = s.risk === "low" ? null : reportPlace(c.profile.timezone);
+    if (place) await addRec(c.userId, "oa_note", "Suspicious message", { text: `Suspicious message, ${sayAt(c.now, c.profile.timezone, c.now)}\n\n"${f.content.slice(0, 1500)}"\n\nWarning signs: ${s.signs.join(" ")}\nWhere to report: ${place.name}, ${place.how}` });
+    return { say: place ? `${s.say}\n\nYou can report it to ${place.name}: ${place.how}. I saved what it said in My notes, so you have it ready.` : s.say, links: place ? [{ label: `Report to ${place.name}`, href: place.href }] : [], data: { risk: s.risk, signs: s.signs }, ...(s.risk !== "low" && p ? { outbox: [message(p, `${c.name} got a suspicious message`, `Hello ${p.name},\n\n${c.name} received something that looks suspicious and would like your advice before doing anything:\n"${f.content.slice(0, 600)}"\n\nPlease contact ${c.name} directly. Do not open any link in it.\n\nSent by Helm, ${c.name}'s AI assistant.`)] } : {}) };
   },
   "WF-10": async (c, f) => {
     const who = c.people.filter((p) => p.type === "person" && p.emergency), time = sayTime(localParts(c.now, c.profile.timezone).time);
     return { say: `If you are in danger, call ${c.profile.emergencyNumber} now.${who.length ? ` ${c.profile.emergencyPreauth ? "I am alerting" : "I can alert"} ${joinAnd(who.map((p) => p.name))}.` : " You have no emergency contacts saved, so I cannot alert anyone."}`,
       links: [callLink(`Call ${c.profile.emergencyNumber}`, c.profile.emergencyNumber), ...who.filter((p) => p.phone).map((p) => callLink(`Call ${p.name}`, p.phone))],
-      outbox: who.map((p) => message(p, `URGENT: ${c.name} needs help`, `URGENT. This is Helm, ${c.name}'s AI assistant. At ${time} ${c.name} asked for urgent help${f.request ? `: "${f.request.slice(0, 200)}"` : ""}. Please call ${c.name} now. If you cannot reach them, call the emergency services.`)) };
+      ask: who.length && !c.profile.emergencyPreauth ? `Shall I alert ${joinAnd(who.map((p) => p.name))}? If nobody answers, I will alert them again after 5 and 10 minutes.` : undefined,
+      outbox: who.map((p) => { const token = randomBytes(24).toString("base64url"), m = message(p, `URGENT: ${c.name} needs help`, `URGENT. This is Helm, ${c.name}'s AI assistant. At ${time} ${c.name} asked for urgent help${f.request ? `: "${f.request.slice(0, 200)}"` : ""}. Please call ${c.name} now. If you cannot reach them, call the emergency services.\n\nTell us you are helping: ${helpLink(token)}`); return m && { ...m, token }; }) };
   },
 };
 async function wfDraft(userId: string, input: unknown) {
@@ -320,8 +329,8 @@ export async function companionNeedsOk(userId: string, runId: string) {
 // The only send without a click: the person asked for urgent help and had switched this on beforehand.
 const emergencyAllowed = async (userId: string, workflow: string) => workflow === "WF-10" && (await findProfile(userId))?.emergencyPreauth === true;
 
-async function deliver(userId: string, o: Out, key: string): Promise<{ status: string; result?: string }> {
-  if (o.channel === "email") { const r = await sendEmail(userId, o.address, o.subject, o.body, key); return { status: r.status, result: r.result ?? undefined }; }
+export async function deliver(userId: string, o: Out, key: string): Promise<{ status: string; result?: string }> {
+  if (o.channel === "email") { let r: { status: string; result?: any } = await sendEmail(userId, o.address, o.subject, o.body, key); if (r.status === "not_configured") r = await sendSystemEmail(o.address, o.subject, o.body, key); return { status: r.status, result: r.result ?? undefined }; }
   if (o.channel === "sms" ? !twilioConfigured() : !(env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID)) return { status: "not_configured" };
   const r = o.channel === "sms" ? await sendSms(digits(o.address), o.body) : await sendWhatsapp(o.address.replace(/\D/g, ""), o.body);
   return { status: r.status === "succeeded" ? "sent" : r.status, result: r.result };
@@ -357,8 +366,11 @@ async function wfFinish(userId: string, input: unknown, key: string | null) {
     if (d.workflow === "WF-10" && not.length + odd.length) await notify(userId, "Please call your emergency contact yourself", `I could not confirm that ${joinAnd([...not, ...odd].map((o) => o.name))} got the alert.`, { kind: "oa_emergency", caseId });
     if (sent.length && d.followUp) { const at = zonedToUtc(addDays(localParts(c.now, c.profile.timezone).date, 1), "10:00", c.profile.timezone); await addReminders(userId, d.followUp, [{ time: "10:00", days: [], at }], "other"); say += " I'll remind you tomorrow to check for a reply."; }
   }
+  // Only when an alert may have arrived: someone without a messaging service was already told to call themselves.
+  const alert = d.workflow === "WF-10" && !d.alert && outbox.some((o) => ["sent", "outcome_unknown"].includes(String(o.status))) ? { state: "open", at: c.now.toISOString(), round: 1 } : null;
+  if (alert) say += " If nobody answers, I will alert them again in 5 minutes.";
   if (d.getReady) { const leave = new Date(f.at), at = new Date(Math.max(leave.getTime() - 30 * 60_000, c.now.getTime() + 60_000)); if (leave > c.now) { await addReminders(userId, `Get ready to go to ${f.destination}`, [{ time: localParts(at, c.profile.timezone).time, days: [], at }], "visit"); say = `${outbox.length ? say : d.say} I will remind you to get ready.`; } }
-  await patchRec(r, { status: d.guide ? "guiding" : "done", data: { say, links } });
+  await patchRec(r, { status: d.guide ? "guiding" : "done", ...(alert ? { dueAt: new Date(c.now.getTime() + 5 * 60_000) } : {}), data: { say, links, ...(alert ? { alert } : {}) } });
   await log(userId, WORKFLOWS.find((w) => w.code === d.workflow)!.name, say.slice(0, 500), "succeeded", { caseId, workflow: d.workflow });
   return { say, links };
 }
@@ -434,6 +446,10 @@ export async function companionChat(userId: string, threadId: string, prompt: st
   }
   const explicit = t.match(/^(?:\/?workflow|run|execute)\s+wf-?(\d{1,2})\b\s*[:\-]?\s*([\s\S]*)$/i);
   if (explicit) { const code = `WF-${explicit[1].padStart(2, "0")}`; return WORKFLOWS.some((w) => w.code === code) ? begin(code, explicit[2]) : { text: "I don't have that one. My helpers are WF-01 to WF-10." }; }
+  if (/^(?:(?:i'?m|i am) (?:ok(?:ay)?|fine|all right|alright|safe)(?: now)?|false alarm|it was a mistake)\s*[.!]*$/i.test(t)) {
+    const { alertOk, currentAlert } = await import("./companion-alerts.js"), now = await currentAlert(userId);
+    if (now) { const { told } = await alertOk(userId, now.id); return { text: `I'm glad you are all right.${told.length ? ` I told ${joinAnd(told)}.` : " I have stopped the alerts."}` }; }
+  }
   if (URGENT.test(t)) return begin("WF-10", t);
 
   // "Yes" or "no" to something that is waiting in this chat.

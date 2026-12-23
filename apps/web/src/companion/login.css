@@ -76,3 +76,7 @@
 .hg-root .hg-submit:disabled{opacity:.65;cursor:default}
 .hg-root .hg-bad{background:#faeaea;color:#8f2f2f}
 .hg-root .hg-demo{margin-top:12px}
+.hg-root.hg-help main{display:grid;place-items:center;grid-template-columns:minmax(0,520px);justify-content:center;min-height:100vh}
+.hg-root.hg-help h1{font-size:32px;line-height:1.2;margin:0 0 12px}
+.hg-root.hg-help p{font-size:18px;line-height:1.5;margin:0 0 18px}
+.hg-root.hg-help a.hg-submit{display:flex;align-items:center;justify-content:center;text-decoration:none;margin-bottom:14px}

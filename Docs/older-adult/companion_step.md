@@ -29,3 +29,16 @@ Every workflow has the same shape: `open` (facts, refuses if something needed is
 
 ## Checks
 `payload_api/companion/test_companion.py`, API and web typecheck/build, RE regression, browser walk-through (desktop and phone).
+
+# Step OA-2: closing the loop
+| Part | Design |
+|---|---|
+| WF-10 escalation | Alerts carry a private link (`/?help#<token>`, one per contact, 24 h). "I am helping" on that page, or a reply that starts with yes/ok/coming, counts as an answer. No answer: alert again after 5 and 10 minutes, on the contact's other channel when there is one. After 15 minutes the person is told that nobody answered and to call the emergency number. "I'm OK now" stops it and tells the contacts. Opening the link alone is never an answer. The yes before the first alert says that it repeats. Helm never calls the emergency services |
+| Location | Off by default. When on, the browser gives the position only while an alert is open; only the private page shows it |
+| WF-04 scheduled update | The person sets a time. Once a day, counts only, only to people with "daily updates"; each send is in the activity history |
+| Replies | A text or WhatsApp from someone Helm wrote to in the last 30 days becomes a notification for that person |
+| WF-09 reporting | For a risky message: the official reporting place for the person's country (by time zone) and a saved note with what it said |
+| Password reset | One-time link by email, 30 minutes, stored hashed. All sessions end. The answer never reveals if an account exists. Needs `RESEND_API_KEY` + `MAIL_FROM`; without them the page says so |
+| System email | The same mail key sends companion emails when the person has no Gmail connected |
+
+Checks: `payload_api/companion/test_companion_oa2.py` with local mock providers, plus the OA-1 checks.

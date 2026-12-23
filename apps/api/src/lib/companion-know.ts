@@ -35,3 +35,14 @@ export function scamCheck(text: string): { risk: "high" | "medium" | "low"; sign
     : `I don't see the usual warning signs, but I cannot promise it is safe. If you were not expecting it, contact the sender yourself, with a number you already know.\n\n${never}`;
   return { risk, signs, say };
 }
+
+// Official places to report a scam. By time zone, because that is what we know about where someone lives.
+type Place = { name: string; how: string; href: string };
+const PLACES: [RegExp, Place][] = [
+  [/^Asia\/(?:Kolkata|Calcutta)$/, { name: "the National Cyber Crime portal", how: "cybercrime.gov.in, or call 1930", href: "https://cybercrime.gov.in" }],
+  [/^Europe\/London$/, { name: "Report Fraud", how: "reportfraud.police.uk, or call 0300 123 2040. You can forward a scam text to 7726. In Scotland, call the police on 101", href: "https://www.reportfraud.police.uk" }],
+  [/^(?:America\/(?:New_York|Chicago|Denver|Los_Angeles|Phoenix|Anchorage|Detroit|Boise|Indiana.*|Kentucky.*)|Pacific\/Honolulu)$/, { name: "the Federal Trade Commission", how: "reportfraud.ftc.gov", href: "https://reportfraud.ftc.gov" }],
+  [/^America\/(?:Toronto|Vancouver|Edmonton|Winnipeg|Halifax|St_Johns|Regina)$/, { name: "the Canadian Anti-Fraud Centre", how: "antifraudcentre-centreantifraude.ca, or call 1-888-495-8501", href: "https://antifraudcentre-centreantifraude.ca" }],
+  [/^Australia\//, { name: "Scamwatch", how: "scamwatch.gov.au", href: "https://www.scamwatch.gov.au" }],
+];
+export const reportPlace = (timezone: string): Place => PLACES.find(([re]) => re.test(timezone))?.[1] ?? { name: "your local police", how: "use the number you know for them, not one from the message", href: "https://www.google.com/search?q=report+a+scam+official+police" };

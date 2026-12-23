@@ -100,3 +100,6 @@
 .hd-listen{color:#b03a3a;font-weight:700;padding:4px 10px;font-size:15px}
 .hd-read{border:0;background:none;color:var(--muted);font-weight:600;font-size:14px;line-height:1.2;font-family:inherit;padding:8px 4px;cursor:pointer;text-align:left}.hd-read:hover{color:var(--accent)}
 .hd-classic{zoom:1.25;min-width:0}.hd-classic .primary-btn{min-height:38px;border:1px solid var(--line);border-radius:10px;padding:7px 14px;background:var(--surface);color:var(--text);font-weight:700;font-family:inherit}
+.hd-alert{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:18px;padding:16px 18px;border:2px solid #b03a3a;border-radius:16px;background:var(--surface)}
+.hd-alert.hd-answered{border-color:var(--accent)}
+.hd-alert p{margin:4px 0 0}

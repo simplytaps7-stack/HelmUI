@@ -28,7 +28,7 @@
 .hl-root .hl-hero-photo{position:absolute;inset:0 22px 25px 25px;border-radius:30px;overflow:hidden;background:#dedbd2}
 .hl-root .hl-hero-photo img{width:100%;height:100%;object-fit:cover}
 .hl-root .hl-photo-shade{position:absolute;inset:45% 0 0;background:linear-gradient(transparent,#17241f85)}
-.hl-root .hl-photo-caption{position:absolute;bottom:28px;left:30px;color:#fff;max-width:280px}
+.hl-root .hl-photo-caption{position:absolute;bottom:140px;left:30px;color:#fff;max-width:280px}
 .hl-root .hl-photo-caption b{font-size:20px;display:block}
 .hl-root .hl-photo-caption span{font-size:12px;opacity:.9}
 .hl-root .hl-float-card{position:absolute;background:#fff;border:1px solid #eee;border-radius:19px;padding:15px 17px;box-shadow:var(--shadow)}
@@ -103,7 +103,7 @@
 .hl-root .hl-hero-photo{inset:0 10px 20px 12px}
 .hl-root .hl-float-card.hl-top{top:25px;width:170px;padding:12px}
 .hl-root .hl-float-card.hl-bottom{width:205px;padding:12px}
-.hl-root .hl-photo-caption{left:20px;bottom:22px}
+.hl-root .hl-photo-caption{left:20px;bottom:155px}
 .hl-root .hl-section{padding:65px 0}
 .hl-root .hl-section-head{margin-bottom:28px}
 .hl-root .hl-pillars{grid-template-columns:1fr}

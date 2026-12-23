@@ -461,3 +461,15 @@ UI follow-up (2026-12-08): Node detail panel now includes action/input, executio
 | `POST/PUT/DELETE /v1/companion/reminders[/:id]`, `POST .../:id/respond` | `{title, time, days, date?, category?}`; `{outcome: done\|skipped\|later}` | |
 | `POST/PUT/DELETE /v1/companion/notes[/:id]` | `{text}` | |
 | chat | everyday sentences, `run WF-01`..`run WF-10`, `yes`/`no` | Only for people with a companion profile |
+
+### OA-2 - Companion: alerts, updates, replies, password reset (2026-12-23)
+| Endpoint / env | Shape | Notes |
+|---|---|---|
+| `POST /v1/auth/forgot` | `{email}` -> `{ok}` | Same answer with or without an account; 3 mails per address in 15 min; 503 `not_configured` without the mail key |
+| `POST /v1/auth/reset` | `{token, password}` | One use, 30 min, stored hashed; ends every session, then signs in |
+| `GET /v1/auth/options` | adds `reset` | |
+| `POST /v1/companion/help`, `/help/answer` | `{token}` | No sign-in: the private link in an alert, 24 h. Only `/answer` counts as an answer |
+| `POST /v1/companion/alerts/:id/ok`, `/location` | -, `{lat, lng}` | Location needs `shareLocation` |
+| `GET /v1/companion/home` | adds `alert` | `PATCH /profile` adds `shareLocation`, `familyUpdateTime` ("HH:MM" or "") |
+| `/v1/re/webhooks/sms`, `/whatsapp` | unchanged | Also pass replies from people Helm wrote to in the last 30 days |
+| env | `RESEND_API_KEY`, `MAIL_FROM`, `RESEND_API_BASE` | Mail from Helm itself |
