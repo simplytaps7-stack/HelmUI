@@ -39,6 +39,7 @@ Every workflow has the same shape: `open` (facts, refuses if something needed is
 | Replies | A text or WhatsApp from someone Helm wrote to in the last 30 days becomes a notification for that person |
 | WF-09 reporting | For a risky message: the official reporting place for the person's country (by time zone) and a saved note with what it said |
 | Password reset | One-time link by email, 30 minutes, stored hashed. All sessions end. The answer never reveals if an account exists. Needs `RESEND_API_KEY` + `MAIL_FROM`; without them the page says so |
+| Pages | The HTML files in this folder are the design. React components keep their markup, wording, sizes and colours; only sample values become real data |
 | System email | The same mail key sends companion emails when the person has no Gmail connected |
 
 Checks: `payload_api/companion/test_companion_oa2.py` with local mock providers, plus the OA-1 checks.

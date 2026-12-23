@@ -11,7 +11,7 @@ export default function LandingPage() {
 <header className="hl-wrap hl-nav">
  <a className="hl-brand" href="/"><span className="hl-mark">h</span>helm<span style={{color: 'var(--teal)'}}>.</span></a>
  <nav className="hl-links" aria-label="Main navigation"><a href="#why">Why Helm</a><a href="#how">How it works</a><a href="#features">What it helps with</a><a href="#families">For families</a></nav>
- <a className="hl-nav-cta" href={LOGIN}>Sign in <span>↗</span></a>
+ <a className="hl-nav-cta" href={LOGIN}>Explore Helm <span>↗</span></a>
 </header>
 <main>
 <section className="hl-wrap hl-hero">
@@ -54,7 +54,7 @@ export default function LandingPage() {
  <div className="hl-section-head"><div className="hl-eyebrow">SIMPLE FROM THE VERY FIRST HELLO</div><h2>Just tell Helm.<br />We'll work it out together.</h2><p>No complicated menus. No technical language. Just a natural conversation that can lead to real-world help.</p></div>
  <div className="hl-steps"><div className="hl-step"><div className="hl-step-num">STEP 01</div><b>Tell Helm what you need</b><p>Speak naturally, just as you would to a helpful person.</p></div><div className="hl-step"><div className="hl-step-num">STEP 02</div><b>Helm makes a plan</b><p>It understands the request and works out the useful next steps.</p></div><div className="hl-step"><div className="hl-step-num">STEP 03</div><b>You stay in control</b><p>Review and approve important messages, bookings or purchases.</p></div><div className="hl-step"><div className="hl-step-num">STEP 04</div><b>Helm follows through</b><p>See what happened and get a clear update when it's done.</p></div></div>
 </section>
-<section className="hl-wrap hl-final-cta" id="get-started"><div className="hl-eyebrow" style={{color: '#a9d5c9'}}>MEET YOUR NEW EVERYDAY COMPANION</div><h2>A little more confidence.<br />A lot more possibility.</h2><p>Discover a simpler, more human way to get help with everyday life — while staying connected to the people and things you love.</p><a className="hl-btn" href={START}>Get started with Helm <span>→</span></a></section>
+<section className="hl-wrap hl-final-cta" id="get-started"><div className="hl-eyebrow" style={{color: '#a9d5c9'}}>MEET YOUR NEW EVERYDAY COMPANION</div><h2>A little more confidence.<br />A lot more possibility.</h2><p>Discover a simpler, more human way to get help with everyday life — while staying connected to the people and things you love.</p><a className="hl-btn" href="mailto:hello@helmcompanion.com?subject=Discover%20Helm">Get in touch with Helm <span>→</span></a></section>
 </main>
 <footer className="hl-wrap hl-footer"><a className="hl-brand" href="/"><span className="hl-mark">h</span>helm<span style={{color: 'var(--teal)'}}>.</span></a><span>Designed for independence, connection and everyday confidence.</span><span>© 2026 Helm. All rights reserved.</span></footer>
   </div>;

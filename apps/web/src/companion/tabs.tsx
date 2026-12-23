@@ -22,16 +22,6 @@ function Remove({ what, onYes }) {
 const Toggle = ({ label, hint, on, onChange }) => <div className="hd-row"><div className="hd-grow"><strong>{label}</strong>{hint && <p>{hint}</p>}</div><button type="button" className={`hd-switch ${on ? 'hd-on' : ''}`} role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)}>{on ? 'On' : 'Off'}</button></div>;
 const Select = ({ label, value, onChange, children }) => { const id = label.replace(/\s+/g, '-').toLowerCase(); return <div className="field"><label htmlFor={id}>{label}</label><select id={id} className="input" value={value} onChange={(e) => onChange(e.target.value)}>{children}</select></div>; };
 
-export function DayRow({ item, act }) {
-  const answer = (outcome, done) => void act(() => api.post(`${C}/reminders/${item.id}/respond`, { outcome }), done);
-  return <div className={`hd-row hd-day ${item.state === 'done' ? 'hd-isdone' : ''}`}>
-    <span className="hd-time">{item.source === 'calendar' && item.time === '00:00' ? 'All day' : clock(item.time)}</span>
-    <div className="hd-grow"><strong>{item.title}</strong>{item.location && <p>{item.location}</p>}{item.state !== 'later' && <p>{{ done: 'Done', skipped: 'Skipped', due: 'Now', unanswered: 'No answer' }[item.state]}</p>}
-      {item.source === 'reminder' && ['due', 'later'].includes(item.state) && <div className="hd-buttons"><button className="hd-primary" onClick={() => answer('done', 'Well done.')}>Done</button>{item.state === 'due' && <button className="hd-soft" onClick={() => answer('later', 'I will remind you again in 30 minutes.')}>In 30 min</button>}<button className="hd-soft" onClick={() => answer('skipped', 'Skipped for today.')}>Skip</button></div>}
-    </div>
-  </div>;
-}
-
 export function ReminderSheet({ value, act, onClose }) {
   const [f, setF] = useState(() => value ? { title: value.title, time: value.time, days: value.days, date: value.dueAt?.slice(0, 10) } : { title: '', time: '', days: [], date: new Date().toLocaleDateString('en-CA') });
   const [error, setError] = useState(''), set = (k, v) => setF({ ...f, [k]: v }), repeat = f.days.length === 7 ? 'daily' : f.days.length ? 'days' : 'once';

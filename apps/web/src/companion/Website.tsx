@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import './website.css';
 
 // Public website. Markup is the approved design (Docs/older-adult/helm-premium-older-adults-website.html); every "start" link leads to the landing page.
-const NEXT = '/?page=welcome', LOGIN = '/?page=login';
+const NEXT = '/?page=welcome';
 const FAQ = [
   ['Do I need to know how to use a smartphone?', 'No. Helm is designed around natural voice conversations, so you can simply say what you need. Some connected services or setup steps may still depend on supported devices and integrations.'],
   ['Can my family call or check in?', "Helm can help initiate calls and coordinate family communication through supported services. The older adult's preferences and permissions guide what is shared."],
@@ -31,7 +31,7 @@ export default function Website() {
  <div className="hs-container hs-nav-wrap">
   <a className="hs-brand" href="#top" aria-label="Helm home"><span className="hs-brand-mark"></span><span>HELM</span></a>
   <nav className={`hs-nav-links ${menu ? 'hs-mobile-open' : ''}`} id="navLinks" aria-label="Main navigation" onClick={() => setMenu(false)}>
-   <a href="#companion">The companion</a><a href="#workflows">What Helm can do</a><a href="#how">How it works</a><a href="#family">For families</a><a href="#safety">Trust &amp; safety</a><a href={LOGIN}>Sign in</a>
+   <a href="#companion">The companion</a><a href="#workflows">What Helm can do</a><a href="#how">How it works</a><a href="#family">For families</a><a href="#safety">Trust &amp; safety</a>
   </nav>
   <div className="hs-nav-actions"><a className="hs-btn hs-btn-primary hs-nav-cta" href={NEXT}>Meet your companion <span className="hs-arrow">↗</span></a></div>
   <button className="hs-menu-toggle" aria-controls="navLinks" aria-label={menu ? 'Close navigation menu' : 'Open navigation menu'} aria-expanded={menu} onClick={() => setMenu(!menu)}>{menu ? '×' : '☰'}</button>
@@ -154,7 +154,7 @@ export default function Website() {
 </section>
 
 <section className="hs-final-cta" id="contact">
- <div className="hs-container hs-reveal"><div className="hs-eyebrow">A more connected everyday</div><h2>Let life feel a little easier.</h2><p>One familiar voice. Thoughtful help when it matters. More room for the things that make life yours.</p><a className="hs-btn" href={NEXT}>Meet your companion <span className="hs-arrow">↗</span></a></div>
+ <div className="hs-container hs-reveal"><div className="hs-eyebrow">A more connected everyday</div><h2>Let life feel a little easier.</h2><p>One familiar voice. Thoughtful help when it matters. More room for the things that make life yours.</p><a className="hs-btn" href="mailto:hello@helmcompanion.com">Let’s talk about Helm <span className="hs-arrow">↗</span></a></div>
 </section>
 </main>
 
