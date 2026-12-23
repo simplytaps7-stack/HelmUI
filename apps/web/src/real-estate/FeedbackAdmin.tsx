@@ -36,8 +36,8 @@ export default function FeedbackAdmin() {
 
   const s = data.summary;
   return <div className="re21" style={{ minHeight: '100vh' }}><main className="fbadmin" style={{ maxWidth: 1100, margin: '0 auto', padding: '28px 20px' }}>
-    <div className="wf-card-top"><div><div className="eyebrow">HELMUI · PRELIMINARY FEEDBACK</div><h1 className="heading" style={{ margin: '6px 0' }}>What testers and judges say</h1></div>
-      <div className="actions"><button className="btn light" onClick={() => void load()}>Refresh</button><button className="btn light" onClick={() => { sessionStorage.removeItem(KEY); setKey(''); setData(null); }}>Lock</button></div></div>
+    <div className="wf-card-top"><div><div className="eyebrow">HELMUI · PRELIMINARY FEEDBACK</div><h1 className="heading" style={{ margin: '6px 0' }}>What users and judges say</h1></div>
+      <div className="actions"><button className="btn" onClick={async () => { try { const r = await call('/v1/feedback/admin/export.csv', key); const u = URL.createObjectURL(await r.blob()); const a = document.createElement('a'); a.href = u; a.download = `helmui-feedback-${new Date().toISOString().slice(0, 10)}.csv`; a.click(); URL.revokeObjectURL(u); } catch (e: any) { setErr(e.message); } }}>Download CSV</button><button className="btn light" onClick={() => void load()}>Refresh</button><button className="btn light" onClick={() => { sessionStorage.removeItem(KEY); setKey(''); setData(null); }}>Lock</button></div></div>
     <div className="fbadmin-tiles">
       <div><b>{s.total}</b><small>total</small></div><div><b>{s.new}</b><small>new</small></div>
       <div><b>{s.averageRating ?? '—'}</b><small>average rating ({s.ratings})</small></div>

@@ -59,7 +59,7 @@ export function RealEstateLanding(props: {
             <h1>Where every move<br />feels <i>considered.</i></h1>
             <p>One thoughtful workspace for the relationships, properties and decisions behind every great real estate business. Built for brokerage leaders and the agents who make things happen.</p>
             <div className="hero-actions"><button className="btn soft" onClick={() => document.getElementById('roles')?.scrollIntoView({ behavior: 'smooth' })}>Explore the workspace ↗</button><button className="btn outline" onClick={() => openLogin('broker')}>Sign in to HelmUI</button></div>
-            <button type="button" className="judge-start" onClick={() => openLogin('agent')}><b>Judges &amp; testers: try it now</b><span>No account needed · 2-minute guided tour · share your feedback</span></button>
+            <button type="button" className="judge-start" onClick={() => openLogin('agent')}><b>Judges &amp; users: try it now</b><span>No account needed · 2-minute guided tour · share your feedback</span></button>
           </div>
           <div className="hero-visual">
             <img src="https://images.unsplash.com/photo-1600585154526-990dced4db0d?auto=format&fit=crop&w=1600&q=80" alt="Calm luxury home exterior" />

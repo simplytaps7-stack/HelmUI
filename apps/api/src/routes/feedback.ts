@@ -9,7 +9,7 @@ import { newId } from "../lib/ids.js";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError, validateBody } from "../middleware/errors.js";
 
-// Preliminary feedback: signed-in testers and judges send testimonials, issues and ideas (optional screenshot);
+// Preliminary feedback: signed-in users and judges send testimonials, issues and ideas (optional screenshot);
 // the owner reads everything on /?feedback with FEEDBACK_ADMIN_KEY.
 export const feedbackRouter = Router();
 const KINDS = ["testimonial", "issue", "idea", "other"] as const;
@@ -86,6 +86,20 @@ feedbackRouter.get("/admin", async (req, res, next) => {
       feedback: rows.map(dto),
       summary: { total: all.length, new: all.filter((r) => r.status === "new").length, byKind: Object.fromEntries(KINDS.map((k) => [k, all.filter((r) => r.kind === k).length])), averageRating: rated.length ? Math.round(10 * rated.reduce((a, r) => a + r.rating!, 0) / rated.length) / 10 : null, ratings: rated.length },
     });
+  } catch (e) { next(e); }
+});
+// Spreadsheet copy of every entry (no images). Cells starting with = + - @ get a leading ' so Excel never runs them as formulas.
+export function toCsv(rows: Record<string, unknown>[]): string {
+  const cell = (v: unknown) => { let t = v == null ? "" : String(v); if (/^[=+\-@\t\r]/.test(t)) t = `'${t}`; return `"${t.replace(/"/g, '""')}"`; };
+  const cols = ["createdAt", "kind", "rating", "status", "name", "email", "phone", "role", "page", "mayPublish", "hasImage", "message", "id"];
+  return [cols.join(","), ...rows.map((r) => cols.map((c) => cell(r[c])).join(","))].join("\r\n") + "\r\n";
+}
+feedbackRouter.get("/admin/export.csv", async (req, res, next) => {
+  try {
+    requireAdminKey(req);
+    const rows = await getDb().select().from(feedback).orderBy(desc(feedback.createdAt));
+    res.setHeader("Content-Type", "text/csv; charset=utf-8"); res.setHeader("Content-Disposition", `attachment; filename="helmui-feedback-${new Date().toISOString().slice(0, 10)}.csv"`); res.setHeader("Cache-Control", "private, no-store");
+    res.send("\ufeff" + toCsv(rows.map(dto))); // BOM so Excel reads names in any language correctly
   } catch (e) { next(e); }
 });
 feedbackRouter.get("/admin/:id/image", async (req, res, next) => {

@@ -53,4 +53,9 @@ ok("screenshot served as real PNG with nosniff", s == 200 and body[:8] == bytes.
 s, _, _ = anon("GET", f"/v1/feedback/admin/{I['id']}/image"); ok("screenshot needs the key", s == 401, s)
 s, o, _ = anon("PATCH", f"/v1/feedback/admin/{I['id']}", {"status": "planned"}, headers={"X-Feedback-Key": KEY}); ok("owner marks status", s == 200 and o["feedback"]["status"] == "planned", (s, o))
 s, o, _ = anon("PATCH", f"/v1/feedback/admin/{I['id']}", {"status": "deleted"}, headers={"X-Feedback-Key": KEY}); ok("unknown status refused", s == 400, s)
+s, _, _ = judge("POST", "/v1/feedback", {**base, "kind": "issue", "message": '=HYPERLINK("http://evil","x") and "quotes", commas'})
+s, body, h = anon("GET", "/v1/feedback/admin/export.csv", headers={"X-Feedback-Key": KEY}, raw=True); txt = body.decode("utf-8-sig") if s == 200 else ""
+ok("CSV export: header, all rows, download name", s == 200 and txt.startswith("createdAt,kind,rating") and "judge.one@example.com" in txt and "helmui-feedback-" in (h.get("Content-Disposition") or ""), (s, h and h.get("Content-Disposition")))
+ok("CSV export: formulas neutralised, quotes escaped", "\"'=HYPERLINK(\"\"http://evil\"\"" in txt, txt[-300:])
+s, _, _ = anon("GET", "/v1/feedback/admin/export.csv"); ok("CSV export needs the key", s == 401, s)
 print(f"\n{sum(results)}/{len(results)} passed"); sys.exit(0 if all(results) else 1)

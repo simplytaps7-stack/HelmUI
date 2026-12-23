@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 
-// Preliminary feedback (testimonial / issue / idea) with an optional screenshot, plus the guided tour for testers and judges.
+// Preliminary feedback (testimonial / issue / idea) with an optional screenshot, plus the guided tour for users and judges.
 const KINDS = [
   { id: 'testimonial', label: 'Testimonial', hint: 'What did you like? May we quote you?' },
   { id: 'issue', label: 'Issue', hint: 'What went wrong, and on which screen?' },
