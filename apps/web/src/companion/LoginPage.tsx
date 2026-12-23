@@ -5,7 +5,7 @@ import { useStore } from '../store';
 import './login.css';
 
 // Design: Docs/older-adult/helm-login-page.html. Signs in for real: password, Google, or the demo account where the server allows it.
-const SUPPORT = 'mailto:hello@helmcompanion.com'; // contact address from the approved website design
+const SUPPORT = 'mailto:hello@helmcompanion.com'; // temporary contact address (owner will change it)
 type Options = { google: boolean; demo: boolean };
 
 export default function LoginPage({ error = '' }: { error?: string }) {
