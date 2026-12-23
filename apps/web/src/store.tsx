@@ -38,6 +38,7 @@ type Ctx = {
   authRequired: boolean;
   signInWithGoogle: (role?: 'agent' | 'broker') => void;
   signInDev: (role?: 'agent' | 'broker') => Promise<void>;
+  signInWithPassword: (mode: 'login' | 'signup', body: Record<string, unknown>) => Promise<void>;
   signOut: () => Promise<void>;
 };
 
@@ -74,6 +75,7 @@ function taskFromDto(dto: TaskDto): AgentTask {
   };
 }
 
+const goalFromDto = (g: GoalDto) => ({ ...g, description: g.description || '', category: g.category || '' });
 function ideaFromDto(dto: IdeaDto): Idea {
   return {
     id: dto.id,
@@ -127,13 +129,13 @@ function fileFromDto(dto: FileDto): Artifact {
 
 
 export function Provider({ children }: { children: ReactNode }) {
-  const [workspace, setWorkspace] = useState<Workspace>(() => ls('helm:workspace', initialWorkspace));
-  const [agent, setAgent] = useState<AgentWorkspace>(() => ls('helm:agent', initialAgent));
+  const [workspace, setWorkspace] = useState<Workspace>(() => ls('helm:workspace:v2', initialWorkspace));
+  const [agent, setAgent] = useState<AgentWorkspace>(() => ls('helm:agent:v2', initialAgent));
   const [threads, setThreads] = useState<Thread[]>(() => initialThreads);
   const [theme, setThemeState] = useState<string>('paper');
   const [autoWorkflowRecording, setAutoWorkflowRecordingState] = useState<boolean>(false);
   const [workspaceRole, setWorkspaceRoleState] = useState<'agent' | 'broker'>('agent');
-  const [section, setSection] = useState<Section>('chat');
+  const [section, setSection] = useState<Section>('oa-day');
   const [detail, setDetail] = useState<Detail | undefined>();
   const [threadId, setThreadId] = useState('main');
   const [toast, setToast] = useState('');
@@ -259,6 +261,7 @@ export function Provider({ children }: { children: ReactNode }) {
         api.get<{ drafts: any[] }>('/v1/mail/drafts/list').catch(() => ({ drafts: [] as any[] })),
       ]);
       applyShell(me, threadsRes.threads || [], notifsRes.notifications || [], actionsRes.actions || [], tasksRes.tasks || [], activityRes.activity || [], mailRes.mail || [], calRes.events || [], filesRes.files || [], ideasRes.ideas || [], draftsRes.drafts || []);
+      void api.get<{ goals: GoalDto[] }>('/v1/goals').then((r) => setAgent((a) => ({ ...a, goals: (r.goals || []).map(goalFromDto) }))).catch(() => {});
       backendUnavailableRef.current = false;
       setShellError(undefined);
       const active = (threadsRes.threads || []).find(t => t.id === threadId) ? threadId : ((threadsRes.threads || []).find(t => t.isMain)?.id || (threadsRes.threads || [])[0]?.id || 'main');
@@ -300,7 +303,7 @@ export function Provider({ children }: { children: ReactNode }) {
     const prev = workspaceRole;
     setWorkspaceRoleState(role);
     try { localStorage.setItem('helm:pendingWorkspaceRole', role); } catch {}
-    if (authRequiredRef.current) return;
+    if (authRequired) return;
     try { await api.patch('/v1/me/preferences', { workspaceRole: role }); }
     catch (err) { if (err instanceof ApiClientError && err.status === 401) return; setWorkspaceRoleState(prev); notify('Failed to save workspace role.'); console.error(err); throw err; }
   };
@@ -318,6 +321,7 @@ export function Provider({ children }: { children: ReactNode }) {
     await api.patch('/v1/me/preferences', { workspaceRole: role }).catch(() => {});
     await bootstrapShell();
   };
+  const signInWithPassword = async (mode: 'login' | 'signup', body: Record<string, unknown>) => { await api.post(`/v1/auth/${mode}`, body); await bootstrapShell(); };
   const signOut = async () => {
     try { await api.post('/v1/auth/logout', {}); } catch {}
     setAuthRequired(true);
@@ -325,12 +329,12 @@ export function Provider({ children }: { children: ReactNode }) {
     setWorkspace(initialWorkspace);
     setAgent(initialAgent);
     setThreads(initialThreads);
-    setSection('chat');
+    setSection('oa-day');
     setDetail(undefined);
   };
 
-  useEffect(() => save('helm:workspace', workspace), [workspace]);
-  useEffect(() => save('helm:agent', agent), [agent]);
+  useEffect(() => save('helm:workspace:v2', workspace), [workspace]);
+  useEffect(() => save('helm:agent:v2', agent), [agent]);
   useEffect(() => save('helm:computeModeByThread', computeModeByThread), [computeModeByThread]);
   // Threads/messages remain local until Step 2 persistence; do not persist shell metadata as source of truth.
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 4500); return () => clearTimeout(t); }, [toast]);
@@ -341,7 +345,7 @@ export function Provider({ children }: { children: ReactNode }) {
   const warmDesktop = () => setDesktopWarmed((v) => v || true);
   const navigate = (s: Section) => { const next = s === 'today' ? 'chat' : s === 'connections' ? 'apps' : s; if (next === 'computer') setDesktopWarmed(true); setSection(next); if (typeof window !== 'undefined') window.scrollTo({ top: 0 }); };
   const open = (d?: Detail) => { if (d?.type === 'computer') { setDesktopMinimized(false); setDesktopWarmed(true); } setDetail(d); };
-  const ask = (text: string) => { setSection('chat'); setThreadId('main'); setPendingPrompt(text); };
+  const ask = (text: string) => { setSection('chat'); setThreadId(threadsRef.current.find((t) => t.main)?.id || 'main'); setPendingPrompt(text); };
   const close = () => { if (detail?.type === 'computer') setDesktopMinimized(false); setDetail(undefined); };
   const refreshFiles = async () => {
     const res = await api.get<{ files: FileDto[] }>('/v1/files');
@@ -481,6 +485,8 @@ export function Provider({ children }: { children: ReactNode }) {
     });
   }
 
+  // Never pretend to help while the server cannot be reached: someone may be asking for urgent help.
+  const OFFLINE = 'I cannot reach the Helm service right now, so I have not done anything with this. Please try again in a moment. If this is urgent, call your emergency number or someone you trust.';
   function sendMessage(text: string, attachmentFileIds: string[] = []) {
     const trimmed = text.trim(); if (!trimmed) return;
     const tid = threadId;
@@ -496,29 +502,7 @@ export function Provider({ children }: { children: ReactNode }) {
     const user: ChatMessage = { id: uid('u'), role: 'user', text: trimmed };
     if (providerRef.current) { const p = providerRef.current; setThreads(ts => withThreadUpdate(ts, tid, t => ({ ...t, updatedAt: nowIso(), messages: [...t.messages.filter(m => m.text || m.cards?.length), user] }))); void runAi(tid, p, trimmed); return; }
     appendMessage(tid, user);
-    setTimeout(() => {
-      const lower = trimmed.toLowerCase();
-      if (lower.includes('aquarium')) {
-        const msg: ChatMessage = { id: uid('a'), role: 'assistant', text: 'I found the permission slip email and reviewed exhibit options. What kind of experience do you want?', cards: [{ type: 'choices', panel: { id: uid('panel'), title: 'Complete permission slip', mode: 'sample', type: 'clarification', options: [{ id:'opt1', label:'Review trip details', details:['Date, location, and timing'], sources:[] }, { id:'opt2', label:'Explore exhibits', details:['Compare hands-on options'], sources:[] }, { id:'opt3', label:'Prepare reply', details:['Draft a response for review'], sources:[] }], selectedId: undefined } }] };
-        appendMessage(tid, msg); return;
-      }
-      if (lower.includes('plan my day')) {
-        const task = createTaskRecord({ title: 'Plan my day', prompt: trimmed, kind: 'plan' });
-        appendMessage(tid, { id: uid('a'), role: 'assistant', text: 'I mapped your calendar, unread mail, and pending reviews into a practical plan.', cards: [{ type:'task', taskId: task.id }] }); return;
-      }
-      if (lower.includes('hacker news') || lower.includes('browse') || lower.includes('search')) {
-        const mode = computeModeByThread[tid] || 'browser';
-        void value.createBrowser('https://news.ycombinator.com', mode).then(b => {
-          appendMessage(tid, { id: uid('a'), role: 'assistant', text: mode === 'desktop' ? 'Opened BrowserOS Neo desktop session for browsing.' : 'Opened browser session. You can take control at any time.', cards: [{ type:'browser', browserId: b.id }] });
-        });
-        return;
-      }
-      if (lower.includes('summarize')) {
-        const task = createTaskRecord({ title: 'Website summary', prompt: trimmed, kind: 'agent' });
-        appendMessage(tid, { id: uid('a'), role: 'assistant', text: 'I reviewed the page and prepared a concise summary with key points.', cards: [{ type:'task', taskId: task.id }] }); return;
-      }
-      appendMessage(tid, { id: uid('a'), role: 'assistant', text: `I can help with that. I'll keep actions that affect external accounts in review before taking them.\n\nRequest received: ${trimmed}` });
-    }, 450);
+    appendMessage(tid, { id: uid('a'), role: 'assistant', text: OFFLINE });
   }
 
   useEffect(() => { if (!pendingPrompt) return; const text = pendingPrompt; setPendingPrompt(null); sendMessage(text); }, [pendingPrompt]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -537,15 +521,7 @@ export function Provider({ children }: { children: ReactNode }) {
       void sendMessageViaBackend(tid, `Selected option: ${opt?.label || optionId}`);
       return;
     }
-    setTimeout(() => {
-      if (optionId === 'opt2') {
-        appendMessage(tid, { id: uid('a'), role: 'assistant', text: 'Here are hands-on exhibit options based on official pages.', cards: [{ type:'choices', panel: { id: uid('panel'), title: 'Compare exhibits', mode:'sample', type:'comparison', options:[{id:'kelp',label:'Kelp Forest',details:['28-foot kelp exhibit','Sardines and leopard sharks'],sources:[{title:'Kelp Forest',url:'https://www.montereybayaquarium.org/visit/exhibits/kelp-forest/'}]},{id:'open-sea',label:'Open Sea',details:['Sea turtles, sardines, and tuna','90-foot viewing window'],sources:[{title:'Open Sea',url:'https://www.montereybayaquarium.org/visit/exhibits/open-sea/'}]},{id:'rocky',label:'Rocky Shore',details:['Bat-ray touch pool','Hands-on experiences'],sources:[{title:'Rocky Shore',url:'https://www.montereybayaquarium.org/visit/exhibits/rocky-shore'}]}], preferredId:'rocky' } }] });
-      } else if (optionId === 'rocky' || optionId === 'kelp' || optionId === 'open-sea') {
-        appendMessage(tid, { id: uid('a'), role: 'assistant', text: `Great choice. I'll keep ${optionId === 'rocky' ? 'Rocky Shore' : optionId === 'kelp' ? 'Kelp Forest' : 'Open Sea'} in mind for the trip plan. Want me to prepare a reply for the permission slip?` });
-      } else {
-        appendMessage(tid, { id: uid('a'), role: 'assistant', text: 'I can handle that next. I will keep you in control before any external action.' });
-      }
-    }, 350);
+    appendMessage(tid, { id: uid('a'), role: 'assistant', text: OFFLINE });
   }
 
   const value = useMemo<Ctx>(() => ({
@@ -864,7 +840,7 @@ export function Provider({ children }: { children: ReactNode }) {
       }
     },
     shellReady, shellError, authRequired,
-    signInWithGoogle, signInDev, signOut,
+    signInWithGoogle, signInDev, signInWithPassword, signOut,
   }), [workspace, agent, threads, section, detail, threadId, toast, aiMode, aiLabel, aiBusy, theme, autoWorkflowRecording, workspaceRole, shellReady, shellError, authRequired, computerTab, desktopMinimized, desktopWarmed, computeModeByThread]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return createElement(Store.Provider, { value }, children);

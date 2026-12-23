@@ -80,6 +80,12 @@ export function Sheet({ title, subtitle, children, onClose, wide, floating, mini
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
     return () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
   }, [floating]);
+  useEffect(() => { // keyboard: start inside the sheet (so Escape closes it) and go back to the button that opened it
+    if (floating || hidden) return;
+    const from = document.activeElement as HTMLElement | null;
+    if (!ref.current?.contains(from)) ref.current?.focus({ preventScroll: true });
+    return () => from?.focus?.({ preventScroll: true });
+  }, []);
   const startDrag = (e: React.PointerEvent) => { if (!floating) return; const t = e.target as HTMLElement; if (t.closest('button,input,textarea,select,a,[role="button"]')) return; drag.current = { x: e.clientX, y: e.clientY, px: pos.x, py: pos.y }; document.body.style.userSelect = 'none'; (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId); };
   const startResize = (edge: Edge) => (e: React.PointerEvent) => { if (!floating || minimized) return; e.preventDefault(); e.stopPropagation(); resize.current = { x: e.clientX, y: e.clientY, w: pos.w, h: pos.h, px: pos.x, py: pos.y, edge }; document.body.style.userSelect = 'none'; (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId); };
   const cls = `sheet ${wide ? 'wide' : ''} ${floating ? 'floating' : ''} ${minimized ? 'minimized' : ''}`;
@@ -96,7 +102,7 @@ export function Sheet({ title, subtitle, children, onClose, wide, floating, mini
     { edge: 'sw', style: { bottom: 0, left: 0, width: edgeHit + 8, height: edgeHit + 8, cursor: 'nesw-resize' } },
   ] : [];
   return <div className={`sheet-backdrop ${floating ? 'floating' : ''}`} onClick={(e) => { if (!hidden && !floating && e.target === e.currentTarget) onClose(); }} onKeyDown={(e) => { if (!hidden && e.key === 'Escape') onClose(); }} style={hidden ? { position: 'fixed' as const, left: -99999, top: 0, width: 1, height: 1, opacity: 0.01, pointerEvents: 'none' as const, overflow: 'hidden' } : undefined} aria-hidden={hidden ? true : undefined}>
-    <div ref={ref} className={cls} style={hidden ? { ...(style || {}), position: 'fixed' as const, left: -99999, top: 0, width: 1, height: 1, maxHeight: 1, overflow: 'hidden', opacity: 0.01, pointerEvents: 'none' as const } : style} role="dialog" aria-modal={!floating && !hidden} aria-label={title} aria-hidden={hidden ? true : undefined}>
+    <div ref={ref} tabIndex={-1} className={cls} style={hidden ? { ...(style || {}), position: 'fixed' as const, left: -99999, top: 0, width: 1, height: 1, maxHeight: 1, overflow: 'hidden', opacity: 0.01, pointerEvents: 'none' as const } : style} role="dialog" aria-modal={!floating && !hidden} aria-label={title} aria-hidden={hidden ? true : undefined}>
       {!floating && <div className="sheet-head" onPointerDown={startDrag}>
         <div className="grow"><h2 className="sheet-title">{title}</h2>{subtitle && <p className="muted" style={{ marginTop: 4 }}>{subtitle}</p>}</div>
         <IconBtn icon={X} label="Close" onClick={onClose} />

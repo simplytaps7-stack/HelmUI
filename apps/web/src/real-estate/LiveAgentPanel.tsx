@@ -1,5 +1,5 @@
 // @ts-nocheck
-// M33 live voice agent: persona settings + a browser test call through LiveKit (mic in, agent voice out, live transcript).
+// M33 live voice agent: voice choices + a browser call through LiveKit (mic in, agent voice out, live transcript).
 import { useEffect, useRef, useState } from 'react';
 import { Room, RoomEvent, Track } from 'livekit-client';
 import { api } from '../api';
@@ -33,37 +33,29 @@ export default function LiveAgentPanel({ cfg, save, toast }) {
   };
   const stop = () => { room.current?.disconnect(); setState('idle'); };
 
-  const field = (label, el) => <label style={{ display: 'block', fontSize: 11, marginBottom: 8 }}><b>{label}</b><div style={{ marginTop: 4 }}>{el}</div></label>;
+  const pick = (label, k, options, on = (v) => set(k, v)) => <div className="field"><label htmlFor={`live-${k}`}>{label}</label><select id={`live-${k}`} className="input" value={f[k] || options[0][0]} onChange={(e) => on(e.target.value)}>{options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>;
   return (
-    <div className="panel" id="live-agent" style={{ gridColumn: '1 / -1' }}>
-      <div className="panel-top"><h2 className="panel-title">Live voice agent</h2><span className="pill">{ready ? 'Ready' : 'Needs LiveKit keys'}</span></div>
-      <p style={{ fontSize: 11, color: '#777', margin: '0 0 12px' }}>Talks with callers in real time: answers questions, finds listings, and hands over to a person when asked. It always says it is an AI.</p>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 12 }}>
-        <div>
-          {field('Agent name', <input className="search" style={{ width: '100%' }} aria-label="Agent name" value={f.name || ''} onChange={(e) => set('name', e.target.value)} />)}
-          {field('Language', <select aria-label="Language" value={f.language || 'en'} onChange={(e) => setF({ ...f, language: e.target.value, voice: VOICES[e.target.value][0] })}><option value="en">English</option><option value="ar">Arabic (Gulf)</option></select>)}
-          {field('Voice', <select aria-label="Voice" value={f.voice || ''} onChange={(e) => set('voice', e.target.value)}>{VOICES[f.language || 'en'].map((v) => <option key={v} value={v}>{v}</option>)}</select>)}
-          {field('Style', <select aria-label="Style" value={f.style || 'warm'} onChange={(e) => set('style', e.target.value)}><option value="warm">Warm and natural</option><option value="formal">Formal</option><option value="brief">Brief</option></select>)}
+    <div className="hd-two" id="live-agent">
+      <div className="hd-card hd-section">
+        <div className="hd-head"><h3>Talk with Helm</h3><span className={`hd-pill ${ready ? 'hd-green' : ''}`}>{ready ? 'Ready' : 'Not set up yet'}</span></div>
+        <p className="hd-muted">A spoken conversation, like a phone call. Helm always says it is an AI, and the words are not saved.</p>
+        <div className="hd-buttons">
+          {state === 'live' ? <button className="hd-danger hd-big" onClick={stop}>End the call</button>
+            : <button className="hd-primary hd-big" disabled={!ready || state === 'connecting'} onClick={() => void start()}>{state === 'connecting' ? 'Connecting…' : 'Start talking'}</button>}
         </div>
-        <div>
-          {field('Greeting', <textarea className="search" rows={3} style={{ width: '100%' }} aria-label="Greeting" value={f.greeting || ''} onChange={(e) => set('greeting', e.target.value)} />)}
-          {field('Handover line', <input className="search" style={{ width: '100%' }} aria-label="Handover line" value={f.handoffMessage || ''} onChange={(e) => set('handoffMessage', e.target.value)} />)}
-          {field('Max call length (minutes)', <input className="search" type="number" min={1} max={30} style={{ width: 90 }} aria-label="Max call length" value={f.maxMinutes || 10} onChange={(e) => set('maxMinutes', Number(e.target.value))} />)}
-          <div className="row" style={{ fontSize: 11 }}><b>Caller can interrupt the agent</b><button className="btn light" role="switch" aria-checked={!!f.interruptions} onClick={() => set('interruptions', !f.interruptions)}>{f.interruptions ? 'On' : 'Off'}</button></div>
-        </div>
-        <div>
-          <b style={{ fontSize: 11 }}>Test call</b>
-          <div className="actions" style={{ margin: '8px 0' }}>
-            {state === 'live' ? <button className="btn light" onClick={stop}>End call</button>
-              : <button className="btn" disabled={!ready || state === 'connecting'} onClick={() => void start()}>{state === 'connecting' ? 'Connecting…' : 'Start live call'}</button>}
-          </div>
-          <div ref={audio} style={{ display: 'none' }} />
-          <div aria-live="polite" data-testid="live-transcript" style={{ fontSize: 11, maxHeight: 180, overflowY: 'auto', background: '#f7f4f9', borderRadius: 8, padding: 8, minHeight: 60 }}>
-            {lines.length ? lines.map((l) => <div key={l.id}><b>{l.who === 'agent' ? (f.name || 'Agent') : 'You'}:</b> {l.text}</div>) : <span style={{ color: '#999' }}>{ready ? 'Start a call and speak; the transcript appears here.' : 'Add LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET to enable calls.'}</span>}
-          </div>
+        <div ref={audio} style={{ display: 'none' }} />
+        <div aria-live="polite" data-testid="live-transcript" style={{ maxHeight: 320, overflowY: 'auto', marginTop: 14 }}>
+          {lines.map((l) => <p key={l.id}><strong>{l.who === 'agent' ? 'Helm' : 'You'}:</strong> {l.text}</p>)}
+          {!lines.length && <p className="hd-muted">{ready ? 'Press the button and speak. What you both say appears here.' : 'Voice calls need the LiveKit keys on the server. Until then, use the microphone in Chat.'}</p>}
         </div>
       </div>
-      <div className="actions" style={{ marginTop: 12 }}><button className="btn light" onClick={() => void save({ liveAgent: { name: f.name, voice: f.voice, language: f.language, style: f.style, greeting: f.greeting, interruptions: !!f.interruptions, maxMinutes: f.maxMinutes, handoffMessage: f.handoffMessage } }, 'Live agent saved.')}>Save live agent</button></div>
+      <form className="hd-card hd-section hd-form" onSubmit={(e) => { e.preventDefault(); void save({ liveAgent: { voice: f.voice, language: f.language, style: f.style, interruptions: !!f.interruptions } }, 'Your voice choices are saved.'); }}>
+        <h3>Voice</h3>
+        {pick('Call language', 'language', [['en', 'English'], ['ar', 'Arabic']], (v) => setF({ ...f, language: v, voice: VOICES[v][0] }))}
+        {pick('Voice', 'voice', VOICES[f.language || 'en'].map((v) => [v, v[0].toUpperCase() + v.slice(1)]))}
+        {pick('Style', 'style', [['warm', 'Warm and natural'], ['formal', 'Formal'], ['brief', 'Brief']])}
+        <button className="hd-soft">Save</button>
+      </form>
     </div>
   );
 }

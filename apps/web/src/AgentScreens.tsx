@@ -547,7 +547,7 @@ export function AppsScreen() {
           })}
           {!rows.length && <div style={{padding:'14px 0'}} className="small">{connectionsLoading ? 'Loading connectors...' : 'No apps match this search.'}</div>}
         </div>
-        <div className="small" style={{marginLeft:12}}>Composio connector layer: Helm owns connection records, status, and approval/audit boundaries. Gmail/Calendar data APIs come in Steps 7/8.</div>
+        <div className="small" style={{marginLeft:12}}>Helm only uses an app you connect, and asks before it sends or changes anything.</div>
       </div>
       <div style={{fontWeight:600,fontSize:12,color:'var(--muted)'}}>On your computer</div>
       <Card style={{padding:'2px 16px', background:'var(--surface-2)'}}><LinkRow icon={Mail} title="Mail" detail="Read messages and prepare replies" onClick={()=>navigate('mail')} /><LinkRow icon={CalendarDays} title="Calendar" detail="Events and reviewed invitations" onClick={()=>navigate('calendar')} /><LinkRow icon={Monitor} title="Computer" detail="Live desktop and session history" onClick={()=>navigate('computer')} /><LinkRow icon={FileText} title="Files" detail="PDFs, forms and filled copies" onClick={()=>navigate('files')} /></Card>

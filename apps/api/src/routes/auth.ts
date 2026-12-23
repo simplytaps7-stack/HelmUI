@@ -2,11 +2,12 @@
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { env } from "../config/env.js";
-import { consumeOAuthState, createOAuthState, upsertGoogleUser } from "../db/auth.js";
+import { consumeOAuthState, createOAuthState, createPasswordUser, findPasswordUser, upsertGoogleUser } from "../db/auth.js";
 import { createDemoSession, createDevSession, createSessionForUser, deleteSessionByToken, ensureUserShell, SESSION_COOKIE_NAME } from "../db/bootstrap.js";
 import { AppError } from "../middleware/errors.js";
 import { logger } from "../lib/logger.js";
 import { getSessionToken, requireAuth } from "../middleware/auth.js";
+import { rateLimit } from "../middleware/rate-limit.js";
 
 export const authRouter = Router();
 
@@ -207,6 +208,41 @@ authRouter.post("/dev-session", (req, res, next) => {
       res.json({ ok: true, expiresAt: expiresAt.toISOString(), user });
     })
     .catch(next);
+});
+
+// What the login page can offer on this server.
+authRouter.get("/options", (_req, res) => { res.json({ google: googleConfigured(), demo: demoLoginEnabled(), password: true }); });
+
+const emailField = z.string().trim().toLowerCase().email().max(320);
+const remember = z.boolean().default(true); // off = the cookie ends with the browser
+const signupSchema = z.object({ remember, email: emailField, password: z.string().min(10, "Please use at least 10 characters").max(200), name: z.string().trim().min(1).max(100) }).strict();
+const loginSchema = z.object({ remember, email: emailField, password: z.string().min(1).max(200) }).strict();
+// shortcut: counted in memory per API process, move to the database when more than one API instance runs.
+const failures = new Map<string, { n: number; until: number }>();
+const passwordLimit = rateLimit("auth-password", { windowMs: 10 * 60_000, max: 30 });
+async function startSession(res: any, user: { id: string; email: string; name: string }, keep: boolean) {
+  await ensureUserShell({ id: user.id, email: user.email, name: user.name });
+  const session = await createSessionForUser(user.id);
+  res.cookie(SESSION_COOKIE_NAME, session.token, cookieOptions(keep ? session.expiresAt : undefined));
+  res.json({ ok: true, expiresAt: session.expiresAt.toISOString(), user: { id: user.id, email: user.email, name: user.name } });
+}
+authRouter.post("/signup", passwordLimit, async (req, res, next) => {
+  try {
+    const body = signupSchema.parse(req.body ?? {}), user = await createPasswordUser(body);
+    if (!user) throw new AppError({ code: "email_in_use", message: "This email already has an account. Please log in instead.", status: 409, retryable: false });
+    await startSession(res, user, body.remember);
+  } catch (err) { next(err); }
+});
+authRouter.post("/login", passwordLimit, async (req, res, next) => {
+  try {
+    const { email, password, remember } = loginSchema.parse(req.body ?? {}), now = Date.now();
+    for (const [k, v] of failures) if (v.until < now) failures.delete(k);
+    if ((failures.get(email)?.n ?? 0) >= 8) throw new AppError({ code: "rate_limited", message: "Too many tries. Please wait 15 minutes and try again.", status: 429, retryable: true });
+    const user = await findPasswordUser(email, password);
+    if (!user) { failures.set(email, { n: (failures.get(email)?.n ?? 0) + 1, until: now + 15 * 60_000 }); throw new AppError({ code: "wrong_login", message: "The email or password is not right. Please try again.", status: 401, retryable: false }); }
+    failures.delete(email);
+    await startSession(res, user, remember);
+  } catch (err) { next(err); }
 });
 
 authRouter.get("/me", requireAuth, async (req, res) => {

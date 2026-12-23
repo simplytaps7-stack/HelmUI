@@ -320,12 +320,13 @@ export const LEAD_PLAYBOOKS = [{
   ],
 }];
 // shortcut: no unique constraint, two concurrent first uses could install twice; add a unique index on (user_id, leadCatalogCode) if that shows up.
-export async function ensureLeadPlaybooks(userId: string) {
+type CatalogPlaybook = { code: string; name: string; description: string; steps: unknown[]; rev?: number };
+export async function ensureLeadPlaybooks(userId: string, catalog?: CatalogPlaybook[]) {
   const existing = await getDb().select({ id: playbooks.id, code: sql<string>`${playbooks.metadata}->>'leadCatalogCode'`, rev: sql<string>`${playbooks.metadata}->>'rev'`, latestVersion: playbooks.latestVersion, metadata: playbooks.metadata }).from(playbooks)
     .where(and(eq(playbooks.userId, userId), sql`${playbooks.metadata}->>'leadCatalogCode' is not null`));
   const have = new Set(existing.map((e) => e.code));
   const now = new Date();
-  const all: { code: string; name: string; description: string; steps: unknown[]; rev?: number }[] = [...LEAD_PLAYBOOKS, ...(await import("./re-lead-workflows.js")).CATALOG_PLAYBOOKS, ...(await import("./re-ops.js")).OPS_PLAYBOOKS]; // dynamic: that module imports this one
+  const all: CatalogPlaybook[] = catalog ?? [...LEAD_PLAYBOOKS, ...(await import("./re-lead-workflows.js")).CATALOG_PLAYBOOKS, ...(await import("./re-ops.js")).OPS_PLAYBOOKS]; // dynamic: that module imports this one
   for (const pb of all) { // upgrade installed copies when the catalog definition changed (new version; old runs keep theirs)
     const cur = existing.find((e) => e.code === pb.code);
     if (!cur || !pb.rev || Number(cur.rev || 1) >= pb.rev) continue;
@@ -334,13 +335,14 @@ export async function ensureLeadPlaybooks(userId: string) {
     await getDb().update(playbooks).set({ latestVersion: version, description: pb.description, metadata, updatedAt: now } as any).where(eq(playbooks.id, cur.id));
     cacheDel(playbookCacheKey(userId));
   }
-  for (const pb of all.filter((p) => !have.has(p.code))) {
+  const fresh = all.filter((p) => !have.has(p.code));
+  for (const pb of fresh) {
     const id = newId("pb");
     const metadata = { origin: "re_lead_catalog", leadCatalogCode: pb.code, policy: "lead.autonomy.v2", rev: pb.rev ?? 1 };
     await getDb().insert(playbooks).values({ id, userId, name: pb.name, description: pb.description, status: "active", latestVersion: 1, metadata, createdAt: now, updatedAt: now } as any);
     await getDb().insert(playbookVersions).values({ id: newId("pbv"), playbookId: id, userId, version: 1, name: pb.name, description: pb.description, status: "published", steps: pb.steps, metadata, createdAt: now } as any);
   }
-  if (have.size < all.length) cacheDel(playbookCacheKey(userId));
+  if (fresh.length) cacheDel(playbookCacheKey(userId));
 }
 
 // ---------- follow-up / nurture / recycling cadence (M5) ----------

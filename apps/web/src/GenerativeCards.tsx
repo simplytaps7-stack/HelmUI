@@ -3,16 +3,17 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from './api';
 import { useStore } from './store';
 import { Btn, Card, Field } from './ui';
+import RunCard from './companion/RunCard';
 import type { UiCard } from './types';
 
 function clamp(n:number,min:number,max:number){ return Math.max(min, Math.min(max,n)); }
 
 export function UiCardView({ card, messageId }: { card: UiCard; messageId: string }) {
-  const { chooseOption, sendMessage, threadId, decideAction, open, workspace } = useStore();
+  const { chooseOption, sendMessage, threadId, decideAction, open, workspace, navigate } = useStore();
   const [values, setValues] = useState<Record<string,string>>(card.kind==='form' ? (card.values||{}) : {});
   const [submitted, setSubmitted] = useState(false);
 
-  if (card.kind === 'workflow_run') return <WorkflowRunCard runId={card.runId} title={card.title} />;
+  if (card.kind === 'workflow_run') return (card as any).companion ? <RunCard runId={card.runId} title={card.title} /> : <WorkflowRunCard runId={card.runId} title={card.title} />;
   if (card.kind === 'text') return <Card style={{padding:16}}><div style={{whiteSpace:'pre-wrap'}}>{card.text}</div></Card>;
 
   if (card.kind === 'choice') {
@@ -30,7 +31,8 @@ export function UiCardView({ card, messageId }: { card: UiCard; messageId: strin
     return <Card style={{padding:16,display:'flex',flexDirection:'column',gap:10}}>
       {card.title && <div style={{fontWeight:600}}>{card.title}</div>}
       <div className="row" style={{gap:8,flexWrap:'wrap'}}>
-        {card.buttons.map(b => <Btn key={b.id} small primary={b.variant==='primary'} danger={b.variant==='danger'} onClick={()=>{ if ((b as any).openSection) (useStore.getState() as any).navigate?.((b as any).openSection); else sendMessage(b.prompt || b.label); }}>{b.label}</Btn>)}
+        {card.buttons.map(b => (b as any).href ? <a key={b.id} className={`btn ${b.variant==='primary' ? 'primary' : ''}`} style={{textDecoration:'none'}} href={(b as any).href} target={/^https?:/.test((b as any).href) ? '_blank' : undefined} rel="noreferrer">{b.label}</a>
+          : <Btn key={b.id} small primary={b.variant==='primary'} danger={b.variant==='danger'} onClick={()=>{ if ((b as any).openSection) navigate((b as any).openSection); else sendMessage(b.prompt || b.label); }}>{b.label}</Btn>)}
       </div>
     </Card>;
   }
@@ -122,7 +124,7 @@ export function UiCardView({ card, messageId }: { card: UiCard; messageId: strin
   return null;
 }
 
-const RUN_EVENTS = ['run.started','run.resumed','run.succeeded','run.failed','run.waiting_approval','step.started','step.resumed_after_restart','step.succeeded','step.failed','step.retry_scheduled','step.waiting_approval'];
+export const RUN_EVENTS = ['run.started','run.resumed','run.succeeded','run.failed','run.waiting_approval','step.started','step.resumed_after_restart','step.succeeded','step.failed','step.retry_scheduled','step.waiting_approval'];
 const STEP_ICON: Record<string,string> = { succeeded:'✓', failed:'✕', running:'●', waiting_approval:'⏸', skipped:'–', cancelled:'–' };
 // One-line result per step from the tool output (backend truth, never model text).
 function stepSummary(st:any): string {
@@ -219,7 +221,7 @@ function RunFlow({ run, steps }: { run: any; steps: any[] }) {
   </div>;
 }
 
-function LiveAudit({ runId, run, steps }: { runId: string; run: any; steps: any[] }) {
+export function LiveAudit({ runId, run, steps }: { runId: string; run: any; steps: any[] }) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<(typeof AUDIT_TABS)[number]>('Timeline');
   const [audit, setAudit] = useState<any>(null);

@@ -9,6 +9,9 @@ import * as silero from "@livekit/agents-plugin-silero";
 import { z } from "zod";
 import { aiConfig, aiLimits, env } from "./config/env.js";
 import { getLeadSettings, DEFAULT_LIVE_AGENT } from "./routes/re-leads.js";
+import { newId } from "./lib/ids.js";
+import { WORKFLOWS, addReminders, companionPersona, dayPlan, findProfile, startCompanion } from "./lib/companion.js";
+import { parseWhen, resolveWhen } from "./lib/companion-time.js";
 import { LIVE_AGENT_NAME, liveFindListings, liveHandoff, liveSaveTranscript } from "./lib/re-live.js";
 
 const STYLE = { warm: "Sound like a friendly, upbeat person: short sentences, natural fillers are fine, never robotic.", formal: "Be polite and professional, like a senior consultant.", brief: "Keep every answer to one or two short sentences." };
@@ -36,7 +39,20 @@ export default defineAgent({
     const cfg = { ...DEFAULT_LIVE_AGENT, ...(await getLeadSettings(ownerId)).liveAgent };
     const lines: { role: string; text: string }[] = [];
 
-    const agent = new voice.Agent({
+    const profile = await findProfile(ownerId); // someone with a companion profile talks to their companion, not to the property assistant
+    const companion = profile && new voice.Agent({
+      instructions: [`You are ${cfg.name === DEFAULT_LIVE_AGENT.name ? "Helm" : cfg.name}, a personal companion on a live voice call.`, await companionPersona(ownerId), profile.speech === "slow" ? "Use very short sentences." : "",
+        "No lists, markdown or emojis. You cannot send anything during a call: messages wait in the Helm chat until the person says yes there. Say so.",
+        `If they are in danger or badly hurt, tell them to call ${profile.emergencyNumber} at once, then use start_help with WF-10.`].filter(Boolean).join("\n"),
+      tools: {
+        my_day: llm.tool({ description: "Read today's plan.", parameters: z.object({}), execute: async () => (await dayPlan(ownerId)).items }),
+        remind_me: llm.tool({ description: "Set a reminder. 'when' in plain words with a time, e.g. 'tomorrow at 5pm'.", parameters: z.object({ title: z.string(), when: z.string() }),
+          execute: async (a) => { const w = parseWhen(a.when, profile.timezone), at = w.unsupported ? [] : resolveWhen(w, profile.timezone); return at.length ? `Reminder set: ${(await addReminders(ownerId, a.title, at)).say}` : "Ask for a day and a time that is still to come."; } }),
+        start_help: llm.tool({ description: "Start help: WF-04 message, WF-06 shopping or household, WF-07 ride, WF-09 scam check, WF-10 urgent help.", parameters: z.object({ workflow: z.enum(WORKFLOWS.map((w) => w.code) as [string, ...string[]]), request: z.string() }),
+          execute: async (a) => { const s = await startCompanion(ownerId, a.workflow, a.request, newId("live")); return "question" in s ? s.question : "Prepared. It waits in Helm for their yes."; } }),
+      },
+    });
+    const agent = companion || new voice.Agent({
       instructions: [`You are ${cfg.name}, an AI property assistant for a Dubai real-estate brokerage, speaking on a live voice call.`,
         STYLE[cfg.style], cfg.language === "ar" ? "Reply in Gulf Arabic." : "Reply in English unless the caller speaks another language.",
         "Answer questions about buying or renting in Dubai. For available homes, ALWAYS call find_listings; never invent listings, prices or availability.",
@@ -63,14 +79,15 @@ export default defineAgent({
       turnHandling: { interruption: { enabled: cfg.interruptions } },
     });
     session.on(voice.AgentSessionEventTypes.ConversationItemAdded, (ev) => { const m = ev.item as any; const t = m?.textContent?.trim(); if (t && (m.role === "user" || m.role === "assistant")) lines.push({ role: m.role, text: t }); });
-    ctx.addShutdownCallback(async () => { await liveSaveTranscript(ownerId, leadId, ctx.room.name ?? "", lines); });
+    if (!profile) ctx.addShutdownCallback(async () => { await liveSaveTranscript(ownerId, leadId, ctx.room.name ?? "", lines); });
 
     await session.start({ agent, room: ctx.room });
     await ctx.connect();
     // AI disclosure is not optional: prepend it when the configured greeting does not say so.
-    const hello = /\bAI\b|assistant/i.test(cfg.greeting) ? cfg.greeting : `Hi, I'm ${cfg.name}, an AI assistant. ${cfg.greeting}`;
+    const greeting = profile && cfg.greeting === DEFAULT_LIVE_AGENT.greeting ? `Hello${profile.name ? ` ${profile.name}` : ""}, this is Helm, your AI assistant. How are you today?` : cfg.greeting;
+    const hello = /\bAI\b|assistant/i.test(greeting) ? greeting : `Hi, I'm ${cfg.name}, an AI assistant. ${greeting}`;
     session.say(hello, { allowInterruptions: cfg.interruptions });
-    const limit = setTimeout(async () => { await session.say("We're at our time limit, so I'll let you go. A colleague will follow up. Goodbye!", { allowInterruptions: false }).waitForPlayout(); ctx.shutdown("max duration"); }, cfg.maxMinutes * 60_000);
+    const limit = setTimeout(async () => { await session.say(`We're at our time limit, so I'll let you go. ${profile ? "" : "A colleague will follow up. "}Goodbye!`, { allowInterruptions: false }).waitForPlayout(); ctx.shutdown("max duration"); }, cfg.maxMinutes * 60_000);
     ctx.addShutdownCallback(async () => clearTimeout(limit));
   },
 });

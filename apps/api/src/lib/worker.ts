@@ -119,6 +119,7 @@ export async function runWorkerOnce(workerId = `worker_${process.pid}`) {
   if (Date.now() - lastScheduleCheck > 15_000) { // scheduled playbooks: cheap check, at most every 15s
     lastScheduleCheck = Date.now();
     const { runDueSchedules } = await import("./playbook-schedule.js");
+    await (await import("./companion.js")).runCompanionReminders().catch((err) => logger.error({ err }, "companion reminders failed"));
     await runDueSchedules().catch((err) => logger.error({ err }, "playbook schedule check failed"));
   }
   { const { pollTelegram } = await import("./re-lead-tools.js"); await pollTelegram().then((o) => o.length && logger.info({ outcomes: o }, "telegram updates handled")).catch((err) => logger.error({ err: String(err?.message || err).slice(0, 200) }, "telegram poll failed")); } // throttled to every 5s inside
