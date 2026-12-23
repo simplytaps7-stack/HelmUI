@@ -40,6 +40,9 @@ def run():
     if s != 201:
         raise SmokeError('create_failed', f'create browser session failed: {s}', status=s, details=p or r[:400])
     bid = (p.get('session') or p.get('browserSession') or {}).get('id')
+    # a blank page paints nothing, so open a real one before waiting for frames
+    s, _, p, r = call('POST', f'/v1/browser/sessions/{bid}/navigate', {'url': os.environ.get('SMOKE_URL', 'https://example.com'), 'actor':'agent'})
+    expect_status(s, 200, r, p)
     req = urllib.request.Request(BASE + f'/v1/browser/sessions/{bid}/live', method='GET')
     req.add_header('Accept', 'text/event-stream')
     # copy cookies
@@ -50,7 +53,7 @@ def run():
         if resp.status != 200: raise SmokeError('live_status', f'live status {resp.status}', status=resp.status)
         start = time.time(); buf = b''
         while time.time() - start < 15:
-            chunk = resp.read(4096)
+            chunk = resp.read1(4096)
             if not chunk: break
             buf += chunk
             text = buf.decode('utf-8', errors='ignore')

@@ -85,6 +85,9 @@ const EnvSchema = z.object({
   MAP_TILE_URL: z.string().optional(),
   MAP_SATELLITE_URL: z.string().optional(),
   MAP_TILE_ATTRIBUTION: z.string().default("© OpenStreetMap contributors"),
+  RESEND_API_KEY: z.string().optional(), // mail from Helm itself: password reset, companion emails
+  RESEND_API_BASE: z.string().default("https://api.resend.com"),
+  MAIL_FROM: z.string().optional(),
   APP_WEB_URL: z.string().default("http://localhost:5173"),
   API_PUBLIC_URL: z.string().optional(),
   GOOGLE_CLIENT_ID: z.string().optional(),
@@ -179,6 +182,7 @@ export function missingConfig(): { key: string; effect: string }[] {
     [has(env.STT_API_KEY), "STT_API_KEY", "voice notes are not transcribed"],
     [has(env.TELEGRAM_BOT_TOKEN), "TELEGRAM_BOT_TOKEN", "Telegram sends report not_configured"],
     [has(env.WHATSAPP_TOKEN, env.WHATSAPP_PHONE_NUMBER_ID), "WHATSAPP_TOKEN + WHATSAPP_PHONE_NUMBER_ID", "WhatsApp sends report not_configured"],
+    [has(env.RESEND_API_KEY, env.MAIL_FROM), "RESEND_API_KEY + MAIL_FROM", "no password-reset email"],
     [has(env.LIVEKIT_URL, env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET), "LIVEKIT_URL + LIVEKIT_API_KEY + LIVEKIT_API_SECRET", "live voice calls are off"],
     [has(env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY), "VAPID_PUBLIC_KEY + VAPID_PRIVATE_KEY", "no push alerts with the app closed"],
   ];

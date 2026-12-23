@@ -383,5 +383,11 @@ async function decide(req: any, res: any, next: any, decision: "approve" | "deny
   } catch (err) { next(err); }
 }
 
+/** A spoken or typed "yes"/"no" in chat takes exactly the same path as the buttons. */
+export const decideFromChat = (userId: string, id: string, decision: "approve" | "deny") => new Promise<any>((resolve, reject) => {
+  const res: any = { status: () => res, json: resolve };
+  void decide({ user: { id: userId }, params: { id }, body: {}, header: () => undefined }, res, reject, decision);
+});
+
 actionsRouter.post("/:id/approve", requireAuth, async (req, res, next) => decide(req, res, next, "approve"));
 actionsRouter.post("/:id/deny", requireAuth, async (req, res, next) => decide(req, res, next, "deny"));

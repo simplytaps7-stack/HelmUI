@@ -1,8 +1,9 @@
 // @ts-nocheck
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, Check, FileText, Plus, ShieldCheck, Sparkles, Square, X } from 'lucide-react';
+import { ArrowUp, Check, FileText, Mic, Paperclip, Plus, ShieldCheck, Sparkles, Square, X } from 'lucide-react';
 import { useStore } from './store';
-import { Btn, Card, CheckRow, Chip } from './ui';
+import { Btn, Card, CheckRow, Chip, ErrorNotice } from './ui';
+import { canSpeak, speak, stopSpeaking, useListen } from './companion/voice';
 import { AssistantMarkdown } from './markdown';
 import { statusLabel } from './utils';
 import { UiCardView } from './GenerativeCards';
@@ -212,7 +213,8 @@ function CardView({ card, messageId }: { card: ChatCard; messageId: string }) {
   if (card.type === 'ui') return <UiCardView card={card.card as UiCard} messageId={messageId} />;
   return null;
 }
-export default function ChatScreen({ embedded = false }: { embedded?: boolean }) {
+const HelmFace = () => <div className="ho-avatar" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }} role="img" aria-label="Helm">h</div>;
+export default function ChatScreen({ embedded = false, companion }: { embedded?: boolean; companion?: any }) {
   const { threads, threadId, setThreadId, sendMessage, addLocalChat, clearThreadMessages, newThread, workspace, agent, shellReady, shellError, authRequired, navigate, aiMode, aiLabel, aiBusy, stopReply, computeMode, setComputeMode, saveIdentity, uploadChatFile, createBrowser } = useStore() as any;
   const thread = threads.find((t: any) => t.id === threadId) || threads[0];
   const sessionTabs = (threads || []).filter((t: any) => !t.archived).slice(0, 8);
@@ -226,13 +228,24 @@ export default function ChatScreen({ embedded = false }: { embedded?: boolean })
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const visible = thread.messages.filter((m) => (m.role === 'user' || m.role === 'assistant') && (m.text || m.cards?.length || m.role === 'user'));
+  const visible = thread.messages.filter((m) => m.id !== 'a-welcome' && (m.role === 'user' || m.role === 'assistant') && (m.text || m.cards?.length || m.role === 'user'));
   const lastMsg = thread.messages[thread.messages.length - 1];
   const realAi = aiMode === 'claude' || aiMode === 'openai';
   const thinking = (busy && !realAi) || (aiBusy && !!lastMsg && lastMsg.role === 'assistant' && !lastMsg.text && !lastMsg.cards?.length);
 
   useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }); }, [thread.messages.length, thinking, threadId]);
   useEffect(() => { const el = inputRef.current; if (!el) return; el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 160)}px`; }, [draft]);
+
+  // Voice: press the microphone, speak, and it is sent. Answers are read aloud after a spoken question, or always when that is switched on.
+  const spoken = useRef(false), reading = useRef('');
+  const mic = useListen((text: string) => { if (!text) return; spoken.current = true; send(text); }, companion?.language);
+  const wasBusy = useRef(false);
+  useEffect(() => {
+    if (wasBusy.current && !aiBusy && lastMsg?.role === 'assistant' && lastMsg.text && reading.current !== lastMsg.id && (spoken.current || companion?.readAloud)) { reading.current = lastMsg.id; speak(lastMsg.text, companion); }
+    if (wasBusy.current && !aiBusy) spoken.current = false;
+    wasBusy.current = aiBusy;
+  }, [aiBusy, lastMsg?.text]);
+  useEffect(() => stopSpeaking, []);
 
   function clearDraft() { setDraft(''); setAttachments([]); setPicking(false); setUploadError(''); const el = inputRef.current; if (el) el.style.height = 'auto'; }
 
@@ -387,12 +400,6 @@ export default function ChatScreen({ embedded = false }: { embedded?: boolean })
   }
   function submit() { const text = draft.trim(); if (!text || busy || aiBusy || uploading) return; send(text); }
 
-  const starters: { label: string; run: () => void }[] = [
-    { label: 'Summarize my property leads', run: () => send('Summarize my property leads and what needs attention today.') },
-    { label: 'Prepare a follow-up plan for today', run: () => send('Prepare a follow-up plan for today for my real-estate leads.') },
-    { label: 'Compare recent listings in Whitefield', run: () => send('Compare recent listings in Whitefield and highlight the best options.') },
-    { label: 'Review pending approvals', run: () => send('Show pending approvals and what needs my review.') },
-  ];
 
   const slashCommands = [
     { cmd: '/help', hint: 'Show commands' },
@@ -409,24 +416,12 @@ export default function ChatScreen({ embedded = false }: { embedded?: boolean })
   const showSlash = slashQuery !== null && !draft.slice(1).includes(' ') && !aiBusy && !busy;
   const slashMatches = showSlash ? slashCommands.filter((c) => c.cmd.slice(1).startsWith(slashQuery || '')) : [];
 
-  const showIntro = visible.length <= 2 && !draft;
   return (
+    <div className="ho-chat-shell"><div className="ho-card ho-chat-main">
     <div className="chat re-chat-page re-chat-redesign">
       <div className="re-chat-window">
-        <div className="re-chat-head">
-          <div className="re-chat-head-left">
-            <div className="re-chat-brandmark">{"\u2726"}</div>
-            <div>
-              <div className="re-chat-top-title">Helm AI Assistant</div>
-              <div className="re-chat-head-sub">{busy || aiBusy ? 'Working on it...' : 'Ready to help'} · approvals stay with you</div>
-            </div>
-          </div>
-          <div className="re-chat-head-right">
-            <span className="re-chat-pill-live">Connected</span>
-          </div>
-        </div>
-
-        <div className="re-chat-toolbar">
+        <div className="ho-chat-top"><div><strong style={{ fontSize: 13 }}>{agent.identity?.name || 'Helm'}, your companion</strong><div style={{ fontSize: 10, color: 'var(--muted)' }}>{busy || aiBusy ? 'Working on it…' : 'Ready to help'} · Your personal space</div></div>
+          <div className="ho-row-end"><span className="ho-pill ho-green">Connected</span><details className="ho-chat-tools"><summary aria-label="Chats and screens">•••</summary><div>
           <div className="re-chat-sessions">
             {sessionTabs.map((t: any) => {
               const active = t.id === threadId;
@@ -440,27 +435,19 @@ export default function ChatScreen({ embedded = false }: { embedded?: boolean })
             <button type="button" className={`re-chat-mode ${computeMode !== 'desktop' ? 'active' : ''}`} onClick={() => { setComputeMode('browser'); void startSession('browser'); }}>Browser</button>
             <button type="button" className={`re-chat-mode ${computeMode === 'desktop' ? 'active' : ''}`} onClick={() => { setComputeMode('desktop'); void startSession('desktop'); }}>Computer</button>
           </div>
+          </div></details></div>
         </div>
-
         <div className="chat-log re-chat-log" aria-live="polite">
-          {showIntro && (
-            <div className="re-chat-empty">
-              <div className="re-chat-empty-mark">{"\u2726"}</div>
-              <div className="re-chat-empty-title">What can I help you with?</div>
-              <div className="re-chat-empty-sub">Plan, research, draft, or take action. External side effects always ask for your approval.</div>
-              <div className="re-chat-starters">
-                {starters.map(s => <button key={s.label} className="re-chat-starter" onClick={s.run}>{s.label}</button>)}
-              </div>
-            </div>
-          )}
+          <div className="msg-group assistant"><HelmFace /><div className="msg assistant">Hello! I’m Helm. I can help with reminders, everyday questions, planning your day or staying in touch with the people who matter. What would you like to do?</div></div>
           {visible.map((m) => (
             <div key={m.id} className={`msg-group ${m.role}`}>
-              {m.role === 'assistant' && (m.text || m.cards?.length) && <div className="re-chat-msg-meta"><span className="re-chat-msg-dot" />Helm</div>}
+              {m.role === 'assistant' ? (m.text || m.cards?.length) && <HelmFace /> : <div className="ho-avatar" aria-hidden="true">{(companion?.name || workspace.profile?.name || 'Me').slice(0, 2).toUpperCase()}</div>}
               {(m.text || m.role === 'user') && <div className={`msg ${m.role}`}>{m.role === 'assistant' ? <AssistantMarkdown text={m.text} /> : m.text}</div>}
+              {canSpeak && m.role === 'assistant' && m.text && <button type="button" className="hd-read" onClick={() => speak(m.text, companion)}>Read aloud</button>}
               {m.cards?.map((c, i) => <div key={i} className="msg-card"><CardView card={c} messageId={m.id} /></div>)}
             </div>
           ))}
-          {thinking && <div className="msg-group assistant"><div className="re-chat-msg-meta"><span className="re-chat-msg-dot" />Helm</div><div className="msg assistant typing" aria-label="Helm is typing"><span /><span /><span /></div></div>}
+          {thinking && <div className="msg-group assistant"><HelmFace /><div className="msg assistant typing" aria-label="Helm is typing"><span /><span /><span /></div></div>}
           <div ref={endRef} />
         </div>
 
@@ -479,6 +466,8 @@ export default function ChatScreen({ embedded = false }: { embedded?: boolean })
             <div style={{ maxHeight: 230, overflow: 'auto' }}>{workspace.files.length ? workspace.files.map((f: any) => <CheckRow key={f.id} label={f.name} checked={attachments.includes(f.id)} onChange={() => setAttachments((a) => a.includes(f.id) ? a.filter((x) => x !== f.id) : [...a, f.id])} />) : <div className="muted">No files yet. Upload a file to attach it to this chat.</div>}</div>
           </Card>}
           {uploadError && !picking && <ErrorNotice error={uploadError} />}
+          {mic.error && <ErrorNotice error={mic.error} />}
+          {mic.listening && <div className="hd-listen" role="status">I'm listening…</div>}
           <div className={`composer re-chat-composer ${focused ? 'focus' : ''}`} style={{ position: 'relative' }}>
             {showSlash && slashMatches.length > 0 && <div className="re-chat-slash">
               <div className="small" style={{ padding: '6px 8px', fontWeight: 600 }}>Commands</div>
@@ -490,14 +479,19 @@ export default function ChatScreen({ embedded = false }: { embedded?: boolean })
             {attachments.length > 0 && <div className="row wrap" style={{ gap: 6, padding: '8px 8px 0' }}>{workspace.files.filter((f) => attachments.includes(f.id)).map((f) => <button key={f.id} className="chip accent" style={{ border: 0, padding: '7px 11px', fontSize: 12 }} onClick={() => setAttachments((ids) => ids.filter((id) => id !== f.id))}><FileText size={13} /><span className="truncate" style={{ maxWidth: 180 }}>{f.name}</span><X size={12} /></button>)}</div>}
             <div className="composer-row re-chat-composer-row">
               <button className="icon-btn" aria-label="Attach a document" title="Attach a document" onClick={() => setPicking(!picking)} style={{ background: picking ? 'var(--accent-soft)' : undefined }} disabled={uploading}><Plus size={22} /></button>
-              <textarea ref={inputRef} rows={1} aria-label="Message Helm" value={draft} onChange={(e) => setDraft(e.target.value)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} placeholder="Ask Helm anything..."
+              <textarea ref={inputRef} rows={1} aria-label="Message Helm" value={draft} onChange={(e) => setDraft(e.target.value)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} placeholder="Type a message to Helm…"
                 onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }} />
+              <button type="button" className="icon-btn" aria-label={mic.listening ? 'Stop listening' : 'Speak to Helm'} title={mic.listening ? 'Stop listening' : 'Speak to Helm'} aria-pressed={mic.listening} disabled={aiBusy || busy} onClick={mic.toggle} style={{ background: mic.listening ? '#b03a3a' : 'var(--accent-soft)', color: mic.listening ? '#fff' : 'var(--accent)' }}><Mic size={22} /></button>
               <button className={`send-btn ${draft.trim() || aiBusy ? 'ready' : ''}`} aria-label={aiBusy ? 'Stop reply' : (uploading ? 'Uploading file' : 'Send message')} title={aiBusy ? 'Stop reply' : (uploading ? 'Wait for upload' : 'Send (Enter)')} disabled={(!draft.trim() && !aiBusy) || uploading} onClick={() => (aiBusy ? stopReply() : submit())}>{aiBusy ? <Square size={16} fill="currentColor" strokeWidth={0} /> : <span style={{fontSize:18,lineHeight:1}}>{"\u2191"}</span>}</button>
             </div>
           </div>
-          <div className="re-chat-ai-line"><span>Helm can prepare actions; external side effects require your review.</span></div>
+          <div className="ho-note">Helm is an AI and can make mistakes. Nothing is sent without your yes.</div>
         </div>
       </div>
+    </div></div>
+      <aside className="ho-card ho-chat-side"><h4>You could ask me</h4>
+        {['What is on my calendar today?', 'Remind me to call my family', 'Help me write a message', 'Explain this in simple words'].map((t) => <button key={t} className="ho-suggestion" onClick={() => { if (/^Explain/.test(t)) { setDraft(`${t}: `); inputRef.current?.focus(); } else send(t); }}>{t}</button>)}
+        <hr style={{ border: 0, borderTop: '1px solid var(--line)', margin: '18px 0' }} /><h4>Your choices come first</h4><p style={{ fontSize: 10, color: 'var(--muted)' }}>Helm will explain what it is doing. It will always ask before sending a message, booking something or changing your information.</p></aside>
     </div>
   );
 }

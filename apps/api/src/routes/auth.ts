@@ -2,11 +2,13 @@
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { env } from "../config/env.js";
-import { consumeOAuthState, createOAuthState, upsertGoogleUser } from "../db/auth.js";
+import { consumeOAuthState, createOAuthState, createPasswordReset, createPasswordUser, findPasswordUser, resetPassword, upsertGoogleUser } from "../db/auth.js";
 import { createDemoSession, createDevSession, createSessionForUser, deleteSessionByToken, ensureUserShell, SESSION_COOKIE_NAME } from "../db/bootstrap.js";
 import { AppError } from "../middleware/errors.js";
 import { logger } from "../lib/logger.js";
+import { mailConfigured, sendSystemEmail } from "../lib/mail.js";
 import { getSessionToken, requireAuth } from "../middleware/auth.js";
+import { rateLimit } from "../middleware/rate-limit.js";
 
 export const authRouter = Router();
 
@@ -207,6 +209,67 @@ authRouter.post("/dev-session", (req, res, next) => {
       res.json({ ok: true, expiresAt: expiresAt.toISOString(), user });
     })
     .catch(next);
+});
+
+// What the login page can offer on this server.
+authRouter.get("/options", (_req, res) => { res.json({ google: googleConfigured(), demo: demoLoginEnabled(), password: true, reset: mailConfigured() }); });
+
+const emailField = z.string().trim().toLowerCase().email().max(320);
+const remember = z.boolean().default(true); // off = the cookie ends with the browser
+const signupSchema = z.object({ remember, email: emailField, password: z.string().min(10, "Please use at least 10 characters").max(200), name: z.string().trim().min(1).max(100) }).strict();
+const loginSchema = z.object({ remember, email: emailField, password: z.string().min(1).max(200) }).strict();
+// shortcut: counted in memory per API process, move to the database when more than one API instance runs.
+const failures = new Map<string, { n: number; until: number }>();
+const passwordLimit = rateLimit("auth-password", { windowMs: 10 * 60_000, max: 30 });
+async function startSession(res: any, user: { id: string; email: string; name: string }, keep: boolean) {
+  await ensureUserShell({ id: user.id, email: user.email, name: user.name });
+  const session = await createSessionForUser(user.id);
+  res.cookie(SESSION_COOKIE_NAME, session.token, cookieOptions(keep ? session.expiresAt : undefined));
+  res.json({ ok: true, expiresAt: session.expiresAt.toISOString(), user: { id: user.id, email: user.email, name: user.name } });
+}
+authRouter.post("/signup", passwordLimit, async (req, res, next) => {
+  try {
+    const body = signupSchema.parse(req.body ?? {}), user = await createPasswordUser(body);
+    if (!user) throw new AppError({ code: "email_in_use", message: "This email already has an account. Please log in instead.", status: 409, retryable: false });
+    await startSession(res, user, body.remember);
+  } catch (err) { next(err); }
+});
+authRouter.post("/login", passwordLimit, async (req, res, next) => {
+  try {
+    const { email, password, remember } = loginSchema.parse(req.body ?? {}), now = Date.now();
+    for (const [k, v] of failures) if (v.until < now) failures.delete(k);
+    if ((failures.get(email)?.n ?? 0) >= 8) throw new AppError({ code: "rate_limited", message: "Too many tries. Please wait 15 minutes and try again.", status: 429, retryable: true });
+    const user = await findPasswordUser(email, password);
+    if (!user) { failures.set(email, { n: (failures.get(email)?.n ?? 0) + 1, until: now + 15 * 60_000 }); throw new AppError({ code: "wrong_login", message: "The email or password is not right. Please try again.", status: 401, retryable: false }); }
+    failures.delete(email);
+    await startSession(res, user, remember);
+  } catch (err) { next(err); }
+});
+
+async function mailReset(email: string) {
+  const token = await createPasswordReset(email); if (!token) return;
+  const r = await sendSystemEmail(email, "Choose a new Helm password", `Hello,\n\nOpen this link to choose a new password. It works once, for 30 minutes:\n${env.APP_WEB_URL.replace(/\/$/, "")}/?page=reset#${token}\n\nIf you did not ask for this, you can ignore this email. Helm will never ask you for your password.`);
+  if (r.status !== "sent") logger.error({ status: r.status, result: r.result }, "password reset email failed");
+}
+authRouter.post("/forgot", passwordLimit, async (req, res, next) => {
+  try {
+    const { email } = z.object({ email: emailField }).strict().parse(req.body ?? {});
+    if (!mailConfigured()) throw new AppError({ code: "not_configured", message: "Helm cannot send a reset email yet. Please contact us.", status: 503, retryable: false });
+    if ((failures.get(`reset:${email}`)?.n ?? 0) < 3) { // at most three mails per address in 15 minutes
+      failures.set(`reset:${email}`, { n: (failures.get(`reset:${email}`)?.n ?? 0) + 1, until: Date.now() + 15 * 60_000 });
+      // Not awaited: the answer and its timing are the same whether or not the account exists.
+      void mailReset(email).catch((err) => logger.error({ err }, "password reset failed"));
+    }
+    res.json({ ok: true });
+  } catch (err) { next(err); }
+});
+authRouter.post("/reset", passwordLimit, async (req, res, next) => {
+  try {
+    const b = z.object({ token: z.string().min(20).max(100), password: signupSchema.shape.password }).strict().parse(req.body ?? {}), user = await resetPassword(b.token, b.password);
+    if (!user) throw new AppError({ code: "link_ended", message: "This link has ended or was used already. Please ask for a new one.", status: 400, retryable: false });
+    failures.delete(user.email.toLowerCase());
+    await startSession(res, user, true);
+  } catch (err) { next(err); }
 });
 
 authRouter.get("/me", requireAuth, async (req, res) => {

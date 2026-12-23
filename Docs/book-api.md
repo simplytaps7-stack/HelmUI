@@ -447,3 +447,29 @@ UI follow-up (2026-12-08): Node detail panel now includes action/input, executio
 | `GET /v1/me/ai-usage` | today's tokens/calls + caps | Ledger `ai_usage.outcome` = ok / fallback / error |
 | `/manifest.webmanifest` | name, standalone, icons 192/512 | Install: Chrome/Edge (Windows, Mac, Android) "Install app"; iPhone Safari Share -> Add to Home Screen (needed for push on iOS 16.4+) |
 
+
+### OA-1 - Older-adults companion (2026-12-23)
+| Endpoint | Shape | Notes |
+|---|---|---|
+| `GET /v1/auth/options` | `{google, demo, password}` | Which sign-in ways the login page may show |
+| `POST /v1/auth/signup` | `{email, password (10+), name, remember?}` | 409 when the email exists; scrypt hash only |
+| `POST /v1/auth/login` | `{email, password, remember?}` | `remember:false` = cookie ends with the browser; repeated wrong logins give 429 |
+| `GET /v1/companion/home?tz=` | `{profile, people, reminders, notes, today, tomorrow, cases}` | First call creates the profile |
+| `GET /v1/companion/day/:date`, `GET /v1/companion/catalog` | day items; WF-01..WF-10 with steps | |
+| `PATCH /v1/companion/profile` | name, language, speech, readAloud, textSize, likes, city, timezone, emergencyNumber, emergencyPreauth, eveningSummary, shopping | |
+| `POST/PATCH/DELETE /v1/companion/people[/:id]` | name, relation, phone, email, channel, type, updates, emergency | |
+| `POST/PUT/DELETE /v1/companion/reminders[/:id]`, `POST .../:id/respond` | `{title, time, days, date?, category?}`; `{outcome: done\|skipped\|later}` | |
+| `POST/PUT/DELETE /v1/companion/notes[/:id]` | `{text}` | |
+| chat | everyday sentences, `run WF-01`..`run WF-10`, `yes`/`no` | Only for people with a companion profile |
+
+### OA-2 - Companion: alerts, updates, replies, password reset (2026-12-23)
+| Endpoint / env | Shape | Notes |
+|---|---|---|
+| `POST /v1/auth/forgot` | `{email}` -> `{ok}` | Same answer with or without an account; 3 mails per address in 15 min; 503 `not_configured` without the mail key |
+| `POST /v1/auth/reset` | `{token, password}` | One use, 30 min, stored hashed; ends every session, then signs in |
+| `GET /v1/auth/options` | adds `reset` | |
+| `POST /v1/companion/help`, `/help/answer` | `{token}` | No sign-in: the private link in an alert, 24 h. Only `/answer` counts as an answer |
+| `POST /v1/companion/alerts/:id/ok`, `/location` | -, `{lat, lng}` | Location needs `shareLocation` |
+| `GET /v1/companion/home` | adds `alert` | `PATCH /profile` adds `shareLocation`, `familyUpdateTime` ("HH:MM" or "") |
+| `/v1/re/webhooks/sms`, `/whatsapp` | unchanged | Also pass replies from people Helm wrote to in the last 30 days |
+| env | `RESEND_API_KEY`, `MAIL_FROM`, `RESEND_API_BASE` | Mail from Helm itself |

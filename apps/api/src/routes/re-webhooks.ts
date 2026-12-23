@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import express, { Router } from "express";
 import { env } from "../config/env.js";
 import { aiCallLinkOk, aiCallStatus, aiCallTurn, fetchAudio, handleTelegramUpdate, recordInbound, recordVoiceNote, twilioConfigured, recordWhatsappStatus } from "../lib/re-lead-tools.js";
+import { companionInbound } from "../lib/companion-alerts.js";
 
 // M8: WhatsApp Cloud API webhook (Meta). Unauthenticated by design; trust comes from the app-secret signature on every POST.
 export const reWebhooksRouter = Router();
@@ -37,7 +38,7 @@ reWebhooksRouter.post("/whatsapp", async (req: any, res, next) => {
       }
       // shortcut: text, button replies and voice notes only; images/location are ignored until a human-handoff inbox exists.
       const text = m?.text?.body ?? m?.button?.text ?? m?.interactive?.button_reply?.title;
-      if (typeof m?.from === "string" && typeof text === "string" && m?.id) results.push(...(await recordInbound("whatsapp", m.from, text, `wa:${m.id}`)));
+      if (typeof m?.from === "string" && typeof text === "string" && m?.id) { results.push(...(await recordInbound("whatsapp", m.from, text, `wa:${m.id}`))); const o = await companionInbound("whatsapp", m.from, text, `wa:${m.id}`); if (o) results.push(o as any); }
     }
     res.json({ ok: true, results }); // 200 even for unknown senders so Meta does not retry forever
   } catch (e) { next(e); }
@@ -77,7 +78,7 @@ reWebhooksRouter.post("/sms", express.urlencoded({ extended: false, limit: "64kb
   try {
     if (!twilioConfigured()) return res.status(503).json({ error: { code: "not_configured", message: "SMS webhook is not configured" } });
     const params = twilioParams(req); if (!params) return res.status(401).json({ error: { code: "invalid_signature", message: "Invalid webhook signature" } });
-    if (params.From && typeof params.Body === "string" && params.MessageSid) await recordInbound("sms", params.From, params.Body, `sms:${params.MessageSid}`);
+    if (params.From && typeof params.Body === "string" && params.MessageSid) { await recordInbound("sms", params.From, params.Body, `sms:${params.MessageSid}`); await companionInbound("sms", params.From, params.Body, `sms:${params.MessageSid}`); }
     res.type("text/xml").send("<Response/>"); // replies go out through the REST API with guardrails, not TwiML
   } catch (e) { next(e); }
 });

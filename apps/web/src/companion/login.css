@@ -1,0 +1,82 @@
+/* helm-login-page.html: the approved design, scoped to .hg-root so it cannot reach other screens. */
+.hg-root{--ink: #183c3a; --muted: #667775; --teal: #1e625c; --teal-dark: #174d49; --cream: #f6f4ee; --paper: #fffefa; --line: #dedfd6; --sand: #e9e4d8; --focus: #d59b3c; --shadow: 0 24px 70px rgba(24, 60, 58, .10);}
+.hg-root,.hg-root *{box-sizing: border-box;}
+.hg-root{margin: 0; min-height: 100vh; color: var(--ink); background: var(--cream); font-family: "DM Sans", sans-serif; display: flex; flex-direction: column;}
+.hg-root a{color: var(--teal);}
+.hg-root .hg-topbar{width: min(1160px, calc(100% - 56px)); margin: 0 auto; height: 88px; display: flex; align-items: center; justify-content: space-between;}
+.hg-root .hg-brand{display: inline-flex; align-items: center; gap: 11px; text-decoration: none; color: var(--ink);}
+.hg-root .hg-brand-mark{width: 39px; height: 39px; display: grid; place-items: center; border-radius: 13px; background: var(--teal); color: white; font: 800 22px "Plus Jakarta Sans", sans-serif;}
+.hg-root .hg-brand-name{font: 800 25px "Plus Jakarta Sans", sans-serif; letter-spacing: -.8px;}
+.hg-root .hg-top-help{font-size: 15px; color: var(--muted);}
+.hg-root .hg-top-help a{font-weight: 700; text-decoration: none; margin-left: 5px;}
+.hg-root main{flex: 1; width: min(1160px, calc(100% - 56px)); margin: 0 auto 48px; display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 74px;}
+.hg-root .hg-story{padding: 30px 0 50px; max-width: 490px;}
+.hg-root .hg-eyebrow{display: inline-flex; align-items: center; gap: 9px; padding: 9px 14px; border-radius: 99px; background: #e8eee7; color: var(--teal-dark); font-size: 13px; font-weight: 700; letter-spacing: .03em;}
+.hg-root .hg-eyebrow-dot{width: 7px; height: 7px; border-radius: 50%; background: #6c947a;}
+.hg-root h1{margin: 25px 0 17px; font: 700 clamp(38px, 4.5vw, 57px)/1.08 "Plus Jakarta Sans", sans-serif; letter-spacing: -2.5px;}
+.hg-root .hg-story p{margin: 0; max-width: 430px; color: var(--muted); font-size: 19px; line-height: 1.7;}
+.hg-root .hg-photo-wrap{margin-top: 38px; width: min(100%, 430px); height: 230px; overflow: hidden; border-radius: 24px; position: relative; background: var(--sand);}
+.hg-root .hg-photo-wrap img{width: 100%; height: 100%; object-fit: cover; object-position: center 42%; display: block;}
+.hg-root .hg-photo-caption{position: absolute; left: 14px; right: 14px; bottom: 14px; padding: 12px 15px; border-radius: 14px; background: rgba(255,254,250,.93); color: var(--ink); font-size: 13px; font-weight: 600; backdrop-filter: blur(8px);}
+.hg-root .hg-login-card{width: 100%; max-width: 480px; justify-self: end; padding: 44px; background: var(--paper); border: 1px solid rgba(24,60,58,.07); border-radius: 26px; box-shadow: var(--shadow);}
+.hg-root .hg-card-heading{margin-bottom: 30px;}
+.hg-root .hg-card-heading h2{margin: 0 0 9px; font: 700 30px "Plus Jakarta Sans", sans-serif; letter-spacing: -.9px;}
+.hg-root .hg-card-heading p{margin: 0; color: var(--muted); font-size: 16px; line-height: 1.5;}
+.hg-root .hg-field{margin-bottom: 21px;}
+.hg-root label{display: block; margin-bottom: 9px; font-size: 15px; font-weight: 700;}
+.hg-root input[type="email"],.hg-root input[type="password"],.hg-root input[type="text"]{width: 100%; height: 58px; padding: 0 16px; border: 1.5px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); font: 500 17px "DM Sans", sans-serif; outline: none; transition: border-color .2s, box-shadow .2s;}
+.hg-root input::placeholder{color: #929c96;}
+.hg-root input:focus{border-color: var(--teal); box-shadow: 0 0 0 4px rgba(30,98,92,.12);}
+.hg-root .hg-password-box{position: relative;}
+.hg-root .hg-password-box input{padding-right: 76px;}
+.hg-root .hg-show-password{position: absolute; top: 50%; right: 13px; transform: translateY(-50%); border: 0; background: transparent; color: var(--teal); cursor: pointer; font: 700 14px "DM Sans", sans-serif; padding: 8px;}
+.hg-root .hg-form-options{display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 4px 0 25px;}
+.hg-root .hg-remember{display: inline-flex; align-items: center; gap: 10px; color: var(--muted); font-size: 15px; cursor: pointer;}
+.hg-root .hg-remember input{width: 19px; height: 19px; accent-color: var(--teal);}
+.hg-root .hg-forgot{font-size: 14px; font-weight: 700; text-decoration: none;}
+.hg-root .hg-forgot:hover,.hg-root .hg-top-help a:hover,.hg-root .hg-signup a:hover{text-decoration: underline;}
+.hg-root .hg-submit{width: 100%; min-height: 60px; border: 0; border-radius: 13px; background: var(--teal); color: white; cursor: pointer; font: 700 17px "DM Sans", sans-serif; transition: background .2s, transform .2s;}
+.hg-root .hg-submit:hover{background: var(--teal-dark); transform: translateY(-1px);}
+.hg-root .hg-submit:focus-visible,.hg-root .hg-show-password:focus-visible,.hg-root a:focus-visible,.hg-root input:focus-visible{outline: 3px solid var(--focus); outline-offset: 3px;}
+.hg-root .hg-divider{display: flex; align-items: center; gap: 14px; margin: 25px 0; color: #929c96; font-size: 13px;}
+.hg-root .hg-divider::before,.hg-root .hg-divider::after{content: ""; height: 1px; flex: 1; background: var(--line);}
+.hg-root .hg-signup{text-align: center; color: var(--muted); font-size: 15px;}
+.hg-root .hg-signup a{font-weight: 700; text-decoration: none; margin-left: 3px;}
+.hg-root .hg-notice{display: none; margin-top: 18px; padding: 13px 15px; border-radius: 11px; background: #edf4ed; color: #24584a; font-size: 14px; line-height: 1.5;}
+.hg-root footer{width: min(1160px, calc(100% - 56px)); margin: 0 auto; padding: 18px 0 26px; display: flex; justify-content: space-between; gap: 20px; color: #89938d; font-size: 13px; border-top: 1px solid rgba(24,60,58,.10);}
+.hg-root footer a{color: var(--muted); text-decoration: none; margin-left: 18px;}
+@media (max-width: 900px){
+.hg-root main{grid-template-columns: 1fr; gap: 18px; max-width: 560px;}
+.hg-root .hg-story{padding: 18px 0 0;}
+.hg-root .hg-story p{font-size: 17px;}
+.hg-root .hg-photo-wrap{display: none;}
+.hg-root .hg-login-card{justify-self: stretch; max-width: none;}
+}
+@media (max-width: 560px){
+.hg-root .hg-topbar,.hg-root main,.hg-root footer{width: min(100% - 36px, 480px);}
+.hg-root .hg-topbar{height: 74px;}
+.hg-root .hg-top-help{font-size: 13px;}
+.hg-root .hg-brand-name{font-size: 23px;}
+.hg-root main{margin-bottom: 35px;}
+.hg-root .hg-story{padding-top: 16px;}
+.hg-root h1{font-size: 39px; letter-spacing: -1.8px; margin-top: 20px;}
+.hg-root .hg-story p{font-size: 16px;}
+.hg-root .hg-login-card{padding: 29px 22px; border-radius: 21px;}
+.hg-root .hg-card-heading h2{font-size: 27px;}
+.hg-root .hg-form-options{align-items: flex-start;}
+.hg-root .hg-forgot{text-align: right;}
+.hg-root footer{flex-direction: column; padding-bottom: 20px;}
+.hg-root footer a{margin: 0 15px 0 0;}
+}
+.hg-root .hg-link{border:0;background:none;padding:6px 4px;color:var(--teal);font:700 15px "DM Sans",sans-serif;cursor:pointer}
+.hg-root .hg-link:hover{text-decoration:underline}
+.hg-root .hg-link:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+.hg-root .hg-second{margin-top:12px;background:#fff;color:var(--ink);border:1.5px solid var(--line)}
+.hg-root .hg-second:hover{background:#f3f6f1}
+.hg-root .hg-submit:disabled{opacity:.65;cursor:default}
+.hg-root .hg-bad{background:#faeaea;color:#8f2f2f}
+.hg-root .hg-demo{margin-top:12px}
+.hg-root.hg-help main{display:grid;place-items:center;grid-template-columns:minmax(0,520px);justify-content:center;min-height:100vh}
+.hg-root.hg-help h1{font-size:32px;line-height:1.2;margin:0 0 12px}
+.hg-root.hg-help p{font-size:18px;line-height:1.5;margin:0 0 18px}
+.hg-root.hg-help a.hg-submit{display:flex;align-items:center;justify-content:center;text-decoration:none;margin-bottom:14px}

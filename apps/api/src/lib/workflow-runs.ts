@@ -224,7 +224,7 @@ async function loadVersionSteps(userId: string, playbookId: string, version: num
 
 async function maybeAutoSaveRunAsDraftPlaybook(run: RunRow) {
   const input = asObj((run as any).input);
-  if (input.source === "chat-fast-path") return null;
+  if (input.source === "chat-fast-path" || input.source === "companion") return null;
   const db = getDb();
   const pb = await getOwnedPlaybook(run.userId, run.playbookId);
   const pbMeta = asObj((pb as any).metadata);
@@ -436,7 +436,8 @@ async function executeStep(run: RunRow, step: any, states: StepState[]): Promise
     return { ok: false, output: { approvalActionId: fresh.id, actionId: fresh.id, emailSend: evidence }, error: `Unsupported email action status: ${fresh.status}` };
   }
   const leadAsk = kind === "api" && String(input.tool || "") === "lead_approval_gate" && !approved && (await (await import("../routes/re-leads.js")).getLeadSettings(run.userId)).askBeforeSend;
-  if ((kind === "approval" || step.requiresApproval || leadAsk || isDestructiveStep(kind, input)) && !approved) {
+  const companionAsk = kind === "api" && String(input.tool || "") === "companion_ok" && !approved && await (await import("./companion.js")).companionNeedsOk(run.userId, run.id);
+  if ((kind === "approval" || step.requiresApproval || leadAsk || companionAsk || isDestructiveStep(kind, input)) && !approved) {
     const action = await createWorkflowApprovalAction(run.userId, run, step);
     return { ok: true, waitingApprovalActionId: action.id, output: { approvalActionId: action.id, status: "awaiting_review" } };
   }

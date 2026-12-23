@@ -218,7 +218,7 @@ export async function opsSend(userId: string, input: unknown, key: string | null
   await log(userId, r, `Messages processed · ${r.title}`, results.map((x) => `${x.to}: ${x.status}`).join("; ") || "nothing queued");
   return { recordId: r.id, processed: results.length, sent: results.filter((x) => x.status === "sent").length, results, note: "Sent = accepted by the provider; delivery is not confirmed." };
 }
-async function sendEmail(userId: string, to: string, subject: string, body: string, key: string) {
+export async function sendEmail(userId: string, to: string, subject: string, body: string, key: string) {
   const kind = "email.send"; const data = { to: [to], cc: [], bcc: [], subject, body, source: "re_ops.send" };
   const actionId = `action_ops_${createHash("sha256").update(`${userId}:${key}`).digest("hex").slice(0, 24)}`;
   const [prior] = await getDb().select().from(actions).where(and(eq(actions.id, actionId), eq(actions.userId, userId))).limit(1);

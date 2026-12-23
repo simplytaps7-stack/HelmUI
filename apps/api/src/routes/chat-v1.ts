@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError, validateBody } from "../middleware/errors.js";
 import { getDb } from "../db/client.js";
+import { WORKFLOWS, companionChat, companionPersona, type CompanionReply } from "../lib/companion.js";
 import { actionAudits, actions, activityEntries, agentIdentities, browserSessionEvents, browserSessions, chatRunEvents, chatRuns, threadMessages, threads } from "../db/schema.js";
 import { newId } from "../lib/ids.js";
 import { env, aiConfig } from "../config/env.js";
@@ -27,6 +28,7 @@ import { startWorkflowRun, getOwnedRun, runDto, getOwnedPlaybook } from "../lib/
 import { withProvenance, provenanceDto } from "../lib/provenance.js";
 
 export const chatV1Router = Router();
+const companionTitle = (code: string) => WORKFLOWS.find((w) => w.code === code)?.name ?? "Helm";
 
 const runSchema = z.object({
   threadId: z.string().min(1),
@@ -110,7 +112,7 @@ async function createBrowserSession(userId: string, threadId: string, url: strin
   return saved;
 }
 
-const agentToolDefs: any[] = listAgentToolManifests().map((t) => ({
+const agentToolDefs: any[] = listAgentToolManifests().filter((t) => !/^companion_(open|draft|ok|send|finish)$/.test(t.name)).map((t) => ({
   type: "function",
   function: { name: t.name, description: `[Agent tool] ${t.description}${t.requiresApproval ? " (requires approval; creates Step 3 action, no direct side effect)." : ""}`, parameters: t.inputSchema },
 }));
@@ -137,6 +139,8 @@ async function executeUiTool(name: string, args: any, ctx: { userId: string; thr
     const out = await executeAgentTool({ userId: ctx.userId, name, input: (args && typeof args === 'object') ? args : {} });
     const actionId = (out as any)?.output?.action?.id || (out as any)?.actionId;
     if (actionId) cards.push({ type: "review", actionId });
+    const started = name === "companion_start" ? (out as any)?.output : null;
+    if (started?.runId) cards.push({ type: "ui", card: { kind: "workflow_run", runId: started.runId, title: companionTitle(started.code), companion: true } });
     return { cards, result: out };
   }
   if (name === "show_choice_card") cards.push({ type:"ui", card:{ kind:"choice", title:String(args.title||"Choose"), options:Array.isArray(args.options)?args.options.slice(0,8).map((o:any,i:number)=>({id:String(o.id||`opt${i+1}`),label:String(o.label||`Option ${i+1}`),description:o.description?String(o.description):undefined})):[] } });
@@ -593,8 +597,35 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       return { handled: true, done: true, text: full };
     };
 
+    // Personal companion (Docs/older-adult/companion_step.md): only for people who use it; everything else falls through unchanged.
+    const persona = await companionPersona(userId);
+    const reply: CompanionReply | null = persona ? await companionChat(userId, body.threadId, body.prompt, runId).catch((e: any) => { req.log?.error({ err: e }, "companion chat failed"); return { text: e instanceof AppError ? e.message : "Something went wrong on my side. Nothing was sent. Please try again." }; }) : null;
+    if (reply) {
+      if (wantsStream) {
+        res.setHeader("Content-Type", "text/event-stream"); res.setHeader("Cache-Control", "no-cache"); res.setHeader("Connection", "keep-alive");
+        emit("run.started", { runId, threadId: body.threadId, assistantMessageId });
+      }
+      let links = reply.links ?? []; full = reply.text;
+      if (reply.run) {
+        if (!reply.run.answered) await pushCard({ type: "ui", card: { kind: "workflow_run", runId: reply.run.id, title: reply.run.title, companion: true } });
+        let row: any; // wait for the answer, or for the moment it needs a yes
+        for (const until = Date.now() + 45_000; Date.now() < until; await new Promise((r) => setTimeout(r, 300))) { row = await getOwnedRun(userId, reply.run.id); if (["succeeded", "failed", "cancelled", "waiting_approval"].includes(row.status)) break; }
+        const out = (id: string) => (row?.stepStates as any[])?.find((s) => s.id === id)?.output?.output;
+        if (row?.status === "succeeded") { full = out("finish")?.say || "That's done."; links = [...links, ...(out("finish")?.links ?? [])]; }
+        else if (row?.status === "waiting_approval") { full = `${out("draft")?.say ?? ""} ${out("draft")?.ask ?? "Shall I send it?"} Say yes or no, or press a button.`.trim(); links = [...links, ...(out("draft")?.links ?? [])]; }
+        else if (row?.status === "failed") full = `I could not finish that. ${String((row.stepStates as any[]).find((s) => s.status === "failed")?.error ?? row.error ?? "").slice(0, 300)}`.trim();
+        else full = "I'm still working on it. You can see each step above.";
+      }
+      links = links.filter((l, i) => links.findIndex((x) => x.href === l.href) === i);
+      if (links.length) await pushCard({ type: "ui", card: { kind: "buttons", title: "", buttons: links.map((l, i) => ({ id: `link-${i}`, label: l.label, href: l.href, variant: i ? "secondary" : "primary" })) } });
+      if (wantsStream) emit("message.delta", { runId, assistantMessageId, delta: full });
+      await finalize("succeeded", full);
+      if (wantsStream) { emit("message.completed", { runId, assistantMessageId, text: full, cards }); emit("run.completed", { runId, status: "succeeded" }); return res.end(); }
+      return res.status(201).json({ run: { id: runId, status: "succeeded", threadId: body.threadId, assistantMessageId }, message: { id: assistantMessageId, role: "assistant", text: full, cards } });
+    }
+
     // Lead chat commands (lead_chat.md §6): answered from real data, no model needed. Headers go out before any card (stream rule).
-    const leadCmd = await (async () => { const { runLeadCommand } = await import("../lib/re-lead-commands.js"); try { return await runLeadCommand(req.user!, body.prompt); } catch (e: any) { return { text: `Could not do that: ${e?.message || e}` }; } })();
+    const leadCmd = persona && !/\blead/i.test(body.prompt) ? null : await (async () => { const { runLeadCommand } = await import("../lib/re-lead-commands.js"); try { return await runLeadCommand(req.user!, body.prompt); } catch (e: any) { return { text: `Could not do that: ${e?.message || e}` }; } })();
     if (leadCmd) {
       full = leadCmd.text;
       if (wantsStream) {
@@ -696,7 +727,9 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
     }
 
     if (!aiConfig.apiKey) {
-      const text = `I received your request: ${body.prompt}\n\nAI provider is not configured on the backend, so this is a persisted scripted response.`;
+      const text = persona
+        ? "I can't have a free conversation yet, because Helm's AI service is not connected. I can still set reminders, read your day, write messages, check for scams and help with your phone. What would you like?"
+        : `I received your request: ${body.prompt}\n\nAI provider is not configured on the backend, so this is a persisted scripted response.`;
       if (wantsStream) {
         res.setHeader("Content-Type", "text/event-stream");
         res.setHeader("Cache-Control", "no-cache");
@@ -746,6 +779,7 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
     const systemPrompt = [
       `You are ${agentName}, the user's personal AI assistant in Helm.`,
       liveSession ? `Open ${liveMode} session: ${liveSession.id}. Use this sessionId for ${liveMode === "desktop" ? "desktop_action/desktop_workflow" : "browser_action"} (for desktop: observe or screenshot first, then act, then verify).` : "",
+      persona,
       "Only say a task is done after a tool result confirms it; if you did not run a tool or it failed, say so plainly.",
       `Tone: ${agentTone}.`,
       agentPov ? `Point of view / personality instructions: ${agentPov}` : "",
