@@ -8,6 +8,7 @@ import ChatScreen from '../Chat';
 import { UiCardView } from '../GenerativeCards';
 import { AssistantMarkdown } from '../markdown';
 import { RE_WORKFLOWS, WF_GROUPS, stepKind, stepText, type Wf } from './workflowCatalog';
+import { FeedbackDialog, GuideTour } from './Feedback';
 
 type Role = 'agent' | 'broker';
 type PageId = 'overview'|'leads'|'properties'|'deals'|'marketing'|'workflows'|'calendar'|'team'|'documents'|'reports'|'identity'|'aiworkspace'|'chatactivity'|'browser'|'apps'|'management';
@@ -100,6 +101,9 @@ export default function Workspace() {
   const broker = role === 'broker';
   const nav = broker ? brokerNav : agentNav;
   const [page, setPage] = useState<PageId>('overview');
+  // Guided tour (starts once per role on first sign-in) and the feedback popup.
+  const [tourStep, setTourStep] = useState(-1); const [fbOpen, setFbOpen] = useState(false);
+  useEffect(() => { if (!localStorage.getItem(`helm.tour.done.${broker ? 'broker' : 'agent'}`)) { const t = setTimeout(() => setTourStep(0), 900); return () => clearTimeout(t); } }, [broker]);
   const [sideOpen, setSideOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
   const [chatOpen, setChatOpen] = useState(false);
@@ -326,6 +330,7 @@ export default function Workspace() {
           </div>
           <div className="topright">
             <span className="hide-mobile" style={{fontSize:10,color:'#888'}}>{broker ? 'Principal workspace' : 'Agent workspace'}</span>
+            <button className="btn light hide-mobile" onClick={()=>{ setChatOpen(false); setTourStep(0); }} title="Step-by-step guide to the workspace">Guide</button>
             <button className="ai-topbtn" onClick={()=>setChatOpen(v=>!v)} title="Chat with AI assistant" aria-label="Open AI assistant chat" aria-expanded={chatOpen}>
               <span className="ai-topbtn-ico">✦</span>
               <span className="ai-topbtn-copy hide-mobile"><b>AI assistant</b><small>{broker ? 'Briefings & decisions' : 'Follow-ups & next steps'}</small></span>
@@ -979,6 +984,9 @@ export default function Workspace() {
           </div>
         </div>}
       </div>
+      <button className="fb-launch" onClick={()=>setFbOpen(true)} aria-label="Send feedback">✎ Feedback</button>
+      <FeedbackDialog open={fbOpen} onClose={()=>setFbOpen(false)} page={page} />
+      {tourStep >= 0 && <GuideTour broker={broker} step={tourStep} setStep={setTourStep} go={(p)=>go(p as PageId)} onFeedback={()=>setFbOpen(true)} />}
     </div>
   );
 }

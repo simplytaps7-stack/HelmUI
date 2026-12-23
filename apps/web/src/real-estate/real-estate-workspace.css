@@ -124,3 +124,44 @@
 .re21 .wf-steps{list-style:none;padding:0;margin:14px 0;display:grid;gap:6px}.re21 .wf-steps li{display:grid;grid-template-columns:28px 1fr auto;gap:10px;align-items:center;padding:10px 12px;border:1px solid #f0eeeb;font-size:11px}.re21 .wf-steps li span{font-size:9px;color:#a19b94}.re21 .wf-steps li strong{font-weight:500}.re21 .wf-steps li em{font-style:normal;font-size:9px;padding:4px 7px;background:#f0e2f5;color:#72547d}
 .re21 .wf-steps li.approval{background:#fbf6fc;border-color:#e3cfe9}.re21 .wf-steps li.you{background:#fdf5f1;border-color:#f0d9cf}.re21 .wf-steps li.you em{background:#f8e6e0;color:#966b5b}
 @media (max-width:1100px){.re21 .wf-grid{grid-template-columns:repeat(2,1fr)}}@media (max-width:700px){.re21 .wf-grid{grid-template-columns:1fr}}
+
+/* Feedback popup + guided tour */
+.fb-launch{position:fixed;left:18px;bottom:18px;z-index:60;border:1px solid #d9c7df;background:#fff;color:#4b3a53;border-radius:999px;padding:10px 16px;font:600 12px/1 inherit;letter-spacing:.02em;box-shadow:0 6px 20px rgba(60,40,70,.12);cursor:pointer}
+.fb-launch:hover,.fb-launch:focus-visible{background:#f6eff8;outline:2px solid #b99ac1;outline-offset:2px}
+.fb-sheet{max-width:620px}
+.fb-label{display:flex;flex-direction:column;gap:6px;font-size:11px;font-weight:600;color:#5d5262;margin:8px 0}
+.fb-label .search,.fb-label textarea{width:100%;font-weight:400}
+.fb-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+@media (max-width:700px){.fb-row{grid-template-columns:1fr}.fb-launch{bottom:84px}}
+.fb-stars{display:flex;gap:4px;margin:6px 0}
+.fb-stars button{border:0;background:none;font-size:26px;line-height:1;color:#d8d0db;cursor:pointer;padding:2px}
+.fb-stars button.on{color:#c89b3c}
+.fb-shot{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:6px 0}
+.fb-shot img{max-height:90px;max-width:160px;border-radius:8px;border:1px solid #e7dfe9}
+.fb-shot small{color:#8a7f8e}
+.fb-check{display:flex;gap:8px;align-items:center;font-size:12px;margin:6px 0}
+.fb-err{color:#a3524f;font-size:12px;margin:6px 0}
+.fb-thanks{background:#eef6ef;border:1px solid #cfe3d2;color:#335c3c;border-radius:10px;padding:10px 12px;font-size:12px}
+.tour-card{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:70;width:min(460px,calc(100vw - 32px));background:#fff;border:1px solid #d9c7df;border-radius:16px;padding:16px 18px;box-shadow:0 18px 50px rgba(60,40,70,.22)}
+.tour-card h3{margin:8px 0 6px;font-size:18px}
+.tour-card p{margin:0 0 10px;font-size:13px;line-height:1.5;color:#4f4554}
+.tour-dots{display:flex;gap:6px;margin:4px 0 12px}
+.tour-dots span{width:7px;height:7px;border-radius:50%;background:#e3d8e7}
+.tour-dots span.on{background:#8a5d97}
+.tour-focus{outline:3px solid #b99ac1 !important;outline-offset:4px;border-radius:10px;transition:outline-color .2s}
+.landing-guide{margin-top:14px;padding:12px 14px;border:1px solid #e4d7e8;border-radius:12px;background:#fbf8fc}
+.landing-guide b{display:block;font-size:12px;margin-bottom:6px}
+.landing-guide ol{margin:0;padding-left:18px;font-size:12px;line-height:1.7;color:#5d5262}
+.fbadmin-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:16px 0}
+.fbadmin-tiles div{border:1px solid #e7dfe9;border-radius:12px;padding:12px;background:#fff}
+.fbadmin-tiles b{display:block;font-size:22px}
+.fbadmin-tiles small{color:#8a7f8e;text-transform:capitalize}
+.judge-start{display:flex;flex-direction:column;gap:3px;align-items:flex-start;margin-top:16px;padding:12px 18px;border:1px dashed #b99ac1;border-radius:14px;background:rgba(255,255,255,.75);cursor:pointer;text-align:left;font:inherit;color:#3f3146}
+.judge-start b{font-size:14px}
+.judge-start span{font-size:12px;color:#6d6072}
+.judge-start:hover,.judge-start:focus-visible{background:#fff;outline:2px solid #b99ac1;outline-offset:2px}
+/* the global .btn:hover (light background) left white text unreadable on dark workspace buttons */
+.re21 .btn:not(.light):not(.lav):hover{background:#3a2f40;border-color:#3a2f40;color:#fff}
+.re21 .btn.light:hover{background:#f8f7f4}
+.fb-row .fb-label{min-width:0}
+.fb-row .search{min-width:0;width:100%}

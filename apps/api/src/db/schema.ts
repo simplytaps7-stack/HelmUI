@@ -1079,6 +1079,26 @@ export const reDeals = pgTable("re_deals", {
 }));
 
 // One row per workflow case (listing, sale, tenancy, maintenance, campaign, ...): Docs/real estate/workflows_plan.md N1-N36.
+// Preliminary product feedback from test users and judges; read by the owner with FEEDBACK_ADMIN_KEY.
+export const feedback = pgTable("feedback", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).references(() => users.id, { onDelete: "set null" }),
+  role: varchar("role", { length: 20 }).notNull().default(""),
+  name: varchar("name", { length: 120 }).notNull(),
+  email: varchar("email", { length: 200 }).notNull(),
+  phone: varchar("phone", { length: 40 }).notNull().default(""),
+  kind: varchar("kind", { length: 20 }).notNull(),
+  rating: integer("rating"),
+  message: text("message").notNull(),
+  page: varchar("page", { length: 60 }).notNull().default(""),
+  mayPublish: boolean("may_publish").notNull().default(false),
+  image: text("image"),
+  imageType: varchar("image_type", { length: 30 }),
+  status: varchar("status", { length: 20 }).notNull().default("new"),
+  userAgent: varchar("user_agent", { length: 300 }).notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({ createdIdx: index("feedback_created_idx").on(t.createdAt), kindIdx: index("feedback_kind_idx").on(t.kind, t.status) }));
+
 export const reRecords = pgTable("re_records", {
   id: varchar("id", { length: 64 }).primaryKey(),
   userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),

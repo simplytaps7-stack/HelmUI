@@ -1,0 +1,58 @@
+// @ts-nocheck
+import { useEffect, useState } from 'react';
+import './real-estate-workspace.css';
+
+// Owner's feedback results (/?feedback). No account: the FEEDBACK_ADMIN_KEY from apps/api/.env, kept for this browser tab only.
+const KEY = 'helm.feedback.adminKey';
+const call = async (path: string, key: string, init: any = {}) => {
+  const r = await fetch(path, { ...init, headers: { 'Content-Type': 'application/json', 'X-Feedback-Key': key, ...(init.headers || {}) } });
+  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j?.error?.message || `Request failed (${r.status})`); }
+  return r;
+};
+
+function Shot({ id, k }: { id: string; k: string }) {
+  const [url, setUrl] = useState('');
+  useEffect(() => { let u = ''; call(`/v1/feedback/admin/${id}/image`, k).then((r) => r.blob()).then((b) => { u = URL.createObjectURL(b); setUrl(u); }).catch(() => {}); return () => { if (u) URL.revokeObjectURL(u); }; }, [id]);
+  return url ? <a href={url} target="_blank" rel="noreferrer"><img src={url} alt="Screenshot sent with this feedback" style={{ maxWidth: 220, maxHeight: 140, borderRadius: 8, border: '1px solid #e7dfe9' }} /></a> : <small>Loading screenshot…</small>;
+}
+
+export default function FeedbackAdmin() {
+  const [key, setKey] = useState(sessionStorage.getItem(KEY) || ''); const [input, setInput] = useState('');
+  const [data, setData] = useState<any>(null); const [kind, setKind] = useState(''); const [err, setErr] = useState('');
+  const load = async (k = key) => {
+    setErr('');
+    try { const r = await call(`/v1/feedback/admin${kind ? `?kind=${kind}` : ''}`, k); setData(await r.json()); sessionStorage.setItem(KEY, k); setKey(k); }
+    catch (e: any) { setErr(e.message); if (/wrong/i.test(e.message)) { sessionStorage.removeItem(KEY); setKey(''); } }
+  };
+  useEffect(() => { if (key) void load(); }, [kind]);
+  const mark = async (id: string, status: string) => { try { await call(`/v1/feedback/admin/${id}`, key, { method: 'PATCH', body: JSON.stringify({ status }) }); void load(); } catch (e: any) { setErr(e.message); } };
+  const stars = (n: number | null) => (n ? '★'.repeat(n) + '☆'.repeat(5 - n) : '');
+
+  if (!key || !data) return <div className="re21"><main className="fbadmin"><div className="wf-sheet" style={{ position: 'static', margin: '10vh auto', maxWidth: 440 }}>
+    <h2 className="panel-title">Feedback results</h2><p className="sub">Enter the FEEDBACK_ADMIN_KEY from apps/api/.env.</p>
+    <form onSubmit={(e) => { e.preventDefault(); void load(input.trim()); }}><input className="search" type="password" aria-label="Feedback key" value={input} onChange={(e) => setInput(e.target.value)} style={{ width: '100%' }} />
+      {err && <p className="fb-err" role="alert">{err}</p>}<div className="actions" style={{ marginTop: 10 }}><button className="btn" type="submit" disabled={!input.trim()}>Open results</button></div></form>
+  </div></main></div>;
+
+  const s = data.summary;
+  return <div className="re21" style={{ minHeight: '100vh' }}><main className="fbadmin" style={{ maxWidth: 1100, margin: '0 auto', padding: '28px 20px' }}>
+    <div className="wf-card-top"><div><div className="eyebrow">HELMUI · PRELIMINARY FEEDBACK</div><h1 className="heading" style={{ margin: '6px 0' }}>What testers and judges say</h1></div>
+      <div className="actions"><button className="btn light" onClick={() => void load()}>Refresh</button><button className="btn light" onClick={() => { sessionStorage.removeItem(KEY); setKey(''); setData(null); }}>Lock</button></div></div>
+    <div className="fbadmin-tiles">
+      <div><b>{s.total}</b><small>total</small></div><div><b>{s.new}</b><small>new</small></div>
+      <div><b>{s.averageRating ?? '—'}</b><small>average rating ({s.ratings})</small></div>
+      {Object.entries(s.byKind).map(([k, n]: any) => <div key={k}><b>{n}</b><small>{k}</small></div>)}
+    </div>
+    <div className="wf-filters" role="tablist" aria-label="Feedback type">{['', 'testimonial', 'issue', 'idea', 'other'].map((k) => <button key={k || 'all'} role="tab" aria-selected={kind === k} className={'wf-chip' + (kind === k ? ' on' : '')} onClick={() => setKind(k)}>{k || 'All'}</button>)}</div>
+    {err && <p className="fb-err" role="alert">{err}</p>}
+    {!data.feedback.length && <p className="sub">No feedback yet.</p>}
+    {data.feedback.map((f: any) => <article key={f.id} className="wf-card" style={{ marginBottom: 12, minHeight: 0 }}>
+      <div className="wf-card-top"><span className="wf-code">{f.kind.toUpperCase()} · {f.role || 'user'} · {f.page || '—'} · {new Date(f.createdAt).toLocaleString()}</span>
+        <select aria-label="Status" value={f.status} onChange={(e) => void mark(f.id, e.target.value)}>{['new', 'reviewed', 'planned', 'done'].map((x) => <option key={x}>{x}</option>)}</select></div>
+      {f.rating && <div style={{ color: '#c89b3c', fontSize: 18 }} aria-label={`${f.rating} of 5 stars`}>{stars(f.rating)}</div>}
+      <p style={{ whiteSpace: 'pre-wrap', margin: '6px 0' }}>{f.message}</p>
+      {f.hasImage && <Shot id={f.id} k={key} />}
+      <small style={{ display: 'block', marginTop: 8, color: '#8a7f8e' }}>{f.name} · <a href={`mailto:${f.email}`}>{f.email}</a>{f.phone ? ` · ${f.phone}` : ''}{f.kind === 'testimonial' ? (f.mayPublish ? ' · may be shown publicly' : ' · private, do not publish') : ''}</small>
+    </article>)}
+  </main></div>;
+}

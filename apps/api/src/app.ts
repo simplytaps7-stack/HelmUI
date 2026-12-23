@@ -38,6 +38,7 @@ import { hydrationRouter } from "./routes/hydration.js";
 import { ideasRouter } from "./routes/ideas.js";
 import { reAnalyticsRouter, reLeadSettingsRouter, reLeadsRouter } from "./routes/re-leads.js";
 import { reOpsRouter } from "./routes/re-ops.js";
+import { feedbackRouter } from "./routes/feedback.js";
 import { reWebhooksRouter } from "./routes/re-webhooks.js";
 import { rePropertiesRouter } from "./routes/re-properties.js";
 import { reDealsRouter } from "./routes/re-deals.js";
@@ -93,6 +94,7 @@ export function createApp() {
   app.use("/v1/ideas", ideasRouter);
   app.use("/v1/re/leads", reLeadsRouter);
   app.use("/v1/re/ops", reOpsRouter);
+  app.use("/v1/feedback", rateLimit("feedback", { windowMs: 60_000, max: 30 }), feedbackRouter);
   app.use("/v1/re/settings", reLeadSettingsRouter);
   app.use("/v1/re/webhooks", reWebhooksRouter);
   app.use("/v1/re/analytics", reAnalyticsRouter);
