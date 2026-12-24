@@ -17,6 +17,7 @@ const shq = (v: string) => `'${v.replace(/'/g, "'\\''")}'`;
 import { workerFetch } from "../lib/browser-worker.js";
 import { kdeControl } from "../lib/kde-control.js";
 import { computeActionHash } from "./actions.js";
+import { LEGAL_SYSTEM_RULE } from "../lib/legal-tools.js";
 import { executeAgentTool, listAgentToolManifests, agentToolNames as registryToolNames } from "./agent-tools.js";
 import { captureAutoBrowserAction, ensureAutoRecording } from "../lib/auto-record.js";
 import { cacheGet, cacheSet, cacheDel, playbookCacheKey } from "../lib/playbook-cache.js";
@@ -502,11 +503,8 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
     const tryPlaybookFastPath = async (): Promise<{ handled: boolean; text?: string; done?: boolean }> => {
       const raw = body.prompt.trim();
       const m = raw.match(/^(?:run|execute|playbook|run playbook|execute playbook|\/?workflow)\s*[:\-]?\s+(.+)$/i);
-      // Catalog codes (A1..A14, B1..B15, N1..N36): "run A1 ...", "/workflow A1 ..." -> install catalog playbooks on first use, match by code.
-      const leadCode = m ? m[1].trim().match(/^([abn]\d{1,2})\b/i)?.[1]?.toUpperCase() : undefined;
-      if (leadCode) { const { ensureLeadPlaybooks } = await import("../lib/re-lead-tools.js"); await ensureLeadPlaybooks(userId); }
       const nameQuery = (m ? m[1] : raw).trim().replace(/^["']|["']$/g, "");
-      if (!nameQuery || (nameQuery.length > 160 && !leadCode)) return { handled: false }; // catalog runs may carry case facts
+      if (!nameQuery || nameQuery.length > 160) return { handled: false };
       // only fast-path explicit run commands or exact-ish name matches
       if (!m && /\s/.test(nameQuery) && nameQuery.split(/\s+/).length > 8) return { handled: false };
       const cacheKey = playbookCacheKey(userId);
@@ -518,7 +516,7 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       if (!rows.length) return { handled: false };
       const norm = (v:string)=>v.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
       const q = norm(nameQuery);
-      const match = (leadCode ? rows.find((p:any)=>(p.metadata as any)?.leadCatalogCode === leadCode) : null) || rows.find((p:any)=>norm(p.name)===q) || (m ? rows.find((p:any)=>norm(p.name).includes(q) || q.includes(norm(p.name))) : null);
+      const match = rows.find((p:any)=>norm(p.name)===q) || (m ? rows.find((p:any)=>norm(p.name).includes(q) || q.includes(norm(p.name))) : null);
       if (!match) return { handled: false };
       // prefer published latest version, else latest version
       const verKey = `${cacheKey}:v:${match.id}`;
@@ -593,15 +591,15 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       return { handled: true, done: true, text: full };
     };
 
-    // Lead chat commands (lead_chat.md §6): answered from real data, no model needed. Headers go out before any card (stream rule).
-    const leadCmd = await (async () => { const { runLeadCommand } = await import("../lib/re-lead-commands.js"); try { return await runLeadCommand(req.user!, body.prompt); } catch (e: any) { return { text: `Could not do that: ${e?.message || e}` }; } })();
-    if (leadCmd) {
-      full = leadCmd.text;
+    // Legal chat commands: answered from real data, no model needed. Headers go out before any card (stream rule).
+    const legalCmd = await (async () => { const { runLegalCommand } = await import("../lib/legal-tools.js"); try { return await runLegalCommand(userId, body.prompt); } catch (e: any) { return { text: `Could not do that: ${e?.message || e}` }; } })();
+    if (legalCmd) {
+      full = legalCmd.text;
       if (wantsStream) {
         res.setHeader("Content-Type", "text/event-stream"); res.setHeader("Cache-Control", "no-cache"); res.setHeader("Connection", "keep-alive");
         emit("run.started", { runId, threadId: body.threadId, assistantMessageId });
       }
-      if (leadCmd.card) await pushCard({ type: "ui", card: leadCmd.card });
+      if (legalCmd.card) await pushCard({ type: "ui", card: legalCmd.card });
       if (wantsStream) {
         emit("message.delta", { runId, assistantMessageId, delta: full });
         await finalize("succeeded", full);
@@ -696,7 +694,8 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
     }
 
     if (!aiConfig.apiKey) {
-      const text = `I received your request: ${body.prompt}\n\nAI provider is not configured on the backend, so this is a persisted scripted response.`;
+      const { libraryAnswer } = await import("../lib/legal-tools.js");
+      const text = `${(await libraryAnswer(userId, body.prompt)).text}\n\n_No AI provider is connected, so I can only search and run commands. Try: **show my matters**, **timeline of** a matter, **research** a question, **draft a legal notice for** a matter, **court calendar**._`;
       if (wantsStream) {
         res.setHeader("Content-Type", "text/event-stream");
         res.setHeader("Cache-Control", "no-cache");
@@ -716,7 +715,6 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
             await new Promise((resolve) => setTimeout(resolve, 60));
           }
           await finalize("succeeded", text);
-          chatResponseCacheSet(cacheKey, { text, cards: [] }, 120_000);
           emit("message.completed", { runId, assistantMessageId, text, cards: [] });
           emit("run.completed", { runId, status: "succeeded" });
         } catch (err) {
@@ -730,7 +728,6 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
         return res.end();
       }
       await finalize("succeeded", text);
-      chatResponseCacheSet(cacheKey, { text, cards: [] }, 120_000);
       return res.status(201).json({ run: { id: runId, status: "succeeded", threadId: body.threadId, assistantMessageId }, message: { id: assistantMessageId, role: "assistant", text, cards: [] } });
     }
 
@@ -744,7 +741,8 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       .where(and(eq(browserSessions.userId, userId), eq(browserSessions.mode, liveMode), notInArray(browserSessions.status, ["closed", "error"])))
       .orderBy(desc(browserSessions.updatedAt)).limit(1);
     const systemPrompt = [
-      `You are ${agentName}, the user's personal AI assistant in Helm.`,
+      `You are ${agentName}, the AI legal assistant in HelmUI.`,
+      LEGAL_SYSTEM_RULE,
       liveSession ? `Open ${liveMode} session: ${liveSession.id}. Use this sessionId for ${liveMode === "desktop" ? "desktop_action/desktop_workflow" : "browser_action"} (for desktop: observe or screenshot first, then act, then verify).` : "",
       "Only say a task is done after a tool result confirms it; if you did not run a tool or it failed, say so plainly.",
       `Tone: ${agentTone}.`,

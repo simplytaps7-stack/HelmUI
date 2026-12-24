@@ -1,6 +1,6 @@
 ﻿import { and, eq, isNull } from "drizzle-orm";
 import { getDb } from "./client.js";
-import { authAccounts, oauthStates, users } from "./schema.js";
+import { authAccounts, notifications, oauthStates, sessions, userCredentials, users } from "./schema.js";
 import { newId } from "../lib/ids.js";
 
 export type GoogleProfile = {
@@ -26,7 +26,15 @@ export async function upsertGoogleUser(profile: GoogleProfile, tokens: { accessT
   let userId = existingAccount?.userId;
   if (!userId && email) {
     const [byEmail] = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
+    if (byEmail && !profile.email_verified) throw new Error("Google has not verified this email address, so it cannot be linked to the existing account");
     userId = byEmail?.id;
+    if (userId) { // Google proves who owns the address; a password set before that may belong to someone else
+      const removed = await db.delete(userCredentials).where(eq(userCredentials.userId, userId)).returning({ id: userCredentials.userId });
+      if (removed.length) {
+        await db.delete(sessions).where(eq(sessions.userId, userId));
+        await db.insert(notifications).values({ id: newId("ntf"), userId, title: "Password sign-in was turned off", body: "You signed in with Google for the first time. To use a password too, set a new one in Settings.", metadata: {} });
+      }
+    }
   }
   if (!userId) userId = `usr_${providerAccountId.slice(0, 24)}`;
 

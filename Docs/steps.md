@@ -1207,3 +1207,12 @@ ile_derivatives where kind=markdown, status=succeeded, owning user matches; retu
 - Backend: additive `re_leads` schema+migration; CRUD/list/detail/update/delete(archive) with search/filter/pagination/status/follow-up/notes; Zod validation; owner/tenant scoped by `user_id`.
 - Web: wire existing Leads screen + RE overview lead stats to real API/store; create/edit/status/notes/follow-up/archive UI; loading/empty/error states; remove static lead fallbacks from operational Leads surfaces.
 - DoD: required APIs work; persisted in DB; Leads UI uses real backend; RE overview lead stats backend-backed; owner isolation verified; API/web typechecks pass; relevant tests pass; production build passes; evidence in Docs/test.md/implement.md.
+
+
+## Domain 8 (HelmUI Legal) - L1-L8 + FE-L1..FE-L5 (2026-12-24, user-directed: "completely change the frontend implement all backend")
+Specs: `Docs/lawer/lawer_backend_implementation_plan.md`, `Docs/lawer/lawer_frontend_implementation_plan.md`, designs in `Docs/lawer/*.html`. Product name everywhere: HelmUI (was Lexora/Vellum in the mocks).
+- Scope backend: additive `legal_*` tables (migration 0039), `/v1/legal/*` API, page-accurate PDF/DOCX/text ingestion, case-history proposals -> approval -> immutable versions, evidence register, research over the lawyer's own library, drafting, deadlines + reminders, updates, legal agent tools + chat commands, email/password sign-in.
+- Scope frontend: website -> login -> legal dashboard; `apps/web/src/legal/*`; AI Agent chat page + floating agent, both with the existing Browser/Computer switch.
+- L8: real-estate UI deleted; real-estate API routes, agent tools, chat commands and worker hooks switched off. `re_*` tables and data are NOT dropped (needs explicit approval).
+- Risks: scanned PDFs need the OCR service; no external law database is connected (library = uploads / user-given URLs); AI text needs an LLM key, otherwise deterministic extraction, search and templates are used and labelled.
+- Files: `apps/api/src/{db/schema.ts,db/migrations/0039_legal.sql,lib/legal*.ts,routes/legal.ts}`, `apps/web/src/legal/*`, `payload_api/legal/*`.

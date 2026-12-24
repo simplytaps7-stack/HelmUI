@@ -13,20 +13,16 @@ import { getProcedureSkillDetail, listProcedureSkills } from "../lib/procedure-s
 import { assertActionKindAllowed, computeActionHash } from "../lib/approval-policy.js";
 import { searchDocumentEvidence } from "../lib/document-search.js";
 
-import { WORKFLOW_TOOLS } from "../lib/re-lead-workflows.js";
-import { OPS_TOOLS } from "../lib/re-ops.js";
+import { LEGAL_TOOLS } from "../lib/legal-tools.js";
 import { SELF_IMPROVE_TOOLS } from "../lib/self-improve.js";
 import { OBSERVABILITY_TOOLS } from "../lib/observability.js";
-import { leadApprovalGate, leadDraftMessage, leadAssign, leadBookViewing, leadCapture, leadCloseWon, leadEnrich, leadMatchProperties, leadOutreach, leadQualify, leadRecordOffer, leadSendMessage, leadSetNextAction, leadViewingOutcome } from "../lib/re-lead-tools.js";
 export const agentToolsRouter = Router();
 
 type ToolName =
   | "read_email" | "search_email" | "search_document_evidence" | "list_mail" | "draft_email" | "list_drafts" | "get_draft" | "update_draft" | "triage_email" | "create_task"
   | "propose_event" | "send_email" | "create_goal" | "list_goals"
   | "list_tasks" | "open_screen" | "remember" | "track_website"
-  | "skills_list" | "skill_view" | "procedure_skills_list" | "procedure_skill_view"
-  | "lead_capture" | "lead_qualify" | "lead_match_properties" | "lead_send_message" | "lead_draft_message" | "lead_approval_gate" | "lead_assign" | "lead_set_next_action"
-  | "lead_book_viewing" | "lead_viewing_outcome" | "lead_record_offer" | "lead_close_won" | "lead_outreach" | "lead_enrich";
+  | "skills_list" | "skill_view" | "procedure_skills_list" | "procedure_skill_view";
 
 type ToolDef = {
   name: ToolName;
@@ -268,41 +264,9 @@ const defs: ToolDef[] = [
       return detail;
     } },
 
-  // Real-estate lead tools (Autonomy policy v2: no approval clicks; sends pass automatic guardrails, see lib/re-lead-tools.ts).
-  { name: "lead_capture", description: "Capture a real-estate lead from structured fields or free text; dedupes by email/phone (returns existing lead instead of creating).", risk: "low", requiresApproval: false, inputSchema: { type:"object", properties:{ text:{type:"string"}, name:{type:"string"}, email:{type:"string"}, phone:{type:"string"}, interest:{type:"string"}, budget:{type:"string"}, source:{type:"string"}, message:{type:"string"} } },
-    async execute({ userId, input }) { return leadCapture(userId, input); } },
-  { name: "lead_qualify", description: "Score and qualify a lead (budget, requirement, timeline, contact, source, finance); sets priority, reasons, next action and stage (>=60 qualified, 30-59 nurturing).", risk: "low", requiresApproval: false, inputSchema: { type:"object", properties:{ leadId:{type:"string"}, message:{type:"string"} }, required:["leadId"] },
-    async execute({ userId, input }) { return leadQualify(userId, input); } },
-  { name: "lead_match_properties", description: "Match a lead to available inventory (never reserved/sold) by budget, beds, type and area, with reasons.", risk: "low", requiresApproval: false, inputSchema: { type:"object", properties:{ leadId:{type:"string"}, limit:{type:"number"} }, required:["leadId"] },
-    async execute({ userId, input }) { return leadMatchProperties(userId, input); } },
-  { name: "lead_send_message", description: "Send a message to a lead autonomously after automatic guardrails (kill switch, consent/opt-out, reachability, open lead, send window, frequency cap). Email sends via the Gmail connector; WhatsApp/Telegram send when their provider is configured (Telegram only to leads who opened the opt-in link); SMS returns not_configured. Never resends on unknown outcome.", risk: "high", requiresApproval: false, inputSchema: { type:"object", properties:{ leadId:{type:"string"}, channel:{type:"string", enum:["email","whatsapp","telegram","sms"]}, subject:{type:"string"}, body:{type:"string"} }, required:["leadId"] },
-    async execute({ userId, input, idempotencyKey }) { return leadSendMessage(userId, input, idempotencyKey); } },
-  { name: "lead_draft_message", description: "Prepare the exact message Helm would send a lead (channel, subject, body, preview with AI disclosure) without sending it.", risk: "low", requiresApproval: false, inputSchema: { type:"object", properties:{ leadId:{type:"string"}, channel:{type:"string", enum:["email","whatsapp","telegram","sms"]}, subject:{type:"string"}, body:{type:"string"} }, required:["leadId"] },
-    async execute({ userId, input }) { return leadDraftMessage(userId, input); } },
-  { name: "lead_approval_gate", description: "Ask step: when the owner's approval mode is on, the workflow pauses here for Approve/Decline before any client message.", risk: "low", requiresApproval: false, inputSchema: { type:"object", properties:{ leadId:{type:"string"} }, required:["leadId"] },
-    async execute({ userId, input }) { return leadApprovalGate(userId, input); } },
-  { name: "lead_assign", description: "Assign a lead to a team member (given, or the active member with the lowest open load).", risk: "medium", requiresApproval: false, inputSchema: { type:"object", properties:{ leadId:{type:"string"}, assignedUserId:{type:"string"} }, required:["leadId"] },
-    async execute({ userId, input }) { return leadAssign(userId, input); } },
-  { name: "lead_set_next_action", description: "Set a lead's next action and due time.", risk: "low", requiresApproval: false, inputSchema: { type:"object", properties:{ leadId:{type:"string"}, nextAction:{type:"string"}, dueInHours:{type:"number"} }, required:["leadId","nextAction"] },
-    async execute({ userId, input }) { return leadSetNextAction(userId, input); } },
-  { name: "lead_book_viewing", description: "Book a property viewing for a lead (available stock only, no overlap with your other viewings); moves the lead to viewing, schedules the post-visit follow-up and sends a guardrailed confirmation.", risk: "medium", requiresApproval: false, inputSchema: { type:"object", properties:{ leadId:{type:"string"}, propertyId:{type:"string"}, startsAt:{type:"string"}, durationMinutes:{type:"number"}, notify:{type:"boolean"} }, required:["leadId","propertyId","startsAt"] },
-    async execute({ userId, input }) { return leadBookViewing(userId, input); } },
-  { name: "lead_viewing_outcome", description: "Record a viewing outcome (attended, no_show, cancelled) with optional feedback; sets the next step.", risk: "low", requiresApproval: false, inputSchema: { type:"object", properties:{ viewingId:{type:"string"}, outcome:{type:"string", enum:["attended","no_show","cancelled"]}, feedback:{type:"string"} }, required:["viewingId","outcome"] },
-    async execute({ userId, input }) { return leadViewingOutcome(userId, input); } },
-  { name: "lead_record_offer", description: "Record an offer made/countered/accepted/rejected by the parties on the lead's deal. Helm never makes or accepts offers itself.", risk: "medium", requiresApproval: false, inputSchema: { type:"object", properties:{ leadId:{type:"string"}, propertyId:{type:"string"}, amountAed:{type:"number"}, status:{type:"string", enum:["made","countered","accepted","rejected"]}, note:{type:"string"} }, required:["leadId","amountAed","status"] },
-    async execute({ userId, input }) { return leadRecordOffer(userId, input); } },
-  { name: "lead_close_won", description: "Verify and record a closed deal: value, close date and evidence (e.g. SPA or transfer reference) are required; marks the deal and lead won and the property sold.", risk: "high", requiresApproval: false, inputSchema: { type:"object", properties:{ leadId:{type:"string"}, valueAed:{type:"number"}, closedAt:{type:"string"}, evidence:{type:"string"}, propertyId:{type:"string"} }, required:["leadId","valueAed","evidence"] },
-    async execute({ userId, input }) { return leadCloseWon(userId, input); } },
-  { name: "lead_outreach", description: "Cold outreach campaign: send a message (use {first} for the first name) to the given leads or all leads in a stage. Only leads with consent granted and not contacted in 30 days; every send passes guardrails; sent leads join the follow-up cadence. Re-running the same campaign never resends.", risk: "high", requiresApproval: false, inputSchema: { type:"object", properties:{ leadIds:{type:"array", items:{type:"string"}}, stage:{type:"string"}, message:{type:"string"}, subject:{type:"string"}, channel:{type:"string", enum:["email","whatsapp"]} }, required:["message"] },
-    async execute({ userId, input }) { return leadOutreach(userId, input); } },
-  { name: "lead_enrich", description: "Enrich a lead from its own data (no external provider): phone to international format using your time zone's country, phone country, personal vs business email and company domain, tidy name. Changes are logged; a phone that would duplicate another lead is flagged, not changed.", risk: "low", requiresApproval: false, inputSchema: { type:"object", properties:{ leadId:{type:"string"} }, required:["leadId"] },
-    async execute({ userId, input }) { return leadEnrich(userId, input); } },
 ];
 
-// Lead workflow catalog tools (A2-A14 / B1-B15); policy v2: no approval click, sends are guardrailed inside the tool.
-for (const t of [...WORKFLOW_TOOLS, ...SELF_IMPROVE_TOOLS, ...OBSERVABILITY_TOOLS]) defs.push({ name: t.name as ToolName, description: t.description, risk: t.risk, requiresApproval: false, inputSchema: { type: "object", properties: t.props, ...(t.required ? { required: t.required } : {}) }, execute: ({ userId, input }) => t.run(userId, input) });
-// Real estate operations workflows N1-N36; ops_send needs the run key to confirm the run's approval step.
-for (const t of OPS_TOOLS) defs.push({ name: t.name as ToolName, description: t.description, risk: t.risk, requiresApproval: false, inputSchema: { type: "object", properties: t.props, ...(t.required ? { required: t.required } : {}) }, execute: ({ userId, input, idempotencyKey }) => t.run(userId, input, idempotencyKey ?? null) });
+for (const t of [...LEGAL_TOOLS, ...SELF_IMPROVE_TOOLS, ...OBSERVABILITY_TOOLS]) defs.push({ name: t.name as ToolName, description: t.description, risk: t.risk, requiresApproval: false, inputSchema: { type: "object", properties: t.props, ...(t.required ? { required: t.required } : {}) }, execute: ({ userId, input }) => t.run(userId, input) });
 const toolMap = new Map(defs.map((d) => [d.name, d]));
 function manifest(d: ToolDef) { return { name: d.name, description: d.description, risk: d.risk, requiresApproval: d.requiresApproval, inputSchema: d.inputSchema }; }
 

@@ -111,8 +111,9 @@ export async function createDevSession(input?: { email?: string; name?: string }
   return { token, expiresAt, user };
 }
 
-export async function createDemoSession(role: "agent" | "broker"): Promise<{ token: string; expiresAt: Date; user: { id: string; email: string; name: string; workspaceRole: "agent" | "broker" } }> {
-  const demo = role === "broker"
+export async function createDemoSession(as?: "agent" | "broker"): Promise<{ token: string; expiresAt: Date; user: { id: string; email: string; name: string; workspaceRole: "agent" | "broker" } }> {
+  const role = as ?? "agent";
+  const demo = !as ? { id: "usr_demo_lawyer", email: "demo-lawyer@helm.demo", name: "Demo Lawyer" } : role === "broker"
     ? { id: "usr_demo_broker", email: "demo-broker@helm.demo", name: "Demo Broker (Judge)" }
     : { id: "usr_demo_agent", email: "demo-agent@helm.demo", name: "Demo Agent (Judge)" };
   await ensureUserShell(demo);

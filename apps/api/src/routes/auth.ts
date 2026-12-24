@@ -1,10 +1,16 @@
 ﻿import { Router } from "express";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
+import { eq } from "drizzle-orm";
+import { getDb } from "../db/client.js";
+import { userCredentials, users } from "../db/schema.js";
+import { newId } from "../lib/ids.js";
+import { rateLimit } from "../middleware/rate-limit.js";
 import { z } from "zod";
 import { env } from "../config/env.js";
 import { consumeOAuthState, createOAuthState, upsertGoogleUser } from "../db/auth.js";
 import { createDemoSession, createDevSession, createSessionForUser, deleteSessionByToken, ensureUserShell, SESSION_COOKIE_NAME } from "../db/bootstrap.js";
-import { AppError } from "../middleware/errors.js";
+import { AppError, validateBody } from "../middleware/errors.js";
 import { logger } from "../lib/logger.js";
 import { getSessionToken, requireAuth } from "../middleware/auth.js";
 
@@ -17,7 +23,7 @@ const devSessionSchema = z.object({
 }).strict().optional();
 
 const demoSessionSchema = z.object({
-  role: z.enum(["agent", "broker"]),
+  role: z.enum(["agent", "broker"]).optional(),
 }).strict();
 
 function cookieSecure() {
@@ -207,6 +213,52 @@ authRouter.post("/dev-session", (req, res, next) => {
       res.json({ ok: true, expiresAt: expiresAt.toISOString(), user });
     })
     .catch(next);
+});
+
+// ---- Email + password ----
+const scryptAsync = promisify(scrypt) as (pw: string, salt: Buffer, len: number, opts: object) => Promise<Buffer>;
+const SCRYPT = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
+async function hashPassword(pw: string) { const salt = randomBytes(16); return `scrypt$${salt.toString("base64")}$${(await scryptAsync(pw.normalize("NFKC"), salt, 32, SCRYPT)).toString("base64")}`; }
+async function passwordMatches(pw: string, stored?: string) {
+  const [, salt, key] = (stored || `scrypt$${"A".repeat(22)}==$${"A".repeat(43)}=`).split("$"); // unknown accounts cost the same time
+  const got = await scryptAsync(pw.normalize("NFKC"), Buffer.from(salt, "base64"), 32, SCRYPT);
+  return timingSafeEqual(got, Buffer.from(key, "base64")) && !!stored;
+}
+const emailField = z.string().trim().toLowerCase().max(320).email();
+const passwordField = z.string().min(10, "Use at least 10 characters").max(200);
+const authErr = (code: string, message: string, status: number) => new AppError({ code, message, status, retryable: false });
+const passwordLimit = rateLimit("password", { windowMs: 15 * 60_000, max: 30 });
+// shortcut: failures are counted per API process, move to the database when running more than one.
+const failures = new Map<string, { n: number; until: number }>();
+function assertNotLocked(email: string) { const f = failures.get(email); if (f && f.until > Date.now() && f.n >= 8) throw authErr("too_many_attempts", "Too many wrong passwords for this account. Try again in 15 minutes.", 429); }
+function noteFailure(email: string) { const f = failures.get(email); if (failures.size > 10_000) failures.clear(); failures.set(email, f && f.until > Date.now() ? { n: f.n + 1, until: f.until } : { n: 1, until: Date.now() + 15 * 60_000 }); }
+
+authRouter.get("/options", (_req, res) => { res.json({ google: googleConfigured(), password: true, demo: demoLoginEnabled() }); });
+
+authRouter.post("/password/signup", passwordLimit, validateBody(z.object({ name: z.string().trim().min(1).max(200), email: emailField, password: passwordField }).strict()), async (req, res, next) => {
+  try {
+    const { name, email, password } = req.body; const db = getDb(); const passwordHash = await hashPassword(password); const id = newId("usr");
+    const [created] = await db.insert(users).values({ id, email, name }).onConflictDoNothing().returning({ id: users.id });
+    if (!created) throw authErr("account_exists", "An account with this email already exists. Sign in instead.", 409);
+    await db.insert(userCredentials).values({ userId: id, passwordHash }); await ensureUserShell({ id, email, name });
+    const s = await createSessionForUser(id); res.cookie(SESSION_COOKIE_NAME, s.token, cookieOptions(s.expiresAt)); res.status(201).json({ ok: true, user: { id, email, name } });
+  } catch (err) { next(err); }
+});
+authRouter.post("/password/login", passwordLimit, validateBody(z.object({ email: emailField, password: z.string().min(1).max(200), remember: z.boolean().default(true) }).strict()), async (req, res, next) => {
+  try {
+    const { email, password, remember } = req.body; assertNotLocked(email);
+    const [row] = await getDb().select({ id: users.id, email: users.email, name: users.name, hash: userCredentials.passwordHash }).from(users).innerJoin(userCredentials, eq(userCredentials.userId, users.id)).where(eq(users.email, email)).limit(1);
+    if (!(await passwordMatches(password, row?.hash))) { noteFailure(email); throw authErr("invalid_credentials", "Email or password is not correct.", 401); }
+    failures.delete(email); const s = await createSessionForUser(row.id); res.cookie(SESSION_COOKIE_NAME, s.token, cookieOptions(remember ? s.expiresAt : undefined)); res.json({ ok: true, user: { id: row.id, email: row.email, name: row.name } });
+  } catch (err) { next(err); }
+});
+authRouter.post("/password/change", passwordLimit, requireAuth, validateBody(z.object({ currentPassword: z.string().max(200).optional(), newPassword: passwordField }).strict()), async (req, res, next) => {
+  try {
+    const db = getDb(); const userId = req.user!.id; const [cred] = await db.select().from(userCredentials).where(eq(userCredentials.userId, userId)).limit(1);
+    if (cred) { assertNotLocked(req.user!.email); if (!(await passwordMatches(req.body.currentPassword || "", cred.passwordHash))) { noteFailure(req.user!.email); throw authErr("invalid_credentials", "The current password is not correct.", 400); } }
+    const passwordHash = await hashPassword(req.body.newPassword); await db.insert(userCredentials).values({ userId, passwordHash }).onConflictDoUpdate({ target: userCredentials.userId, set: { passwordHash, updatedAt: new Date() } });
+    res.json({ ok: true });
+  } catch (err) { next(err); }
 });
 
 authRouter.get("/me", requireAuth, async (req, res) => {

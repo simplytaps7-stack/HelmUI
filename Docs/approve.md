@@ -658,3 +658,11 @@ User instruction (chat, 2026-12-20): "Give them sign-off status if they are alre
 | M3 live workflow card + RE dock Browser/Computer toggle | ui_m3_workflow_card.cjs; screenshots m3-*.png; RE-M3-P01 | ✅ signed off |
 
 Still open: M4 broker controls/settings/session history, M5 follow-up/nurture/recycling + reset/retention, M6 viewings/offers/close, M7 dashboard + safety evals, M8 WhatsApp/voice/CRM (needs provider credentials); real Gmail send end-to-end.
+
+
+## Domain 8 (HelmUI Legal) - 2026-12-24
+| Item | Evidence | Status |
+|---|---|---|
+| L1-L7 legal backend | Docs/test.md LEGAL-* | implemented, waiting for user sign-off |
+| L8 real-estate switched off (tables kept) | Docs/test.md LEGAL-L8 | implemented, waiting for user sign-off |
+| FE-L1..FE-L5 HelmUI legal frontend | Docs/test.md LEGAL-UI | implemented, physical UI sign-off pending user |

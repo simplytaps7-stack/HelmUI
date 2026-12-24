@@ -8,7 +8,7 @@ import {
   browserSessionEvents, browserSessions, calendarEventsCache, chatRunEvents, chatRuns, choiceSelections,
   computerSessions, fileDerivatives, files, ideas, jobs, mailDrafts, mailMessages, messageAttachments, notifications,
   oauthStates, playbookVersions, playbooks, procedureSkillRuns, procedureSkillVersions, procedureSkills,
-  skillScans, taskEvents, tasks, threadMessages, threads, workflowRecordings,
+  legalDocuments, legalSources, skillScans, taskEvents, tasks, threadMessages, threads, workflowRecordings,
   workflowRunEvents, workflowRuns, workflowStepRuns,
 } from "../db/schema.js";
 
@@ -17,9 +17,16 @@ export const DATA_RETENTION_DAYS = Math.max(1, Number(process.env.DATA_RETENTION
 // Lead audit trail (sends, blocks, stage changes, pause) and lead send receipts outlive generic data: Autonomy policy v2 requires full audit.
 export const RE_AUDIT_RETENTION_DAYS = Math.max(DATA_RETENTION_DAYS, Number(process.env.RE_AUDIT_RETENTION_DAYS || 365));
 const LEAD_AUDIT_KEEP: Record<string, () => SQL> = {
-  activity_entries: () => sql`${activityEntries.metadata}->>'kind' like 're_lead%'`,
+  activity_entries: () => sql`coalesce(${activityEntries.metadata}->>'kind', '') like 're_lead%'`,
   actions: () => sql`${actions.id} like 'action_lead_%'`,
   action_audits: () => sql`${actionAudits.actionId} like 'action_lead_%'`,
+};
+// Case documents, library sources and the legal audit trail are the lawyer's records: never purged by age.
+const inLegalUse = (fileId: any) => sql`(exists (select 1 from ${legalDocuments} ld where ld.file_id = ${fileId}) or exists (select 1 from ${legalSources} ls where ls.file_id = ${fileId}))`;
+const NEVER_PURGE: Record<string, () => SQL> = {
+  activity_entries: () => sql`coalesce(${activityEntries.metadata}->>'area', '') = 'legal'`,
+  files: () => inLegalUse(files.id),
+  file_derivatives: () => inLegalUse(fileDerivatives.fileId),
 };
 export const DATA_PURGE_ON_STARTUP = process.env.DATA_PURGE_ON_STARTUP !== "false";
 export const DATA_PURGE_INTERVAL_MS = Math.max(60_000, Number(process.env.DATA_PURGE_INTERVAL_MS || DAY_MS));
@@ -63,7 +70,7 @@ const RETENTION_TABLES: Array<{ name: string; table: TableLike; col: any }> = [
   { name: "skill_scans", table: skillScans, col: skillScans.createdAt },
 ];
 
-async function purgeDirOlderThan(dir: string, cutoffMs: number): Promise<{ scanned: number; deleted: number; skipped: number }> {
+async function purgeDirOlderThan(dir: string, cutoffMs: number, keep?: { root: string; keys: Set<string> }): Promise<{ scanned: number; deleted: number; skipped: number }> {
   let scanned = 0, deleted = 0, skipped = 0;
   try {
     const entries = await fs.readdir(dir, { withFileTypes: true });
@@ -72,6 +79,8 @@ async function purgeDirOlderThan(dir: string, cutoffMs: number): Promise<{ scann
       scanned++;
       try {
         const st = await fs.stat(full);
+        if (keep && st.isDirectory()) { const r = await purgeDirOlderThan(full, cutoffMs, keep); deleted += r.deleted; skipped += r.skipped; continue; } // a user folder's age says nothing about the files in it
+        if (keep?.keys.has(path.relative(keep.root, full))) { skipped++; continue; }
         if (st.mtimeMs >= cutoffMs) { skipped++; continue; }
         await fs.rm(full, { recursive: true, force: true });
         deleted++;
@@ -93,7 +102,8 @@ export async function purgeExpiredGeneratedData(now = new Date()): Promise<Recor
     try {
       const keep = LEAD_AUDIT_KEEP[t.name];
       const leadCutoff = new Date(now.getTime() - RE_AUDIT_RETENTION_DAYS * DAY_MS);
-      const where = keep ? and(lt(t.col, cutoff), or(not(keep()), lt(t.col, leadCutoff))) : lt(t.col, cutoff);
+      const never = NEVER_PURGE[t.name]?.();
+      const where = and(lt(t.col, cutoff), keep ? or(not(keep()), lt(t.col, leadCutoff)) : undefined, never ? not(never) : undefined);
       const rows = await db.delete(t.table).where(where).returning({ id: (t.table as any).id });
       deleted[t.name] = rows.length;
     } catch (err: any) {
@@ -108,9 +118,11 @@ export async function purgeExpiredGeneratedData(now = new Date()): Promise<Recor
     process.env.FILES_DATA_DIR?.trim() || path.resolve(process.cwd(), "data", "files"),
   ];
   const fsDeleted: Record<string, unknown> = {};
-  for (const dir of dataDirs) {
+  for (const [i, dir] of dataDirs.entries()) {
     try {
-      fsDeleted[dir] = await purgeDirOlderThan(dir, cutoff.getTime());
+      // Files that still have a database row stay on disk. If the rows cannot be read, nothing is deleted.
+      const keep = i === 1 ? { root: dir, keys: new Set([...await db.select({ k: files.storageKey }).from(files), ...await db.select({ k: fileDerivatives.storageKey }).from(fileDerivatives)].map((r) => r.k || "")) } : undefined;
+      fsDeleted[dir] = await purgeDirOlderThan(dir, cutoff.getTime(), keep);
     } catch (err: any) {
       fsDeleted[dir] = { error: err?.message || String(err) };
       logger.warn({ err, dir }, "data retention fs purge failed");

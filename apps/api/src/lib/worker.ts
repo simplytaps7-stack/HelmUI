@@ -88,6 +88,7 @@ async function handleHarness2Playbook(job: any): Promise<Record<string, unknown>
 }
 
 const handlers: Record<string, Handler> = {
+  "legal.ingest": async (job: any) => (await import("./legal.js")).handleLegalIngest(job),
   "action.execute.email.send": handleActionExecute,
   "action.execute.calendar.create": handleActionExecute,
   "action.execute.calendar.update": handleActionExecute,
@@ -101,19 +102,14 @@ const handlers: Record<string, Handler> = {
   "document.process": handleDocumentProcess,
   "harness2.improve": handleHarness2Improve,
   "harness2.playbook": handleHarness2Playbook,
-  "re.crm_sync": async (job: any) => (await import("./re-crm-sync.js")).handleCrmSync(job),
-  "re.crm_native": async (job: any) => (await import("./re-crm-sync.js")).handleCrmNative(job),
 };
 
 let lastCadenceCheck = 0;
 let lastScheduleCheck = 0;
 export async function runWorkerOnce(workerId = `worker_${process.pid}`) {
-  if (Date.now() - lastCadenceCheck > 60_000) { // lead follow-up/nurture/recycling cadence, at most once a minute
+  if (Date.now() - lastCadenceCheck > 60_000) { // minute sweep
     lastCadenceCheck = Date.now();
-    const { processEmailReplies, runLeadCadence } = await import("./re-lead-tools.js");
-    await processEmailReplies().catch((err) => logger.error({ err }, "lead email reply scan failed")); // replies + STOP first, so cadence never messages an opted-out lead
-    await (await import("./re-lead-workflows.js")).resumeDuePauses().catch((err) => logger.error({ err }, "timed pause resume failed")); // before cadence, so due follow-ups go out in the same minute
-    await runLeadCadence().catch((err) => logger.error({ err }, "lead cadence run failed"));
+    await (await import("./legal.js")).sendDeadlineReminders().catch((err) => logger.error({ err }, "legal deadline reminders failed"));
     await (await import("../routes/workspace-settings.js")).runDuePerformanceResets().then((o) => o.length && logger.info({ resets: o }, "weekly performance reset")).catch((err) => logger.error({ err: String(err?.message || err).slice(0, 200) }, "performance reset failed"));
   }
   if (Date.now() - lastScheduleCheck > 15_000) { // scheduled playbooks: cheap check, at most every 15s
@@ -121,7 +117,6 @@ export async function runWorkerOnce(workerId = `worker_${process.pid}`) {
     const { runDueSchedules } = await import("./playbook-schedule.js");
     await runDueSchedules().catch((err) => logger.error({ err }, "playbook schedule check failed"));
   }
-  { const { pollTelegram } = await import("./re-lead-tools.js"); await pollTelegram().then((o) => o.length && logger.info({ outcomes: o }, "telegram updates handled")).catch((err) => logger.error({ err: String(err?.message || err).slice(0, 200) }, "telegram poll failed")); } // throttled to every 5s inside
   { const { pushPending } = await import("./push.js"); await pushPending().catch((err) => logger.error({ err: String(err?.message || err).slice(0, 200) }, "web push run failed")); } // throttled to every 5s inside
   await reclaimStaleRunningJobs().catch(() => null);
   const job = await claimNextJob(workerId);
