@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { packFor, PACKS, type Notice } from './rules';
 import GlobalDock from './GlobalDock';
+import { AuditsPage, ClientsPage, CompliancePage } from './Operations';
 import { CaseActivity, CaseWorkflow, CycleTimeline, ReviewBoard } from './CaseFlow';
 import { Approval, Assistant, draftReady, Investigation, Legal, Reconciliation, Submission, SUBMITTED, Team, Validation } from './CaseWork';
 import { SEED } from './seed';
@@ -22,7 +23,7 @@ const toCreate = (x: Notice) => ({
   draft: x.draft || null, approval: x.approval || null, timeline: [...x.timeline].slice(0, 200).reverse(),
 });
 
-type Page = 'dashboard' | 'case' | 'approvals' | AssistPage;
+type Page = 'dashboard' | 'case' | 'approvals' | 'clients' | 'compliance' | 'audits' | AssistPage;
 // Shared assistant screens (same as the other domains). The store's section drives them, so their own navigate() calls land here too.
 type AssistPage = 'ai' | 'computer' | 'activity' | 'workflows' | 'tasks' | 'library' | 'apps' | 'settings';
 const ASSIST: [AssistPage, string, string, string][] = [
@@ -236,7 +237,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
   }
 
   const pill = (p: string) => <span className={`tx-pill tx-${p.toLowerCase()}`}>{p}</span>;
-  const crumb = page === 'case' ? 'Notice Investigation' : page === 'approvals' ? 'Review & Approval' : ASSIST.find((a) => a[0] === page)?.[2] || 'Notice & Response';
+  const crumb = page === 'case' ? 'Notice Investigation' : page === 'approvals' ? 'Review & Approval' : page === 'clients' ? 'Clients' : page === 'compliance' ? 'Compliance calendar' : page === 'audits' ? 'Tax audits' : ASSIST.find((a) => a[0] === page)?.[2] || 'Notice & Response';
   const userInitials = initials(props.userName) || 'ME';
   const allOk = !!n && draftReady(n);
   const pack = n && packFor(n);
@@ -295,7 +296,9 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
           <div className="tx-brand"><div className="tx-brandmark">H</div><div className="tx-brandname">helm<small>TAX CONSULTANT</small></div></div>
           <div className="tx-workspace-label">Workspace</div>
           <nav className="tx-nav">
-            {[['⌂', 'Overview'], ['♙', 'Clients'], ['▦', 'Tax Computation'], ['◷', 'Advance Tax'], ['✓', 'Tax Verification']].map(([i, l]) => <button key={l} onClick={() => toast(`${l} is not part of this release yet`)}><span className="tx-ico">{i}</span>{l}</button>)}
+            <button onClick={() => go('dashboard')}><span className="tx-ico">⌂</span>Overview</button>
+            {([['clients', '♙', 'Clients'], ['compliance', '◷', 'Compliance calendar'], ['audits', '✓', 'Tax audits']] as [Page, string, string][]).map(([id, i, l]) => <button key={id} className={page === id ? 'tx-active' : ''} onClick={() => go(id)}><span className="tx-ico">{i}</span>{l}</button>)}
+            <button onClick={() => toast('Tax Computation is not part of this release yet')}><span className="tx-ico">▦</span>Tax Computation</button>
             <button className={page === 'dashboard' || page === 'case' ? 'tx-active' : ''} onClick={() => go('dashboard')}><span className="tx-ico">▣</span>Notice &amp; Response <span className="tx-count">{open.length}</span></button>
             <button className={page === 'approvals' ? 'tx-active' : ''} onClick={() => go('approvals')}><span className="tx-ico">◉</span>Review &amp; Approval</button>
             <button onClick={() => setTeam(true)}><span className="tx-ico">♙</span>Team &amp; roles</button>
@@ -375,6 +378,9 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
               {page === 'settings' && <MemoryScreen />}
             </section>}
 
+            {page === 'clients' && <ClientsPage toast={toast} />}
+            {page === 'compliance' && <CompliancePage toast={toast} />}
+            {page === 'audits' && <AuditsPage toast={toast} />}
             {page === 'approvals' && <section className="tx-page tx-active">
               <div className="tx-pagehead"><div><div className="tx-eyebrow">Professional oversight</div><h1>Review &amp; Approval</h1><p>Drafts that match every rule wait here for your approval. Drafts that could not be fixed by rebuilding need your input.</p></div></div>
               <div className="tx-panel"><div className="tx-table-wrap"><table><thead><tr><th>Client / Case ID</th><th>Section</th><th>Rule check</th><th>Attempts</th><th>Deadline</th><th>Status</th><th></th></tr></thead><tbody>

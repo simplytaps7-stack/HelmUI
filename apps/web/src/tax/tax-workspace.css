@@ -342,3 +342,9 @@
 .txw .tx-review-row{display:grid;grid-template-columns:1.1fr 1.2fr 1fr;gap:14px;padding:12px 0;border-top:1px solid #f0efeb}
 .txw .tx-review-row p{margin:4px 0;font-size:12px;color:var(--ink)}.txw .tx-review-row small{font-size:10px;color:var(--muted)}
 @media(max-width:900px){.txw .tx-review-row{grid-template-columns:1fr}}
+.txw .tx-board{display:grid;grid-template-columns:repeat(5,minmax(180px,1fr));gap:12px;overflow-x:auto;padding-bottom:6px}
+.txw .tx-col{background:#f1f2ee;border-radius:16px;padding:10px;min-height:140px}
+.txw .tx-col-head{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:800;color:var(--ink);margin:2px 4px 10px}
+.txw .tx-card{padding:12px;margin-bottom:10px;display:flex;flex-direction:column;gap:3px}
+.txw .tx-card b{font-size:13px}.txw .tx-card small{font-size:10px;color:var(--muted)}
+@media(max-width:900px){.txw .tx-board{grid-template-columns:repeat(5,200px)}}
