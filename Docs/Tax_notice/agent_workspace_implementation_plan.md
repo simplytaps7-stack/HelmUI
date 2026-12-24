@@ -204,3 +204,56 @@ The following client document list is added to the tax notice onboarding/workflo
 - Smoke tests: each new intake field saves and loads; each new evidence pattern matches correct documents; Section 40A(3) check flags cash payments > ₹10,000; reconciliation rows compute difference correctly; N/A marking works for non-applicable questions.
 - All under `Docs/implement.md` gates — no code before step docs are prepared and aligned.
 
+## 10. AI-Assisted Notice Reply Cycle (CA-in-the-loop)
+
+**Problem:** Government sends notices under multiple sections and provisions that change over time. A CA/tax professional cannot practically track and understand every rule manually each time.
+
+**Solution:** AI sits in the middle between the government notice and the CA. It performs deep research across the rule packs, statutes, and the case evidence, then prepares a draft reply strategy and all documents needed for the government response — organized under sections so the CA can review and understand them. The CA holds final judgment: approve (documents exactly required as per rules are accepted for the government notification) or return with additional instructions. AI reworks until approval, then completes the cycle (send/complete).
+
+### 10.1 Cycle flow
+
+1. **Notice input & intake** — User uploads/pastes the government notice. Tax intake extracts DIN, PAN/GSTIN, taxpayer, section, period, dates, questions, and flags missing items.
+2. **Deep research by AI** — Agent runs a hybrid run (mode=hybrid) using `search_document_evidence` (case files), `search_email` (client communications), and legal research library (statute pointers for the section, verified/unverified status). It builds a reply strategy per issue.
+3. **Draft preparation** — AI assembles the draft reply point-wise, organized under sections/provisions, with annexure references and supporting document links. Unsupported facts and unresolved gaps stay visibly flagged.
+4. **CA review** — CA sees each document under its section, with:
+   - Department's ask (section, provision, amount)
+   - AI's position/strategy and reasoning
+   - Supporting vs contradicting vs missing evidence
+   - Legal citations (Verified vs Unverified)
+   - Required client documents (still missing)
+5. **CA decision:**
+   - **Approve & lock** — Approves the draft. AI marks all required documents as exactly required per rules, ready for the government notification. Cycle moves to submission (acknowledgement number required; text + annexure fingerprints sha256 stored; frozen afterwards). Portal filing is done by the person — Helm never logs in or files.
+   - **Return to Helm with additional instructions** — CA gives instructions (re-verify, redraft, add document, change position). AI re-runs the cycle with the new instructions, re-researches, re-drafts, and comes back. Versions keep every decision; round 3 flags the case; a 4th return is refused (CA finishes by hand). Any edit after approval withdraws approval.
+6. **Intelligent information collection** — While cycling, AI asks the CA/client for missing information following proper rules (what is needed, why, under which section), records actor/timestamp/result in activity feed.
+7. **Completion** — Once approved, cycle completes; submission recorded with fingerprint; follow-up notices linked both ways (WU-16).
+
+### 10.2 Backend slices for this cycle (gated per implement.md)
+
+| Slice | What it adds |
+|-------|--------------|
+| T-B5 | AI deep-research wrapper: agent run linked to case, mode=hybrid, tools restricted to read-only + approval-gated sends, legal-research integration, per-issue strategy generation |
+| T-B6 | Section-organized draft builder: assemble point-wise reply under sections/provisions, annexure references, flag unsupported facts |
+| T-B7 | CA approve/return loop: versioned rounds, approval action (awaiting_review → approved/returned), exception recording, withdraw-on-edit |
+| T-B8 | Instruction-driven re-run: CA additional instructions → new agent run cycle → re-research → re-draft → return to CA |
+
+### 10.3 Frontend slices
+
+| Slice | What it adds |
+|-------|--------------|
+| T-F5 | CA review view: department ask vs AI position side-by-side under each section, evidence status, legal citation verification controls, approve/return buttons |
+| T-F6 | Instruction input: CA types additional instructions, attaches documents, submits re-run request |
+| T-F7 | Cycle timeline: intake → research → draft → CA review → (approve/return loop n times) → submission → completion |
+
+### 10.4 Controls (must hold)
+- AI never autonomously sends or submits to government. All external sends require CA approval via the Action/approval model.
+- Legal citations are `Unverified` until a CA checks against `.gov.in`/`.nic.in` official text.
+- Unsupported facts and unresolved gaps remain visibly flagged; final-ready status blocked until validation passes or exception recorded.
+- Human judgment is the gate: CA approves or instructs; AI does not decide legal positions.
+- Audit trail: every cycle, every version, every instruction, every approval recorded with actor, timestamp, result.
+
+### 10.5 Verification
+- Smoke tests: notice intake → agent deep research → draft under sections → CA approve → submission recorded; CA return with instruction → re-run → re-draft → CA approve; round-3 flag; 4th return refused.
+- Regressions: existing `tn0..tn6` suites stay green.
+- Physical UI sign-off only from user (`Docs/approve.md`).
+
+
