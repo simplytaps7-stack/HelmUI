@@ -56,7 +56,7 @@ The central difference:
 
 This is closer to an **AI-powered candidate representation and recruitment coordination service** than an ordinary job-search application.
 
-# **2. The most important concept: Job acquisition, not mass application**
+# **2. The most important concept: Job acquisition, not mass application — two methods**
 
 Your proposed model has three parties:
 
@@ -74,20 +74,45 @@ Confirms vacancy and evaluates candidate
 
 **The agent acts as the authorized representative of the candidate, not as the employer's hiring decision-maker.**
 
-There is one important distinction I would build into your product:
+## **Method A — New method: genuine job lock (agent-managed)**
 
-When you say a job is locked for the candidate, there are actually two different conditions.
+This is the core Helm product. Helm does not mass-apply. It pursues **one genuine job at a time**.
 
-1. **Candidate pursuit lock:** Helm has selected this vacancy as an active opportunity and temporarily prioritizes it for the candidate.
-2. **Employer reservation:** The company explicitly agrees to hold the vacancy or reserve an interview slot.
+1. **Discovery & verification:** Helm finds a genuine vacancy through source aggregation (Greenhouse, Lever, Ashby, company career pages, LinkedIn, Indeed, Wellfound, recruiter postings) and **contacts HR / the company / any available people (including CEO) to confirm the vacancy is real and open**.
+2. **HR confirmation to proceed:** Once HR or the company confirms the vacancy is active and willing to consider the candidate, Helm **locks the candidate for that job**.
+3. **Candidate cannot quit during the lock:** While locked, the candidate **cannot cancel or apply to other jobs** through the new method. The lock holds until one of:
+   - Employer cancels the recruitment / vacancy filled / HR rejects → lock releases.
+   - HR says candidate not selected / not proceeding → lock releases.
+   - Candidate **force cancels** explicitly to apply to other jobs → lock releases.
+4. **Interview process focus:** Once the interview process starts, the candidate focuses on that one job until hired or until the final decision comes (selected or not). Helm prepares the candidate, schedules interviews, follows up with HR, and coordinates every round.
+5. **Release after final decision:** After the interview final decision arrives (hired or not selected), the lock releases. The candidate is then free to apply to other genuine jobs.
+6. **Limit removes once hired:** Once the candidate gets hired, the one-job limit is removed entirely.
 
-Helm can enforce the first condition internally. It must never claim the second unless HR has explicitly confirmed it.
+**Motto:** Genuine job, candidate cannot quit — because genuine jobs are limited and many employers don't have time to waste. Information collection around one job is genuine and time-consuming; it takes huge effort to land the candidate into a real job, so Helm focuses on one job at a time.
 
-Similarly, an HR-confirmed vacancy is not necessarily an exclusive job offer. The employer retains control of its recruitment process.
+## **Method B — Traditional method (apply-and-wait)**
 
-This distinction will make the product credible.
+The conventional approach still exists as a separate, lower-touch track:
 
-# **3. Complete end-to-end recruitment workflow**
+- Candidate uses "hire me" style flow: tailor resume, discover jobs, upload, hit apply, wait.
+- Result is often nothing — no response, and the candidate genuinely does not know whether the job even exists.
+- Job enrichment, discovery, and send-CV are part of this regular older method.
+- Follow-up on traditional applications is a **premium method** (Helm can follow up on behalf of the candidate as a paid/add-on capability).
+
+**Method A vs Method B:**
+
+| | Method A (new, genuine-job lock) | Method B (traditional apply-and-wait) |
+|---|---|---|
+| Who manages | Agent manages everything end-to-end | Candidate tailors, uploads, hits apply |
+| Contact | Helm contacts HR/company/CEO to confirm | No employer confirmation |
+| Lock | One job locked until decision/reject/force-cancel | No lock; many simultaneous applications |
+| Result certainty | Genuine job, verified to exist | Unknown if job is real; often no response |
+| Focus | One job until hired or decision | Spray-and-pray across many listings |
+| Follow-up | Agent handles all follow-up | Premium add-on |
+
+**Recommendation:** Make Method A the default paid/core experience. Method B remains available as the traditional fallback, with follow-up as premium.
+
+## **3. Complete end-to-end recruitment workflow**
 
 This is the workflow I would now use as the foundation of `Domain-Plan-07-AI_Job_search_Agent-Workspace`.
 
@@ -408,69 +433,45 @@ Example only. An HR response authorizing an interview is not a job offer or guar
 
 This creates a much stronger recruitment workflow than conventional job matching.
 
-## **Phase 06 – Opportunity lock and release mechanism**
+## **Phase 06 – Opportunity lock and release mechanism (genuine-job lock)**
 
-Your distinctive workflow
+Core differentiator of Method A.
 
-I understand your idea here: Helm should not overwhelm the candidate with hundreds of job listings and dozens of simultaneous applications.
+Helm does **not** overwhelm the candidate with hundreds of job listings and dozens of simultaneous applications. It maintains **one genuine job at a time**.
 
-It should maintain a controlled pipeline of qualified opportunities.
+### **How the lock works**
 
-[Clickable Prototype | Axon](https://images.openai.com/static-rsc-4/prUJq6-USyW-MQl29zz93o9Fe_P9ZgYH_rn1FPEq3W0vTYkQg5GrRWAVOGlJbkPauXQSelJD6sxGOf2l7wza6eKHgiNM3f3_8Nt8N6jJDeA4qq9rEWp2M-MZsbwEZXbZID3BoiAKrBEvof4BwOxx3p-s7zNbSuq6zLY9Zxmy3YY?purpose=inline)
-
-[axon.dev](https://www.axon.dev/clickable-prototype?utm_source=chatgpt.com)
-
-### **How the lock system works**
-
-**Opportunity A**
-
-Active pursuit
+**Active pursuit (locked)**
 
 **AI Product Manager – Company A**
 
-- Employer vacancy confirmed.
-- Candidate qualification assessed.
-- HR contacted.
+- Employer vacancy confirmed via HR/company contact.
+- Candidate qualification assessed with HR.
 - Candidate profile shared with permission.
-- Awaiting interview decision.
+- **Locked:** candidate is pursuing this one job only.
 
-**Opportunity B**
+### **Lock rules**
 
-Queued
-
-Waiting for the active opportunity to reach a decision or for the candidate's concurrency policy to allow another pursuit.
+- While locked, the candidate **cannot cancel or apply to other jobs** through Method A.
+- The lock holds until one of these release conditions:
+  1. Employer cancels the recruitment / vacancy filled.
+  2. HR rejects the candidate / says not selected.
+  3. Candidate **force cancels** explicitly to apply to other jobs.
+- Once the interview process starts, the candidate focuses on this one job until hired or until the final decision comes.
+- **Release after final decision:** After the interview final decision arrives (hired or not selected), the lock releases. The candidate is then free to apply to other genuine jobs.
+- **Limit removes once hired:** Once the candidate gets hired, the one-job limit is removed entirely.
 
 ### **Opportunity state machine**
 
-\#chatgpt-mermaid-\_r_41l\_{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:16px;fill:rgb(13, 13, 13);}@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}#chatgpt-mermaid-\_r_41l\_ .edge-animation-slow{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 50s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-\_r_41l\_ .edge-animation-fast{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 20s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-\_r_41l\_ .error-icon{fill:rgb(243, 243, 243);}#chatgpt-mermaid-\_r_41l\_ .error-text{fill:rgb(13, 13, 13);stroke:rgb(13, 13, 13);}#chatgpt-mermaid-\_r_41l\_ .edge-thickness-normal{stroke-width:1px;}#chatgpt-mermaid-\_r_41l\_ .edge-thickness-thick{stroke-width:3.5px;}#chatgpt-mermaid-\_r_41l\_ .edge-pattern-solid{stroke-dasharray:0;}#chatgpt-mermaid-\_r_41l\_ .edge-thickness-invisible{stroke-width:0;fill:none;}#chatgpt-mermaid-\_r_41l\_ .edge-pattern-dashed{stroke-dasharray:3;}#chatgpt-mermaid-\_r_41l\_ .edge-pattern-dotted{stroke-dasharray:2;}#chatgpt-mermaid-\_r_41l\_ .marker{fill:rgb(143, 143, 143);stroke:rgb(143, 143, 143);}#chatgpt-mermaid-\_r_41l\_ .marker.cross{stroke:rgb(143, 143, 143);}#chatgpt-mermaid-\_r_41l\_ svg{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:16px;}#chatgpt-mermaid-\_r_41l\_ p{margin:0;}#chatgpt-mermaid-\_r_41l\_ defs [id$="-barbEnd"]{fill:rgb(143, 143, 143);stroke:rgb(143, 143, 143);}#chatgpt-mermaid-\_r_41l\_ g.stateGroup text{fill:rgb(83, 154, 248);stroke:none;font-size:10px;}#chatgpt-mermaid-\_r_41l\_ g.stateGroup text{fill:rgb(13, 13, 13);stroke:none;font-size:10px;}#chatgpt-mermaid-\_r_41l\_ g.stateGroup .state-title{font-weight:bolder;fill:rgb(13, 13, 13);}#chatgpt-mermaid-\_r_41l\_ g.stateGroup rect{fill:rgb(222, 234, 251);stroke:rgb(83, 154, 248);}#chatgpt-mermaid-\_r_41l\_ g.stateGroup line{stroke:rgb(143, 143, 143);stroke-width:1;}#chatgpt-mermaid-\_r_41l\_ .transition{stroke:rgb(143, 143, 143);stroke-width:1;fill:none;}#chatgpt-mermaid-\_r_41l\_ .stateGroup .composit{fill:transparent;border-bottom:1px;}#chatgpt-mermaid-\_r_41l\_ .stateGroup .alt-composit{fill:#e0e0e0;border-bottom:1px;}#chatgpt-mermaid-\_r_41l\_ .state-note{stroke:rgb(107, 198, 127);fill:rgb(243, 243, 243);}#chatgpt-mermaid-\_r_41l\_ .state-note text{fill:rgb(13, 13, 13);stroke:none;font-size:10px;}#chatgpt-mermaid-\_r_41l\_ .stateLabel .box{stroke:none;stroke-width:0;fill:rgb(222, 234, 251);opacity:0.5;}#chatgpt-mermaid-\_r_41l\_ .edgeLabel .label rect{fill:rgb(222, 234, 251);opacity:0.5;}#chatgpt-mermaid-\_r_41l\_ .edgeLabel{background-color:rgb(252, 252, 252);text-align:center;}#chatgpt-mermaid-\_r_41l\_ .edgeLabel p{background-color:rgb(252, 252, 252);}#chatgpt-mermaid-\_r_41l\_ .edgeLabel rect{opacity:0.5;background-color:rgb(252, 252, 252);fill:rgb(252, 252, 252);}#chatgpt-mermaid-\_r_41l\_ .edgeLabel .label text{fill:rgb(13, 13, 13);}#chatgpt-mermaid-\_r_41l\_ .label div .edgeLabel{color:rgb(13, 13, 13);}#chatgpt-mermaid-\_r_41l\_ .stateLabel text{fill:rgb(13, 13, 13);font-size:10px;font-weight:bold;}#chatgpt-mermaid-\_r_41l\_ .node circle.state-start{fill:rgb(143, 143, 143);stroke:rgb(143, 143, 143);}#chatgpt-mermaid-\_r_41l\_ .node .fork-join{fill:rgb(143, 143, 143);stroke:rgb(143, 143, 143);}#chatgpt-mermaid-\_r_41l\_ .node circle.state-end{fill:rgb(83, 154, 248);stroke:transparent;stroke-width:1.5;}#chatgpt-mermaid-\_r_41l\_ .end-state-inner{fill:transparent;stroke-width:1.5;}#chatgpt-mermaid-\_r_41l\_ .node rect{fill:rgb(222, 234, 251);stroke:rgb(83, 154, 248);stroke-width:1px;}#chatgpt-mermaid-\_r_41l\_ .node polygon{fill:rgb(222, 234, 251);stroke:rgb(83, 154, 248);stroke-width:1px;}#chatgpt-mermaid-\_r_41l\_ [id$="-barbEnd"]{fill:rgb(143, 143, 143);}#chatgpt-mermaid-\_r_41l\_ .statediagram-cluster rect{fill:rgb(222, 234, 251);stroke:rgb(83, 154, 248);stroke-width:1px;}#chatgpt-mermaid-\_r_41l\_ .cluster-label,#chatgpt-mermaid-\_r_41l\_ .nodeLabel{color:rgb(13, 13, 13);}#chatgpt-mermaid-\_r_41l\_ .statediagram-cluster rect.outer{rx:5px;ry:5px;}#chatgpt-mermaid-\_r_41l\_ .statediagram-state .divider{stroke:rgb(83, 154, 248);}#chatgpt-mermaid-\_r_41l\_ .statediagram-state .title-state{rx:5px;ry:5px;}#chatgpt-mermaid-\_r_41l\_ .statediagram-cluster.statediagram-cluster .inner{fill:transparent;}#chatgpt-mermaid-\_r_41l\_ .statediagram-cluster.statediagram-cluster-alt .inner{fill:rgb(243, 243, 243);}#chatgpt-mermaid-\_r_41l\_ .statediagram-cluster .inner{rx:0;ry:0;}#chatgpt-mermaid-\_r_41l\_ .statediagram-state rect.basic{rx:5px;ry:5px;}#chatgpt-mermaid-\_r_41l\_ .statediagram-state rect.divider{stroke-dasharray:10,10;fill:rgb(243, 243, 243);}#chatgpt-mermaid-\_r_41l\_ .note-edge{stroke-dasharray:5;}#chatgpt-mermaid-\_r_41l\_ .statediagram-note rect{fill:rgb(243, 243, 243);stroke:rgb(107, 198, 127);stroke-width:1px;rx:0;ry:0;}#chatgpt-mermaid-\_r_41l\_ .statediagram-note rect{fill:rgb(243, 243, 243);stroke:rgb(107, 198, 127);stroke-width:1px;rx:0;ry:0;}#chatgpt-mermaid-\_r_41l\_ .statediagram-note text{fill:rgb(13, 13, 13);}#chatgpt-mermaid-\_r_41l\_ .statediagram-note .nodeLabel{color:rgb(13, 13, 13);}#chatgpt-mermaid-\_r_41l\_ .statediagram .edgeLabel{color:red;}#chatgpt-mermaid-\_r_41l\_ [id$="-dependencyStart"],#chatgpt-mermaid-\_r_41l\_ [id$="-dependencyEnd"]{fill:rgb(143, 143, 143);stroke:rgb(143, 143, 143);stroke-width:1;}#chatgpt-mermaid-\_r_41l\_ .statediagramTitleText{text-anchor:middle;font-size:18px;fill:rgb(13, 13, 13);}#chatgpt-mermaid-\_r_41l\_ [data-look="neo"].statediagram-cluster rect{fill:rgb(222, 234, 251);stroke:url(#chatgpt-mermaid-\_r_41l\_-gradient);stroke-width:1;}#chatgpt-mermaid-\_r_41l\_ [data-look="neo"].statediagram-cluster rect.outer{rx:5px;ry:5px;filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_41l\_ .node .neo-node{stroke:rgb(83, 154, 248);}#chatgpt-mermaid-\_r_41l\_ [data-look="neo"].node rect,#chatgpt-mermaid-\_r_41l\_ [data-look="neo"].cluster rect,#chatgpt-mermaid-\_r_41l\_ [data-look="neo"].node polygon{stroke:url(#chatgpt-mermaid-\_r_41l\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_41l\_ [data-look="neo"].swimlane.cluster rect{filter:none;}#chatgpt-mermaid-\_r_41l\_ [data-look="neo"].node path{stroke:url(#chatgpt-mermaid-\_r_41l\_-gradient);stroke-width:1px;}#chatgpt-mermaid-\_r_41l\_ [data-look="neo"].node .outer-path{filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_41l\_ [data-look="neo"].node .neo-line path{stroke:rgb(83, 154, 248);filter:none;}#chatgpt-mermaid-\_r_41l\_ [data-look="neo"].node circle{stroke:url(#chatgpt-mermaid-\_r_41l\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_41l\_ [data-look="neo"].node circle .state-start{fill:#000000;}#chatgpt-mermaid-\_r_41l\_ [data-look="neo"].icon-shape .icon{fill:url(#chatgpt-mermaid-\_r_41l\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_41l\_ [data-look="neo"].icon-shape .icon-neo path{stroke:url(#chatgpt-mermaid-\_r_41l\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_41l\_ :root{--mermaid-font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";}DiscoveredVerifiedQualificationHR_ContactQualifiedClarificationDisqualifiedActivePursuitInterviewScheduledRejectedWithdrawnInterviewCompletedOfferHiredDeclinedReleasedNextOpportunityHR confirmsMore informationHR rejects
+`Discovered` → `Verified (HR confirmed)` → `Qualified (HR eligible)` → `Locked (active pursuit)` → `Interview scheduled` → `Interview completed` → `Final decision` → `Hired / Released`
 
-### **Release conditions**
+### **Why one job at a time**
 
-An opportunity is released when:
+Information collection around one job is genuine and time-consuming. It takes huge effort to land the candidate into a real job. Genuine jobs are limited, and many employers don't have time to waste. By locking to one verified opportunity, Helm maximizes the chance of converting that single real vacancy into an offer instead of spreading the candidate thin across dozens of ghost listings.
 
-- HR confirms the candidate does not meet requirements.
-- The employer rejects the candidate.
-- The vacancy is filled.
-- The employer cancels the recruitment.
-- The candidate withdraws.
-- The candidate declines the offer.
-- The opportunity becomes inactive.
+[Clickable Prototype | Axon](https://images.openai.com/static-rsc-4/prUJq6-USyW-MQl29zz93o9Fe_P9ZgYH_rn1FPEq3W0vTYkQg5GrRWAVOGlJbkPauXQSelJD6sxGOf2l7wza6eKHgiNM3f3_8Nt8N6jJDeA4qq9rEWp2M-MZsbwEZXbZID3BoiAKrBEvof4BwOxx3p-s7zNbSuq6zLY9Zxmy3YY?purpose=inline)
 
-The agent then updates the active pursuit and activates the next suitable opportunity.
-
-### **One important improvement**
-
-I would allow a small configurable number of active opportunities rather than strictly one.
-
-For example:
-
-- One priority interview-track opportunity.
-- One secondary opportunity awaiting HR response.
-- Additional verified opportunities in the queue.
-
-This avoids losing valuable time while waiting for a recruiter who may never respond.
-
-The candidate can still have a focused experience rather than being flooded with applications.
+[axon.dev](https://www.axon.dev/clickable-prototype?purpose=inline)
 
 ## **Phase 07 – Candidate representation and application submission**
 
