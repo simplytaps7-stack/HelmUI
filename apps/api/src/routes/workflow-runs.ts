@@ -116,9 +116,10 @@ workflowRunsRouter.post("/:id/improve", requireAuth, validateBody(improveRunSche
 
 // Audit record: who started the run and how, every event, every approval decision, step results, model usage.
 workflowRunsRouter.get("/:id/audit", requireAuth, async (req, res, next) => {
-  try {
-    const userId = req.user!.id;
-    const run = await getOwnedRun(userId, String(req.params.id));
+  try { res.json({ audit: await runAudit(req.user!.id, String(req.params.id)) }); } catch (err) { next(err); }
+});
+export async function runAudit(userId: string, runId: string) {
+    const run = await getOwnedRun(userId, runId);
     const events = await getDb().select().from(workflowRunEvents).where(and(eq(workflowRunEvents.runId, run.id), eq(workflowRunEvents.userId, userId))).orderBy(asc(workflowRunEvents.seq));
     const states = Array.isArray(run.stepStates) ? run.stepStates as any[] : [];
     const actionIds = Array.from(new Set([...states.flatMap((s) => [s?.actionId, s?.output?.approvalActionId]), ...events.map((e) => (e.data as any)?.actionId)].filter(Boolean).map(String)));
@@ -128,15 +129,14 @@ workflowRunsRouter.get("/:id/audit", requireAuth, async (req, res, next) => {
       ...events.map((e) => ({ at: e.createdAt.toISOString(), source: "run", event: e.event, stepId: e.stepId ?? null, data: e.data ?? {} })),
       ...audits.map((a) => ({ at: a.createdAt.toISOString(), source: "approval", event: a.event, actionId: a.actionId, data: a.detail ?? {} })),
     ].sort((x, y) => x.at.localeCompare(y.at));
-    res.json({ audit: {
+    return {
       run: { id: run.id, playbookId: run.playbookId, playbookVersion: run.playbookVersion, status: run.status, trigger: run.trigger, requestedBy: run.requestedBy, createdAt: run.createdAt.toISOString(), startedAt: run.startedAt?.toISOString() ?? null, finishedAt: run.finishedAt?.toISOString() ?? null, error: run.error ?? null },
       modelUsage: { llmCalls: 0, tokens: 0, note: "Deterministic playbook runs make no model calls." },
       steps: await listStepRuns(run.id, userId),
       approvals: acts.map((a) => ({ id: a.id, kind: a.kind, title: a.title, status: a.status, decidedAt: a.decidedAt?.toISOString() ?? null })),
       timeline,
-    } });
-  } catch (err) { next(err); }
-});
+    };
+}
 
 workflowRunsRouter.post("/:id/suggest-fix", requireAuth, validateBody(suggestFixSchema), async (req, res, next) => {
   try {

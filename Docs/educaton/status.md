@@ -42,3 +42,7 @@
 
 ## 4. Next execution (when approved)
 - EDU-0 data hardening -> EDU-1 student assignment vertical slice. Track in `steps.md`/`test.md`/`book-api.md`/`approve.md`.
+
+## 5. Backend slice 1 (2026-12-24)
+- Education backend is implemented and tested (`Docs/test.md` EDB-01 to EDB-07): classes, roster, attendance, assignments, submissions, records, approval-gated messages, workflows T1-T10 and S1-S10, reminders, analytics, push, self-improvement, settings and reset.
+- This replaces the "Planned" backend state above for those areas. The React workspaces still show sample data.

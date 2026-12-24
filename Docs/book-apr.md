@@ -295,3 +295,23 @@ UI follow-up (2026-12-08): Node detail panel now includes action/input, executio
 |---|---|---|---|
 | workflow_step_runs (first-class StepRun) | PASS | `apps/api/src/db/migrations/0019_step14_workflow_step_runs.sql`, `apps/api/src/db/schema.ts`, `apps/api/src/lib/workflow-runs.ts`, `apps/api/src/routes/workflow-runs.ts`, `apps/web/src/api.ts` | Additive table stores per-step run rows (input/tool/action/output/status/error/timestamps/idempotency/actionId). Run start/detail/cancel responses include `stepRuns`; UI prefers `stepRuns`. |
 | Verification | PASS | API/web/browser-worker typecheck PASS, API build PASS, migration applied, Step 14 32/32 + stepRuns proof 5/5, Step 15 17/17, Step 16 14/14, Step 11 12/12 | No new step/migration-destructive change. Physical sign-off still user action. |
+
+### Education backend, slice 1 (2026-12-24)
+All need a session. Teacher endpoints need `users.role = teacher` (403); another user's data is 404.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /v1/edu/{brief,attention,analytics,progress,workflows}` | Daily brief, attention list, class analytics, student progress, workflow catalog |
+| `GET/PATCH /v1/edu/settings` | Time zone, reminders, message cap, thresholds, pause |
+| `GET/POST/PATCH /v1/edu/students`, `POST /v1/edu/students/import`, `/v1/edu/staff` | Roster and co-teachers |
+| `/v1/edu/classes`, `/classes/:id/{enrollments,sessions,sessions/generate,assignments}`, `PATCH /enrollments/:id` | Classes and schedule |
+| `PUT /v1/edu/sessions/:id/attendance` | Attendance; changing a saved mark needs a reason |
+| `/v1/edu/assignments/:id` + `/publish`, `/close`, `/reopen`, `/submissions` | Assignment lifecycle |
+| `/v1/edu/submissions/:id` + `/release`, `/return` | Marking; score and feedback are hidden until released |
+| `GET /v1/edu/my/{classes,assignments,attendance}`, `POST /v1/edu/my/submissions/:id/submit` | Student view |
+| `/v1/edu/records` | Private study records (plans, exams, scholarships, applications) |
+| `/v1/feedback`, `/v1/feedback/admin` | Product feedback; admin needs `X-Feedback-Key` |
+| `/v1/workspace/{overview,reset/preview,reset}` | Workspace settings and reset |
+| `/v1/notifications/push/{key,subscribe,unsubscribe}` | Web Push |
+
+Removed: `/v1/re/leads`. The `re_leads` table is kept.

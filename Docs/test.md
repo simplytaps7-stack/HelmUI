@@ -862,3 +862,24 @@ ode payload_api/docproc/test_workflow2_classification.mjs PASS. python payload_a
 | EUI-09 | Static checks | `pnpm --filter @helm/web typecheck`, `pnpm --filter @helm/api typecheck/build` pass | [x] | 2026-12-17 PASS: `pnpm --filter @helm/api typecheck`, `pnpm --filter @helm/api build`, `pnpm --filter @helm/web typecheck`, `pnpm --filter @helm/web build`. |
 | EUI-10 | Responsive/manual | Landing/login/teacher/student desktop+narrow mobile; no broken layout/sign-in | [x] | 2026-12-17 Playwright desktop + mobile (390x844) screenshots: landing/login/teacher/student rendered; horizontal overflow checks <=30px. Evidence: `payload_api/eui/P7_*.png`, `25-29_mobile_*.png`. Subjective visual polish remains user-judged. |
 
+
+## Full AI Agent Backend, Education domain, slice 1 (2026-12-24)
+Run against Postgres 16 with a local mock model (`payload_api/edu_students/mock_llm.py`); no real model, Gmail or Google account was used.
+
+| ID | Area | Expected | Status | Evidence |
+|---|---|---|---|---|
+| EDB-01 | Static checks | API typecheck and build, web typecheck | [x] | 2026-12-24 PASS |
+| EDB-02 | Migrations 0027-0029 | Fresh DB and an upgraded DB (0-26 with a `re_leads` row) | [x] | 2026-12-24 PASS; the existing `re_leads` row is preserved |
+| EDB-03 | Education core | Access, isolation, sessions, attendance, assignments, submissions, staff, records | [x] | `test_edu_core.py` 77/77 PASS |
+| EDB-04 | Agent and workflows | T1-T10, S1-S10, approval gates, messages, chat, reminders, self-improvement, reset | [x] | `test_edu_workflows.py` 69/69 with the mock model, 68/68 with no model key |
+| EDB-05 | Web Push | Encrypted push delivered once, dead subscription removed | [x] | `test_edu_push.py` 10/10 PASS (local mock push service) |
+| EDB-06 | Feedback | Save, screenshot checks, admin key, CSV | [x] | `test_feedback.py` 33/33 PASS |
+| EDB-07 | Regressions | Same results as the untouched branch | [x] | All 29 older smokes run on both. Same pass/fail result on every script. Step 12 failed its `worker run-once` check once while suites ran in parallel and passed 12/12 alone. Scripts that fail on both here: ewf1, step2, 3, 9, 17, 18, 20, target_p1 (at least partly missing Docker, browser worker, KDE desktop, Windows `cmd`) |
+| EDB-08 | Real model, Gmail send, Google sign-in | Live provider run | [ ] | Not run: needs provider keys |
+
+### React vs HTML design check (2026-12-24, report only, no UI change)
+- Text: student overview matches fully; teacher overview and all 10 teacher sections match except breadcrumb and assistant label.
+- Sidebar differs from the design in both workspaces (white card, centered items, wider spacing): `.nav`/`.sidebar` rules in `apps/web/src/styles.css` leak into `.teacher-design`/`.student-design`.
+- Data in both workspaces is sample data; the new `/v1/edu/*` APIs are not connected yet.
+- Buttons that did nothing when clicked. Teacher: Explore connections, date, Ask AI Assistant. Student: Explore connections, bell, settings, Add material.
+- `/login` is a role picker, not the combined tabbed login design; teacher and student login omit parts of the design (forgot password, side panels, legal text).

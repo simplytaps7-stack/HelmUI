@@ -41,7 +41,11 @@ import { filesRouter } from "./routes/files.js";
 import { registerHealthRoutes } from "./routes/health.js";
 import { hydrationRouter } from "./routes/hydration.js";
 import { ideasRouter } from "./routes/ideas.js";
-import { reLeadsRouter } from "./routes/re-leads.js";
+import { eduClassesRouter } from "./routes/edu-classes.js";
+import { eduStudentsRouter } from "./routes/edu-students.js";
+import { eduOpsRouter } from "./routes/edu-ops.js";
+import { feedbackRouter } from "./routes/feedback.js";
+import { workspaceSettingsRouter } from "./routes/workspace-settings.js";
 import { goalsRouter } from "./routes/goals.js";
 import { meRouter } from "./routes/me.js";
 import { notificationsRouter } from "./routes/notifications.js";
@@ -76,6 +80,8 @@ export function createApp() {
   app.use("/v1/agent/tools", rateLimit("agent-tools", { windowMs: 60_000, max: 120 }));
   app.use("/v1/skills", rateLimit("skills", { windowMs: 60_000, max: 120 }));
 
+  app.use("/v1/feedback", rateLimit("feedback", { windowMs: 60_000, max: 30 }));
+
   registerHealthRoutes(app);
   app.use("/v1/auth", authRouter);
   app.use("/api/chat", chatRouter);
@@ -91,7 +97,10 @@ export function createApp() {
   app.use("/v1/actions", actionsRouter);
   app.use("/v1/tasks", tasksRouter);
   app.use("/v1/ideas", ideasRouter);
-  app.use("/v1/re/leads", reLeadsRouter);
+  app.use("/v1/edu", eduOpsRouter);
+  app.use("/v1/edu", eduStudentsRouter);
+  app.use("/v1/edu", eduClassesRouter);
+  app.use("/v1/feedback", feedbackRouter);
   app.use("/v1/goals", goalsRouter);
   app.use("/v1/playbooks/:id/runs", playbookRunsRouter);
   app.use("/v1/workflow-runs", workflowRunsRouter);
@@ -103,6 +112,7 @@ export function createApp() {
   app.use("/v1/connections", connectionsRouter);
   app.use("/v1/mail", mailRouter);
   app.use("/v1/calendar", calendarRouter);
+  app.use("/v1/workspace", workspaceSettingsRouter);
   app.use("/v1/workspace", workspaceRouter);
   app.use("/v1/chat", chatV1Router);
   app.use("/v1/chat/messages", chatMessagesRouter);

@@ -1226,3 +1226,12 @@ eplication checkpoint has wrong magic 2001363197 instead of 307747550; no 5432 l
 - Both workspaces complete and navigable; shared Helm chat/memory/activity/workflows/approvals/overview/apps/connectors/computer/browser preserved.
 - Unsupported education sections clearly labeled placeholders, no fake persistence.
 - No RE UI strings/routes in active web runtime; no `/v1/re/leads` request from web.
+
+## Full AI Agent Backend, Education domain, slice 1 (2026-12-24, user authorized)
+> Scope: `Docs/ai-agent-backend-implementation-plan.md` section 0. Backend only, no UI. Existing DB + worker, Step 3 approvals and Step 11 registry are reused. `Docs/Plan_Backend.md` untouched.
+
+1. AI-A Shared engine backport from Domain-Plan-08 plus observability, push, self-improve, feedback, workspace settings/reset.
+2. AI-B Education data model (0027-0029), class/student/staff/record APIs, role and email-verified access.
+3. AI-C Agent tools, S1-S10 and T1-T10 playbooks, chat commands, attention engine, reminders, analytics.
+4. AI-D Real-estate leads code removed; table and applied migration kept.
+5. DoD: API typecheck + build, web typecheck, migrations on a fresh and an upgraded DB, `payload_api/edu_students/*` and `payload_api/feedback/*` pass, Step 11/12/14/15/16, harness2, governance regressions compared with the untouched branch, evidence in `Docs/test.md`.

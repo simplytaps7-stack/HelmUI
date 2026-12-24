@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, notInArray } from "drizzle-orm";
 import { resolveOwnedThread } from "../lib/thread-access.js";
 import { z } from "zod";
 import { requireAuth } from "../middleware/auth.js";
@@ -18,6 +18,7 @@ import { workerFetch } from "../lib/browser-worker.js";
 import { kdeControl } from "../lib/kde-control.js";
 import { computeActionHash } from "./actions.js";
 import { executeAgentTool, listAgentToolManifests, agentToolNames as registryToolNames } from "./agent-tools.js";
+import { eduToolHidden } from "../lib/edu-student-tools.js";
 import { captureAutoBrowserAction, ensureAutoRecording } from "../lib/auto-record.js";
 import { cacheGet, cacheSet, cacheDel, playbookCacheKey } from "../lib/playbook-cache.js";
 import { chatResponseCacheGet, chatResponseCacheKey, chatResponseCacheSet } from "../lib/chat-response-cache.js";
@@ -259,7 +260,7 @@ async function executeUiTool(name: string, args: any, ctx: { userId: string; thr
       // Arbitrary shell on the desktop is high risk: it waits for the user's approval instead of running now.
       const command = String(args.command || "").trim();
       if (!command) throw new Error("command is required");
-      const action = await recordAction(ctx.userId, `Run on desktop: ${command.slice(0, 80)}`, "desktop.command", { op: type, command, timeout: Number(args.timeout) || 30, sessionId });
+      const action = await recordAction(ctx.userId, `Run on desktop: ${command.slice(0, 80)}`, "desktop.command", { op: type, command, timeout: Math.min(120, Math.max(1, Number(args.timeout) || 30)), sessionId } /* seconds, 1..120 like the desktop accepts */);
       cards.push({ type:"review", actionId: action.id });
       return { cards, result: { ok:true, sessionId, type, status: "awaiting_review", actionId: action.id, note: "Command not run yet: it runs once the user approves it." } };
     } else if (type === "clipboard_get") {
@@ -281,7 +282,11 @@ async function executeUiTool(name: string, args: any, ctx: { userId: string; thr
     await getDb().insert(browserSessionEvents).values({ id: newId("bse"), sessionId, userId: ctx.userId, kind: "input", title: "Desktop action", detail: type, metadata: { action: body, ok: r.ok, status: r.status }, createdAt: new Date() });
     await getDb().update(browserSessions).set({ status: r.ok ? "active" : "error", updatedAt: new Date(), lastError: r.ok ? null : ((r.body as any)?.error || { code: "desktop_action_failed", message: "Desktop action failed", retryable: true }) }).where(eq(browserSessions.id, sessionId));
     if (!r.ok) return { cards, result: { ok:false, sessionId, type, error: (r.body as any)?.error || r.body, fallback: "Use KDE primitive action (click/type/key/bash) if agent_desktop semantic action failed." } };
-    return { cards, result: { ok:true, sessionId, type, result: r.body } };
+    // Screenshots are base64 PNGs (~100k+ chars): sending them as text blows the token cap and the model cannot see them anyway.
+    const out = r.body && typeof r.body === "object" ? Object.fromEntries(Object.entries(r.body as any).map(([k, v]) => typeof v === "string" && v.length > 4000 ? [k, `[${k} omitted: ${v.length} chars; the user sees the live desktop. Use observe, windows or agent_desktop snapshot to read the screen.]`] : [k, v])) : r.body;
+    const outJson = JSON.stringify(out ?? null);
+    // shortcut: long results (accessibility snapshots) are cut to 6k chars to stay under the per-turn token cap; upgrade to ref-aware trimming if the AI misses elements.
+    return { cards, result: { ok:true, sessionId, type, result: outJson.length > 6000 ? `${outJson.slice(0, 6000)} …[truncated ${outJson.length - 6000} chars]` : out } };
   }
   else if (name === "desktop_workflow") {
     const sessionId = String(args.sessionId || "").trim();
@@ -303,7 +308,12 @@ async function executeUiTool(name: string, args: any, ctx: { userId: string; thr
   else if (name === "create_approval_action") {
     const kind = String(args.kind||"");
     if (!["email.send","calendar.create","calendar.update","calendar.delete"].includes(kind)) throw new Error("Unsupported action kind");
-    const action = await recordAction(ctx.userId, String(args.title||"Approval required"), kind, (args.data && typeof args.data==="object") ? args.data as Record<string,unknown> : {});
+    const data = (args.data && typeof args.data==="object") ? args.data as Record<string,unknown> : {};
+    // An approval card the executor cannot carry out (no recipient, no date, no event id) only misleads the user: refuse it here.
+    const need: Record<string, string[]> = { "email.send": ["to","subject"], "calendar.create": ["title","start"], "calendar.update": ["eventId"], "calendar.delete": ["eventId"] };
+    const missing = need[kind].filter(f => !(f === "eventId" ? (data.eventId || data.id) : (Array.isArray(data[f]) ? (data[f] as unknown[]).length : String(data[f] ?? "").trim())));
+    if (missing.length) throw new Error(`${kind} needs ${missing.join(", ")} in data. This tool is only for email and calendar; desktop commands go through desktop_action (bash/launch).`);
+    const action = await recordAction(ctx.userId, String(args.title||"Approval required"), kind, data);
     cards.push({ type:"review", actionId: action.id });
     return { cards, result: { ok:true, actionId: action.id, status: action.status } };
   }
@@ -492,9 +502,12 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
 
     const tryPlaybookFastPath = async (): Promise<{ handled: boolean; text?: string; done?: boolean }> => {
       const raw = body.prompt.trim();
-      const m = raw.match(/^(?:run|execute|playbook|run playbook|execute playbook)\s*[:\-]?\s+(.+)$/i);
+      const m = raw.match(/^(?:run|execute|playbook|run playbook|execute playbook|\/?workflow)\s*[:\-]?\s+(.+)$/i);
+      // Education catalog codes (S1..S10, T1..T10): "run T4 ...", "/workflow S2 ..." installs the catalog on first use and matches by code.
+      const eduCode = m ? m[1].trim().match(/^([st]\d{1,2})\b/i)?.[1]?.toUpperCase() : undefined;
+      if (eduCode) { const { ensureEduPlaybooks } = await import("../lib/edu-workflows.js"); await ensureEduPlaybooks(userId); }
       const nameQuery = (m ? m[1] : raw).trim().replace(/^["']|["']$/g, "");
-      if (!nameQuery || nameQuery.length > 160) return { handled: false };
+      if (!nameQuery || (nameQuery.length > 160 && !eduCode)) return { handled: false }; // catalog runs may carry case facts
       // only fast-path explicit run commands or exact-ish name matches
       if (!m && /\s/.test(nameQuery) && nameQuery.split(/\s+/).length > 8) return { handled: false };
       const cacheKey = playbookCacheKey(userId);
@@ -503,11 +516,11 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
         rows = await getDb().select().from(playbooks).where(eq(playbooks.userId, userId)).orderBy(desc(playbooks.updatedAt)).limit(200);
         cacheSet(cacheKey, rows, 30_000);
       }
-      if (!rows.length) return { handled: false };
+      if (!rows.length && !eduCode) return { handled: false };
       const norm = (v:string)=>v.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
       const q = norm(nameQuery);
-      const match = rows.find((p:any)=>norm(p.name)===q) || (m ? rows.find((p:any)=>norm(p.name).includes(q) || q.includes(norm(p.name))) : null);
-      if (!match) return { handled: false };
+      const match = eduCode ? rows.find((p:any)=>(p.metadata as any)?.eduCatalogCode === eduCode) : rows.find((p:any)=>norm(p.name)===q) || (m ? rows.find((p:any)=>norm(p.name).includes(q) || q.includes(norm(p.name))) : null);
+      if (!match) return eduCode ? { handled: true, text: `${eduCode} is not in your workflow list. Type "workflows" to see the ones you can run.` } : { handled: false };
       // prefer published latest version, else latest version
       const verKey = `${cacheKey}:v:${match.id}`;
       let ver = cacheGet<any>(verKey);
@@ -518,17 +531,21 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       }
       if (!ver) return { handled: true, text: `Playbook "${match.name}" has no saved version to run.` };
       const { run, created } = await startWorkflowRun({ userId, playbookId: match.id, version: ver.version, input: { source: 'chat-fast-path', prompt: raw }, idempotencyKey: `chat:${runId}:${match.id}:${ver.version}` });
-      await pushCard({ type: 'ui', card: { kind: 'table', title: `Workflow run ${created ? 'started' : 'reused'}`, columns: ['Field', 'Value'], rows: [['Playbook', match.name], ['Version', `v${ver.version} (${ver.status})`], ['Run', String(run.id)], ['Status', String((run as any).status)], ['Mode', 'deterministic fast path']] } });
+      // Open the stream before pushCard writes card events, otherwise headers are already sent.
+      if (wantsStream) {
+        res.setHeader("Content-Type", "text/event-stream");
+        res.setHeader("Cache-Control", "no-cache");
+        res.setHeader("Connection", "keep-alive");
+        emit("run.started", { runId, threadId: body.threadId, assistantMessageId });
+      }
+      // Live card: the client subscribes to /v1/workflow-runs/:id/events and re-reads the run on every event.
+      await pushCard({ type: 'ui', card: { kind: 'workflow_run', runId: String(run.id), title: `${match.name} · v${ver.version}`, created } });
       await pushCard({ type: 'ui', card: { kind: 'buttons', title: 'Workflow actions', buttons: [{ id: 'open-workflows', label: 'Open Workflows', variant: 'primary', openSection: 'workflow' }, { id: 'run-again', label: 'Run again', prompt: `run ${match.name}` }] } });
 
       const terminal = new Set(['succeeded','failed','cancelled']);
       const base = `${created ? 'Started' : 'Reused'} playbook "${match.name}" v${ver.version} (${ver.status}) directly (deterministic fast path, no LLM planning).\nRun: ${(run as any).id}\nOpen Workflows to watch live timeline/evidence.`;
       full = base + `\nStatus: ${(run as any).status}`;
       if (wantsStream) {
-        res.setHeader("Content-Type", "text/event-stream");
-        res.setHeader("Cache-Control", "no-cache");
-        res.setHeader("Connection", "keep-alive");
-        emit("run.started", { runId, threadId: body.threadId, assistantMessageId });
         emit("message.delta", { runId, assistantMessageId, delta: full });
         await getDb().update(threadMessages).set({ text: full, cards, updatedAt: new Date() }).where(eq(threadMessages.id, assistantMessageId));
       }
@@ -550,7 +567,7 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
           if (wantsStream) emit('message.delta', { runId, assistantMessageId, delta });
           await getDb().update(threadMessages).set({ text: full, cards, updatedAt: new Date() }).where(eq(threadMessages.id, assistantMessageId));
         }
-        if (terminal.has(String(latest.status))) break;
+        if (terminal.has(String(latest.status)) || running?.status === 'waiting_approval') break; // the live card carries the Approve button
         await new Promise((r) => setTimeout(r, 1500));
       }
 
@@ -576,6 +593,26 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       res.status(201).json({ run: { id: runId, status: 'succeeded', threadId: body.threadId, assistantMessageId }, message: { id: assistantMessageId, role: 'assistant', text: full, cards } });
       return { handled: true, done: true, text: full };
     };
+
+    // Education chat commands: answered from real data, no model needed. Headers go out before any card (stream rule).
+    const eduCmd = await (async () => { const { runEduCommand } = await import("../lib/edu-chat-commands.js"); try { return await runEduCommand(req.user!, body.prompt); } catch (e: any) { return { text: `Could not do that: ${e?.message || e}` }; } })();
+    if (eduCmd) {
+      full = eduCmd.text;
+      if (wantsStream) {
+        res.setHeader("Content-Type", "text/event-stream"); res.setHeader("Cache-Control", "no-cache"); res.setHeader("Connection", "keep-alive");
+        emit("run.started", { runId, threadId: body.threadId, assistantMessageId });
+      }
+      if (eduCmd.card) await pushCard({ type: "ui", card: eduCmd.card });
+      if (wantsStream) {
+        emit("message.delta", { runId, assistantMessageId, delta: full });
+        await finalize("succeeded", full);
+        emit("message.completed", { runId, assistantMessageId, text: full, cards });
+        emit("run.completed", { runId, status: "succeeded" });
+        return res.end();
+      }
+      await finalize("succeeded", full);
+      return res.status(201).json({ run: { id: runId, status: "succeeded", threadId: body.threadId, assistantMessageId }, message: { id: assistantMessageId, role: "assistant", text: full, cards } });
+    }
 
     const fast = await tryPlaybookFastPath();
     if (fast.handled) {
@@ -702,11 +739,19 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
     const agentName = String(identity?.name || "Helm").trim() || "Helm";
     const agentTone = String((identity as any)?.tone || "warm").trim() || "warm";
     const agentPov = String((identity as any)?.pov || "").trim();
+    const liveMode = body.computeMode === "desktop" ? "desktop" : "browser";
+    // The model can only act on a session it knows the id of; give it the newest live one for the chosen mode.
+    const [liveSession] = await getDb().select({ id: browserSessions.id }).from(browserSessions)
+      .where(and(eq(browserSessions.userId, userId), eq(browserSessions.mode, liveMode), notInArray(browserSessions.status, ["closed", "error"])))
+      .orderBy(desc(browserSessions.updatedAt)).limit(1);
     const systemPrompt = [
       `You are ${agentName}, the user's personal AI assistant in Helm.`,
+      liveSession ? `Open ${liveMode} session: ${liveSession.id}. Use this sessionId for ${liveMode === "desktop" ? "desktop_action/desktop_workflow" : "browser_action"} (for desktop: observe or screenshot first, then act, then verify).` : "",
+      "Only say a task is done after a tool result confirms it; if you did not run a tool or it failed, say so plainly.",
       `Tone: ${agentTone}.`,
       agentPov ? `Point of view / personality instructions: ${agentPov}` : "",
       "Use tools when they match the request. Step 11 real task tools (execute directly when asked): create_goal, list_goals, list_tasks, read_email, search_email, draft_email, remember, open_screen. propose_event creates an approval-gated calendar action (no direct calendar mutation) and you must say approval is required. track_website is not implemented. For UI cards use show_* tools. For browser/desktop requests call open_browser_session. For Playwright browser sessions (brs_*) use browser_action to navigate/click/type/key/scroll/wait/select/read/screenshot in sequence. For desktop control use desktop_action/desktop_workflow. For sensitive/external actions also use create_approval_action when appropriate; never claim external side effects are done without approval flow. Keep text concise and report actual tool results.",
+      "Format replies as short plain Markdown (bold, lists). Never output HTML tags or buttons; suggest follow-ups as plain text.",
       UNTRUSTED_SYSTEM_RULE,
     ].filter(Boolean).join(" ");
 
@@ -729,16 +774,21 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
     const computeMode = (body.computeMode === "desktop" ? "desktop" : "browser") as "browser" | "desktop";
     // full declared above
     let hadToolCalls = false;
-    for (let round = 0; round < 5; round++) {
+    let computerFocus = false; // after the first desktop/browser step, only send those tools: the full toolbox is ~9k tokens per round
+    const chatTools = uiToolDefs.filter((t: any) => !eduToolHidden(t.function?.name, req.user!.role));
+    const computerTools = uiToolDefs.filter((t: any) => ["desktop_action", "desktop_workflow", "browser_action", "create_approval_action"].includes(t.function?.name));
+    for (let round = 0; round < 8; round++) { // desktop tasks need look -> act -> verify rounds
       let completion: any;
       try {
-        completion = await aiComplete({ messages, tools: uiToolDefs, tool_choice: "auto" }, { userId, threadId: body.threadId, purpose: "chat", signal: controller.signal, turn });
+        completion = await aiComplete({ messages, tools: computerFocus ? computerTools : chatTools, tool_choice: "auto" }, { userId, threadId: body.threadId, purpose: "chat", signal: controller.signal, turn });
       } catch (e: any) {
         if (e instanceof AppError && (e.code === "budget_exceeded" || e.code === "ai_unavailable")) { full = `I had to stop: ${e.message}`; await persistMessageState(full); if (wantsStream) emit("message.delta", { runId, assistantMessageId, delta: full }); break; }
         throw e;
       }
       const msg: any = completion.choices[0]?.message || {};
       if (msg.tool_calls?.length) {
+        hadToolCalls = true; // tool replies must never be served from the response cache
+        if (msg.tool_calls.some((tc: any) => /^(desktop_|browser_action)/.test(tc.function?.name || ""))) computerFocus = true;
         messages.push(msg);
         for (const tc of msg.tool_calls) {
           let args: any = {};
@@ -757,7 +807,15 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       if (full) { await persistMessageState(full); if (wantsStream) emit("message.delta", { runId, assistantMessageId, delta: full }); }
       break;
     }
-    const finalText = full || (cards.length ? "Rendered interactive UI." : "Done.");
+    if (!full && hadToolCalls) {
+      // Out of rounds with only tool calls: ask once more, without tools, for an honest summary of what happened.
+      try {
+        const sum: any = await aiComplete({ messages: [...messages, { role: "user", content: "Stop using tools. In 1-3 sentences, say what you actually did and what is still not done, based only on the tool results above." }], tools: computerFocus ? computerTools : chatTools, tool_choice: "none" }, { userId, threadId: body.threadId, purpose: "chat", signal: controller.signal, turn });
+        full = String(sum.choices[0]?.message?.content || "");
+      } catch { /* fall through to the plain notice */ }
+      if (full) { await persistMessageState(full); if (wantsStream) emit("message.delta", { runId, assistantMessageId, delta: full }); }
+    }
+    const finalText = full || (cards.length ? "Rendered interactive UI." : hadToolCalls ? "I ran some steps but could not confirm the result. Please check and try again." : "No reply came back, so nothing is confirmed. Please try again.");
     await finalize("succeeded", finalText);
     if (!hadToolCalls && cards.length === 0) chatResponseCacheSet(cacheKey, { text: finalText, cards: [] }, 120_000);
     if (wantsStream) {

@@ -8,6 +8,7 @@ export type AuthUser = {
   id: string;
   email: string;
   name: string;
+  role?: string | null;
 };
 
 function readCookie(req: Request, name: string): string | undefined {

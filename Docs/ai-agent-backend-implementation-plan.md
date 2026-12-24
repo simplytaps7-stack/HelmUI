@@ -3,8 +3,38 @@
 **Branch:** `Domain-Plan-01-Education-Student-Workspace`  
 **Source reference:** `Domain-Plan-08-Lawer-AI-Agent-Workspace` (full AI agent backend reference, real-estate domain)  
 **Target domain:** Education — students, teachers, classes, assignments, enrollments (NO real estate)  
-**Status:** PLANNED / NOT STARTED (gate required before implementation)  
+**Status:** IN PROGRESS. Slice 1 authorized by the user on 2026-12-24 (see section 0)  
 **Gate rule:** Follow `Docs/implement.md` — no code/schema/migrations/routes/tests before this plan doc is aligned to the current approved step. `Plan_Backend.md` is read-only (never change).
+
+---
+
+## 0. Approved slice 1 (2026-12-24): what is being built and where it differs from the first plan
+
+The user asked for the full Domain-Plan-08 backend tech on this branch, backend only, no UI. Sections 1-10 below are the original plan; where they differ, this section wins.
+
+**In slice 1**
+
+| Part | Files |
+|---|---|
+| Shared engine backport (verbatim or adapted) | `lib/{ai,executors,harness2-playbooks,playbook-schedule,workflow-runs,data-retention,worker}.ts`, `routes/{workflow-runs,browser-sessions,computer-sessions,chat,chat-v1,health,notifications}.ts`, `config/env.ts`, `index.ts` + `main.ts` |
+| Foundation | `lib/{observability,push,self-improve}.ts`, `routes/{feedback,workspace-settings}.ts` |
+| Education core | `lib/edu-core.ts` (access, settings, schedule), `routes/edu-classes.ts` (classes, sessions, enrollments, assignments, submissions, attendance), `routes/edu-students.ts` (roster, staff, records, student's own view), `routes/edu-ops.ts` (settings, brief, attention, analytics) |
+| Education agent | `lib/edu-student-tools.ts` (registry tools), `lib/edu-workflows.ts` (S1-S10, T1-T10 playbooks), `lib/edu-ops.ts` (attention engine, reminders, analytics), `lib/edu-chat-commands.ts` |
+| Migrations | `0027_edu_core.sql`, `0028_edu_settings_push.sql`, `0029_feedback.sql` (these three replace the planned 0027-0038; same content, fewer files) |
+| Tests | `payload_api/edu_students/test_edu_*.py`, `payload_api/feedback/test_feedback.py` |
+
+**Decisions**
+- Real estate: `routes/re-leads.ts`, its mount, schema entry and test are removed. The applied migration `0024_re_leads.sql` stays and the `re_leads` table is NOT dropped: removing an applied migration breaks the journal and dropping the table would destroy data.
+- Approval policy follows `Docs/educaton/improvement_execution_plan.md` section 7, not the reference branch. The reference sends messages autonomously; here every external message is an `email.send` action that waits for a person. Publishing an assignment and releasing feedback or scores from an agent or workflow need an approved step in the same run.
+- Access: owner-scoped by `user_id`; teacher endpoints need `users.role = teacher` (403); cross-user is 404; co-teachers are matched by verified email; students see only their own work, matched by verified email.
+- AI drafts fall back to a template when no model key is set, and say so (`source: "template"`).
+
+**Result (2026-12-24):** slice 1 is implemented and passes its automated tests (`Docs/test.md` EDB-01 to EDB-07).
+
+**Later slices (need the user's provider accounts or keys, or a product decision)**
+- Messaging and voice: WhatsApp, Telegram, Twilio SMS and calls, voice-note transcription.
+- `edu-live` (LiveKit live class agent), `edu-crm-sync` and `edu-webhooks` (school system sync), `edu-campus-map` and `edu-campus-areas`.
+- Wiring the React workspaces to these APIs (the user asked for backend only).
 
 ---
 

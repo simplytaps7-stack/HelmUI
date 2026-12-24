@@ -171,7 +171,7 @@ function getSessionTokenFromCookieHeader(header: string | undefined, name: strin
   return undefined;
 }
 
-function devSessionEnabled() {
+export function devSessionEnabled() {
   if (env.NODE_ENV === "production") return false;
   if (env.ALLOW_DEV_SESSION === "true") return true;
   if (env.ALLOW_DEV_SESSION === "false") return false;

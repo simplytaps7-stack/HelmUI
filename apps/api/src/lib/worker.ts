@@ -103,13 +103,20 @@ const handlers: Record<string, Handler> = {
   "harness2.playbook": handleHarness2Playbook,
 };
 
+let lastMinuteCheck = 0;
 let lastScheduleCheck = 0;
 export async function runWorkerOnce(workerId = `worker_${process.pid}`) {
+  if (Date.now() - lastMinuteCheck > 60_000) { // education reminders + weekly reset, at most once a minute
+    lastMinuteCheck = Date.now();
+    await (await import("./edu-ops.js")).runEduReminders().catch((err) => logger.error({ err: String(err?.message || err).slice(0, 200) }, "education reminders failed"));
+    await (await import("../routes/workspace-settings.js")).runDuePerformanceResets().then((o) => o.length && logger.info({ resets: o }, "weekly performance reset")).catch((err) => logger.error({ err: String(err?.message || err).slice(0, 200) }, "performance reset failed"));
+  }
   if (Date.now() - lastScheduleCheck > 15_000) { // scheduled playbooks: cheap check, at most every 15s
     lastScheduleCheck = Date.now();
     const { runDueSchedules } = await import("./playbook-schedule.js");
     await runDueSchedules().catch((err) => logger.error({ err }, "playbook schedule check failed"));
   }
+  { const { pushPending } = await import("./push.js"); await pushPending().catch((err) => logger.error({ err: String(err?.message || err).slice(0, 200) }, "web push run failed")); } // throttled to every 5s inside
   await reclaimStaleRunningJobs().catch(() => null);
   const job = await claimNextJob(workerId);
   if (!job) return null;

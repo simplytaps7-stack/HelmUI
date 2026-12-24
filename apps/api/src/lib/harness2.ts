@@ -19,7 +19,7 @@ type Probe = { score: number; trace: StepTrace[] };
 type Edit = { type: string; reason: string; apply: (steps: Step[]) => Step[] };
 
 // Tools that only read data; everything else is simulated during practice.
-export const PRACTICE_SAFE_TOOLS = new Set(["list_tasks", "list_goals", "list_mail", "list_drafts", "get_draft", "read_email", "search_email", "search_document_evidence", "skills_list", "skill_view", "procedure_skills_list", "procedure_skill_view"]);
+export const PRACTICE_SAFE_TOOLS = new Set(["list_tasks", "list_goals", "list_mail", "list_drafts", "get_draft", "read_email", "search_email", "search_document_evidence", "skills_list", "skill_view", "procedure_skills_list", "procedure_skill_view", "edu_daily_brief", "edu_attention", "edu_class_resolve", "edu_class_summary", "edu_at_risk", "edu_resources_organize"]);
 const EDIT_TYPES = ["fix_unknown_tool", "fix_broken_dependency", "guard_side_effects", "add_wait_before_ui_step", "dedupe_steps", "drop_failing_step", "llm_rewrite"];
 const asObj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v)) ? v as Record<string, unknown> : {};
 

@@ -596,3 +596,8 @@ ode payload_api/docproc/test_workflow4_search.mjs PASS (8/8: auth 401, upload+pr
 ## Domain 6 (Real Estate) — UI design prototype adoption (2026-12-15, in progress)
 - User asked to replace current design with `Docs/real estate/helmui_design_prototype.html` for Real Estate workspace.
 - Gate: steps/test entries added. Implementing visual/structure replacement in web app (no backend/schema/API changes). Not signed off.
+
+## Full AI Agent Backend, Education domain, slice 1 (2026-12-24, implemented and verified by automated tests, not signed off)
+- Scope: `Docs/ai-agent-backend-implementation-plan.md` section 0; steps AI-A to AI-D in `Docs/steps.md`. Backend only, no UI change.
+- Evidence: `Docs/test.md` EDB-01 to EDB-07; endpoints in `Docs/book-apr.md`.
+- Open: EDB-08 (live model, Gmail, Google sign-in), later slices (messaging and voice, LiveKit, school system sync, campus map), connecting the React workspaces to `/v1/edu/*`.

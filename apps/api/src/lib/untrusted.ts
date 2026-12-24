@@ -2,7 +2,7 @@
 export const UNTRUSTED_TOOLS = new Set([
   "browser_action", "open_browser_session", "desktop_action", "desktop_workflow",
   "read_email", "search_email", "list_mail", "list_drafts", "get_draft",
-  "search_document_evidence", "track_website", "skill_view",
+  "search_document_evidence", "track_website", "skill_view", "edu_email_triage", "edu_feedback_draft", "edu_research_outline",
 ]);
 
 export const UNTRUSTED_SYSTEM_RULE =

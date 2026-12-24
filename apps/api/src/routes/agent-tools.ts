@@ -13,6 +13,10 @@ import { getProcedureSkillDetail, listProcedureSkills } from "../lib/procedure-s
 import { assertActionKindAllowed, computeActionHash } from "../lib/approval-policy.js";
 import { searchDocumentEvidence } from "../lib/document-search.js";
 
+import { EDU_TOOLS } from "../lib/edu-student-tools.js";
+import { SELF_IMPROVE_TOOLS } from "../lib/self-improve.js";
+import { OBSERVABILITY_TOOLS } from "../lib/observability.js";
+
 export const agentToolsRouter = Router();
 
 type ToolName =
@@ -261,6 +265,10 @@ const defs: ToolDef[] = [
       return detail;
     } },
 ];
+
+// Education, self-improvement and observability tools live in their own modules.
+for (const t of EDU_TOOLS) defs.push({ name: t.name as ToolName, description: t.description, risk: t.risk, requiresApproval: !!t.approval, inputSchema: { type: "object", properties: t.props, required: t.required ?? [] }, execute: ({ userId, input, idempotencyKey }) => t.run(userId, input, idempotencyKey) });
+for (const t of [...SELF_IMPROVE_TOOLS, ...OBSERVABILITY_TOOLS]) defs.push({ name: t.name as ToolName, description: t.description, risk: t.risk, requiresApproval: false, inputSchema: { type: "object", properties: t.props, required: t.required ?? [] }, execute: ({ userId, input }) => t.run(userId, input) });
 
 const toolMap = new Map(defs.map((d) => [d.name, d]));
 function manifest(d: ToolDef) { return { name: d.name, description: d.description, risk: d.risk, requiresApproval: d.requiresApproval, inputSchema: d.inputSchema }; }

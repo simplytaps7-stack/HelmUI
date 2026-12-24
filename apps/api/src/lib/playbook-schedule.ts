@@ -1,6 +1,6 @@
 // Auto-runner: run a playbook's latest PUBLISHED version every N minutes, with no chat and no model calls.
 // Governance still applies inside the run (destructive steps pause for approval).
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { getDb } from "../db/client.js";
 import { playbookVersions, playbooks } from "../db/schema.js";
 import { getOwnedPlaybook, startWorkflowRun } from "./workflow-runs.js";
@@ -17,7 +17,7 @@ export async function setPlaybookSchedule(userId: string, playbookId: string, ev
 
 export async function runDueSchedules(now = new Date()) {
   const db = getDb();
-  const rows = (await db.select().from(playbooks).limit(1000)).filter((p) => Number(asObj(asObj(p.metadata).schedule).everyMinutes) > 0);
+  const rows = (await db.select().from(playbooks).where(sql`${playbooks.metadata} ? 'schedule'`)).filter((p) => Number(asObj(asObj(p.metadata).schedule).everyMinutes) > 0);
   let started = 0;
   for (const pb of rows) {
     const sch = asObj(asObj(pb.metadata).schedule);

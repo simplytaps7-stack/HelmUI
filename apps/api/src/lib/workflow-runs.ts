@@ -396,6 +396,20 @@ export function isDestructiveStep(kind: string, input: Record<string, unknown>) 
 }
 function insideRoot(target: string, root: string) { return target === root || target.startsWith(root + path.sep); }
 
+// Step inputs may reference run input / earlier step outputs: "{{input.prompt}}", "{{steps.class.output.output.class.id}}".
+// A string that is exactly one placeholder keeps the raw value type; missing paths resolve to undefined/"".
+export function resolveTemplates(v: unknown, ctx: Record<string, unknown>): unknown {
+  const get = (path: string) => path.trim().split(".").reduce<any>((o, k) => (o == null ? undefined : o[k]), ctx);
+  if (typeof v === "string") {
+    const whole = v.match(/^\{\{([^{}]+)\}\}$/);
+    if (whole) return get(whole[1]);
+    return v.replace(/\{\{([^{}]+)\}\}/g, (_m, p) => { const r = get(p); return r == null ? "" : typeof r === "object" ? JSON.stringify(r) : String(r); });
+  }
+  if (Array.isArray(v)) return v.map((x) => resolveTemplates(x, ctx));
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, resolveTemplates(x, ctx)]).filter(([, x]) => x !== undefined));
+  return v;
+}
+
 async function executeStep(run: RunRow, step: any, states: StepState[]): Promise<WorkflowStepResult>{
   const input = asObj(step.inputs);
   const kind = String(step.kind);
@@ -422,7 +436,9 @@ async function executeStep(run: RunRow, step: any, states: StepState[]): Promise
     return { ok: false, output: { approvalActionId: fresh.id, actionId: fresh.id, emailSend: evidence }, error: `Unsupported email action status: ${fresh.status}` };
   }
   if ((kind === "approval" || step.requiresApproval || isDestructiveStep(kind, input)) && !approved) {
-    const action = await createWorkflowApprovalAction(run.userId, run, step);
+    // Resolve templates so the person approving sees the real values, not "{{steps...}}".
+    const ctx = { input: asObj((run as any).input), steps: Object.fromEntries(states.map((x) => [x.id, { output: (x as any).output ?? null }])) };
+    const action = await createWorkflowApprovalAction(run.userId, run, { ...step, inputs: resolveTemplates(input, ctx) });
     return { ok: true, waitingApprovalActionId: action.id, output: { approvalActionId: action.id, status: "awaiting_review" } };
   }
   if (kind === "approval") {
@@ -438,7 +454,9 @@ async function executeStep(run: RunRow, step: any, states: StepState[]): Promise
     const tool = String(input.tool || input.name || "").trim();
     if (tool) {
       const { executeAgentTool } = await import("../routes/agent-tools.js");
-      const out: any = await executeAgentTool({ userId: run.userId, name: tool, input: asObj(input.input), idempotencyKey: sideEffectIdempotencyKey });
+      const ctx = { input: asObj((run as any).input), steps: Object.fromEntries(states.map((x) => [x.id, { output: (x as any).output ?? null }])) };
+      const out: any = await executeAgentTool({ userId: run.userId, name: tool, input: asObj(resolveTemplates(asObj(input.input), ctx)), idempotencyKey: sideEffectIdempotencyKey });
+      if (out?.status === "failed" || out?.status === "not_implemented") return { ok: false, output: out, error: out.error || `Tool ${tool} failed` }; // replayed earlier failure
       if (out?.requiresApproval && out?.actionId) {
         const [act] = await getDb().select().from(actions).where(and(eq(actions.id, String(out.actionId)), eq(actions.userId, run.userId))).limit(1);
         if (!act || act.status === "awaiting_review" || act.status === "executing") return { ok: true, waitingApprovalActionId: String(out.actionId), output: { ...out, approvalActionId: String(out.actionId) } };

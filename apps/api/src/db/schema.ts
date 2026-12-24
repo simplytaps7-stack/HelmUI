@@ -1,5 +1,5 @@
 import { relations, sql } from "drizzle-orm";
-import { boolean, integer, jsonb, pgTable, text, timestamp, uniqueIndex, varchar, index } from "drizzle-orm/pg-core";
+import { boolean, date, integer, jsonb, pgTable, text, timestamp, uniqueIndex, varchar, index } from "drizzle-orm/pg-core";
 
 export const users = pgTable("users", {
   id: varchar("id", { length: 64 }).primaryKey(),
@@ -24,6 +24,9 @@ export const userPreferences = pgTable("user_preferences", {
   userId: varchar("user_id", { length: 64 }).primaryKey().references(() => users.id, { onDelete: "cascade" }),
   theme: varchar("theme", { length: 32 }).notNull().default("paper"),
   autoWorkflowRecording: boolean("auto_workflow_recording").notNull().default(false),
+  eduAutomationPaused: boolean("edu_automation_paused").notNull().default(false),
+  eduSettings: jsonb("edu_settings").$type<Record<string, unknown>>().notNull().default({}),
+  maintenance: jsonb("maintenance").$type<Record<string, unknown>>().notNull().default({}),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -59,7 +62,17 @@ export const notifications = pgTable("notifications", {
   actionId: varchar("action_id", { length: 64 }),
   metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  pushedAt: timestamp("pushed_at", { withTimezone: true }),
 });
+
+export const pushSubscriptions = pgTable("push_subscriptions", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  endpoint: text("endpoint").notNull().unique(),
+  p256dh: varchar("p256dh", { length: 200 }).notNull(),
+  auth: varchar("auth", { length: 100 }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({ userIdx: index("push_subscriptions_user_idx").on(table.userId) }));
 
 export const threadMessages = pgTable("thread_messages", {
   id: varchar("id", { length: 64 }).primaryKey(),
@@ -987,24 +1000,180 @@ export const procedureSkillRuns = pgTable("procedure_skill_runs", {
 }));
 
 
-export const reLeads = pgTable("re_leads", {
+// Education domain. user_id is always the owning teacher (or, for edu_records, whoever owns the record).
+export const eduStaff = pgTable("edu_staff", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: varchar("name", { length: 200 }).notNull(),
+  email: varchar("email", { length: 320 }).notNull(),
+  access: varchar("access", { length: 16 }).notNull().default("assistant"),
+  status: varchar("status", { length: 16 }).notNull().default("active"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  ownerEmailIdx: uniqueIndex("edu_staff_owner_email_idx").on(t.userId, t.email),
+  emailIdx: index("edu_staff_email_idx").on(t.email),
+}));
+
+export type EduSlot = { day: number; start: string; end: string };
+export const eduClasses = pgTable("edu_classes", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: varchar("name", { length: 200 }).notNull(),
+  subject: varchar("subject", { length: 120 }).notNull().default(""),
+  grade: varchar("grade", { length: 60 }).notNull().default(""),
+  section: varchar("section", { length: 60 }).notNull().default(""),
+  room: varchar("room", { length: 120 }).notNull().default(""),
+  description: text("description").notNull().default(""),
+  status: varchar("status", { length: 16 }).notNull().default("active"),
+  schedule: jsonb("schedule").$type<EduSlot[]>().notNull().default([]),
+  startsOn: date("starts_on"),
+  endsOn: date("ends_on"),
+  staffId: varchar("staff_id", { length: 64 }).references(() => eduStaff.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  userStatusIdx: index("edu_classes_user_status_idx").on(t.userId, t.status),
+}));
+
+export const eduStudents = pgTable("edu_students", {
   id: varchar("id", { length: 64 }).primaryKey(),
   userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
   name: varchar("name", { length: 200 }).notNull(),
   email: varchar("email", { length: 320 }).notNull().default(""),
+  guardianName: varchar("guardian_name", { length: 200 }).notNull().default(""),
+  guardianEmail: varchar("guardian_email", { length: 320 }).notNull().default(""),
   phone: varchar("phone", { length: 40 }).notNull().default(""),
-  interest: varchar("interest", { length: 300 }).notNull().default(""),
-  budget: varchar("budget", { length: 80 }).notNull().default(""),
-  source: varchar("source", { length: 80 }).notNull().default("manual"),
-  stage: varchar("stage", { length: 32 }).notNull().default("new"),
+  status: varchar("status", { length: 16 }).notNull().default("active"),
+  contactConsent: varchar("contact_consent", { length: 16 }).notNull().default("unknown"),
   notes: text("notes").notNull().default(""),
-  nextFollowUpAt: timestamp("next_follow_up_at", { withTimezone: true }),
-  lastActivityAt: timestamp("last_activity_at", { withTimezone: true }).notNull().defaultNow(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-}, (table) => ({
-  userActivityIdx: index("re_leads_user_activity_idx").on(table.userId, table.lastActivityAt),
+}, (t) => ({
+  ownerEmailIdx: uniqueIndex("edu_students_owner_email_idx").on(t.userId, t.email).where(sql`${t.email} <> ''`),
+  emailIdx: index("edu_students_email_idx").on(t.email),
 }));
+
+export const eduEnrollments = pgTable("edu_enrollments", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  classId: varchar("class_id", { length: 64 }).notNull().references(() => eduClasses.id, { onDelete: "cascade" }),
+  studentId: varchar("student_id", { length: 64 }).notNull().references(() => eduStudents.id, { onDelete: "cascade" }),
+  status: varchar("status", { length: 16 }).notNull().default("active"),
+  reason: varchar("reason", { length: 300 }).notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  classStudentIdx: uniqueIndex("edu_enrollments_class_student_idx").on(t.classId, t.studentId),
+  studentIdx: index("edu_enrollments_student_idx").on(t.studentId),
+}));
+
+export const eduSessions = pgTable("edu_sessions", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  classId: varchar("class_id", { length: 64 }).notNull().references(() => eduClasses.id, { onDelete: "cascade" }),
+  startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+  endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+  type: varchar("type", { length: 16 }).notNull().default("regular"),
+  status: varchar("status", { length: 16 }).notNull().default("scheduled"),
+  topic: varchar("topic", { length: 300 }).notNull().default(""),
+  plan: text("plan").notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  classStartIdx: uniqueIndex("edu_sessions_class_start_idx").on(t.classId, t.startsAt),
+  startIdx: index("edu_sessions_start_idx").on(t.startsAt),
+}));
+
+export const eduAssignments = pgTable("edu_assignments", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  classId: varchar("class_id", { length: 64 }).notNull().references(() => eduClasses.id, { onDelete: "cascade" }),
+  title: varchar("title", { length: 300 }).notNull(),
+  instructions: text("instructions").notNull().default(""),
+  points: integer("points").notNull().default(100),
+  dueAt: timestamp("due_at", { withTimezone: true }),
+  status: varchar("status", { length: 16 }).notNull().default("draft"),
+  publishedAt: timestamp("published_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  classStatusIdx: index("edu_assignments_class_status_idx").on(t.classId, t.status),
+  dueIdx: index("edu_assignments_due_idx").on(t.dueAt),
+}));
+
+export const eduSubmissions = pgTable("edu_submissions", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  assignmentId: varchar("assignment_id", { length: 64 }).notNull().references(() => eduAssignments.id, { onDelete: "cascade" }),
+  studentId: varchar("student_id", { length: 64 }).notNull().references(() => eduStudents.id, { onDelete: "cascade" }),
+  status: varchar("status", { length: 16 }).notNull().default("assigned"),
+  content: text("content").notNull().default(""),
+  submittedAt: timestamp("submitted_at", { withTimezone: true }),
+  score: integer("score"),
+  feedbackDraft: text("feedback_draft").notNull().default(""),
+  feedback: text("feedback").notNull().default(""),
+  releasedAt: timestamp("released_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  assignmentStudentIdx: uniqueIndex("edu_submissions_assignment_student_idx").on(t.assignmentId, t.studentId),
+  userStatusIdx: index("edu_submissions_user_status_idx").on(t.userId, t.status),
+  studentIdx: index("edu_submissions_student_idx").on(t.studentId),
+}));
+
+export const eduAttendance = pgTable("edu_attendance", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  sessionId: varchar("session_id", { length: 64 }).notNull().references(() => eduSessions.id, { onDelete: "cascade" }),
+  studentId: varchar("student_id", { length: 64 }).notNull().references(() => eduStudents.id, { onDelete: "cascade" }),
+  status: varchar("status", { length: 16 }).notNull(),
+  note: varchar("note", { length: 300 }).notNull().default(""),
+  markedBy: varchar("marked_by", { length: 64 }).notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  sessionStudentIdx: uniqueIndex("edu_attendance_session_student_idx").on(t.sessionId, t.studentId),
+  studentIdx: index("edu_attendance_student_idx").on(t.studentId),
+}));
+
+export const eduRecords = pgTable("edu_records", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  kind: varchar("kind", { length: 32 }).notNull(),
+  title: varchar("title", { length: 300 }).notNull(),
+  status: varchar("status", { length: 16 }).notNull().default("open"),
+  dueAt: timestamp("due_at", { withTimezone: true }),
+  classId: varchar("class_id", { length: 64 }).references(() => eduClasses.id, { onDelete: "set null" }),
+  studentId: varchar("student_id", { length: 64 }).references(() => eduStudents.id, { onDelete: "set null" }),
+  data: jsonb("data").$type<Record<string, any>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  userKindIdx: index("edu_records_user_kind_idx").on(t.userId, t.kind, t.status),
+  dueIdx: index("edu_records_due_idx").on(t.dueAt),
+}));
+
+// Product feedback from test users and judges; read by the owner with FEEDBACK_ADMIN_KEY.
+export const feedback = pgTable("feedback", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).references(() => users.id, { onDelete: "set null" }),
+  audience: varchar("audience", { length: 16 }).notNull().default("user"),
+  role: varchar("role", { length: 32 }).notNull().default(""),
+  name: varchar("name", { length: 120 }).notNull(),
+  email: varchar("email", { length: 200 }).notNull(),
+  phone: varchar("phone", { length: 40 }).notNull().default(""),
+  kind: varchar("kind", { length: 16 }).notNull(),
+  rating: integer("rating"),
+  message: text("message").notNull(),
+  page: varchar("page", { length: 60 }).notNull().default(""),
+  mayPublish: boolean("may_publish").notNull().default(false),
+  image: text("image"),
+  imageType: varchar("image_type", { length: 32 }),
+  userAgent: varchar("user_agent", { length: 300 }).notNull().default(""),
+  status: varchar("status", { length: 16 }).notNull().default("new"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({ createdIdx: index("feedback_created_idx").on(t.createdAt) }));
 
 // AI spend ledger: one row per model call (tokens + outcome) for per-turn/session/day caps.
 export const aiUsage = pgTable("ai_usage", {
