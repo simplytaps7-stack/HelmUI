@@ -170,7 +170,9 @@ export async function getOwnedPlaybook(userId: string, id: string) {
 export async function startWorkflowRun(args: { userId: string; playbookId: string; version?: number; input?: Record<string, unknown>; idempotencyKey?: string | null; trigger?: string }) {
   const db = getDb();
   const pb = await getOwnedPlaybook(args.userId, args.playbookId);
-  const versionNum = args.version ?? pb.latestVersion;
+  // No version asked: run the latest published version; self-improvement drafts wait for a person to publish them.
+  const [pub] = args.version ? [] : await db.select({ v: playbookVersions.version }).from(playbookVersions).where(and(eq(playbookVersions.playbookId, pb.id), eq(playbookVersions.userId, args.userId), eq(playbookVersions.status, "published"))).orderBy(desc(playbookVersions.version)).limit(1);
+  const versionNum = args.version ?? pub?.v ?? pb.latestVersion;
   if (!versionNum || versionNum < 1) throw new AppError({ code: "validation_error", message: "Playbook has no version to run", status: 400, retryable: false });
   const [ver] = await db.select().from(playbookVersions).where(and(eq(playbookVersions.playbookId, pb.id), eq(playbookVersions.userId, args.userId), eq(playbookVersions.version, versionNum))).limit(1);
   if (!ver) throw new AppError({ code: "not_found", message: "Playbook version not found", status: 404, retryable: false });

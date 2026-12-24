@@ -32,26 +32,38 @@ export function CaseActivity({ n, onNotice, toast }: { n: Notice; onNotice: (x: 
   </div>;
 }
 
+const NR_FACTS: Record<string, string> = {
+  NR0: 'exception: … (only if the draft still fails a check when you approve)', NR2: '', NR3: '', NR4: 'exception: … (only if a check still fails)',
+  NR5: 'task: what Helm should change (add re-verify to re-check evidence first)', NR6: 'ack: acknowledgement number from the portal, date: YYYY-MM-DD', NR7: 'outcome: Hearing scheduled, next date: YYYY-MM-DD, note: …',
+};
+type Pb = { id: string; name: string; description: string; code: string };
 export function CaseWorkflow({ n, reload, toast }: { n: Notice; reload: () => void; toast: (m: string) => void }) {
-  const [runs, setRuns] = useState([] as Run[]); const [busy, setBusy] = useState(false);
-  const load = () => api.get<{ runs: Run[] }>(`/v1/tax/notices/${n.id}/workflows`).then((r) => setRuns(r.runs)).catch(() => {});
+  const [runs, setRuns] = useState([] as (Run & { playbookId?: string })[]); const [pbs, setPbs] = useState([] as Pb[]); const [busy, setBusy] = useState(false);
+  const [code, setCode] = useState(''); const [text, setText] = useState('');
+  const load = () => api.get<{ runs: Run[]; playbooks: Pb[] }>(`/v1/tax/notices/${n.id}/workflows`).then((r) => { setRuns(r.runs); setPbs(r.playbooks); }).catch(() => {});
   useEffect(() => { void load(); }, [n.id]);
+  const submitted = /^(Submitted|Awaiting|Further|Hearing|Assessment|Demand|Relief|Appeal|Closed)/.test(n.status);
+  const pick = code || (submitted ? 'NR7' : n.approval ? 'NR6' : n.draft ? 'NR4' : 'NR3'); // suggest the next workflow for where the case stands
+  const pb = pbs.find((p) => p.code === pick);
   const live = runs.some((r) => LIVE.includes(r.status));
   useEffect(() => { if (!live) return; const t = setInterval(() => { void load(); reload(); }, 5000); return () => clearInterval(t); }, [live, n.id]); // the case fills in as steps finish
   const start = async () => {
-    setBusy(true);
-    try { await api.post(`/v1/tax/notices/${n.id}/workflows`, {}); toast('Workflow started — Helm finds evidence and investigates, then waits for your approval'); await load(); reload(); }
+    if (!pb) return; setBusy(true);
+    try { await api.post(`/v1/tax/notices/${n.id}/workflows`, { playbookId: pb.id, ...(text.trim() ? { text: text.trim() } : {}) }); toast(`${pb.name} started — approve its CA step when it asks`); setText(''); await load(); reload(); }
     catch (e: any) { toast(e?.message || String(e)); } finally { setBusy(false); }
   };
+  const nameOf = (r: { playbookId?: string }) => pbs.find((p) => p.id === r.playbookId)?.name || 'Notice workflow';
   return <div className="tx-issue-grid" data-testid="case-workflow">
-    <div className="tx-panel tx-issue"><div className="tx-eyebrow">Workflow</div><h4>Tax notice reply</h4>
-      <p>Helm runs the case for you: find and verify evidence → investigate every issue → <b>you approve</b> the evidence, findings and strategy → Helm records the validation → AI draft with the rule check. Approve &amp; lock and submission stay with you.</p>
-      <button className="tx-btn tx-primary" disabled={busy || live} onClick={() => void start()}>{live ? 'Workflow running…' : '▶ Start workflow on this case'}</button>
-      <div className="tx-evidence" style={{ marginTop: 12 }}>You can also start it from chat: run Tax notice reply {n.ref || n.id}</div></div>
+    <div className="tx-panel tx-issue"><div className="tx-eyebrow">Notice → reply workflows</div><h4>{pb?.name ?? 'Workflows'}</h4>
+      <select aria-label="Workflow" value={pick} onChange={(e) => { setCode(e.currentTarget.value); setText(''); }} style={{ width: '100%', margin: '4px 0 8px' }}>{pbs.map((p) => <option key={p.code} value={p.code} disabled={submitted && p.code !== 'NR7'}>{p.name.startsWith(p.code) ? p.name : `${p.code} ${p.name}`}</option>)}</select>
+      {pb && <p>{pb.description} Every CA decision is an approval step: Helm stops and waits for you.</p>}
+      {NR_FACTS[pick] && <input className="tx-search" style={{ width: '100%' }} aria-label="Facts for this workflow" placeholder={NR_FACTS[pick]} value={text} onChange={(e) => setText(e.target.value)} />}
+      <div className="tx-actions" style={{ marginTop: 10 }}><button className="tx-btn tx-primary" disabled={busy || live || !pb || (pick === 'NR5' && !/task\s*:/i.test(text)) || (pick === 'NR6' && !/ack\s*:/i.test(text)) || (pick === 'NR7' && !/outcome\s*:/i.test(text))} onClick={() => void start()}>{live ? 'Workflow running…' : '▶ Start'}</button></div>
+      <div className="tx-evidence" style={{ marginTop: 12 }}>From chat: run {pick} {n.ref || n.id}{NR_FACTS[pick] ? `, ${NR_FACTS[pick].split(' (')[0]}` : ''}</div></div>
     <div className="tx-panel tx-issue"><div className="tx-eyebrow">Runs on this case</div>
       {!runs.length && <p>No workflow has run on this case yet.</p>}
-      {runs.slice(0, 5).map((r) => r.mine ? <div key={r.id} style={{ marginBottom: 10 }}><UiCardView card={{ kind: 'workflow_run', runId: r.id, title: 'Tax notice reply' }} messageId={`case-${n.id}`} /></div>
-        : <div key={r.id} className="tx-evidence" style={{ marginBottom: 8 }}>Started by a colleague · {r.status.replace('_', ' ')} · {when(r.createdAt)}</div>)}
+      {runs.slice(0, 5).map((r) => r.mine ? <div key={r.id} style={{ marginBottom: 10 }}><UiCardView card={{ kind: 'workflow_run', runId: r.id, title: nameOf(r) }} messageId={`case-${n.id}`} /></div>
+        : <div key={r.id} className="tx-evidence" style={{ marginBottom: 8 }}>{nameOf(r)} · started by a colleague · {r.status.replace('_', ' ')} · {when(r.createdAt)}</div>)}
     </div>
   </div>;
 }

@@ -770,3 +770,6 @@ Source of truth for design: `Docs/real estate/lead/lead_chat.md` (§1 policy v2,
 | B5 | `payload_api/tc_ops/test_tc_ops.py` 39/39, `payload_api/feedback/test_tc_feedback.py` 33/33 | ✅ |
 | C1–C2 | `agent-tools.ts` registers `tc_*` (firm from the calling user), `chat-v1.ts` prompt names TC1–TC8, `tax-notices.ts` exports `tcFirm` and installs TC playbooks | ✅ |
 | Mapped to existing code (not duplicated) | tc-cases → tax notices (`/v1/tax/notices`); tc-staff → firm members (`/v1/tax/firm`); migrations 0027–0035 (entities/staff access/settings/cadence/web push/maintenance) already on this branch; tc-live/tc-map/tc-areas/tc-crm-sync/tc-webhooks are real-estate (lead map, area centroids, CRM lead sync) with no tax use in the plan's scope — not built | — |
+
+### Status 2026-12-24 — Notice → reply workflows
+- NR0–NR7 implemented (8 notice workflows: 7 new + NR3 "Tax notice reply"), plus the case Workflow tab picker and the chat `run NRx <ref> key: value` command. Evidence: `Docs/test.md` TAX-NR-01. Physical sign-off pending.

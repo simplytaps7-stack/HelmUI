@@ -1,3 +1,4 @@
+import { facts } from "../lib/tc-ops.js";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { Router, type Request } from "express";
 import { z } from "zod";
@@ -176,9 +177,7 @@ taxNoticesRouter.get("/:id", requireAuth, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-taxNoticesRouter.post("/", requireAuth, validateBody(createSchema), async (req, res, next) => {
-  try {
-    const b = req.body as z.infer<typeof createSchema>; const c = await firm(req);
+export async function createNotice(c: Ctx, b: z.infer<typeof createSchema>) {
     const [dup] = await getDb().select({ id: taxNotices.id }).from(taxNotices).where(and(eq(taxNotices.userId, c.firmId), eq(taxNotices.ref, b.ref))).limit(1);
     if (dup) throw bad("conflict", `Notice ${b.ref} already exists`, 409);
     if (b.intake?.fileId) await ownFile(c, b.intake.fileId);
@@ -198,7 +197,11 @@ taxNoticesRouter.post("/", requireAuth, validateBody(createSchema), async (req, 
     const timeline = b.timeline?.length ? b.timeline : [{ at: new Date().toISOString(), text: b.intake ? `Notice registered from ${b.intake.fileName || "pasted text"}; taxpayer identity, authenticity and dates confirmed by ${b.intake.checkpoint.by}` : parent ? `Follow-up notice registered for ${parent.ref}` : "Notice registered" }];
     await getDb().insert(taxNoticeEvents).values(timeline.map((t) => ({ id: newId("txe"), noticeId: row.id, userId: c.firmId, actor: c.actor, text: t.text, createdAt: new Date(t.at) })));
     if (parent) await store(c, parent, { ...(parent.data as any), related: [...((parent.data as any).related ?? []), { id: row.id, ref: row.ref, section: row.section, at: new Date().toISOString() }] }, {}, `Follow-up notice ${row.ref} (section ${row.section}) registered`);
-    res.status(201).json({ notice: dto(row, await eventsFor([row.id])) });
+    return dto(row, await eventsFor([row.id]));
+}
+taxNoticesRouter.post("/", requireAuth, validateBody(createSchema), async (req, res, next) => {
+  try {
+    const c = await firm(req); res.status(201).json({ notice: await createNotice(c, req.body as z.infer<typeof createSchema>) });
   } catch (e) { next(e); }
 });
 
@@ -295,16 +298,18 @@ const MISSING = ["Missing", "Incomplete", "Conflicting"];
 const reqSchema = z.object({ docs: z.array(z.object({ doc: s(300).min(1), issue: s(120) }).strict()).min(1).max(30).optional(), days: z.number().int().min(1).max(30).default(14) }).strict();
 const reqDto = (r: typeof taxDocRequests.$inferSelect) => ({ id: r.id, docs: r.docs.map((d) => ({ doc: d.doc, issue: d.issue, received: d.received?.length ?? 0 })), message: r.message, expiresAt: r.expiresAt.toISOString(), revoked: !!r.revokedAt, createdAt: r.createdAt.toISOString() });
 
-taxNoticesRouter.post("/:id/requests", requireAuth, validateBody(reqSchema), async (req, res, next) => {
-  try {
-    const c = await firm(req); const row = await own(c, String(req.params.id)); const b = req.body as z.infer<typeof reqSchema>;
+export async function createDocRequest(c: Ctx, row: Row, b: z.infer<typeof reqSchema>) {
     const docs = b.docs ?? (((row.data as any).evidence ?? []) as any[]).filter((e) => e.auto && MISSING.includes(e.verification)).map((e) => ({ doc: e.doc, issue: e.issue })).slice(0, 30);
     if (!docs.length) throw bad("nothing_missing", "No missing documents — run Find & verify first, or pick documents");
     const token = randomBytes(24).toString("base64url"), expiresAt = new Date(Date.now() + b.days * 864e5);
     const message = requestMessage(row.client, row.ref, row.period, docs);
     const [r] = await getDb().insert(taxDocRequests).values({ id: newId("txr"), noticeId: row.id, userId: c.firmId, tokenHash: sha(token), docs, message, expiresAt }).returning();
     await addEvent(row.id, c.firmId, c.actor, `Upload link created for ${docs.length} document(s), valid until ${expiresAt.toISOString().slice(0, 10)} — not sent; share it with the client`);
-    res.status(201).json({ request: { ...reqDto(r), token, path: `/r/${token}` } }); // the token is shown once; only its hash is stored
+    return { ...reqDto(r), token, path: `/r/${token}` }; // the token is shown once; only its hash is stored
+}
+taxNoticesRouter.post("/:id/requests", requireAuth, validateBody(reqSchema), async (req, res, next) => {
+  try {
+    const c = await firm(req); res.status(201).json({ request: await createDocRequest(c, await own(c, String(req.params.id)), req.body as z.infer<typeof reqSchema>) });
   } catch (e) { next(e); }
 });
 taxNoticesRouter.get("/:id/requests", requireAuth, async (req, res, next) => {
@@ -446,10 +451,8 @@ taxNoticesRouter.post("/:id/draft", requireAuth, validateBody(draftSchema), asyn
 
 // ---------- TN-5: CA decision loop (WU-14) and submission (WU-15) ----------
 const approveSchema = z.object({ exception: s(2000).optional() }).strict();
-taxNoticesRouter.post("/:id/approve", requireAuth, validateBody(approveSchema), async (req, res, next) => {
-  try {
-    const c = await firm(req); needCA(c, "approve a reply"); const row = await own(c, String(req.params.id)); notBusy(row.id); const data: any = { ...(row.data as any) };
-    const exception = (req.body as z.infer<typeof approveSchema>).exception?.trim();
+export async function approveReply(c: Ctx, row: Row, exception?: string) {
+    needCA(c, "approve a reply"); notBusy(row.id); const data: any = { ...(row.data as any) }; exception = exception?.trim();
     if (isSubmitted(row)) throw bad("submitted", "Already submitted", 409);
     if (!data.draft?.text) throw bad("no_draft", "There is no draft to approve");
     refreshDraft(data, row);
@@ -462,15 +465,17 @@ taxNoticesRouter.post("/:id/approve", requireAuth, validateBody(approveSchema), 
     data.approval = { by: c.actor, at: new Date().toISOString(), version: v, textHash, ...(exception ? { exception } : {}) };
     data.rounds = 0; data.loopFlag = null;
     data.chat = [...(data.chat ?? []), { at: new Date().toISOString(), who: "CA", name: c.actor, text: `Approved version ${v}${exception ? ` with exception: ${exception}` : ""}. Locked for submission.`, v }];
-    res.json({ notice: await store(c, row, data, { status: "Approved" }, exception ? `Version ${v} approved by ${c.actor} with recorded exception: ${exception}` : `Version ${v} approved and locked by ${c.actor}`) });
+    return (await store(c, row, data, { status: "Approved" }, exception ? `Version ${v} approved by ${c.actor} with recorded exception: ${exception}` : `Version ${v} approved and locked by ${c.actor}`));
+}
+taxNoticesRouter.post("/:id/approve", requireAuth, validateBody(approveSchema), async (req, res, next) => {
+  try {
+    const c = await firm(req); res.json({ notice: await approveReply(c, await own(c, String(req.params.id)), (req.body as z.infer<typeof approveSchema>).exception) });
   } catch (e) { next(e); }
 });
 
 const returnSchema = z.object({ kind: z.enum(["re-verify", "redraft"]), task: s(2000).min(5) }).strict();
-taxNoticesRouter.post("/:id/return", requireAuth, validateBody(returnSchema), async (req, res, next) => {
-  try {
-    const c = await firm(req); needCA(c, "return a draft to the AI"); const row = await own(c, String(req.params.id)); const data: any = { ...(row.data as any) };
-    const b = req.body as z.infer<typeof returnSchema>;
+export async function returnDraft(c: Ctx, row: Row, b: z.infer<typeof returnSchema>) {
+    needCA(c, "return a draft to the AI"); const data: any = { ...(row.data as any) };
     if (isSubmitted(row)) throw bad("submitted", "Already submitted — register a follow-up notice instead", 409);
     if (!data.draft?.text) throw bad("no_draft", "There is no draft yet — generate one first");
     const rounds = (data.rounds ?? 0) + 1;
@@ -504,7 +509,11 @@ taxNoticesRouter.post("/:id/return", requireAuth, validateBody(returnSchema), as
     await addEvent(row.id, c.firmId, "Helm", `Version ${r.v} returned to CA review${rounds === 3 ? " — 3 rounds without approval: flagged for the CA to take over manually" : ""}`);
     return msg.text;
     });
-    res.json({ notice: out.notice });
+    return out.notice;
+}
+taxNoticesRouter.post("/:id/return", requireAuth, validateBody(returnSchema), async (req, res, next) => {
+  try {
+    const c = await firm(req); res.json({ notice: await returnDraft(c, await own(c, String(req.params.id)), req.body as z.infer<typeof returnSchema>) });
   } catch (e) { next(e); }
 });
 
@@ -529,9 +538,8 @@ taxNoticesRouter.get("/:id/submission/checklist", requireAuth, async (req, res, 
   } catch (e) { next(e); }
 });
 const submitSchema = z.object({ ackNumber: s(120).min(3), submittedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), portal: s(200).min(2), ackFileId: s(64).optional() }).strict();
-taxNoticesRouter.post("/:id/submission", requireAuth, validateBody(submitSchema), async (req, res, next) => {
-  try {
-    const c = await firm(req); needCA(c, "record a submission"); const row = await own(c, String(req.params.id)); notBusy(row.id); const b = req.body as z.infer<typeof submitSchema>;
+export async function recordSubmission(c: Ctx, row: Row, b: z.infer<typeof submitSchema>) {
+    needCA(c, "record a submission"); notBusy(row.id);
     if (isSubmitted(row)) throw bad("submitted", "Already submitted", 409);
     const failing = checklist(row).filter((x) => x.blocking && !x.ok);
     if (failing.length) throw bad("not_ready", `Not ready to submit: ${failing.map((x) => x.label).join("; ")}`, 409);
@@ -544,21 +552,27 @@ taxNoticesRouter.post("/:id/submission", requireAuth, validateBody(submitSchema)
       return { letter: a.letter, title: a.title, fileId: a.fileId, sha256: f ? await readStoredFile(f.storageKey).then(sha).catch(() => null) : null };
     }));
     d.submission = { ackNumber: b.ackNumber, submittedOn: b.submittedOn, portal: b.portal, ackFileId: b.ackFileId ?? null, by: c.actor, at: new Date().toISOString(), version: d.approval.version, textHash: d.approval.textHash, text: d.draft.text, annexures: annex };
-    res.json({ notice: await store(c, row, d, { status: "Submitted" }, `Submitted on ${b.portal} on ${b.submittedOn} by ${c.actor} — acknowledgement ${b.ackNumber} (version ${d.approval.version})`) });
+    return (await store(c, row, d, { status: "Submitted" }, `Submitted on ${b.portal} on ${b.submittedOn} by ${c.actor} — acknowledgement ${b.ackNumber} (version ${d.approval.version})`));
+}
+taxNoticesRouter.post("/:id/submission", requireAuth, validateBody(submitSchema), async (req, res, next) => {
+  try {
+    const c = await firm(req); res.json({ notice: await recordSubmission(c, await own(c, String(req.params.id)), req.body as z.infer<typeof submitSchema>) });
   } catch (e) { next(e); }
 });
 
 // ---------- TN-6: follow-up and closure (WU-16) ----------
 const followSchema = z.object({ outcome: z.enum(OUTCOMES), note: s(2000).default(""), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), deadline: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), demand: s(60).optional() }).strict();
-taxNoticesRouter.post("/:id/followups", requireAuth, validateBody(followSchema), async (req, res, next) => {
-  try {
-    const c = await firm(req); const row = await own(c, String(req.params.id)); const b = req.body as z.infer<typeof followSchema>;
+export async function recordFollowup(c: Ctx, row: Row, b: z.infer<typeof followSchema>) {
     if (!isSubmitted(row)) throw bad("not_submitted", "Record the submission first — follow-ups track what happens after the reply is filed", 409);
     if (["Hearing scheduled", "Further information requested"].includes(b.outcome) && !b.deadline) throw bad("deadline_required", "Enter the hearing date / new due date");
     const d: any = { ...(row.data as any), followups: [...((row.data as any).followups ?? []), { ...b, by: c.actor, at: new Date().toISOString() }] };
     const set: Record<string, unknown> = { status: b.outcome };
     if (b.deadline) set.deadline = b.deadline;
-    res.json({ notice: await store(c, row, d, set, `${b.outcome}${b.deadline ? ` — next date ${b.deadline}` : ""}${b.demand ? ` — demand ₹${b.demand}` : ""}${b.note ? `: ${b.note}` : ""} (recorded by ${c.actor})`) });
+    return (await store(c, row, d, set, `${b.outcome}${b.deadline ? ` — next date ${b.deadline}` : ""}${b.demand ? ` — demand ₹${b.demand}` : ""}${b.note ? `: ${b.note}` : ""} (recorded by ${c.actor})`));
+}
+taxNoticesRouter.post("/:id/followups", requireAuth, validateBody(followSchema), async (req, res, next) => {
+  try {
+    const c = await firm(req); res.json({ notice: await recordFollowup(c, await own(c, String(req.params.id)), req.body as z.infer<typeof followSchema>) });
   } catch (e) { next(e); }
 });
 
@@ -660,7 +674,9 @@ async function findCase(c: Ctx, q: unknown) {
   const t = String(q ?? "").trim(); if (!t) throw bad("validation_error", "Say which notice: its reference (e.g. NTC-2026-0148) or client name");
   const rows = await getDb().select().from(taxNotices).where(eq(taxNotices.userId, c.firmId)).limit(1000);
   const ref = t.match(/[A-Z]{2,6}-\d{4}-\d{3,}/i)?.[0]?.toUpperCase();
-  const hit = rows.filter((r) => r.id === t || (ref && r.ref.toUpperCase() === ref));
+  const T = t.toUpperCase(), byId = rows.filter((r) => t === r.id || t.startsWith(r.id)); // case-started runs pass the id, then the facts
+  const inText = rows.filter((r) => r.ref.length >= 5 && T.includes(r.ref.toUpperCase())).sort((a, b) => b.ref.length - a.ref.length).slice(0, 1); // any reference format, longest wins
+  const hit = byId.length ? byId : rows.filter((r) => ref && r.ref.toUpperCase() === ref).concat(inText).filter((r, k, all) => all.findIndex((x) => x.id === r.id) === k);
   const by = hit.length ? hit : rows.filter((r) => t.toLowerCase().includes(r.client.toLowerCase()) || r.client.toLowerCase().includes(t.toLowerCase()));
   if (by.length !== 1) throw bad(by.length ? "ambiguous" : "not_found", by.length ? `Several notices match: ${by.slice(0, 5).map((r) => `${r.ref} (${r.client}, ${r.section})`).join("; ")} — give the reference` : `No notice matches "${t.slice(0, 80)}"`, by.length ? 409 : 404);
   return by[0];
@@ -708,9 +724,106 @@ export const TAX_TOOLS: TaxTool[] = [
     } },
 ];
 /** Installs the tax playbooks for a user once (they show on Workflows and run from chat: "run Tax notice reply NTC-…"). */
+// ---------- Notice → reply workflows NR0-NR7: each CA decision is the workflow's approval step, recorded by the tool after it ----------
+async function approvedStep(c: Ctx, id: unknown) {
+  const [a] = id ? await getDb().select().from(actions).where(and(eq(actions.id, String(id)), inArray(actions.userId, c.userIds))).limit(1) : [];
+  if (!a || a.kind !== "workflow.approval" || a.status !== "succeeded") throw bad("approval_required", "A CA must approve the workflow's approval step first (Activity & approvals)", 403);
+}
+// Drop "run NR6" and the notice reference so "run NR6 NTC-2026-0148 ack: X" reads as the fact "ack: X".
+const textOf = (i: any) => String(i?.text ?? "").replace(/^\s*(?:\/?workflow|run|execute)\s+(?:NR|TC)\d{1,2}\b/i, "").replace(/[A-Z]{2,6}-\d{4}-\d{3,}/gi, ",").trim();
+const today = () => new Date().toISOString().slice(0, 10);
+const isoDay = (v?: string) => { if (!v) return undefined; const t = Date.parse(v); return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : undefined; };
+/** NR1: read pasted notice text into the fields a case needs; nothing is saved. Facts like "client: …, deadline: 2027-01-15" override what was read. */
+function readNotice(raw: string) {
+  const text = raw.trim(); if (text.length < 40) throw bad("validation_error", "Paste the full notice text after the command (at least a few lines)");
+  const x = extractNotice(text), f = x.fields, over = facts(text.split("\n").slice(-3).join("\n"));
+  const v = (k: keyof typeof f) => f[k]?.value;
+  const draft = { client: over.client || v("taxpayer") || "", dept: (over.dept === "GST" || over.dept === "Income Tax" ? over.dept : x.dept) || "", section: over.section || v("section") || "",
+    period: over.period || v("period") || "", deadline: isoDay(over.deadline) || isoDay(v("deadline")) || "", din: v("din") || null };
+  const missing = Object.entries({ client: draft.client, department: draft.dept, section: draft.section, period: draft.period, deadline: draft.deadline }).filter(([, val]) => !val).map(([k]) => k);
+  return { x, draft, missing };
+}
+const NOTICE_TEXT = { text: { type: "string", description: "The command text: notice reference plus facts as 'key: value'" } };
+const NR_TOOLS: TaxTool[] = [
+  { name: "tax_read_notice", description: "NR1: read a pasted notice into client, department, section, period, deadline, DIN and the points it raises. Nothing is saved.", risk: "low", props: NOTICE_TEXT, required: ["text"],
+    async run(userId, i) {
+      await agentCtx(userId); const { x, draft, missing } = readNotice(textOf(i));
+      return { ...draft, issues: x.issues.map((q) => q.ask), flags: x.flags, summary: x.summary, missing, ready: !missing.length && x.issues.length > 0,
+        note: missing.length ? `Add ${missing.map((m) => `"${m}: …"`).join(", ")} at the end of the notice text and run NR1 again.` : "Check these against the notice, then approve the next step to register the case." };
+    } },
+  { name: "tax_register_notice", description: "NR1: register the case read from the notice text, after the workflow's CA confirmation step (identity, authenticity, dates).", risk: "medium", props: { ...NOTICE_TEXT, approvalActionId: { type: "string" } }, required: ["text", "approvalActionId"],
+    async run(userId, i) {
+      const c = await agentCtx(userId); await approvedStep(c, i?.approvalActionId);
+      const { x, draft, missing } = readNotice(textOf(i));
+      if (missing.length || !x.issues.length) throw bad("case_incomplete", `Cannot register: ${[...missing, ...(x.issues.length ? [] : ["the points the notice raises"])].join(", ")} not found in the text`, 422);
+      if (draft.din) { const [dup] = await getDb().select({ ref: taxNotices.ref }).from(taxNotices).where(and(eq(taxNotices.userId, c.firmId), eq(taxNotices.din, draft.din))).limit(1); if (dup) throw bad("conflict", `This notice (DIN ${draft.din}) is already registered as ${dup.ref}`, 409); }
+      const days = (Date.parse(`${draft.deadline}T00:00:00Z`) - Date.now()) / 864e5;
+      const b = createSchema.parse({ ref: `NTC-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`, client: draft.client.slice(0, 200), dept: draft.dept, section: draft.section, period: draft.period, deadline: draft.deadline, din: draft.din,
+        title: `Notice under Section ${draft.section}`, received: today(), priority: days <= 7 ? "Critical" : days <= 21 ? "High" : "Normal",
+        issues: x.issues.map((q) => ({ ask: q.ask, action: "Explanation to be confirmed from client records", status: "Not started", ref: `Pasted text line ${q.line}`, ...(q.amount ? { amount: q.amount } : {}), ...(q.period ? { period: q.period } : {}), expectedEvidence: q.expectedEvidence })),
+        evidence: [{ doc: "Original notice (pasted text)", issue: "All", availability: "Available", verification: "Uploaded" }], reconcile: [],
+        intake: { fileId: null, fileName: null, extractedAt: new Date().toISOString(), summary: x.summary.slice(0, 2000), flags: x.flags.slice(0, 50), fields: x.fields, category: x.classification.category, template: x.classification.template, checkpoint: { identity: true, authenticity: true, dates: true, by: c.actor, at: new Date().toISOString() } } });
+      const n = await createNotice(c, b);
+      return { result: `Registered ${n.ref} for ${n.client} (${n.dept} ${n.section}, due ${n.deadline}) with ${x.issues.length} point(s).`, case: brief(await own(c, n.id)) };
+    } },
+  { name: "tax_request_documents", description: "NR2: create a secure upload link for the documents still missing on a notice (valid 14 days). The link is returned; nothing is sent to the client.", risk: "medium", props: NOTICE, required: ["notice"],
+    async run(userId, i) { const c = await agentCtx(userId); const r = await findCase(c, i?.notice); const q = await createDocRequest(c, r, { days: 14 } as any); return { ...(await after(c, r.id, `Upload link for ${q.docs.length} document(s) created — share ${q.path} with the client.`)), request: q }; } },
+  { name: "tax_approve_reply", description: "NR4: approve and lock the current draft of a notice, after the workflow's CA approval step. A draft failing checks needs 'exception: …' (10+ characters).", risk: "high", props: { ...NOTICE, ...NOTICE_TEXT, approvalActionId: { type: "string" } }, required: ["notice", "approvalActionId"],
+    async run(userId, i) { const c = await agentCtx(userId); await approvedStep(c, i?.approvalActionId); const r = await findCase(c, i?.notice); const n = await approveReply(c, r, facts(textOf(i)).exception); return after(c, n.id, `Version ${n.approval?.version ?? ""} approved and locked.`); } },
+  { name: "tax_return_draft", description: "NR5: return the draft to Helm with the CA's task ('task: …'; 're-verify' in the text re-checks evidence first), after the workflow's CA approval step. Max 3 rounds.", risk: "medium", props: { ...NOTICE, ...NOTICE_TEXT, approvalActionId: { type: "string" } }, required: ["notice", "text", "approvalActionId"],
+    async run(userId, i) {
+      const c = await agentCtx(userId); await approvedStep(c, i?.approvalActionId); const r = await findCase(c, i?.notice); const t = textOf(i), f = facts(t);
+      const task = (f.task || f.instruction || Object.entries(f).find(([k]) => k.endsWith("task"))?.[1] || "").trim().slice(0, 2000);
+      if (task.length < 5) throw bad("validation_error", 'Say what Helm should change, e.g. "task: add the PetPooja reconciliation to point 3"');
+      const n = await returnDraft(c, r, { kind: /re-?verify/i.test(t) ? "re-verify" : "redraft", task });
+      return after(c, n.id, `Returned to Helm (round ${(n as any).rounds ?? ""}): ${task}`);
+    } },
+  { name: "tax_submission_check", description: "NR6: the submission checklist of a notice (approved version, unchanged text, validation, annexures, deadline). Stops the run when a blocking item fails.", risk: "low", props: NOTICE, required: ["notice"],
+    async run(userId, i) {
+      const c = await agentCtx(userId); const r = await findCase(c, i?.notice); const list = checklist(r), failing = list.filter((x) => x.blocking && !x.ok);
+      if (failing.length) throw bad("not_ready", `Not ready to submit: ${failing.map((x) => `${x.label}${x.detail ? ` (${x.detail})` : ""}`).join("; ")}`, 409);
+      return { ...brief(r), checklist: list.map((x) => `${x.ok ? "✓" : x.blocking ? "✕" : "!"} ${x.label}${x.detail ? ` — ${x.detail}` : ""}`) };
+    } },
+  { name: "tax_record_submission", description: "NR6: record that the authorised person filed the approved reply on the portal ('ack: …', optional 'date: YYYY-MM-DD'), after the workflow's CA approval step. Helm never files.", risk: "high", props: { ...NOTICE, ...NOTICE_TEXT, approvalActionId: { type: "string" } }, required: ["notice", "text", "approvalActionId"],
+    async run(userId, i) {
+      const c = await agentCtx(userId); await approvedStep(c, i?.approvalActionId); const r = await findCase(c, i?.notice); const f = facts(textOf(i));
+      const ack = (f.ack || f.ack_number || f.acknowledgement || f.arn || "").trim();
+      if (ack.length < 3) throw bad("validation_error", 'Give the acknowledgement number from the portal, e.g. "ack: ITBA/COM/F/17/2026-27/1000123456"');
+      const n = await recordSubmission(c, r, { ackNumber: ack.slice(0, 120), submittedOn: isoDay(f.date || f.submitted_on) || today(), portal: r.dept === "GST" ? "GST portal" : "Income-tax e-filing portal" });
+      return after(c, n.id, `Submission recorded — acknowledgement ${ack}.`);
+    } },
+  { name: "tax_record_followup", description: `NR7: record what happened after filing ('outcome: …' one of ${OUTCOMES.join(", ")}; optional 'next date: YYYY-MM-DD', 'demand: …', 'note: …'), after the workflow's CA approval step.`, risk: "medium", props: { ...NOTICE, ...NOTICE_TEXT, approvalActionId: { type: "string" } }, required: ["notice", "text", "approvalActionId"],
+    async run(userId, i) {
+      const c = await agentCtx(userId); await approvedStep(c, i?.approvalActionId); const r = await findCase(c, i?.notice); const f = facts(textOf(i));
+      const outcome = OUTCOMES.find((o) => o.toLowerCase() === String(f.outcome ?? "").trim().toLowerCase());
+      if (!outcome) throw bad("validation_error", `Say the outcome, e.g. "outcome: Hearing scheduled, next date: 2027-02-10". One of: ${OUTCOMES.join(", ")}`);
+      const next = isoDay(f.next_date || f.deadline || f.hearing || f.date);
+      const n = await recordFollowup(c, r, { outcome, note: (f.note ?? "").slice(0, 2000), ...(next ? { deadline: next, date: next } : {}), ...(f.demand ? { demand: f.demand.slice(0, 60) } : {}) });
+      return after(c, n.id, `${outcome} recorded${next ? ` — next date ${next}` : ""}.`);
+    } },
+];
+TAX_TOOLS.push(...NR_TOOLS);
+const N = "{{input.notice}}{{input.prompt}}", P = "{{input.prompt}}";
+const api = (id: string, title: string, tool: string, input: Record<string, unknown>) => ({ id, kind: "api", title, inputs: { tool, input } });
+const ok = (id: string, title: string) => ({ id, kind: "approval", title, inputs: { reason: title } });
+const gate = (step: string) => `{{steps.${step}.output.approvalActionId}}`;
+const PREP = [api("evidence", "Find & verify evidence", "tax_find_evidence", { notice: N }), api("investigate", "Investigate every issue", "tax_investigate", { notice: N }),
+  ok("ca_review", "CA reviews the evidence, findings and response strategy"), api("validate", "Record CA strategy validation", "tax_validate_strategy", { notice: N, approvalActionId: gate("ca_review") }),
+  api("draft", "Draft the reply and run the rule check", "tax_draft_reply", { notice: N })];
+export const NR_PLAYBOOKS: { code: string; name: string; description: string; steps: unknown[] }[] = [
+  { code: "NR0", name: "NR0 Notice to reply (end to end)", description: "Evidence → investigation → CA validates the strategy → AI draft with rule check → CA approves → locked for submission.", steps: [...PREP, ok("ca_approve", "CA approves the draft (checks must pass, or add 'exception: …' to the command)"), api("approve", "Approve & lock the reply", "tax_approve_reply", { notice: N, text: P, approvalActionId: gate("ca_approve") })] },
+  { code: "NR1", name: "NR1 Notice intake", description: "Paste the notice after the command: Helm reads client, section, period, deadline, DIN and every point; CA confirms; case registered.", steps: [api("read", "Read the notice", "tax_read_notice", { text: P }), ok("confirm", "CA confirms taxpayer identity, notice authenticity and dates"), api("register", "Register the case", "tax_register_notice", { text: P, approvalActionId: gate("confirm") })] },
+  { code: "NR2", name: "NR2 Missing documents", description: "Find & verify evidence, then a secure upload link for what is still missing (the link is shared by you; nothing is sent).", steps: [api("evidence", "Find & verify evidence", "tax_find_evidence", { notice: N }), ok("ca_ok", "CA agrees to ask the client for the missing documents"), api("request", "Create the upload link", "tax_request_documents", { notice: N })] },
+  { code: "NR4", name: "NR4 Approve & lock reply", description: "Check the draft, CA approves, the reply is locked for submission.", steps: [api("status", "Check the draft and rule checks", "tax_case_status", { notice: N }), ok("ca_approve", "CA approves the draft"), api("approve", "Approve & lock the reply", "tax_approve_reply", { notice: N, text: P, approvalActionId: gate("ca_approve") })] },
+  { code: "NR5", name: "NR5 Return & redraft", description: "CA's task ('task: …', add 're-verify' to re-check evidence) → Helm redrafts and re-runs the checks → back to the CA. Max 3 rounds.", steps: [ok("ca_task", "CA confirms the task for Helm"), api("return", "Redraft following the task", "tax_return_draft", { notice: N, text: P, approvalActionId: gate("ca_task") })] },
+  { code: "NR6", name: "NR6 Submission record", description: "After you file on the portal: checklist → CA confirms → acknowledgement recorded with the exact approved text ('ack: …').", steps: [api("check", "Run the submission checklist", "tax_submission_check", { notice: N }), ok("ca_filed", "CA confirms the approved reply was filed with this acknowledgement"), api("submit", "Record the submission", "tax_record_submission", { notice: N, text: P, approvalActionId: gate("ca_filed") })] },
+  { code: "NR7", name: "NR7 Follow-up & closure", description: "Record the department's response ('outcome: Hearing scheduled, next date: …'); a new date becomes the case deadline.", steps: [api("status", "Check the case", "tax_case_status", { notice: N }), ok("ca_ok", "CA confirms the outcome"), api("record", "Record the outcome", "tax_record_followup", { notice: N, text: P, approvalActionId: gate("ca_ok") })] },
+];
+for (const pb of NR_PLAYBOOKS) { const ids = (pb.steps as any[]).map((x) => x.id); if (new Set(ids).size !== ids.length) throw new Error(`duplicate step id in ${pb.code}`); }
+
 export async function ensureTaxPlaybooks(userId: string) {
   const { TC_PLAYBOOKS } = await import("../lib/tc-ops.js");
-  for (const pb of TC_PLAYBOOKS) await installPlaybook(userId, pb.name, pb.description, pb.steps, { origin: "tax_catalog", domain: "tax", code: pb.code });
+  for (const pb of [...NR_PLAYBOOKS, ...TC_PLAYBOOKS]) await installPlaybook(userId, pb.name, pb.description, pb.steps, { origin: "tax_catalog", domain: "tax", code: pb.code });
   const name = "Tax notice reply";
   const [have] = await getDb().select({ id: playbooks.id }).from(playbooks).where(and(eq(playbooks.userId, userId), eq(playbooks.name, name))).limit(1);
   if (have) return;
@@ -722,7 +835,7 @@ export async function ensureTaxPlaybooks(userId: string) {
     { id: "validate", kind: "api", title: "Record CA strategy validation", inputs: { tool: "tax_validate_strategy", input: { notice: N, approvalActionId: "{{steps.ca_review.output.approvalActionId}}" } } },
     { id: "draft", kind: "api", title: "Draft the reply and run the rule check", inputs: { tool: "tax_draft_reply", input: { notice: N } } },
   ];
-  const metadata = { origin: "tax_catalog", domain: "tax" }, description = "Evidence → investigation → CA approval → strategy validated → AI draft with rule check. Approve & lock and submission stay with the CA on the case.";
+  const metadata = { origin: "tax_catalog", domain: "tax", code: "NR3" }, description = "NR3 — Evidence → investigation → CA approval → strategy validated → AI draft with rule check. Approve & lock and submission stay with the CA on the case.";
   await getDb().insert(playbooks).values({ id, userId, name, description, status: "active", latestVersion: 1, metadata, createdAt: now, updatedAt: now } as any);
   await getDb().insert(playbookVersions).values({ id: newId("pbv"), playbookId: id, userId, version: 1, name, description, status: "published", steps, metadata, createdAt: now } as any);
   cacheDel(playbookCacheKey(userId));
@@ -739,7 +852,7 @@ async function installPlaybook(userId: string, name: string, description: string
 
 // ---------- T-B2: case activity (people, Helm agent, workflows) ----------
 const who = (actor: string) => (/via Helm agent/.test(actor) ? "agent" : /^Helm\b/.test(actor) ? "system" : "person");
-const runBrief = (r: typeof workflowRuns.$inferSelect) => { const d: any = runDto(r); return { id: d.id, status: d.status, createdAt: d.createdAt, updatedAt: d.updatedAt, currentStepId: d.currentStepId ?? null, steps: (d.stepStates ?? []).map((x: any) => ({ id: x.id, title: x.title, status: x.status, actionId: x.actionId ?? x.output?.approvalActionId ?? null, error: x.error ?? null })), mine: false, userId: r.userId }; };
+const runBrief = (r: typeof workflowRuns.$inferSelect) => { const d: any = runDto(r); return { id: d.id, playbookId: r.playbookId, status: d.status, createdAt: d.createdAt, updatedAt: d.updatedAt, currentStepId: d.currentStepId ?? null, steps: (d.stepStates ?? []).map((x: any) => ({ id: x.id, title: x.title, status: x.status, actionId: x.actionId ?? x.output?.approvalActionId ?? null, error: x.error ?? null })), mine: false, userId: r.userId }; };
 async function caseRuns(c: Ctx, noticeId: string) {
   return getDb().select().from(workflowRuns).where(and(inArray(workflowRuns.userId, c.userIds), sql`${workflowRuns.input}->>'noticeId' = ${noticeId}`)).orderBy(desc(workflowRuns.createdAt)).limit(20);
 }
@@ -775,21 +888,26 @@ taxNoticesRouter.get("/:id/workflows", requireAuth, async (req, res, next) => {
   try {
     const c = await firm(req); const row = await own(c, String(req.params.id)); await ensureTaxPlaybooks(req.user!.id);
     const pbs = await getDb().select().from(playbooks).where(and(eq(playbooks.userId, req.user!.id), sql`${playbooks.metadata}->>'domain' = 'tax'`));
-    res.json({ playbooks: pbs.map((p) => ({ id: p.id, name: p.name, description: p.description })), runs: (await caseRuns(c, row.id)).map((r) => ({ ...runBrief(r), mine: r.userId === req.user!.id })) });
+    res.json({ playbooks: pbs.map((p) => ({ id: p.id, name: p.name, description: p.description, code: p.name === "Tax notice reply" ? "NR3" : String((p.metadata as any)?.code ?? "") })).filter((p) => /^NR[02-7]$/.test(p.code)).sort((a, b) => a.code.localeCompare(b.code)), runs: (await caseRuns(c, row.id)).map((r) => ({ ...runBrief(r), mine: r.userId === req.user!.id })) });
   } catch (e) { next(e); }
 });
-const startSchema = z.object({ playbookId: s(64).optional() }).strict();
+const startSchema = z.object({ playbookId: s(64).optional(), text: s(2000).optional() }).strict();
 taxNoticesRouter.post("/:id/workflows", requireAuth, validateBody(startSchema), async (req, res, next) => {
   try {
     const c = await firm(req); const row = await own(c, String(req.params.id)); const me = req.user!.id; await ensureTaxPlaybooks(me);
-    if (isSubmitted(row)) throw bad("submitted", "This reply was submitted — register a follow-up notice for a new reply", 409);
     const live = (await caseRuns(c, row.id)).find((r) => ["queued", "running", "waiting_approval"].includes(r.status));
     if (live) throw bad("workflow_running", `A workflow is already running on this case (${live.status.replace("_", " ")}) — finish or cancel it first`, 409);
     const pbId = (req.body as z.infer<typeof startSchema>).playbookId
       ?? (await getDb().select({ id: playbooks.id }).from(playbooks).where(and(eq(playbooks.userId, me), eq(playbooks.name, "Tax notice reply"))).limit(1))[0]?.id;
     if (!pbId) throw notFound();
-    const { run } = await startWorkflowRun({ userId: me, playbookId: pbId, input: { noticeId: row.id, notice: row.id, source: "tax_case" }, idempotencyKey: `case:${row.id}:${Date.now()}`, trigger: "manual" });
-    await addEvent(row.id, c.firmId, c.actor, `Workflow started: Tax notice reply (${run.id})`);
+    const [pb] = await getDb().select().from(playbooks).where(and(eq(playbooks.id, pbId), eq(playbooks.userId, me))).limit(1);
+    const code = String((pb?.metadata as any)?.code ?? "");
+    if (!pb || (pb.metadata as any)?.domain !== "tax" || code === "NR1" || code.startsWith("TC")) throw bad("validation_error", "Pick one of this case's notice workflows");
+    if (isSubmitted(row) && code !== "NR7") throw bad("submitted", "This reply was submitted — only NR7 Follow-up & closure runs now, or register a follow-up notice", 409);
+    const text = (req.body as z.infer<typeof startSchema>).text?.trim();
+    // Steps get the case id then the facts ("ack: …", "task: …"); findCase matches the id at the start.
+    const { run } = await startWorkflowRun({ userId: me, playbookId: pb.id, input: { noticeId: row.id, notice: row.id, prompt: text ? `, ${text}` : "", source: "tax_case" }, idempotencyKey: `case:${row.id}:${Date.now()}`, trigger: "manual" });
+    await addEvent(row.id, c.firmId, c.actor, `Workflow started: ${pb.name} (${run.id})`);
     res.status(201).json({ run: { ...runBrief(run as any), mine: true } });
   } catch (e) { next(e); }
 });
