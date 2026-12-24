@@ -817,9 +817,9 @@ export default function Workspace() {
               </div>
             </section>}
 
-            {page === 'aiworkspace' && <section id="aiworkspace" className="page">
+            {page === 'aiworkspace' && <section id="aiworkspace" className="page ai-chat-page">
               <div className="pagehead"><div><div className="eyebrow">{broker?'YOUR EXECUTIVE INTELLIGENCE PARTNER':'YOUR PERSONAL SALES & OPERATIONS PARTNER'}</div><h1 className="heading">A clearer way<br />to think bigger.</h1><p className="sub">{broker?'Ask Avery to research, compare, draft and turn business context into clear next steps.':'Ask Avery for help with leads, follow-ups, listings and next best actions — all in one workspace.'}</p></div></div>
-              <div className="panel" style={{padding:0,overflow:'hidden',minHeight:560}}>
+              <div className="panel ai-chat-box" style={{padding:0,overflow:'hidden'}}>
                 <ChatScreen embedded />
               </div>
             </section>}
@@ -958,10 +958,10 @@ export default function Workspace() {
         </div>
         <div id="toast" className={"toast"+(toastMsg?' show':'')}>{toastMsg}</div>
 
-                <button className={"ai-fab"+(chatOpen?' open':'')} onClick={()=>setChatOpen(v=>!v)} aria-label={chatOpen?'Close AI assistant':'Open AI assistant'}>
+                {page!=='aiworkspace' && <button className={"ai-fab"+(chatOpen?' open':'')} onClick={()=>setChatOpen(v=>!v)} aria-label={chatOpen?'Close AI assistant':'Open AI assistant'}>
           <span className="ai-fab-ico">{chatOpen ? '\u00d7' : '\u2726'}</span>
           {!chatOpen && <span className="ai-fab-tag">Ask AI</span>}
-        </button>
+        </button>}
         {chatOpen && <div className="ai-dock" role="dialog" aria-label="AI assistant" style={{width:`min(${dockSize.w}px, calc(100vw - 24px))`, height:`min(${dockSize.h}px, calc(100vh - 120px))`}}>
           <div className="ai-dock-resize" title="Drag to resize" onMouseDown={dockResize} />
           <div className="ai-dock-head">
@@ -992,7 +992,7 @@ export default function Workspace() {
           </div>
         </div>}
       </div>
-      <button className="fb-launch" onClick={()=>setFbOpen(true)} aria-label="Send feedback">✎ Feedback</button>
+      <button className="fb-launch" onClick={()=>setFbOpen(true)} aria-label="Send feedback"><span aria-hidden="true">✎</span><span className="fb-launch-text"> Feedback</span></button>
       <FeedbackDialog open={fbOpen} onClose={()=>setFbOpen(false)} page={page} />
       {tourStep >= 0 && <GuideTour broker={broker} step={tourStep} setStep={setTourStep} go={(p)=>go(p as PageId)} onFeedback={()=>setFbOpen(true)} />}
     </div>

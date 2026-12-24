@@ -166,3 +166,37 @@
 .fb-row .fb-label{min-width:0}
 .fb-row .search{min-width:0;width:100%}
 .fb-iam{font-size:11px;font-weight:600;color:#5d5262;align-self:center;margin-right:4px}
+
+/* AI workspace: ChatGPT-style fixed chat. The page does not scroll; the chat box fills the screen under the title,
+   only the messages scroll (newest just above the composer) and the composer stays pinned at the bottom. */
+.re21 .main:has(.ai-chat-page){height:calc(100dvh - var(--re-topbar-h,68px));min-height:0;box-sizing:border-box;padding-bottom:16px;display:flex;flex-direction:column;overflow:hidden}
+.re21 .ai-chat-page{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;height:auto}
+.re21 .ai-chat-page>.pagehead{flex:0 0 auto;margin-bottom:12px}
+.re21 .ai-chat-box{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+.re21 .ai-chat-box .re-chat-redesign{flex:1 1 auto;height:100%;min-height:0;padding:0;display:flex;flex-direction:column}
+.re21 .ai-chat-box .re-chat-window{flex:1 1 auto;height:100%;min-height:0 !important;max-width:none;width:100%;margin:0;display:flex;flex-direction:column;border:0;border-radius:0;box-shadow:none}
+.re21 .ai-chat-box .re-chat-head,.re21 .ai-chat-box .re-chat-toolbar{flex:0 0 auto}
+.re21 .ai-chat-box .re-chat-log{flex:1 1 auto;min-height:0 !important;max-height:none;overflow-y:auto;overscroll-behavior:contain}
+.re21 .ai-chat-box .re-chat-dock{flex:0 0 auto;position:static;margin-top:0}
+.re21 .ai-chat-page>.pagehead .heading{font-size:clamp(28px,3vw,40px);line-height:1.08;margin:4px 0 6px}
+.re21 .ai-chat-page>.pagehead .sub{margin:0}
+@media(max-width:650px){
+  .re21{--re-topbar-h:58px}
+  .re21 .main:has(.ai-chat-page){padding:10px 10px 10px}
+  .re21 .ai-chat-page>.pagehead{display:none}
+  .re21 .ai-chat-box .re-chat-head{padding:10px 12px}
+  .re21 .ai-chat-box .re-chat-toolbar{flex-wrap:nowrap;gap:8px;padding:8px 10px}
+  .re21 .ai-chat-box .re-chat-sessions{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+  .re21 .ai-chat-box .re-chat-session{flex:0 0 auto}
+  .re21 .ai-chat-box .re-chat-modes{flex:0 0 auto;flex-wrap:nowrap}
+  .re21 .ai-chat-box .re-chat-modes .small{display:none}
+  .re21 .ai-chat-box .re-chat-log{padding:12px 10px}
+  .re21 .ai-chat-box .re-chat-dock{padding:8px 10px 10px}
+  .re21:has(.ai-chat-page) .fb-launch{left:auto;right:14px;bottom:118px;width:42px;height:42px;padding:0;border-radius:50%;display:grid;place-items:center;font-size:17px}
+  .re21:has(.ai-chat-page) .fb-launch-text{display:none}
+}
+@media(min-width:651px) and (max-height:860px){
+  .re21 .ai-chat-page>.pagehead .heading{font-size:26px}
+  .re21 .ai-chat-page>.pagehead .sub{display:none}
+  .re21 .ai-chat-box .re-chat-head{display:none}
+}

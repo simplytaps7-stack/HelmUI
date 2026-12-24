@@ -231,7 +231,25 @@ export default function ChatScreen({ embedded = false }: { embedded?: boolean })
   const realAi = aiMode === 'claude' || aiMode === 'openai';
   const thinking = (busy && !realAi) || (aiBusy && !!lastMsg && lastMsg.role === 'assistant' && !lastMsg.text && !lastMsg.cards?.length);
 
-  useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }); }, [thread.messages.length, thinking, threadId]);
+  // Newest message stays just above the composer: scroll the message list itself when it is its own scroll box
+  // (AI workspace, desktop console); otherwise (chat in a normal page) bring the end into view.
+  const logRef = useRef<HTMLDivElement>(null);
+  const pinned = useRef(true); // follow new content only while the reader is at the bottom (scrolling up to read stops it)
+  const scrolls = (el: HTMLElement) => getComputedStyle(el).overflowY !== 'visible';
+  useEffect(() => { pinned.current = true; const el = logRef.current; if (el && scrolls(el)) el.scrollTop = el.scrollHeight; else endRef.current?.scrollIntoView({ block: 'end' }); }, [thread.messages.length, thinking, threadId]);
+  useEffect(() => {
+    const el = logRef.current; if (!el || typeof ResizeObserver === 'undefined') return;
+    let lastTop = el.scrollTop;
+    const onScroll = () => { // only a move up (the reader) unpins; content growing under an auto-scroll does not
+      const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+      if (atBottom) pinned.current = true; else if (el.scrollTop < lastTop - 2) pinned.current = false;
+      lastTop = el.scrollTop;
+    };
+    const ro = new ResizeObserver(() => { if (pinned.current && scrolls(el)) el.scrollTop = el.scrollHeight; }); // late-growing messages and cards
+    el.addEventListener('scroll', onScroll, { passive: true }); [...el.children].forEach((c) => ro.observe(c)); ro.observe(el);
+    const mo = new MutationObserver(() => [...el.children].forEach((c) => ro.observe(c))); mo.observe(el, { childList: true });
+    return () => { el.removeEventListener('scroll', onScroll); ro.disconnect(); mo.disconnect(); };
+  }, []);
   useEffect(() => { const el = inputRef.current; if (!el) return; el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 160)}px`; }, [draft]);
 
   function clearDraft() { setDraft(''); setAttachments([]); setPicking(false); setUploadError(''); const el = inputRef.current; if (el) el.style.height = 'auto'; }
@@ -442,7 +460,7 @@ export default function ChatScreen({ embedded = false }: { embedded?: boolean })
           </div>
         </div>
 
-        <div className="chat-log re-chat-log" aria-live="polite">
+        <div ref={logRef} className="chat-log re-chat-log" aria-live="polite">
           {showIntro && (
             <div className="re-chat-empty">
               <div className="re-chat-empty-mark">{"\u2726"}</div>
