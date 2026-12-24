@@ -1,4 +1,4 @@
-﻿# HelmUI Status (Job Search Agent)
+﻿# HelmUI Status (Job Search Agent — AI Job Acquisition / Recruitment Coordination)
 
 **Updated:** 2026-12-24  
 **Branch:** `Domain-Plan-07-AI_Job_search_Apply_Agent-Workspace`  
@@ -11,8 +11,8 @@
 |---|---:|---|---|
 | Backend platform (Steps 4-12 + safety base) | 78% | Auth/DB/routes, chat SSE/tool-calling, actions/approvals/audit, worker, AI runtime, mail/calendar/browser/desktop foundations, Hachi H1 safety | Prod hardening, RBAC, full observability/backups/CI, broader tests |
 | Workflow/agent substrate (13-20, AEX partial) | 72% | Playbooks/runs/recording/flow, workflow steps 0-7 + release gate, browser/desktop basics, Harness 2 self-improvement foundation | AEX S2-S4 live checks + S5-S7, policy/UI polish, full end-user execution proof |
-| Job Search Agent domain | 0% | No job-search domain code implemented on this branch (shared agent backend present; `jobs.ts` route stub exists) | Opportunity/application schema, discovery, profile ingestion, ranking/scoring, quality gate, document generation, apply tracking, feedback loop, agent orchestration, MCP server |
-| **Overall Job Search Agent goal** | **10%** | Shared platform + plan | Domain slices J-B1..J-B8 + J-F1..J-F6 with evidence/sign-off |
+| Job Acquisition Agent domain | 0% | No recruitment-mission domain code implemented on this branch (shared agent backend present; `jobs.ts` route stub exists) | WU-01..WU-15: candidate intelligence, mandate, discovery, employer verification, HR contacts, qualification, pursuit lock, application submission, HR communication, interview scheduling/prep/lifecycle, offer management, monitoring, career intelligence |
+| **Overall Job Acquisition Agent goal** | **10%** | Shared platform + plan | Domain slices JB-1..JB-14 + JF-1..JF-10 with evidence/sign-off |
 
 ## 2. What is implemented (done/real)
 
@@ -36,30 +36,41 @@
 - Not a real memory system: no `memories` table, no `/v1/memory` API, no retrieval/ranking/embeddings, no conflict resolution, no TTL/decay, no forget/export/show-memory UI, no prompt memory injection.
 
 ## 3. What is NOT implemented on this branch (target)
-- Job search domain routes/schema (opportunities, applications, profiles, discovery runs)
-- Ranking/scoring engine (rubric + LLM calibration)
-- Quality gate (boilerplate/stale/spam filter)
-- Document generation (resume/cover letter PDF, contact lookup)
-- Agent orchestration for job search cycles
+- Job acquisition domain routes/schema (candidate profiles, evidence, mandates, opportunities, employer verifications, HR contacts, qualifications, pursuits, application packages, interviews, calendar events, offers, recruitment events)
+- Ranking/qualification scoring engine (rubric + HR eligibility)
+- Quality gate for job sources (boilerplate/stale/spam filter)
+- Document generation (tailored CV/cover letter PDF, contact lookup)
+- Agent orchestration for recruitment-mission cycles
 - MCP server exposure
-- React job-search frontend workspace
+- React job-acquisition frontend workspace
 
 ## 4. Planned execution (per `Docs/job-search-agent_implementation_plan.md`)
-- **J-B1:** Opportunity/application data model + discovery API
-- **J-B2:** Profile ingestion (resume/GitHub/LinkedIn/documents)
-- **J-B3:** Ranking/fit scoring (deterministic rubric + LLM calibration)
-- **J-B4:** Quality gate (boilerplate/red-flag/hot-lead)
-- **J-B5:** Document generation + contact lookup (PDF versioning)
-- **J-B6:** Apply tracking + feedback loop
-- **J-B7:** Agent orchestration (hybrid mode, approval-gated sends)
-- **J-B8:** MCP server exposure
-- **J-F1..J-F6:** React workspace shell/dashboard, discovery inbox, profile, scoring view, document/apply, tracking/feedback
+- **JB-1:** Candidate profile + evidence schema + CV parsing/ingestion API
+- **JB-2:** Recruitment mandate schema + permission levels L1/L2/L3 API
+- **JB-3:** Multi-source discovery + opportunity schema
+- **JB-4:** Employer verification schema + verification-run API
+- **JB-5:** HR contact + conversation schema + outreach API
+- **JB-6:** Qualification assessment schema + HR eligibility API
+- **JB-7:** Opportunity pursuit/lock schema + release logic
+- **JB-8:** Application package + submission schema + vault
+- **JB-9:** Interview scheduling + calendar/Meet integration
+- **JB-10:** Interview preparation + mock/voice coaching hooks
+- **JB-11:** Offer management schema + negotiation tracking
+- **JB-12:** Agent orchestration: hybrid recruitment-mission cycle
+- **JB-13:** MCP server exposure
+- **JB-14:** Evals harness
+- **JF-1..JF-10:** React workspace (shell/dashboard, onboarding, mandate, discovery, qualification/pursuit, application, HR communication, interview, offer, closure)
 
 ## 5. Controls (must hold)
 - AI never autonomously sends/applies; all external sends require user approval via Action/approval model.
-- User holds final judgment on every application; AI drafts, user decides.
+- User holds final judgment on every application/offer; AI drafts, user decides.
+- Offer acceptance/rejection/signing is a candidate decision only — Helm never does it.
+- Employer confirmation is a separate verification status (not just a numerical score).
+- Three independent states tracked: `opportunity_status`, `qualification_status`, `pursuit_status`.
 - Owner-scoped routes; no cross-user data leakage.
 - No secrets committed.
 
 ## 6. Next step
-Prepare J-B1 implementation docs (schema + API contract + test cases) aligned to `Docs/implement.md` gates, then implement slice-by-slice.
+Prepare JB-1 implementation docs (candidate profile + evidence schema + CV ingestion API contract + test cases) aligned to `Docs/implement.md` gates, then implement slice-by-slice.
+'@ | Set-Content -LiteralPath "Docs\status.md" -Encoding UTF8
+"ok"

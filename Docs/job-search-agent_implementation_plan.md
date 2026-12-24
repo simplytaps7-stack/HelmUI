@@ -1,4 +1,4 @@
-# Job Search Agent — Implementation Plan (JustHireMe-integrated)
+# Job Search Agent — AI Job Acquisition / Recruitment-Coordination Implementation Plan
 
 **Branch:** `Domain-Plan-07-AI_Job_search_Apply_Agent-Workspace`  
 **Status:** PLAN (docs only). No code, schema, migration, route, test, or tracker change is made by this file.  
@@ -8,209 +8,284 @@
 
 ## 1. Product concept
 
-**AI Job Search Agent** — an AI-powered career operations assistant that helps job seekers discover, rank, apply to, and track job opportunities while staying in control of every application.
+**Helm — Your Autonomous AI Career Representative (AI Job Acquisition Agent).**  
+An AI-powered recruitment coordinator working **on behalf of the candidate**, not a conventional job-search / auto-apply tool.
 
-- **Job seeker:** Spend less time hunting boards, tailoring resumes, and writing cover letters; get ranked, ready-to-apply opportunities.
-- **The AI agent:** Handles repetitive coordination (scraping, ranking, document tailoring, outreach drafting) while the job seeker retains control over what gets applied to and sent.
-- **Positioning:** Not a job board or auto-apply spam tool. Central job: help the person get hired through curated, evidence-backed opportunities with human approval at every send.
+**The candidate:** uploads CV, sets preferences, grants permissions, attends interviews, makes final employment decisions.  
+**Helm AI Recruitment Agent:** builds candidate intelligence, finds genuine vacancies, contacts companies and HR, confirms vacancy availability, checks candidate eligibility, coordinates applications, follows up with recruiters, schedules interviews, prepares the candidate, tracks hiring decisions, manages offer communication.  
+**The employer:** confirms vacancy and evaluates candidate. Helm acts as the **candidate's authorized representative**, never as the employer's hiring decision-maker.
 
-**Job Agent Lifecycle (from JustHireMe):**
-1. **Discovery** — scrape/monitor job boards, free sources, company watchlists → leads
-2. **Profile ingestion** — resume/GitHub/LinkedIn/documents → candidate profile
-3. **Fit scoring** — deterministic rubric + LLM calibration → 0–100 fit score per lead
-4. **Quality gate** — filter boilerplate/stale/spam leads
-5. **Document generation** — tailored resume/cover letter, contact lookup, PDF rendering
-6. **Apply & track** — draft application materials, user approves sends, track status/outcomes
-7. **Feedback loop** — outcomes inform future scoring and rankings
+**Candidate should:** prepare for interviews, attend them, make career decisions.  
+**Helm handles:** the operational journey from CV understanding to securing an employment offer.
 
 ---
 
-## 2. What EXISTS on this branch (assessed)
+## 2. Why this is different from a conventional job agent
 
-| Component | Evidence |
-|-----------|----------|
-| Agent backend engine | Present across ALL branches: `agent-runtime.ts`, `agent-tools.ts`, routes `/v1/agent/*`, tables `agentRuns/agentRunCycles/agentRunEvents/agentToolRuns/actions/actionAudits`, worker `agent.run` job |
-| Jobs route stub | `apps/api/src/routes/jobs.ts` exists on this branch |
-| Migrations | Through `0038_feedback_audience.sql` (shared base) |
-| Docs tracking | `Docs/status.md` (root), `Docs/book-api.md`, `Docs/future_plan.md`, `Docs/implement.md` — all currently Real-Estate branded; status header names Domain-Plan-04 RE |
-| Platform | Steps 4–12 signed off; Steps 13–16 workflow engine signed off; Hachi H1 12/12; Safety Sentinel Step 17/18 |
-| Agent gaps (universal across branches) | No per-user tool permissions, no per-run cost/budget, no structured memory, no memory injection into LLM, no tool-result streaming, no sandboxing, no eval framework, no multi-agent, no human-in-loop tool selection, no cost attribution |
+| Traditional job agent | Helm AI Job Acquisition Agent |
+|---|---|
+| Finds vacancies | Finds and **verifies real vacancies** (employer-confirmed) |
+| Scores job descriptions | Checks requirements against **candidate evidence** |
+| Applies to many jobs | Pursues **qualified opportunities selectively** |
+| Sends applications | **Builds a relationship** with the hiring organization |
+| Waits for responses | **Actively follows up** with HR |
+| Tracks applications | **Coordinates the recruitment process** |
+| Notifies interview dates | **Arranges and confirms interviews** |
+| Helps with preparation | **Continuously prepares** the candidate |
+| Stops after application | **Continues until an employment outcome** |
 
-**What is MISSING on this branch (the target of this plan):**
-- Job search domain routes (`/v1/jobs/*` beyond stub), opportunity/lead tables, ranking/scoring, quality gate, profile ingestion, document generation, apply tracking, MCP server, evals
-
----
-
-## 3. Target state
-
-A React-based **Job Search Agent workspace** (`apps/web/src/job-search/`) that:
-
-- **Discover:** Scrape/monitor job boards and free sources → inbox of leads (opportunities)
-- **Ingest:** Upload/parse resume + LinkedIn/GitHub → candidate profile
-- **Rank:** Deterministic rubric + optional LLM calibration → fit score per lead, match points + gaps
-- **Gate:** Quality gate filters boilerplate/stale/spam; hot-lead threshold
-- **Generate:** Tailored resume/cover letter per lead, contact lookup, PDF rendering, versioned assets
-- **Apply:** Draft application materials → user approves each send → track status/outcome
-- **Feedback:** Application outcomes inform future scoring/rankings
-
-The agent orchestrates discovery → scoring → generation → draft-apply with human approval at every external send.
+**Two distinct conditions are never conflated:**
+- **Candidate pursuit lock:** Helm has selected a vacancy as an active opportunity (internal prioritization).
+- **Employer reservation:** HR explicitly agreed to hold a vacancy/interview slot. Helm never claims this unless HR confirmed it. An HR-confirmed vacancy is not an exclusive offer; the employer retains control.
 
 ---
 
-## 4. Backend slices (implementation order)
+## 3. End-to-end recruitment workflow (Phases 01–14)
 
-### Slice J-B1 — Opportunity/lead data model + discovery API
-**Goal:** Store job leads and provide discovery endpoints.
-- New tables (additive migration): `opportunities` (job_id, title, company, url, platform, status, score, signal_score, seniority_level, location, reason, created_at), `applications` (job_id, status, documents, outcome, notes), `profile` (candidate profile fields), `discovery_runs`, `search_boards`/company watchlists
-- API: `GET/POST /v1/jobs/opportunities` (list + filter), `GET /v1/jobs/opportunities/:id` (full detail), `POST /v1/jobs/discover` (trigger board scan), `GET /v1/jobs/discovery-runs` (list runs)
-- Reuse existing owner-scoping + Zod validation pattern
-- **Verification:** smoke tests for CRUD + owner isolation + quality gate filter
+**Phase 01 – Candidate onboarding and CV intelligence**
+Upload: primary CV, previous CVs, education/professional certificates, project portfolio, GitHub/portfolio URLs, LinkedIn/export, employment history.  
+Helm performs: CV parsing, employment extraction, skill identification, experience analysis, project analysis, education verification (where documents/authorized sources exist), achievement extraction, career-gap identification, profile enrichment, duplicate/conflict detection, candidate knowledge graph, profile verification with candidate.  
+**Rule:** every qualification needs a source — distinguish self-reported vs document-supported vs independently verified.
 
-### Slice J-B2 — Profile ingestion
-**Goal:** Build candidate profile from resume/GitHub/LinkedIn/documents.
-- Reuse JustHireMe `profile/` patterns: `ingestor.py`, `github_ingestor.py`, `linkedin_parser.py`, `ingest_documents.py`, `normalization.py`
-- New tables: `candidate_profiles`, `ingestion_jobs`
-- API: `POST /v1/jobs/profile/upload` (resume/documents), `POST /v1/jobs/profile/ingest-github`, `GET /v1/jobs/profile` (current profile)
-- **Verification:** smoke tests for profile create/load + ingestion job status
+**Phase 02 – Candidate authorization and recruitment mandate**
+Candidate authorizes Helm to act on their behalf under defined conditions (share CV, contact HR, contact department heads, discuss qualifications, submit applications, follow up, schedule interviews, accept invitations within policy, share salary expectations within range).  
+Candidate sets: target titles, minimum salary, preferred countries, relocation, work authorization, notice period, availability, industries, company preferences, excluded companies, working arrangements.  
+**Three permission levels:**
+- L1 Autonomous: discover jobs, verify vacancies, research companies, enrich profiles, prepare documents, track activity.
+- L2 Pre-authorized external: contact HR, send approved CVs, submit applications, follow up, coordinate interviews within mandate.
+- L3 Candidate decision required: change preferences, disclose outside mandate, negotiate outside salary policy, accept/reject offer, sign contract.
 
-### Slice J-B3 — Ranking/fit scoring (JustHireMe core)
-**Goal:** Score each opportunity against the candidate profile.
-- Port JustHireMe `ranking/` patterns: `scoring_engine.py`, `evaluator.py`, `semantic.py`, `feedback_ranker.py`, `taxonomy.py`
-- Deterministic rubric + optional LLM calibration; hard seniority/field caps; proof text (match_points/gaps); preference nudges
-- API: `POST /v1/jobs/score/:opportunity_id`, `GET /v1/jobs/ranked` (ranked list for dashboard)
-- Store score + match_points + gaps per lead
-- **Verification:** smoke tests for deterministic score bounds + seniority caps + LLM calibration toggle
+**Phase 03 – Multi-source job intelligence and discovery**
+Sources: Greenhouse, Lever, Ashby, company career pages, LinkedIn (authorized/public), Indeed (permitted), Wellfound, company announcements, recruiter postings, professional networks, existing Helm connections. Build source adapters around permitted APIs/feeds/public info; do not assume automated collection/application is allowed everywhere.  
+Process: read mandate → generate role variations → search sources → search companies → extract job descriptions → identify employer → normalize → dedupe → identify hiring department → find original channel → create opportunity record.  
+**Differentiator:** monitor pre-board signals (company expansion, hiring campaigns, new departments, recruiter announcements, career-page changes) as hiring signals — not proof of vacancy.
 
-### Slice J-B4 — Quality gate (JustHireMe core)
-**Goal:** Filter boilerplate/stale/spam leads before ranking.
-- Port JustHireMe `discovery/quality_gate.py` patterns: boilerplate signatures, red flags, senior flags, HOT_LEAD_THRESHOLD
-- API: `GET /v1/jobs/quality-gate/:opportunity_id`, auto-apply gate on discovery ingest
-- **Verification:** smoke tests for boilerplate rejection + hot-lead flagging
+**Phase 04 – Employer and vacancy verification (core differentiator)**
+A job-board listing is not sufficient evidence. For each opportunity:
+1. Verify employer (official website/domain, identity, career page, department).
+2. Verify vacancy (exists, open, accepting, not filled, current, legitimate route).
+3. Verify hiring contact (HR, talent acquisition, recruiter, hiring manager, official contact).
+4. Contact organization with authorized inquiry disclosing Helm is an AI assistant acting with candidate authorization.
+Outcomes: HR confirms active → proceed; career page confirms but HR unavailable → provisional; position filled → close; paused → hold; cannot confirm → unverified; no legitimate evidence → reject; suspicious → block+flag.  
+Employer confirmation is a **separate verification status**, not just a numerical score.
 
-### Slice J-B5 — Document generation + contact lookup (JustHireMe core)
-**Goal:** Tailored resume/cover letter + outreach draft per lead.
-- Port JustHireMe `generation/` patterns: `generator.py`, `contact_lookup.py`, `pdf_renderer.py`, `orchestrator.py`
-- Versioned PDF assets per job_id (resume_vN.pdf, cover_letter_cl_vN.pdf)
-- API: `POST /v1/jobs/generate/:opportunity_id`, `GET /v1/jobs/generated/:id`, `POST /v1/jobs/contacts/lookup`
-- **Verification:** smoke tests for PDF generation + versioning + contact lookup
+**Phase 05 – Candidate qualification verification with HR**
+Two things must be established: candidate meets documented requirements; employer/authorized representative considers candidate eligible.  
+Workflow: retrieve confirmed vacancy → retrieve verified profile → extract mandatory/preferred requirements → check education/experience/skills/industry/certifications/location/work authorization → identify gaps → prepare qualification summary → contact HR with authorized profile → request eligibility confirmation → record HR response → update opportunity status.  
+Statuses: `profile_match`, `eligibility_unknown`, `hr_review_requested`, `hr_qualified_to_proceed`, `hr_needs_information`, `hr_disqualified`, `employer_rejected`, `interview_invited`.  
+HR authorization to proceed is **not** a job offer or guarantee of selection.
 
-### Slice J-B6 — Apply tracking + feedback loop
-**Goal:** Track application status and outcomes; feed back to ranking.
-- Tables: `applications`, `application_outcomes`, `feedback_scores`
-- API: `POST /v1/jobs/applications`, `PATCH /v1/jobs/applications/:id`, `GET /v1/jobs/applications`, `POST /v1/jobs/feedback`
-- Feedback influences `feedback_ranker` (JustHireMe pattern)
-- **Verification:** smoke tests for application lifecycle + feedback → score adjustment
+**Phase 06 – Opportunity lock and release mechanism**
+Controlled pipeline, not mass application. Small configurable number of active opportunities (e.g., 1 priority interview-track + 1 secondary awaiting HR response + queued verified).  
+Release conditions: HR confirms not meeting requirements; employer rejects; vacancy filled; employer cancels; candidate withdraws; candidate declines offer; opportunity inactive.  
+**Three independent states:** `opportunity_status` (is job open?), `qualification_status` (does employer consider candidate eligible?), `pursuit_status` (is Helm actively representing?). Track independently.
 
-### Slice J-B7 — Agent orchestration (one agent, hybrid mode)
-**Goal:** Single Helm agent runs discovery → score → generate → draft-apply cycles.
-- Register job-search tools in agent manifest (filtered, no real-estate `lead_*` tools): `discover_jobs`, `score_opportunity`, `generate_documents`, `draft_application`, `lookup_contacts`
-- Agent runs in hybrid mode: autonomous for read/score/generate; approval-gated for sends/applications
-- Agent writes results to `opportunities`/`applications` + activity feed
-- **Verification:** E2E smoke: discover → score → generate → draft → user approve → submit record
+**Phase 07 – Candidate representation and application submission**
+Once HR confirms candidate can proceed: select verified vacancy → retrieve verified profile → generate role-specific CV → cover letter → project references → application answers → validate factual claims → identify submission channel (ATS/official portal/email) → submit → record submission evidence → confirm receipt → update pipeline.  
+Store approved documents in a secure document vault; generate new versions per vacancy without altering originals.  
+**Approval policy:** candidate may authorize Helm to prepare/submit applications when opportunity verified, criteria met, within mandate. Sensitive/new declarations outside policy → pause.
 
-### Slice J-B8 — MCP server exposure
-**Goal:** Expose job-search agent tools as MCP stdio tools (JustHireMe `mcp_server.py` pattern).
-- MCP tools: `score_job_fit`, `evaluate_lead_quality`, `extract_lead_intel` (adapted to job search)
-- **Verification:** MCP initialize/tools-list/tools-call smoke
+**Phase 08 – Direct HR and department communication**
+Contact priority: assigned recruiter → talent acquisition → HR manager → hiring manager → department head. Avoid duplicate messages to same company.  
+Workflow: identify contact → verify company affiliation → verify role relevance → prepare contextual intro → share approved CV → ask next step → record message + delivery → monitor responses → classify → prepare next communication.  
+Follow-up policy: no reply → wait per contact policy; HR requests CV → share approved version; HR requests details → respond with verified info; HR requests availability → offer approved slots; HR invites interview → start scheduling; HR rejects → record + release; HR requests docs → prepare + request authorization if needed.  
+Respect recipient preferences, laws, reasonable contact frequency.
 
----
+**Phase 09 – Interview scheduling and Google Meet coordination**
+Workflow: HR proposes → Helm detects → extract date/time/timezone → check candidate calendar → check pre-approved availability → propose alternatives if needed → respond to HR → HR confirms → Helm creates calendar event → create/record Google Meet link (from confirmed event or HR invitation — never invent) → add candidate + HR participants → send confirmation → schedule reminders → update interview dashboard.  
+Use Google Calendar API + OAuth; Helm does not invent Meet links.
 
-## 5. Frontend slices (React workspace)
+**Phase 10 – Candidate interview preparation**
+Helm becomes personal interview coach: company business → products/services → hiring department → job description → public interviewer info → likely topics → map candidate experience → project explanations → behavioral/technical/case questions → voice-based mock interviews → evaluate answers → identify weaknesses → individual preparation plan → reminders.  
+Post-interview: ask candidate how it went → capture feedback → record questions → identify weak areas → prepare next round → update interview history.
 
-### Slice J-F1 — React workspace shell + dashboard
-- `apps/web/src/job-search/Workspace.tsx`, `Dashboard.tsx`, `OpportunitiesView.tsx`, `ApplyJobView.tsx`, `ProfileView.tsx`, styles
-- Rewire `App.tsx` to render job-search landing/workspace (auth required)
-- Dashboard: active applications, ranked opportunities, pending approvals, activity feed, fit-score distribution
-- **Verification:** `pnpm --filter @helm/web typecheck && build`; dashboard loads with auth
+**Phase 11 – Post-interview HR follow-up**
+Record completion → wait per employer timeline → check inbox → monitor HR comms → contact HR at appropriate follow-up → request update → record response → notify candidate → schedule next round or release if rejected/withdrawn.  
+Use employer's stated timeline first; avoid unnecessary follow-ups.
 
-### Slice J-F2 — Discovery & opportunity inbox
-- Board/free-source scan trigger, watchlist management, opportunity table (title/company/platform/score/location/status), quality-gate badges, hot-lead flags
-- **Verification:** UI smoke per tab loads; scan trigger shows run status
+**Phase 12 – Multiple interview rounds**
+Track each round separately: HR screening → technical → department manager → product case → leadership → final HR. Helm prepares each and schedules next.
 
-### Slice J-F3 — Profile + ingestion
-- Resume/document upload, GitHub/LinkedIn import, profile editor, ingestion job status
-- **Verification:** profile save/load; ingestion job status transitions
+**Phase 13 – Offer and negotiation coordination**
+Detect offer → retrieve document → extract compensation/title/joining/location/benefits/conditions → check against candidate preferences → identify missing/unclear → prepare negotiation suggestions → contact HR with candidate-approved position → track revised offer → notify candidate.  
+**Candidate personally makes final decision; Helm must not accept/decline/sign on their behalf.**
 
-### Slice J-F4 — Fit scoring + ranking view
-- Ranked opportunities with match_points/gaps, seniority caps, preference nudges, score bands
-- **Verification:** score bounds respected; cold leads filtered
-
-### Slice J-F5 — Document generation + apply
-- Tailored resume/cover letter preview, PDF download, versioned assets, contact lookup, draft application → approval → submit record
-- **Verification:** PDF generated; draft blocked until user approve; application recorded
-
-### Slice J-F6 — Application tracking + feedback
-- Application list (status/outcome), outcome update, feedback submission → re-rank
-- **Verification:** outcome change triggers re-ranking; feedback stored
+**Phase 14 – Successful hiring and closure**
+Workflow complete when candidate confirms employment outcome: verify final offer → confirm acceptance → record joining date → store employment outcome → close pursuit → archive application/communication history → update career analytics → stop follow-ups.
 
 ---
 
-## 6. Execution order (gated per implement.md)
+## 4. Autonomous agent operation (state-driven)
+
+A continuous recruitment mission per candidate, persisted even when offline. State machine:
+`Candidate Recruitment Mandate → Candidate Intelligence → Multi-source Job Discovery → Employer/Vacancy Verification → (genuine?) → (reject/record or proceed) → Candidate Qualification → Contact HR/Department → (employer response → clarify/qualified/more info/not qualified) → Release Opportunity / Lock Active Pursuit → Prepare CV and Application → Submit and Verify → HR Follow-up → Schedule Interview → Prepare Candidate → Attend Interview → Hiring Decision → Offer Analysis → Candidate Decision → Confirm Hiring / Rejected / Offer Accepted / Decline`
+
+---
+
+## 5. Core data entities (recruitment-mission model)
+
+| Entity | Purpose |
+|---|---|
+| `js_candidate_profiles` | Candidate identity |
+| `js_candidate_evidence` | Qualification evidence |
+| `js_recruitment_mandates` | Permissions and candidate instructions |
+| `js_job_sources` | Discovery sources |
+| `js_opportunities` | Potential jobs |
+| `js_employer_verifications` | Employer and vacancy evidence |
+| `js_hr_contacts` | HR and hiring contacts |
+| `js_hr_conversations` | Communication history |
+| `js_qualification_assessments` | Candidate suitability |
+| `js_opportunity_pursuits` | Active pursuit and lock |
+| `js_application_packages` | CV and documents |
+| `js_applications` | Actual submissions |
+| `js_interviews` | Interview rounds |
+| `js_calendar_events` | Confirmed scheduling |
+| `js_followup_tasks` | Communication scheduling |
+| `js_offers` | Offer information |
+| `js_recruitment_events` | Complete audit trail |
+
+---
+
+## 6. New implementation work units (replaces prior ten)
+
+**First release — Core recruitment engine**
+- **WU-01 Candidate Intelligence:** CV upload, parsing, enrichment, evidence and verification.
+- **WU-02 Recruitment Mandate:** permissions, career goals, salary, location, communication policies.
+- **WU-03 Multi-source Job Intelligence:** aggregate from JustHireMe-inspired sources, ATS feeds, company pages.
+- **WU-04 Employer Verification:** verify employer identity, vacancy, application channel.
+- **WU-05 HR and Department Intelligence:** find/verify hiring contacts.
+- **WU-06 Candidate Qualification:** compare evidence with requirements, obtain HR feedback.
+- **WU-07 Opportunity Lock and Pursuit:** manage active/queued/rejected/released/completed.
+- **WU-08 Application Preparation and Submission:** tailored CV/cover letter, forms, verified submission.
+
+**Second release — Recruitment coordination**
+- **WU-09 Autonomous HR Communication:** email, replies, follow-ups, conversation management.
+- **WU-10 Interview Scheduling:** availability, Google Calendar, Google Meet.
+- **WU-11 Interview Preparation:** company intelligence, mock interviews, voice coaching.
+- **WU-12 Interview Lifecycle:** multiple rounds, feedback, next-round scheduling.
+
+**Third release — Continuous intelligence**
+- **WU-13 Offer Management:** offer extraction, negotiation, candidate decisions.
+- **WU-14 Recruitment Monitoring:** continuous discovery, HR response detection, opportunity recovery.
+- **WU-15 Career Intelligence:** improve search strategy using actual recruitment outcomes.
+
+---
+
+## 7. Backend slices (implementation order, gated)
+
+| Slice | What it adds |
+|---|---|
+| **JB-1** | Candidate profile + evidence schema + CV parsing/ingestion API (`/v1/js/candidates/*`, `/v1/js/evidence/*`) |
+| **JB-2** | Recruitment mandate schema + permission levels L1/L2/L3 API (`/v1/js/mandates/*`) |
+| **JB-3** | Multi-source discovery + opportunity schema (`/v1/js/opportunities/*`, `/v1/js/discover/*`) |
+| **JB-4** | Employer verification schema + verification-run API (`/v1/js/employer-verifications/*`) |
+| **JB-5** | HR contact + conversation schema + outreach API (`/v1/js/hr-contacts/*`, `/v1/js/hr-conversations/*`) |
+| **JB-6** | Qualification assessment schema + HR eligibility API (`/v1/js/qualifications/*`) |
+| **JB-7** | Opportunity pursuit/lock schema + release logic (`/v1/js/pursuits/*`) |
+| **JB-8** | Application package + submission schema + vault (`/v1/js/applications/*`, `/v1/js/application-packages/*`) |
+| **JB-9** | Interview scheduling + calendar/Meet integration (`/v1/js/interviews/*`, `/v1/js/calendar/*`) |
+| **JB-10** | Interview preparation + mock/voice coaching hooks (`/v1/js/preparation/*`) |
+| **JB-11** | Offer management schema + negotiation tracking (`/v1/js/offers/*`) |
+| **JB-12** | Agent orchestration: hybrid recruitment-mission cycle (WU-01→WU-13) with approval-gated sends |
+| **JB-13** | MCP server exposure (`score_job_fit`, `evaluate_lead_quality`, `extract_lead_intel` adapted to job search) |
+| **JB-14** | Evals harness (adversarial cases for recruitment-agent cycle) |
+
+All owner-scoped, Zod-validated, approval-gated for external sends. Real-estate `lead_*` tools filtered out of the shared agent manifest for this domain.
+
+---
+
+## 8. Frontend slices (React workspace)
+
+| Slice | What it adds |
+|---|---|
+| **JF-1** | React workspace shell + dashboard (`apps/web/src/job-search/`): active pursuits, qualified opportunities, pending HR responses, interview calendar, activity feed |
+| **JF-2** | Candidate onboarding + CV intelligence UI: upload, parsing review, evidence/verification view |
+| **JF-3** | Recruitment mandate UI: permissions L1/L2/L3, preferences, exclusions |
+| **JF-4** | Discovery + verification UI: opportunity inbox, employer-verification status, provisional/confirmed/rejected |
+| **JF-5** | Qualification + pursuit UI: HR-eligibility view, lock/release mechanism, active/queued pipeline |
+| **JF-6** | Application UI: document vault, tailored CV/cover letter preview, submission record |
+| **JF-7** | HR communication UI: conversation history, follow-up tasks, response classification |
+| **JF-8** | Interview UI: scheduling calendar, Meet links, preparation plan, mock-interview coaching, round tracking |
+| **JF-9** | Offer UI: offer extraction, negotiation position, candidate decision recording |
+| **JF-10** | Closure + analytics UI: hiring outcome, archived history, career analytics |
+
+Rewire `App.tsx` to render job-search landing/workspace (auth required), removing real-estate components from this branch.
+
+---
+
+## 9. Execution order (gated per implement.md)
 
 | Order | Slice | Docs required first | Gate before code |
-|-------|-------|---------------------|------------------|
-| 1 | J-B1 Data model + discovery API | Step doc for opportunity/application schema | implement.md step alignment |
-| 2 | J-B2 Profile ingestion | Step doc for profile schema + ingest API | implement.md step alignment |
-| 3 | J-B3 Ranking/scoring | Step doc for scoring rubric + bounds | implement.md step alignment |
-| 4 | J-B4 Quality gate | Step doc for quality-gate rules | implement.md step alignment |
-| 5 | J-B5 Document generation + contacts | Step doc for generation + PDF versioning | implement.md step alignment |
-| 6 | J-B6 Apply tracking + feedback | Step doc for application lifecycle | implement.md step alignment |
-| 7 | J-B7 Agent orchestration | Step doc for hybrid agent cycle + tool allowlist | implement.md step alignment |
-| 8 | J-B8 MCP server | Step doc for MCP tool surface | implement.md step alignment |
-| 9 | J-F1..J-F6 Frontend slices | UI baseline capture + step doc per group | visual rollback rule |
+|---|---|---|---|
+| 1 | JB-1 / JF-2 | Candidate profile + evidence step doc | implement.md step alignment |
+| 2 | JB-2 / JF-3 | Recruitment mandate step doc | implement.md step alignment |
+| 3 | JB-3 / JF-4 | Discovery + employer verification step doc | implement.md step alignment |
+| 4 | JB-4 / JF-4 | Employer verification step doc | implement.md step alignment |
+| 5 | JB-5 / JF-7 | HR contact + conversation step doc | implement.md step alignment |
+| 6 | JB-6 / JF-5 | Qualification assessment step doc | implement.md step alignment |
+| 7 | JB-7 / JF-5 | Opportunity pursuit/lock step doc | implement.md step alignment |
+| 8 | JB-8 / JF-6 | Application package + vault step doc | implement.md step alignment |
+| 9 | JB-9 / JF-8 | Interview scheduling + calendar step doc | implement.md step alignment |
+| 10 | JB-10 / JF-8 | Interview preparation step doc | implement.md step alignment |
+| 11 | JB-11 / JF-9 | Offer management step doc | implement.md step alignment |
+| 12 | JB-12 | Agent orchestration step doc | implement.md step alignment |
+| 13 | JB-13 / JB-14 | MCP + evals step doc | implement.md step alignment |
+| 14 | JF-1 | Dashboard consolidation step doc | visual rollback rule |
 
-**Mandatory rules:**
-- No code/schema/migrations/routes/tests/tracker updates for a step before step docs prepared and aligned to approved step (`Docs/implement.md`).
+**Mandatory rules (do not violate):**
+- No code/schema/migrations/routes/tests/tracker updates for a step before step docs prepared and aligned to the current approved step (`Docs/implement.md`).
 - `Plan_Backend.md` read-only; do not edit.
 - `Docs/implement.md` rules locked; do not add/change/remove/reword unless explicitly asked.
 - Mark complete only when implemented + verified with evidence; record in `Docs/test.md`/`Docs/book-api.md`; physical sign-off in `Docs/approve.md` only from user instruction.
-- No secrets committed (`.env`, keys, tokens). JustHireMe `.env.example` patterns apply.
+- No secrets committed (`.env`, keys, tokens).
 - Visual/UI safety: capture baseline before visual changes; report affected files + what user sees + request review; revert immediately if not good; respect `prefers-reduced-motion`.
 
 ---
 
-## 7. Verification plan (per slice)
+## 10. Verification plan (per slice)
 
 **Static checks (every slice):**
 - `pnpm --filter @helm/api typecheck`, `pnpm --filter @helm/api build`, `pnpm --filter @helm/web typecheck`
 
-**Backend smoke (J-B1..J-B8):**
-- New `payload_api/job-search/test_job_search_*.py` for opportunities/profile/scoring/gate/generation/apply/feedback/agent cycle
+**Backend smoke (JB-1..JB-14):**
+- New `payload_api/job-search/test_job_search_*.py` for mandate/discovery/verification/qualification/pursuit/application/interview/offer/agent cycle
 - Regressions: existing auth/chat/actions/tasks/calendar suites stay green
 
-**Frontend smoke (J-F1..J-F6):**
-- Playwright: dashboard loads, opportunity table from API, profile save, scoring view, PDF download, draft approve flow, outcome update + re-rank
+**Frontend smoke (JF-1..JF-10):**
+- Playwright: dashboard loads, mandate save, opportunity inbox from API, verification status, pursuit lock/release, document vault, draft application blocked until approval, interview calendar, offer decision capture
 - Physical UI sign-off only from user (`Docs/approve.md`)
 
 ---
 
-## 8. JustHireMe patterns to port (not copy — AGPL-3.0-only license)
+## 11. JustHireMe patterns to port (not copy — AGPL-3.0-only license)
 
 | JustHireMe source | HelmUI target | Porting approach |
 |---|---|---|
-| `backend/ranking/evaluator.py` + `scoring_engine.py` | J-B3 scoring | Re-implement rubric in TS/Python; do not copy code |
-| `backend/discovery/quality_gate.py` | J-B4 quality gate | Re-implement boilerplate/red-flag rules |
-| `backend/profile/*` | J-B2 ingestion | Re-implement resume/GitHub/LinkedIn parsing |
-| `backend/generation/*` | J-B5 documents | Re-implement generator + PDF renderer |
-| `backend/mcp_server.py` | J-B8 MCP | Re-implement stdio MCP server pattern |
-| `backend/evals/harness.py` + cases | HelmUI agent evals | Add adversarial evals for job-search agent cycle |
-| `backend/data/vector/embeddings.py` | Local-first search | Local embeddings for opportunity search without API key |
+| `backend/ranking/evaluator.py` + `scoring_engine.py` | Candidate qualification scoring | Re-implement rubric in TS/Python |
+| `backend/discovery/quality_gate.py` | Job-source quality gate | Re-implement boilerplate/red-flag rules |
+| `backend/profile/*` | Candidate profile ingestion | Re-implement resume/GitHub/LinkedIn parsing |
+| `backend/generation/*` | Application package generation | Re-implement generator + PDF renderer |
+| `backend/mcp_server.py` | JB-13 MCP server | Re-implement stdio MCP server pattern |
+| `backend/evals/harness.py` + cases | JB-14 evals | Add adversarial evals for recruitment-agent cycle |
+| `backend/data/vector/embeddings.py` | Local-first search | Local embeddings for opportunity/candidate search |
 
 **License caution:** JustHireMe is AGPL-3.0-only. Do not copy its source into HelmUI. Re-implement patterns/algorithms independently.
 
 ---
 
-## 9. Open decisions (must lock before implementation)
-- **Apply automation level:** Does the agent draft applications for user approval, or can it auto-apply to pre-approved leads? Recommendation: draft + user approval for every external application/submission (human-in-loop).
-- **Profile sources allowed:** Resume upload only at MVP; LinkedIn/GitHub ingestion optional later (scraping ToS considerations).
-- **External apply channel:** Email/portal fill vs. just document generation + user applies manually. Recommendation: document generation + draft email; no automated portal submission at MVP.
+## 12. Open decisions (must lock before implementation)
+- **Apply automation level:** draft applications for user approval vs auto-apply to pre-approved leads? Recommendation: draft + user approval for every external submission (human-in-loop).
+- **Profile sources allowed:** resume upload only at MVP; LinkedIn/GitHub ingestion optional later (scraping ToS considerations).
+- **External apply channel:** document generation + draft email + user submits, vs automated portal submission? Recommendation: no automated portal submission at MVP.
+- **Concurrency:** how many active pursuit locks? Recommendation: 1 priority + 1 secondary + queued verified.
 
 ---
 
-## 10. Risks
+## 13. Risks
 - AGPL license on JustHireMe — port patterns, don't copy code.
-- Job board scraping ToS/rate limits — use official APIs where available; respect robots.txt; rate-limit discovery.
-- LLM calibration cost — gate expensive LLM scoring to top-K leads (JustHireMe pattern).
+- Job board scraping ToS/rate limits — official APIs where available; respect robots.txt; rate-limit discovery.
+- LLM calibration cost — gate expensive LLM scoring to top-K leads.
 - Real-estate `lead_*` tools in shared agent manifest — filter out for job-search domain.
 - Agent memory injection into LLM could increase token cost — enforce per-run budget.
 - Background jobs in-memory only; restart leaves status — known limitation, defer persistent job store.
+- Employer communication must disclose AI identity and candidate authorization; respect contact frequency and laws.
