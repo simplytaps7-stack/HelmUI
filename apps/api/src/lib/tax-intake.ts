@@ -28,14 +28,31 @@ const CATEGORY: Record<string, [string, string]> = {
 };
 // WU-04: documents each kind of question needs (spec table in tax_notice_response_reply.md); only matching rows apply.
 export const EVIDENCE: [RegExp, string[]][] = [
-  [/expen/i, ["Expense ledger", "Invoices", "Payment proofs"]], [/invoice|bill/i, ["Invoices"]],
-  [/bank|deposit|cash/i, ["Bank statements", "Cash book", "Transaction explanations"]],
-  [/26AS|\bAIS\b|\bTIS\b|TDS|turnover|reported income|income mismatch/i, ["ITR", "AIS / TIS", "Form 26AS"]], [/reconcil/i, ["Reconciliation statement"]],
+  // Specific asks first: requiredDocs keeps the first 8 documents.
+  [/sources? of income|business activit|business profile/i, ["Note on all income sources", "Business profile of each outlet"]],
+  [/computation of (total )?income|income computation/i, ["Computation of total income"]],
+  [/P\s*&\s*L|profit (and|&) loss/i, ["Profit & loss account"]], [/balance sheet/i, ["Balance sheet"]],
+  [/audit/i, ["Tax audit report (Form 3CA/3CB + 3CD)"]],
+  [/\bFDs?\b|fixed deposit/i, ["FD list", "FD certificates"]],
+  [/modif|delet/i, ["Bill edit / deletion (audit-log) report"]], [/\bMIS\b/, ["Monthly MIS reports"]],
+  [/billing|accounting software/i, ["Billing / accounting software details (name, version, users, period)"]],
+  [/petpooja|\bPOS\b|turnover .*not disclosed/i, ["POS (PetPooja) sales export"]],
+  [/bill-?wise|outlet-?wise|each outlet/i, ["Bill-wise sales register (each outlet)"]],
+  [/daily cash|cash sales|closing balance/i, ["Daily cash register (sales, expenses, deposits, closing balance)"]],
+  [/cash (expen|payment)|day-?wise|branch-?wise/i, ["Cash expense register (day-wise, branch-wise)"]],
+  [/staff|tables|restaurant-?wise/i, ["Outlet-wise staff, tables and annual sales"]], [/salary income|form 16/i, ["Form 16"]], [/salary|wages/i, ["Salary register"]],
+  [/legal proceeding|stay order|litigation/i, ["Declaration of legal proceedings / stay orders (or nil)"]],
+  [/deduction|exemption/i, ["Proofs for each deduction / exemption claimed"]],
+  [/\bGST returns?\b|GSTR-9|annual return/i, ["GSTR-1", "GSTR-3B", "GSTR-9 (if filed)"]], [/how .*(recorded|accounted)/i, ["Note on how sales are recorded"]],
+  [/reconcil/i, ["Reconciliation statement"]],
+  [/expen/i, ["Expense ledger", "Invoices", "Payment proofs"]], [/invoice|\bbills?\b/i, ["Invoices"]],
+  [/bank|deposit|cash/i, ["Bank statements", "Cash book", "Transaction explanations"]], [/ledgers?\b/i, ["General ledger"]],
+  [/26AS|\bAIS\b|\bTIS\b|TDS|turnover|reported income|income mismatch/i, ["ITR", "AIS / TIS", "Form 26AS"]],
   [/input tax|\bITC\b|credit/i, ["GSTR-2B", "GSTR-3B", "Purchase register", "Invoices"]], [/GSTR-1|outward/i, ["GSTR-1", "GSTR-3B"]],
   [/loan|unsecured/i, ["Loan confirmations", "Lender bank statements"]], [/capital gain|sale deed|property/i, ["Sale / purchase deeds"]],
-  [/salary|form 16/i, ["Form 16"]], [/audit/i, ["Audit report"]], [/stock|inventory/i, ["Stock register"]], [/books of account/i, ["Books of account"]],
+  [/stock|inventory/i, ["Stock register"]], [/books of account/i, ["Books of account"]],
 ];
-export const requiredDocs = (ask: string) => [...new Set(EVIDENCE.filter(([re]) => re.test(ask)).flatMap(([, d]) => d))].slice(0, 6);
+export const requiredDocs = (ask: string) => [...new Set(EVIDENCE.filter(([re]) => re.test(ask)).flatMap(([, d]) => d))].slice(0, 8);
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const DATE = String.raw`(\d{4}-\d{2}-\d{2}|\d{1,2}[\/.-]\d{1,2}[\/.-]\d{4}|\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9},?\s+\d{4}|[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4})`;
 
@@ -98,12 +115,12 @@ export function extractNotice(text: string, today = new Date()): Extraction {
 
   // Questions: numbered items ("1.", "(2)", "Q3:", "(a)"); following lines join until a blank or the next item.
   const issues: IntakeIssue[] = [];
-  const item = /^\s*(?:Q\.?\s*)?\(?(\d{1,2}|[a-h]|[ivx]{1,4})[.):]\s+(.{8,})/i;
+  const item = /^\s*(?:Q\.?\s*)?\(?(\d{1,2}|[a-h]|[ivx]{1,4})(?:[.):]\s+|\t+)(.{8,})/i; // "1. …", "(2) …", "3<tab>…" (tables pasted from a portal)
   for (let i = 0; i < lines.length; i++) {
     const m = lines[i].match(item); if (!m) continue;
     let ask = m[2].trim(); const at = pos[i];
     while (i + 1 < lines.length && lines[i + 1].trim() && !item.test(lines[i + 1]) && ask.length < 1000) ask += " " + lines[++i].trim();
-    if (/^(?:enclosure|copy to|place|signature)/i.test(ask)) continue;
+    if (/^(?:enclosure|copy to|place|signature)/i.test(ask) || /^mark .*not applicable/i.test(ask)) continue; // an instruction to the reader, not a question
     const amt = ask.match(/(?:Rs\.?|INR|₹)\s*([\d,]+(?:\.\d+)?)/i);
     const per = ask.match(/(?:A\.?Y\.?|F\.?Y\.?|year)\s*(20\d{2}-\d{2,4})/i);
     const ev = requiredDocs(ask);

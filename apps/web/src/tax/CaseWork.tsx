@@ -11,7 +11,7 @@ const bold = (t: string) => String(t).split(/\*\*(.+?)\*\*/g).map((x, i) => (i %
 const CA_ONLY = 'Only a CA in your firm can do this';
 export const draftReady = (n: Notice) => !!n.draft && n.draft.checks.every((c) => c.ok) && !!n.draft.validation?.ready;
 export const SUBMITTED = ['Submitted', 'Awaiting department action', 'Further information requested', 'Hearing scheduled', 'Assessment completed', 'Demand raised', 'Relief granted', 'Appeal required', 'Closed'];
-const SUPPORT = ['Fully supported', 'Partially supported', 'Requires further evidence', 'Requires legal interpretation', 'Requires taxpayer clarification', 'Requires CA decision'];
+const SUPPORT = ['Fully supported', 'Partially supported', 'Requires further evidence', 'Requires legal interpretation', 'Requires taxpayer clarification', 'Requires CA decision', 'Not applicable'];
 
 /** WU-07 findings + WU-10 strategy checkpoint (shown under the issue register). */
 export function Investigation({ n, role, act, save, busy }: { n: Notice; role: string; act: Act; save: Save; busy: string }) {

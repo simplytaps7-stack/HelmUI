@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 export type Ev = { doc: string; issue: string; availability: string; verification: string; reason?: string; fileId?: string; fileName?: string; auto?: boolean };
 export type Iss = { ask: string; action: string; status: string; amount?: string | null; period?: string | null; expectedEvidence?: string[]; ref?: string };
 export type Finding = { issue: string; departmentPosition: string; records: string[]; supporting: string[]; contradicting: string[]; difference: string; missing: string[]; finding: string; caQuestions: string[]; support: Support };
-export type Support = "Fully supported" | "Partially supported" | "Requires further evidence" | "Requires legal interpretation" | "Requires taxpayer clarification" | "Requires CA decision";
+export type Support = "Fully supported" | "Partially supported" | "Requires further evidence" | "Requires legal interpretation" | "Requires taxpayer clarification" | "Requires CA decision" | "Not applicable";
 export type Recon = { particular: string; amount: string; result: string; issue?: string; sourceA?: string; sourceB?: string; amountA?: string | null; amountB?: string | null; difference?: string | null; matched?: string[]; unmatched?: string[]; explanation?: string; docs?: string[] };
 export type Legal = { id: string; issue: string; act: string; provision: string; point: string; source: string; url: string; status: "Verified" | "Unverified"; note?: string; verifiedBy?: string; verifiedAt?: string; verifiedUrl?: string; origin: "library" | "ca" };
 export type Strategy = { issue: string; support: Support; approach: string };
@@ -34,9 +34,14 @@ const APPROACH: Record<Support, string> = {
   "Requires legal interpretation": "Take a legal position after the research is verified.",
   "Requires taxpayer clarification": "Obtain the taxpayer's explanation before replying on this point.",
   "Requires CA decision": "CA to decide the position — the records conflict.",
+  "Not applicable": "State that this point is not applicable to the assessee.",
 };
+const CASH = /cash (payment|expen)|paid in cash|payments? in cash/i; // Section 40A(3): cash paid above ₹10,000 to a person in a day
+const cashCase = (c: Pick<Case, "dept" | "issues">) => c.dept === "Income Tax" && c.issues.some((i) => CASH.test(i.ask));
+const na = (i: { status?: string }) => i.status === "Not applicable";
 export function investigate(c: Case): { findings: Finding[]; strategy: Strategy[] } {
   const findings = c.issues.map((iss, k): Finding => {
+    if (na(iss)) return { issue: label(k), departmentPosition: iss.ask, records: [], supporting: [], contradicting: [], difference: "Not applicable", missing: [], finding: "Marked not applicable by the CA.", caQuestions: [], support: "Not applicable" };
     const rows = c.evidence.filter((e) => e.issue === label(k) && e.auto);
     const got = (s: string) => rows.filter((e) => e.verification === s);
     const supporting = got("Verified").map((e) => `${e.doc} — ${e.fileName}${e.reason ? ` (${e.reason})` : ""}`);
@@ -69,13 +74,17 @@ const RECON: [RegExp, string, RegExp][] = [
   [/expen/i, "Expense ledger vs invoices / payments", /ledger|invoice|payment/i],
   [/input tax|\bITC\b|credit/i, "GSTR-3B ITC vs GSTR-2B", /GSTR-2B|GSTR-3B|purchase/i],
   [/GSTR-1|outward/i, "GSTR-1 vs GSTR-3B", /GSTR/i],
+  [/petpooja|\bPOS\b|not disclosed/i, "POS (PetPooja) turnover vs ITR turnover", /POS|sales|ITR/i],
+  [/reconcil.*(cash book|ledger)/i, "Cash expenses vs cash book / ledgers", /cash|ledger/i],
+  [/(26AS|AIS).*(GST|ITR)|GST returns?.*ITR/i, "ITR vs AIS vs Form 26AS vs GST returns", /ITR|AIS|26AS|GSTR/i],
+  [CASH, "Cash payments vs Section 40A(3) limit (₹10,000 per person per day)", /cash/i],
 ];
 export function reconcile(c: Case): Recon[] {
   const prev = new Map(c.reconcile.filter((r) => r.issue).map((r) => [`${r.issue}|${r.particular}`, r]));
   const out: Recon[] = [];
   c.issues.forEach((iss, k) => {
     for (const [re, particular, docRe] of RECON) {
-      if (!re.test(iss.ask)) continue;
+      if (na(iss) || !re.test(iss.ask)) continue;
       const rows = c.evidence.filter((e) => e.issue === label(k) && e.auto && e.fileName && docRe.test(e.doc));
       const found = iss.amount && rows.find((e) => e.reason?.includes(`₹${iss.amount} found`));
       const old = prev.get(`${label(k)}|${particular}`);
@@ -122,6 +131,7 @@ export function legalResearch(c: Case): Legal[] {
   const note = c.dept === "Income Tax" && fyStart >= 2026 ? "Period is FY 2026-27 or later: the Income-tax Act, 2025 may apply — confirm the corresponding provision."
     : c.dept === "GST" && c.section === "73" && fyStart >= 2024 ? "Period is FY 2024-25 or later: check whether Section 74A applies instead of Section 73." : undefined;
   const lib = (LIBRARY[`${c.dept}|${c.section}`] ?? []).map((l, i): Legal => ({ ...l, id: `lib-${i}`, issue: "All", status: "Unverified", origin: "library", ...(note ? { note } : {}) }));
+  if (cashCase(c)) lib.push({ ...IT, provision: "Section 40A(3)", point: "Expenditure paid in cash above ₹10,000 to a person in a day is not allowed as a deduction, except the cases in Rule 6DD.", id: "lib-40a3", issue: "All", status: "Unverified", origin: "library" });
   return [...lib.filter((l) => !kept.some((k) => k.provision === l.provision && k.act === l.act)), ...kept];
 }
 /** Only official Indian government sites count as a verified source. */
@@ -186,7 +196,9 @@ export const packFor = (c: Pick<Case, "dept" | "section">) => PACKS[`${c.dept}|$
 export function checkRules(text: string, c: Case): Check[] {
   const p = packFor(c);
   if (!p) return [{ id: "pack", label: `Rule pack for ${c.dept} ${c.section}`, ok: false, fix: "No rule pack for this section yet — the consultant must review the draft manually." }];
-  return p.rules.map((r) => ({ id: r.id, label: r.label, ok: r.test(text, c), fix: r.fix }));
+  const out = p.rules.map((r) => ({ id: r.id, label: r.label, ok: r.test(text, c), fix: r.fix }));
+  if (cashCase(c)) out.push({ id: "40a3", label: "Addresses the Section 40A(3) cash-payment limit", ok: /40A\s*\(3\)/.test(text), fix: "State how cash payments compare with the ₹10,000 limit of Section 40A(3) (Rule 6DD exceptions)." });
+  return out;
 }
 
 // ---------- WU-11 letter (template; the AI path gets the same facts and must pass the same checks) ----------
@@ -209,6 +221,7 @@ export function templateDraft(c: Case, ann: Annex[]): string {
     "2. Point-wise reply",
     ...c.issues.flatMap((iss, k) => {
       const id = label(k), s = strat.get(id), x = fnd.get(id), refs = annFor(id);
+      if (na(iss)) return [`${k + 1}. ${iss.ask}`, "   Reply: Not applicable to the assessee."];
       return [`${k + 1}. ${iss.ask}`,
         `   Reply: ${iss.action && !/to be confirmed/i.test(iss.action) ? iss.action + " " : ""}${s ? s.approach : "Position to be confirmed by the representative."}`,
         ...(x?.supporting.length ? [`   Supporting records: ${refs.join(", ") || x.supporting.join("; ")}.`] : []),
@@ -223,6 +236,7 @@ export function templateDraft(c: Case, ann: Annex[]): string {
     ...(ann.length ? ann.map((a) => `Annexure ${a.letter}: ${a.title}`) : ["No annexures."]),
     ...pending.map((e) => `• ${e.doc}: to be furnished — ${e.availability.toLowerCase()} at the time of this reply.`),
     ...(pending.length && p?.key === "142(1)" ? ["", "A short adjournment is requested for the documents still to be furnished."] : []),
+    ...(cashCase(c) ? ["", "Cash payments are being examined against the limit of ₹10,000 per person per day under Section 40A(3) (exceptions in Rule 6DD); the cash expense register is listed with the documents above."] : []),
     ...(p?.key === "148A(b)" ? ["", "The assessee requests a copy of the information relied upon, if not already supplied, and reserves all objections under Section 149."] : []),
     ...(p?.key === "73" ? ["", "This reply is filed in Form GST DRC-06. The GSTR-1, GSTR-3B and GSTR-2B figures are reconciled in the annexure. A personal hearing is requested under Section 75(4)."] : []),
     ...(p?.key === "16" ? ["", "Each condition of Section 16(2)(a)-(d) and the time limit of Section 16(4) are addressed with reference to GSTR-2B in the annexures."] : []),
