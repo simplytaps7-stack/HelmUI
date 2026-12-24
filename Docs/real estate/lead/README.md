@@ -11,6 +11,7 @@ Build Helm as an **AI Sales Workforce for real-estate developers/brokerages** (n
 ## Documents
 - `broker/lead_journey.md` — Broker/Principal view: rules, routing, SLA, dashboards, ROI/control.
 - `agent/lead_journey.md` — Agent view: daily execution, qualification checklist, follow-up, close.
+- `lead_sources_plan.md` — Where leads come from (portals, WhatsApp, website, email, Meta/Google/TikTok ads, calls, referrals, events…) and the plan to connect them all through one intake door (P0–P5).
 
 ## Shared definitions
 - **True lead:** reachable contact + intent + budget + area/type + timeline + owner + next action.
