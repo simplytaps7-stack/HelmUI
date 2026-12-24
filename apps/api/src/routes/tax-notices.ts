@@ -819,6 +819,7 @@ export const NR_PLAYBOOKS: { code: string; name: string; description: string; st
   { code: "NR6", name: "NR6 Submission record", description: "After you file on the portal: checklist → CA confirms → acknowledgement recorded with the exact approved text ('ack: …').", steps: [api("check", "Run the submission checklist", "tax_submission_check", { notice: N }), ok("ca_filed", "CA confirms the approved reply was filed with this acknowledgement"), api("submit", "Record the submission", "tax_record_submission", { notice: N, text: P, approvalActionId: gate("ca_filed") })] },
   { code: "NR7", name: "NR7 Follow-up & closure", description: "Record the department's response ('outcome: Hearing scheduled, next date: …'); a new date becomes the case deadline.", steps: [api("status", "Check the case", "tax_case_status", { notice: N }), ok("ca_ok", "CA confirms the outcome"), api("record", "Record the outcome", "tax_record_followup", { notice: N, text: P, approvalActionId: gate("ca_ok") })] },
 ];
+export const NR3_PLAYBOOK = { code: "NR3", name: "Tax notice reply", description: "Evidence → investigation → CA validates the strategy → AI draft with rule check. Approve & lock stays with NR4.", steps: PREP as unknown[] }; // same steps ensureTaxPlaybooks installs
 for (const pb of NR_PLAYBOOKS) { const ids = (pb.steps as any[]).map((x) => x.id); if (new Set(ids).size !== ids.length) throw new Error(`duplicate step id in ${pb.code}`); }
 
 export async function ensureTaxPlaybooks(userId: string) {

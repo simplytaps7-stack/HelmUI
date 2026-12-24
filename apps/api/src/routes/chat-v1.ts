@@ -493,7 +493,7 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
 
     const tryPlaybookFastPath = async (): Promise<{ handled: boolean; text?: string; done?: boolean }> => {
       const raw = body.prompt.trim();
-      const m = raw.match(/^(?:run|execute|playbook|run playbook|execute playbook|\/?workflow)\s*[:\-]?\s+(.+)$/i);
+      const m = raw.match(/^(?:run|execute|playbook|run playbook|execute playbook|\/?workflow)\s*[:\-]?\s+([\s\S]+)$/i); // [\s\S]: NR1 carries the pasted multi-line notice
       // Lead catalog codes (A1..A14, B1..B15): "run A1 ...", "/workflow A1 ..." -> install catalog playbooks on first use, match by code.
       const leadCode = m ? m[1].trim().match(/^([ab]\d{1,2})\b/i)?.[1]?.toUpperCase() : undefined;
       if (m) { const { ensureTaxPlaybooks } = await import("./tax-notices.js"); await ensureTaxPlaybooks(userId); } // tax workspace: real-estate lead catalog is not installed
@@ -511,7 +511,7 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       if (!rows.length) return { handled: false };
       const norm = (v:string)=>v.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
       const q = norm(nameQuery);
-      const match = (leadCode ? rows.find((p:any)=>(p.metadata as any)?.leadCatalogCode === leadCode) : null) || (taxCode ? rows.find((p:any)=>(p.metadata as any)?.code === taxCode) : null) || rows.find((p:any)=>norm(p.name)===q) || (m ? rows.find((p:any)=>norm(p.name).includes(q) || q.includes(norm(p.name))) : null);
+      const match = (leadCode ? rows.find((p:any)=>(p.metadata as any)?.leadCatalogCode === leadCode) : null) || (taxCode ? rows.find((p:any)=>(p.metadata as any)?.code === taxCode) || (taxCode === 'NR3' ? rows.find((p:any)=>p.name === 'Tax notice reply') : null) : null) || rows.find((p:any)=>norm(p.name)===q) || (m ? rows.find((p:any)=>norm(p.name).includes(q) || q.includes(norm(p.name))) : null);
       if (!match) return { handled: false };
       // prefer published latest version, else latest version
       const verKey = `${cacheKey}:v:${match.id}`;

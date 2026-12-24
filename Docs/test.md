@@ -1192,3 +1192,9 @@ Run: `python3 payload_api/re_leads/test_re_m22.py --wa-url=http://localhost:8788
 - `payload_api/tax/test_tax_notice_workflows.py` (API on :8788, no AI key): **25/25 passed**. One notice went through every stage (intake, documents link, draft, redraft v2, approve, submission with ack, hearing date as deadline), then NR0 end to end on a second notice; duplicate DIN, missing task, unknown outcome, TC-on-case and NR4-after-submission were refused.
 - Regressions: tn0 26/26, tn1 15/15, tn2 24/24, tn3_6 60/60, agent workspace 20/20, tc_ops 39/39, feedback 33/33, harness2 workflows 18/18, harness2 17/17, step14 32/32, step13 10 passed, step11 12/12.
 - UI (Vite + live API): the case Workflow tab lists NR0, NR2–NR7; NR2 was started there and approved from the run card, then succeeded 3/3; 0 page errors. Physical sign-off: **pending (user)**.
+
+## TAX-WF-01 — Workflows page with playbook runs in chat, same pattern as Domain-Plan-04 (2026-12-24)
+- New sidebar page **Workflows**: group chips (All / Notice → reply / Firm operations), 16 cards (NR0–NR7, TC1–TC8), a "View workflow" sheet with numbered steps (CA approval steps marked), a details box, **Run now** (sends `run <code> …` to the Helm chat dock, which starts the playbook) and **Run with assistant**. Data: `GET /v1/tc/workflows`.
+- Chat fix: `run NR1` followed by a pasted multi-line notice now starts NR1 (the run pattern only matched one line before).
+- `payload_api/tax/test_tax_notice_workflows.py`: **27/27** (adds the catalog and the chat `run NR1` + notice check). Regressions: tc_ops 39/39, agent workspace 20/20, tn3_6 60/60, step14 32/32, step11 12/12. step2 1 failure is old and unrelated: it expects `/v1/tasks/:id` to be a 501 stub.
+- UI (Playwright, live API): Workflows → NR2 → Run now → the chat dock showed the NR2 run waiting at the CA step → Approve in the chat → succeeded 3/3; 0 page errors. Physical sign-off: **pending (user)**.

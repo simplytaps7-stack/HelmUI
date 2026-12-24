@@ -20,6 +20,7 @@ export default function GlobalDock({ onOpenChat, toast }: { onOpenChat: () => vo
   const busy = !!store.aiBusy; const box = useRef(null as HTMLDivElement | null); const last: any = msgs[msgs.length - 1];
   useEffect(() => { const el = box.current; if (el) el.scrollTop = el.scrollHeight; }, [open, msgs.length, last?.id, String(last?.text || '').length, busy]);
   const ask = (text = q) => { const t = text.trim(); if (!t) return; setQ(''); try { store.sendMessage(t); } catch (e: any) { toast(e?.message || 'Could not send message.'); } };
+  useEffect(() => { const on = (e: Event) => { setOpen(true); ask(String((e as CustomEvent).detail || '')); }; window.addEventListener('helm:ask', on); return () => window.removeEventListener('helm:ask', on); }); // Workflows page "Run now"
   return <>
     <button className={'ai-fab' + (open ? ' open' : '')} onClick={() => setOpen((v) => !v)} aria-label={open ? 'Close AI assistant' : 'Open AI assistant'} aria-expanded={open}>
       <span className="ai-fab-ico">{open ? '\u00d7' : '\u2726'}</span>{!open && <span className="ai-fab-tag">Ask AI</span>}</button>

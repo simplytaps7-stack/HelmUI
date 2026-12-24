@@ -43,6 +43,14 @@ def approve(r):
         time.sleep(1)
     return wait(r["id"])
 
+# Workflows page catalog and chat: "run NRx …" starts the playbook (multi-line notice included)
+s, b = a("GET", "/v1/tc/workflows"); wl = (b or {}).get("workflows", [])
+ok("workflows page lists NR0-NR7 and TC1-TC8 with approval steps marked", [w["code"] for w in wl] == [f"NR{i}" for i in range(8)] + [f"TC{i}" for i in range(1, 9)] and wl[1]["steps"][1]["approval"] is True, [w["code"] for w in wl])
+s, b = a("POST", "/v1/chat/runs", {"threadId": "main", "prompt": "run NR1\n" + NOTICE.replace("ITBA/AST", "ITBA/CHT")})
+card = next((c["card"] for c in (b or {}).get("message", {}).get("cards", []) if c.get("card", {}).get("kind") == "workflow_run"), {})
+ok("chat 'run NR1' + pasted notice starts NR1 and waits for the CA", card.get("runId") and wait(card["runId"])["status"] == "waiting_approval", json.dumps(b)[:300])
+if card.get("runId"): a("POST", f"/v1/workflow-runs/{card['runId']}/cancel", {})
+
 # NR1 intake
 r = start("NR1", "run NR1 Notice intake\n" + NOTICE)
 o = out(r, "read"); ok("NR1 reads the notice, then waits for the CA", r["status"] == "waiting_approval" and o.get("section") == "142(1)" and o.get("ready") and len(o["issues"]) == 3, (r["status"], o))
