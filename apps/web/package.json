@@ -15,7 +15,6 @@
     "@xyflow/react": "^13.0.3",
     "livekit-client": "2.26.3",
     "lucide-react": "^0.468.0",
-    "maplibre-gl": "^5.24.2",
     "markdown-it": "^14.1.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"

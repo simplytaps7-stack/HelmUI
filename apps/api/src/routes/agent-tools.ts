@@ -15,6 +15,7 @@ import { searchDocumentEvidence } from "../lib/document-search.js";
 
 import { WORKFLOW_TOOLS } from "../lib/re-lead-workflows.js";
 import { OPS_TOOLS } from "../lib/re-ops.js";
+import { VOL_TOOLS } from "../lib/volunteer-agent.js";
 import { SELF_IMPROVE_TOOLS } from "../lib/self-improve.js";
 import { OBSERVABILITY_TOOLS } from "../lib/observability.js";
 import { leadApprovalGate, leadDraftMessage, leadAssign, leadBookViewing, leadCapture, leadCloseWon, leadEnrich, leadMatchProperties, leadOutreach, leadQualify, leadRecordOffer, leadSendMessage, leadSetNextAction, leadViewingOutcome } from "../lib/re-lead-tools.js";
@@ -303,6 +304,7 @@ const defs: ToolDef[] = [
 for (const t of [...WORKFLOW_TOOLS, ...SELF_IMPROVE_TOOLS, ...OBSERVABILITY_TOOLS]) defs.push({ name: t.name as ToolName, description: t.description, risk: t.risk, requiresApproval: false, inputSchema: { type: "object", properties: t.props, ...(t.required ? { required: t.required } : {}) }, execute: ({ userId, input }) => t.run(userId, input) });
 // Real estate operations workflows N1-N36; ops_send needs the run key to confirm the run's approval step.
 for (const t of OPS_TOOLS) defs.push({ name: t.name as ToolName, description: t.description, risk: t.risk, requiresApproval: false, inputSchema: { type: "object", properties: t.props, ...(t.required ? { required: t.required } : {}) }, execute: ({ userId, input, idempotencyKey }) => t.run(userId, input, idempotencyKey ?? null) });
+for (const t of VOL_TOOLS) defs.push({ name: t.name as ToolName, description: t.description, risk: t.risk, requiresApproval: Boolean(t.requiresApproval), inputSchema: { type: "object", properties: t.props, ...(t.required ? { required: t.required } : {}) }, execute: ({ userId, input, idempotencyKey }) => t.run(userId, input, idempotencyKey ?? null) });
 const toolMap = new Map(defs.map((d) => [d.name, d]));
 function manifest(d: ToolDef) { return { name: d.name, description: d.description, risk: d.risk, requiresApproval: d.requiresApproval, inputSchema: d.inputSchema }; }
 

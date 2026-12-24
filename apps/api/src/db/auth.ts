@@ -1,6 +1,7 @@
-﻿import { and, eq, isNull } from "drizzle-orm";
+﻿import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { getDb } from "./client.js";
-import { authAccounts, oauthStates, users } from "./schema.js";
+import { authAccounts, oauthStates, sessions, userCredentials, users } from "./schema.js";
 import { newId } from "../lib/ids.js";
 
 export type GoogleProfile = {
@@ -27,6 +28,8 @@ export async function upsertGoogleUser(profile: GoogleProfile, tokens: { accessT
   if (!userId && email) {
     const [byEmail] = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
     userId = byEmail?.id;
+    // Password sign-up does not prove who owns the address; Google does. So the first Google sign-in removes a password (and its sessions) someone else may have set.
+    if (userId && (await db.delete(userCredentials).where(eq(userCredentials.userId, userId)).returning()).length) await db.delete(sessions).where(eq(sessions.userId, userId));
   }
   if (!userId) userId = `usr_${providerAccountId.slice(0, 24)}`;
 
@@ -82,4 +85,25 @@ export async function consumeOAuthState(provider: string, state: string) {
   if (row.expiresAt.getTime() < Date.now()) return null;
   await getDb().update(oauthStates).set({ consumedAt: new Date() }).where(eq(oauthStates.id, row.id));
   return row;
+}
+
+// ---------- email + password: scrypt$<salt>$<hash> ----------
+const derive = (password: string, salt: Buffer) => new Promise<Buffer>((ok, no) => scrypt(password.normalize("NFKC"), salt, 32, { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }, (e, k) => (e ? no(e) : ok(k))));
+const hashPassword = async (password: string) => { const salt = randomBytes(16); return `scrypt$${salt.toString("base64url")}$${(await derive(password, salt)).toString("base64url")}`; };
+export async function createPasswordUser(input: { email: string; password: string; name: string }) {
+  const passwordHash = await hashPassword(input.password);
+  return getDb().transaction(async (tx) => {
+    if ((await tx.select({ id: users.id }).from(users).where(sql`lower(${users.email}) = ${input.email}`).limit(1)).length) return null;
+    const [user] = await tx.insert(users).values({ id: newId("usr"), email: input.email, name: input.name }).onConflictDoNothing().returning();
+    if (!user) return null;
+    await tx.insert(userCredentials).values({ userId: user.id, passwordHash });
+    return user;
+  });
+}
+const DUMMY = `scrypt$${randomBytes(16).toString("base64url")}$${randomBytes(32).toString("base64url")}`; // same work for unknown emails, so timing does not reveal accounts
+export async function checkPassword(email: string, password: string) {
+  const [row] = await getDb().select({ user: users, hash: userCredentials.passwordHash }).from(users).innerJoin(userCredentials, eq(userCredentials.userId, users.id)).where(sql`lower(${users.email}) = ${email}`).limit(1);
+  const [, salt, hash] = (row?.hash ?? DUMMY).split("$");
+  const want = Buffer.from(hash, "base64url"), got = await derive(password, Buffer.from(salt, "base64url"));
+  return want.length === got.length && timingSafeEqual(want, got) && row ? row.user : null;
 }

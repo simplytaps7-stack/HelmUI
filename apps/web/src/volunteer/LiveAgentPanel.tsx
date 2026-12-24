@@ -35,27 +35,27 @@ export default function LiveAgentPanel({ cfg, save, toast }) {
 
   const field = (label, el) => <label style={{ display: 'block', fontSize: 11, marginBottom: 8 }}><b>{label}</b><div style={{ marginTop: 4 }}>{el}</div></label>;
   return (
-    <div className="panel" id="live-agent" style={{ gridColumn: '1 / -1' }}>
-      <div className="panel-top"><h2 className="panel-title">Live voice agent</h2><span className="pill">{ready ? 'Ready' : 'Needs LiveKit keys'}</span></div>
-      <p style={{ fontSize: 11, color: '#777', margin: '0 0 12px' }}>Talks with callers in real time: answers questions, finds listings, and hands over to a person when asked. It always says it is an AI.</p>
+    <div className="" id="live-agent" style={{ gridColumn: '1 / -1' }}>
+      <div className="fb-top"><span style={{ fontSize: 11, fontWeight: 700 }}>Persona and test call</span><span className="v-pill">{ready ? 'Ready' : 'Needs LiveKit keys'}</span></div>
+      <p style={{ fontSize: 11, color: '#777', margin: '0 0 12px' }}>Talks with callers in real time: answers questions about your open projects, and hands over to a person when asked. It always says it is an AI.</p>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 12 }}>
         <div>
-          {field('Agent name', <input className="search" style={{ width: '100%' }} aria-label="Agent name" value={f.name || ''} onChange={(e) => set('name', e.target.value)} />)}
+          {field('Agent name', <input className="fb-input" style={{ width: '100%' }} aria-label="Agent name" value={f.name || ''} onChange={(e) => set('name', e.target.value)} />)}
           {field('Language', <select aria-label="Language" value={f.language || 'en'} onChange={(e) => setF({ ...f, language: e.target.value, voice: VOICES[e.target.value][0] })}><option value="en">English</option><option value="ar">Arabic (Gulf)</option></select>)}
           {field('Voice', <select aria-label="Voice" value={f.voice || ''} onChange={(e) => set('voice', e.target.value)}>{VOICES[f.language || 'en'].map((v) => <option key={v} value={v}>{v}</option>)}</select>)}
           {field('Style', <select aria-label="Style" value={f.style || 'warm'} onChange={(e) => set('style', e.target.value)}><option value="warm">Warm and natural</option><option value="formal">Formal</option><option value="brief">Brief</option></select>)}
         </div>
         <div>
-          {field('Greeting', <textarea className="search" rows={3} style={{ width: '100%' }} aria-label="Greeting" value={f.greeting || ''} onChange={(e) => set('greeting', e.target.value)} />)}
-          {field('Handover line', <input className="search" style={{ width: '100%' }} aria-label="Handover line" value={f.handoffMessage || ''} onChange={(e) => set('handoffMessage', e.target.value)} />)}
-          {field('Max call length (minutes)', <input className="search" type="number" min={1} max={30} style={{ width: 90 }} aria-label="Max call length" value={f.maxMinutes || 10} onChange={(e) => set('maxMinutes', Number(e.target.value))} />)}
-          <div className="row" style={{ fontSize: 11 }}><b>Caller can interrupt the agent</b><button className="btn light" role="switch" aria-checked={!!f.interruptions} onClick={() => set('interruptions', !f.interruptions)}>{f.interruptions ? 'On' : 'Off'}</button></div>
+          {field('Greeting', <textarea className="fb-input" rows={3} style={{ width: '100%' }} aria-label="Greeting" value={f.greeting || ''} onChange={(e) => set('greeting', e.target.value)} />)}
+          {field('Handover line', <input className="fb-input" style={{ width: '100%' }} aria-label="Handover line" value={f.handoffMessage || ''} onChange={(e) => set('handoffMessage', e.target.value)} />)}
+          {field('Max call length (minutes)', <input className="fb-input" type="number" min={1} max={30} style={{ width: 90 }} aria-label="Max call length" value={f.maxMinutes || 10} onChange={(e) => set('maxMinutes', Number(e.target.value))} />)}
+          <div className="v-kv" style={{ fontSize: 11 }}><b>Caller can interrupt the agent</b><button className="v-secondary" role="switch" aria-checked={!!f.interruptions} onClick={() => set('interruptions', !f.interruptions)}>{f.interruptions ? 'On' : 'Off'}</button></div>
         </div>
         <div>
           <b style={{ fontSize: 11 }}>Test call</b>
-          <div className="actions" style={{ margin: '8px 0' }}>
-            {state === 'live' ? <button className="btn light" onClick={stop}>End call</button>
-              : <button className="btn" disabled={!ready || state === 'connecting'} onClick={() => void start()}>{state === 'connecting' ? 'Connecting…' : 'Start live call'}</button>}
+          <div className="v-action-row" style={{ margin: '8px 0' }}>
+            {state === 'live' ? <button className="v-secondary" onClick={stop}>End call</button>
+              : <button className="v-primary" disabled={!ready || state === 'connecting'} onClick={() => void start()}>{state === 'connecting' ? 'Connecting…' : 'Start live call'}</button>}
           </div>
           <div ref={audio} style={{ display: 'none' }} />
           <div aria-live="polite" data-testid="live-transcript" style={{ fontSize: 11, maxHeight: 180, overflowY: 'auto', background: '#f7f4f9', borderRadius: 8, padding: 8, minHeight: 60 }}>
@@ -63,7 +63,7 @@ export default function LiveAgentPanel({ cfg, save, toast }) {
           </div>
         </div>
       </div>
-      <div className="actions" style={{ marginTop: 12 }}><button className="btn light" onClick={() => void save({ liveAgent: { name: f.name, voice: f.voice, language: f.language, style: f.style, greeting: f.greeting, interruptions: !!f.interruptions, maxMinutes: f.maxMinutes, handoffMessage: f.handoffMessage } }, 'Live agent saved.')}>Save live agent</button></div>
+      <div className="v-action-row" style={{ marginTop: 12 }}><button className="v-secondary" onClick={() => void save({ liveAgent: { name: f.name, voice: f.voice, language: f.language, style: f.style, greeting: f.greeting, interruptions: !!f.interruptions, maxMinutes: f.maxMinutes, handoffMessage: f.handoffMessage } }, 'Live agent saved.')}>Save live agent</button></div>
     </div>
   );
 }

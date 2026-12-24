@@ -65,7 +65,7 @@ export const initialAgent: AgentWorkspace = {
   notifications: [
     { id:'n1', taskId:'task1', title:'Aquarium options are ready', body:'I compared exhibits and highlighted the most hands-on choice.', createdAt: isoDay(0,9,36), read:false },
   ],
-  identity: { name:'Helm', tone:'warm', avatar:'bunny', showChatUpdates:true },
+  identity: { name:'Volunteer Agent', tone:'warm', avatar:'bunny', showChatUpdates:true },
   worker: { running:true, lastTickAt: nowIso() },
 };
 

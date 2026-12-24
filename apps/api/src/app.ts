@@ -24,6 +24,7 @@ import { agentToolsRouter } from "./routes/agent-tools.js";
 import { authRouter } from "./routes/auth.js";
 import { browserRouter } from "./routes/browser-sessions.js";
 import { chatRouter } from "./routes/chat.js";
+import { computerGate, serverGate } from "./lib/computer-access.js";
 import { workspaceSettingsRouter } from "./routes/workspace-settings.js";
 import { chatMessagesRouter } from "./routes/chat-messages.js";
 import { chatV1Router } from "./routes/chat-v1.js";
@@ -38,6 +39,7 @@ import { hydrationRouter } from "./routes/hydration.js";
 import { ideasRouter } from "./routes/ideas.js";
 import { reAnalyticsRouter, reLeadSettingsRouter, reLeadsRouter } from "./routes/re-leads.js";
 import { reOpsRouter } from "./routes/re-ops.js";
+import { volunteerRouter } from "./routes/volunteer.js";
 import { feedbackRouter } from "./routes/feedback.js";
 import { reWebhooksRouter } from "./routes/re-webhooks.js";
 import { rePropertiesRouter } from "./routes/re-properties.js";
@@ -78,6 +80,7 @@ export function createApp() {
   app.use("/v1/skills", rateLimit("skills", { windowMs: 60_000, max: 120 }));
 
   registerHealthRoutes(app);
+  app.use("/v1/skills", serverGate);
   app.use("/v1/auth", authRouter);
   app.use("/api/chat", chatRouter);
   app.use("/v1/me", meRouter);
@@ -94,6 +97,7 @@ export function createApp() {
   app.use("/v1/ideas", ideasRouter);
   app.use("/v1/re/leads", reLeadsRouter);
   app.use("/v1/re/ops", reOpsRouter);
+  app.use("/v1/vol", rateLimit("vol", { windowMs: 60_000, max: 240 }), volunteerRouter);
   app.use("/v1/feedback", rateLimit("feedback", { windowMs: 60_000, max: 30 }), feedbackRouter);
   app.use("/v1/re/settings", reLeadSettingsRouter);
   app.use("/v1/re/webhooks", reWebhooksRouter);
@@ -105,7 +109,6 @@ export function createApp() {
   app.use("/v1/goals", goalsRouter);
   app.use("/v1/playbooks/:id/runs", playbookRunsRouter);
   app.use("/v1/workflow-runs", workflowRunsRouter);
-  app.use("/v1/workflow-recordings", workflowRecordingsRouter);
   app.use("/v1/playbooks", playbooksRouter);
   app.use("/v1/threads/:id/messages", threadMessagesRouter);
   app.use("/v1/threads", threadsRouter);
@@ -116,9 +119,11 @@ export function createApp() {
   app.use("/v1/workspace", workspaceRouter);
   app.use("/v1/chat", chatV1Router);
   app.use("/v1/chat/messages", chatMessagesRouter);
+  app.use(["/v1/browser", "/v1/computer", "/v1/workflow-recordings"], computerGate);
   app.use("/v1/browser", browserRouter);
   app.use("/v1/computer", computerSessionsRouter);
   app.use("/v1/computer", computerRouter);
+  app.use("/v1/workflow-recordings", workflowRecordingsRouter);
   app.use("/v1/files", filesRouter);
   app.use("/internal/ocr", internalOcrRouter);
   app.use("/v1", hydrationRouter);

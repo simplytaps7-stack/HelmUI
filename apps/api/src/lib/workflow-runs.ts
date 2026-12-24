@@ -12,6 +12,7 @@ import { AppError } from "../middleware/errors.js";
 import { cacheDel, playbookCacheKey } from "./playbook-cache.js";
 // @ts-ignore - used for desktop mode steps
 import { workerFetch } from "./browser-worker.js";
+import { hasComputerAccess, hasServerAccess } from "./computer-access.js";
 import { kdeControl } from "./kde-control.js";
 import { createHash } from "node:crypto";
 import { computeActionHash, isActionExpired } from "./approval-policy.js";
@@ -416,6 +417,7 @@ async function executeStep(run: RunRow, step: any, states: StepState[]): Promise
   const st = states.find((x) => x.id === step.id);
   const approved = !!asObj(st?.output).approved;
   const sideEffectIdempotencyKey = String((st as any)?.idempotencyKey || `wfr:${run.id}:${step.id}`);
+  if ((kind === "script" || kind === "file") && !(await hasServerAccess(run.userId))) return { ok: false, error: "Script and file steps are not available for this account." };
   if (kind === "email_send") {
     const action = await ensureWorkflowEmailSendAction(run, step, states);
     const fresh = (await getDb().select().from(actions).where(and(eq(actions.id, action.id), eq(actions.userId, run.userId))).limit(1))[0] || action;
@@ -515,6 +517,9 @@ async function executeStep(run: RunRow, step: any, states: StepState[]): Promise
     } catch (err: any) {
       return { ok: false, error: err?.message || String(err) };
     }
+  }
+  if (kind === "browser" || kind === "desktop") {
+    if (!(await hasComputerAccess(run.userId))) return { ok: false, error: "The browser and desktop are for coordinators of a verified organisation." };
   }
   if (kind === "browser") {
     const runInput = asObj((run as any).input);

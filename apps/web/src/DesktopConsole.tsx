@@ -95,7 +95,7 @@ export function DesktopConsole({ compact = false, minimal = false }: { compact?:
           </div>}
           <iframe
             key={frameKey}
-            title="Helm live desktop"
+            title="Live desktop"
             src={DESKTOP_URL}
             className="desktop-console-frame"
             allow="clipboard-read; clipboard-write; fullscreen"
@@ -202,7 +202,7 @@ export function DesktopWindowView() {
           </div>}
           <div className="desktop-frame-viewport">
             <div className="desktop-frame-scale" style={frameStyle}>
-              <iframe key={frameKey} title="Helm live desktop" src={DESKTOP_URL} className="desktop-console-frame desktop-window-frame" allow="clipboard-read; clipboard-write; fullscreen" onLoad={() => setLoaded(true)} />
+              <iframe key={frameKey} title="Live desktop" src={DESKTOP_URL} className="desktop-console-frame desktop-window-frame" allow="clipboard-read; clipboard-write; fullscreen" onLoad={() => setLoaded(true)} />
             </div>
           </div>
         </div>

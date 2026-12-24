@@ -1,0 +1,54 @@
+/* Login page: Docs/volunteer/volunteer_logn_preview.html, class names prefixed vg- */
+:where(.vg) *{box-sizing:border-box;margin:0;padding:0}
+.vg{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; min-height:100vh;background:#f7f8fa;color:#20252d; display:flex;flex-direction:column}
+:where(.vg) header{height:76px;padding:0 7%;display:flex;align-items:center; justify-content:space-between;background:white;border-bottom:1px solid #eceef1}
+.vg-logo{font-size:21px;font-weight:750;letter-spacing:-.8px}
+.vg-logo span{color:#39866b}
+.vg-header-link{font-size:14px;color:#606975}
+.vg-header-link a{color:#287b60;font-weight:650;text-decoration:none;margin-left:5px}
+:where(.vg) main{flex:1;display:flex;align-items:center;justify-content:center; padding:55px 20px}
+.vg-login-layout{width:100%;max-width:1000px;display:grid; grid-template-columns:1fr 430px;gap:65px;align-items:center}
+.vg-intro{padding:15px 0}
+.vg-eyebrow{display:inline-block;padding:8px 12px;border-radius:30px; background:#e8f3ed;color:#34785d;font-size:12px; font-weight:700;letter-spacing:.5px;margin-bottom:24px}
+:where(.vg) h1{font-size:48px;line-height:1.12;letter-spacing:-2px;margin-bottom:20px}
+:where(.vg) h1 span{color:#39866b}
+.vg-intro p{font-size:16px;line-height:1.8;color:#69727e;max-width:440px}
+.vg-benefits{margin-top:34px;display:grid;gap:17px}
+.vg-benefit{display:flex;gap:13px;align-items:center;color:#48515d;font-size:14px}
+.vg-check{width:29px;height:29px;border-radius:9px;background:#e8f3ed; color:#39866b;display:grid;place-items:center;font-weight:800}
+.vg-card{background:white;border:1px solid #e9ebee;border-radius:18px; padding:36px;box-shadow:0 18px 55px rgba(25,40,35,.06)}
+.vg-card h2{font-size:25px;letter-spacing:-.7px;margin-bottom:8px}
+.vg-sub{color:#818995;font-size:13px;margin-bottom:29px}
+:where(.vg) label{display:block;font-size:13px;font-weight:650;margin:18px 0 8px}
+:where(.vg) input{width:100%;height:48px;border:1px solid #e0e4e8;border-radius:9px; padding:0 13px;font-size:14px;outline:none;background:#fff}
+:where(.vg) input:focus{border-color:#39866b;box-shadow:0 0 0 3px #39866b18}
+.vg-password-row{display:flex;justify-content:space-between;align-items:center}
+.vg-password-row a,.vg-forgot{font-size:12px;color:#39866b;text-decoration:none}
+:where(.vg) button{width:100%;height:49px;border:0;border-radius:9px; background:#347c60;color:white;font-size:14px;font-weight:700; cursor:pointer;margin-top:24px}
+:where(.vg) button:hover{background:#28664e}
+.vg-separator{display:flex;align-items:center;gap:13px;color:#a0a6ae; font-size:12px;margin:24px 0}
+.vg-separator:before,.vg-separator:after{content:"";height:1px;background:#eceef1;flex:1}
+.vg-create{text-align:center;color:#747d88;font-size:13px}
+.vg-create a{color:#347c60;text-decoration:none;font-weight:700}
+.vg-terms{text-align:center;font-size:11px;color:#9aa1a9;line-height:1.7;margin-top:24px}
+:where(.vg) footer{padding:20px 7%;display:flex;justify-content:space-between; color:#9299a2;font-size:12px;border-top:1px solid #eceef1;background:white}
+:where(.vg) footer a{color:#737d88;text-decoration:none;margin-left:18px}
+@media(max-width:800px){.vg-login-layout{grid-template-columns:1fr;max-width:440px;gap:35px}
+.vg-intro{text-align:center}
+:where(.vg) h1{font-size:38px}
+.vg-intro p{margin:auto}
+.vg-benefits{display:none}
+.vg-card{padding:28px}
+}
+@media(max-width:480px){:where(.vg) header{padding:0 20px}
+.vg-header-link{font-size:12px}
+:where(.vg) footer{padding:18px 20px;gap:12px;flex-direction:column}
+:where(.vg) footer a{margin:0 12px 0 0}
+}
+/* additions for the working page: notes, errors, Google and demo buttons */
+.vg-note{background:#e8f3ed;color:#2b5f4a;border-radius:9px;padding:11px 13px;font-size:13px;line-height:1.6;margin-bottom:18px}
+.vg-error{color:#a13c3c;font-size:13px;margin-top:14px}
+.vg-alt{margin:0 0 12px;background:#fff;border:1px solid #dfe5e2;color:#2b5f4a}
+.vg-alt:hover{background:#f3f8f5}
+.vg-demo{display:flex;gap:10px}
+.vg button:disabled{opacity:.6;cursor:default}

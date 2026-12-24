@@ -15,6 +15,7 @@ import { assertPublicUrl } from "../lib/net-guard.js";
 // Single-quote for bash: nothing inside is expanded ($(), backticks, $VAR).
 const shq = (v: string) => `'${v.replace(/'/g, "'\\''")}'`;
 import { workerFetch } from "../lib/browser-worker.js";
+import { assertComputerAccess } from "../lib/computer-access.js";
 import { kdeControl } from "../lib/kde-control.js";
 import { computeActionHash } from "./actions.js";
 import { executeAgentTool, listAgentToolManifests, agentToolNames as registryToolNames } from "./agent-tools.js";
@@ -139,6 +140,7 @@ async function executeUiTool(name: string, args: any, ctx: { userId: string; thr
     if (actionId) cards.push({ type: "review", actionId });
     return { cards, result: out };
   }
+  if (["open_browser_session", "browser_action", "desktop_action", "desktop_workflow"].includes(name)) await assertComputerAccess(ctx.userId);
   if (name === "show_choice_card") cards.push({ type:"ui", card:{ kind:"choice", title:String(args.title||"Choose"), options:Array.isArray(args.options)?args.options.slice(0,8).map((o:any,i:number)=>({id:String(o.id||`opt${i+1}`),label:String(o.label||`Option ${i+1}`),description:o.description?String(o.description):undefined})):[] } });
   else if (name === "show_form_card") cards.push({ type:"ui", card:{ kind:"form", title:String(args.title||"Form"), submitLabel: args.submitLabel?String(args.submitLabel):"Submit", fields:Array.isArray(args.fields)?args.fields.slice(0,12).map((f:any)=>({name:String(f.name||"field"),label:String(f.label||f.name||"Field"),type:["text","email","number","textarea"].includes(f.type)?f.type:"text",placeholder:f.placeholder?String(f.placeholder):undefined,required:!!f.required})):[] } });
   else if (name === "show_buttons_card") cards.push({ type:"ui", card:{ kind:"buttons", title: args.title?String(args.title):undefined, buttons:Array.isArray(args.buttons)?args.buttons.slice(0,8).map((b:any,i:number)=>({id:String(b.id||`btn${i+1}`),label:String(b.label||`Button ${i+1}`),variant:["primary","secondary","danger"].includes(b.variant)?b.variant:"secondary",prompt:b.prompt?String(b.prompt):undefined})):[] } });
@@ -503,8 +505,9 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       const raw = body.prompt.trim();
       const m = raw.match(/^(?:run|execute|playbook|run playbook|execute playbook|\/?workflow)\s*[:\-]?\s+(.+)$/i);
       // Catalog codes (A1..A14, B1..B15, N1..N36): "run A1 ...", "/workflow A1 ..." -> install catalog playbooks on first use, match by code.
-      const leadCode = m ? m[1].trim().match(/^([abn]\d{1,2})\b/i)?.[1]?.toUpperCase() : undefined;
-      if (leadCode) { const { ensureLeadPlaybooks } = await import("../lib/re-lead-tools.js"); await ensureLeadPlaybooks(userId); }
+      const leadCode = m ? m[1].trim().match(/^([abnv]\d{1,2})\b/i)?.[1]?.toUpperCase() : undefined;
+      if (leadCode?.startsWith("V")) await (await import("../lib/volunteer-agent.js")).ensureVolPlaybooks(userId);
+      else if (leadCode) { const { ensureLeadPlaybooks } = await import("../lib/re-lead-tools.js"); await ensureLeadPlaybooks(userId); }
       const nameQuery = (m ? m[1] : raw).trim().replace(/^["']|["']$/g, "");
       if (!nameQuery || (nameQuery.length > 160 && !leadCode)) return { handled: false }; // catalog runs may carry case facts
       // only fast-path explicit run commands or exact-ish name matches
@@ -594,7 +597,16 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
     };
 
     // Lead chat commands (lead_chat.md §6): answered from real data, no model needed. Headers go out before any card (stream rule).
-    const leadCmd = await (async () => { const { runLeadCommand } = await import("../lib/re-lead-commands.js"); try { return await runLeadCommand(req.user!, body.prompt); } catch (e: any) { return { text: `Could not do that: ${e?.message || e}` }; } })();
+    // Volunteer Agent: with an AI provider the model uses the vol_* tools; without one the main coordinator requests still work on real data.
+    const { runVolCommand, usesLeads, volContext, volSystemPrompt, VOL_HELP } = await import("../lib/volunteer-agent.js");
+    const volCtx = await volContext(userId);
+    const reTools = !volCtx || await usesLeads(userId);
+    const leadCmd: { text: string; card?: any; actionId?: string } | null = await (async () => {
+      try {
+        const cmd = volCtx?.staff && !aiConfig.apiKey ? await runVolCommand(userId, body.prompt) : null;
+        return cmd ?? (reTools ? await (await import("../lib/re-lead-commands.js")).runLeadCommand(req.user!, body.prompt) : null);
+      } catch (e: any) { return { text: volCtx ? String(e?.message || e) : `Could not do that: ${e?.message || e}` }; }
+    })();
     if (leadCmd) {
       full = leadCmd.text;
       if (wantsStream) {
@@ -602,6 +614,7 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
         emit("run.started", { runId, threadId: body.threadId, assistantMessageId });
       }
       if (leadCmd.card) await pushCard({ type: "ui", card: leadCmd.card });
+      if (leadCmd.actionId) await pushCard({ type: "review", actionId: leadCmd.actionId });
       if (wantsStream) {
         emit("message.delta", { runId, assistantMessageId, delta: full });
         await finalize("succeeded", full);
@@ -696,7 +709,7 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
     }
 
     if (!aiConfig.apiKey) {
-      const text = `I received your request: ${body.prompt}\n\nAI provider is not configured on the backend, so this is a persisted scripted response.`;
+      const text = volCtx?.staff ? VOL_HELP : `I received your request: ${body.prompt}\n\nAI provider is not configured on the backend, so this is a persisted scripted response.`;
       if (wantsStream) {
         res.setHeader("Content-Type", "text/event-stream");
         res.setHeader("Cache-Control", "no-cache");
@@ -744,7 +757,8 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       .where(and(eq(browserSessions.userId, userId), eq(browserSessions.mode, liveMode), notInArray(browserSessions.status, ["closed", "error"])))
       .orderBy(desc(browserSessions.updatedAt)).limit(1);
     const systemPrompt = [
-      `You are ${agentName}, the user's personal AI assistant in Helm.`,
+      `You are ${agentName}, the user's AI assistant.`,
+      volSystemPrompt(volCtx),
       liveSession ? `Open ${liveMode} session: ${liveSession.id}. Use this sessionId for ${liveMode === "desktop" ? "desktop_action/desktop_workflow" : "browser_action"} (for desktop: observe or screenshot first, then act, then verify).` : "",
       "Only say a task is done after a tool result confirms it; if you did not run a tool or it failed, say so plainly.",
       `Tone: ${agentTone}.`,
@@ -774,11 +788,12 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
     // full declared above
     let hadToolCalls = false;
     let computerFocus = false; // after the first desktop/browser step, only send those tools: the full toolbox is ~9k tokens per round
+    const chatTools = uiToolDefs.filter((t: any) => { const n = String(t.function?.name); return n.startsWith("vol_") ? Boolean(volCtx?.staff) : reTools || !/^(lead_|ops_|deal_|viewing_|report_ai|report_source)/.test(n); }); // only the tools of this account's work
     const computerTools = uiToolDefs.filter((t: any) => ["desktop_action", "desktop_workflow", "browser_action", "create_approval_action"].includes(t.function?.name));
     for (let round = 0; round < 8; round++) { // desktop tasks need look -> act -> verify rounds
       let completion: any;
       try {
-        completion = await aiComplete({ messages, tools: computerFocus ? computerTools : uiToolDefs, tool_choice: "auto" }, { userId, threadId: body.threadId, purpose: "chat", signal: controller.signal, turn });
+        completion = await aiComplete({ messages, tools: computerFocus ? computerTools : chatTools, tool_choice: "auto" }, { userId, threadId: body.threadId, purpose: "chat", signal: controller.signal, turn });
       } catch (e: any) {
         if (e instanceof AppError && (e.code === "budget_exceeded" || e.code === "ai_unavailable")) { full = `I had to stop: ${e.message}`; await persistMessageState(full); if (wantsStream) emit("message.delta", { runId, assistantMessageId, delta: full }); break; }
         throw e;
@@ -808,7 +823,7 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
     if (!full && hadToolCalls) {
       // Out of rounds with only tool calls: ask once more, without tools, for an honest summary of what happened.
       try {
-        const sum: any = await aiComplete({ messages: [...messages, { role: "user", content: "Stop using tools. In 1-3 sentences, say what you actually did and what is still not done, based only on the tool results above." }], tools: computerFocus ? computerTools : uiToolDefs, tool_choice: "none" }, { userId, threadId: body.threadId, purpose: "chat", signal: controller.signal, turn });
+        const sum: any = await aiComplete({ messages: [...messages, { role: "user", content: "Stop using tools. In 1-3 sentences, say what you actually did and what is still not done, based only on the tool results above." }], tools: computerFocus ? computerTools : chatTools, tool_choice: "none" }, { userId, threadId: body.threadId, purpose: "chat", signal: controller.signal, turn });
         full = String(sum.choices[0]?.message?.content || "");
       } catch { /* fall through to the plain notice */ }
       if (full) { await persistMessageState(full); if (wantsStream) emit("message.delta", { runId, assistantMessageId, delta: full }); }

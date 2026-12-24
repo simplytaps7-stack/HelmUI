@@ -1,0 +1,79 @@
+/* Landing page: Docs/volunteer/landing_page_volinteer.html, class names prefixed vl- */
+.vl{--green:#267653; --dark:#18372c; --muted:#66746d; --light:#f5f8f5; --line:#e6ece7;}
+:where(.vl) *{box-sizing:border-box;margin:0;padding:0}
+.vl{scroll-behavior:smooth}
+.vl{font-family:Inter,Arial,sans-serif; color:#202b25;background:#fff; line-height:1.6}
+:where(.vl) a{text-decoration:none;color:inherit}
+.vl-container{width:min(1160px,90%);margin:auto}
+:where(.vl) nav{height:78px;display:flex;align-items:center; justify-content:space-between; border-bottom:1px solid var(--line)}
+.vl-logo{font-size:23px;font-weight:800;letter-spacing:-1px}
+.vl-logo span{color:var(--green)}
+.vl-navlinks{display:flex;gap:30px;font-size:14px;color:#59665e}
+.vl-navlinks a:hover{color:var(--green)}
+.vl-btn{display:inline-block;background:var(--green);color:white; padding:13px 23px;border-radius:8px; font-size:14px;font-weight:700;transition:.2s}
+.vl-btn:hover{background:#1c6042;transform:translateY(-2px)}
+.vl-btn-outline{border:1px solid #cbd9ce;color:var(--dark); background:white}
+.vl-hero{padding:75px 0 85px; display:grid;grid-template-columns:1fr 1.05fr; align-items:center;gap:55px}
+.vl-eyebrow{color:var(--green);font-size:12px; font-weight:800;letter-spacing:1.5px; margin-bottom:20px}
+:where(.vl) h1{font-size:clamp(42px,5vw,64px); line-height:1.08;letter-spacing:-2.8px; color:var(--dark);margin-bottom:23px}
+:where(.vl) h1 span{color:var(--green)}
+.vl-hero-copy{color:var(--muted);font-size:17px; max-width:480px;margin-bottom:30px}
+.vl-hero-actions{display:flex;gap:13px;flex-wrap:wrap}
+.vl-hero-note{font-size:12px;color:#89958d;margin-top:23px}
+.vl-hero-image{position:relative}
+.vl-hero-image img{width:100%;height:490px;object-fit:cover; border-radius:18px}
+.vl-image-note{position:absolute;bottom:22px;left:-25px; background:white;padding:17px 21px; border-radius:12px;box-shadow:0 8px 35px #18372c20; max-width:220px}
+.vl-image-note strong{display:block;color:var(--dark);font-size:14px}
+.vl-image-note small{color:var(--muted);font-size:12px}
+.vl-section{padding:85px 0}
+.vl-section-light{background:var(--light)}
+.vl-section-heading{text-align:center;margin-bottom:48px}
+.vl-section-heading .vl-eyebrow{margin-bottom:12px}
+:where(.vl) h2{font-size:clamp(30px,4vw,42px); line-height:1.2;letter-spacing:-1.4px; color:var(--dark)}
+.vl-section-heading p{max-width:570px;margin:14px auto 0; color:var(--muted);font-size:15px}
+.vl-stats{display:grid;grid-template-columns:repeat(3,1fr); gap:20px;margin-top:10px}
+.vl-stat{background:white;border:1px solid var(--line); border-radius:13px;padding:25px;text-align:center}
+.vl-stat strong{font-size:23px;color:var(--green);display:block}
+.vl-stat span{font-size:13px;color:var(--muted)}
+.vl-phases{display:grid;grid-template-columns:repeat(3,1fr);gap:25px}
+.vl-phase{background:white;border:1px solid var(--line); border-radius:14px;overflow:hidden;transition:.2s}
+.vl-phase:hover{transform:translateY(-5px);box-shadow:0 12px 30px #18372c12}
+.vl-phase img{width:100%;height:220px;object-fit:cover;display:block}
+.vl-phase-content{padding:23px}
+.vl-phase-number{font-size:11px;font-weight:800; color:var(--green);letter-spacing:1px}
+.vl-phase h3{font-size:19px;color:var(--dark);margin:8px 0}
+.vl-phase p{font-size:13px;color:var(--muted)}
+.vl-features{display:grid;grid-template-columns:repeat(2,1fr); gap:35px;align-items:center}
+.vl-feature-image img{width:100%;height:390px;object-fit:cover;border-radius:15px}
+.vl-feature-list{display:grid;gap:22px;margin-top:27px}
+.vl-feature-item{display:flex;gap:15px}
+.vl-feature-icon{flex:0 0 42px;height:42px;border-radius:11px; background:#e8f2eb;color:var(--green); display:grid;place-items:center;font-size:19px}
+.vl-feature-item h3{font-size:15px;color:var(--dark);margin-bottom:4px}
+.vl-feature-item p{font-size:13px;color:var(--muted)}
+.vl-gallery{display:grid;grid-template-columns:1.2fr .8fr; gap:22px}
+.vl-gallery img{width:100%;height:340px;object-fit:cover;border-radius:14px}
+.vl-gallery-side{display:grid;gap:22px}
+.vl-gallery-side img{height:159px}
+.vl-cta{background:var(--dark);color:white; padding:65px 25px;border-radius:18px;text-align:center}
+.vl-cta h2{color:white}
+.vl-cta p{color:#c5d2ca;margin:15px auto 25px;max-width:540px}
+.vl-cta .vl-btn{background:#fff;color:var(--dark)}
+:where(.vl) footer{padding:35px 0;border-top:1px solid var(--line);margin-top:70px}
+.vl-footer-row{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
+:where(.vl) footer p,:where(.vl) footer a{font-size:12px;color:#7d8981}
+.vl-footer-links{display:flex;gap:20px}
+@media(max-width:800px){.vl-navlinks{display:none}
+.vl-hero{grid-template-columns:1fr;padding-top:55px}
+.vl-hero-image img{height:350px}
+.vl-image-note{left:12px}
+.vl-phases{grid-template-columns:repeat(2,1fr)}
+.vl-features{grid-template-columns:1fr}
+.vl-gallery{grid-template-columns:1fr}
+}
+@media(max-width:540px){.vl-phases{grid-template-columns:1fr}
+.vl-stats{grid-template-columns:1fr}
+.vl-hero{gap:35px}
+.vl-hero-actions .vl-btn{width:100%;text-align:center}
+.vl-section{padding:60px 0}
+.vl-gallery img{height:240px}
+}

@@ -267,7 +267,7 @@ async function decide(req: any, res: any, next: any, decision: "approve" | "deny
     } else if (isSideEffect) {
       // EWF-1: email.send has exactly one execution owner (this inline approval path).
       // Do not enqueue a worker-executable email.send job; worker replay must never send.
-      const job = action.kind === "email.send"
+      const job = action.kind === "email.send" || action.kind.startsWith("vol.") // vol.*: local state change only; the message itself is sent by its own job
         ? null
         : await enqueueJob({ userId, kind: `action.execute.${action.kind}`, payload: { actionId: action.id }, idempotencyKey: `action:${action.id}:execute` });
       jobId = (job as any)?.id || null;

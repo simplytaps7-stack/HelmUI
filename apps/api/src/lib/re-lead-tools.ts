@@ -508,6 +508,7 @@ async function leadsFrom(channel: InChannel, from: string, ownerId?: string) {
 // voice: "transcribed" = text is a voice-note transcript; "untranscribed" = audio we could not turn into text (no STT key, too big, provider error).
 export async function recordInbound(channel: InChannel, from: string, text: string, ref: string, ownerId?: string, voice?: "transcribed" | "untranscribed") {
   const leads = await leadsFrom(channel, from, ownerId);
+  if (STOP_RE.test(text)) await (await import("./volunteer-agent.js")).volunteerInbound(channel, from, true);
   const out: { leadId: string; outcome: string }[] = [];
   for (const lead of leads) {
     const [seen] = await getDb().select({ id: activityEntries.id }).from(activityEntries).where(and(eq(activityEntries.userId, lead.userId), sql`${activityEntries.metadata}->>'inboundRef' = ${ref}`)).limit(1);
@@ -560,15 +561,15 @@ export async function recordVoiceNote(channel: "telegram" | "whatsapp", from: st
 export const telegramConfigured = () => Boolean(env.TELEGRAM_BOT_TOKEN);
 const tgSig = (v: string) => createHmac("sha256", `tg-link:${env.TELEGRAM_BOT_TOKEN ?? ""}`).update(v).digest("hex").slice(0, 12);
 // Bots can only message people who pressed Start, so every lead conversation begins from a signed deep link (payload <= 64 chars):
-// "l<leadId>" links an existing lead, "o<ownerUserId>" is an owner's public link that creates a new lead.
-export function telegramLink(kind: "l" | "o", id: string) {
+// "v<volunteerId>" links a volunteer (lib/volunteer-agent.ts), "l<leadId>" links an existing lead, "o<ownerUserId>" is an owner's public link that creates a new lead.
+export function telegramLink(kind: "l" | "o" | "v", id: string) {
   if (!telegramConfigured() || !env.TELEGRAM_BOT_USERNAME) return null;
   return `https://t.me/${env.TELEGRAM_BOT_USERNAME.replace(/^@/, "")}?start=${kind}${id}_${tgSig(kind + id)}`;
 }
 function readTelegramPayload(p: string) {
-  const m = /^([lo])([A-Za-z0-9_]{1,50})_([0-9a-f]{12})$/.exec(p); if (!m) return null;
+  const m = /^([lov])([A-Za-z0-9_]{1,50})_([0-9a-f]{12})$/.exec(p); if (!m) return null;
   const want = Buffer.from(tgSig(m[1] + m[2])), got = Buffer.from(m[3]);
-  return want.length === got.length && timingSafeEqual(want, got) ? { kind: m[1] as "l" | "o", id: m[2] } : null;
+  return want.length === got.length && timingSafeEqual(want, got) ? { kind: m[1] as "l" | "o" | "v", id: m[2] } : null;
 }
 const esc = (t: string) => t.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
 // Chat look: escaped text, **bold** markers become <b>, the "-- disclosure" tail becomes a small italic footer.
@@ -603,12 +604,21 @@ export async function handleTelegramUpdate(u: any): Promise<{ leadId?: string; o
   const start = /^\/start(?:\s+(\S+))?$/.exec(text);
   if (!start) {
     const out = await recordInbound("telegram", chatId, text.replace(/^\/stop\b/i, "STOP"), ref);
+    if (!out.length && await (await import("./volunteer-agent.js")).volunteerInbound("telegram", chatId, false)) {
+      await sendTelegram(chatId, /^(\/?stop)\b/i.test(text) ? "You will not get any more messages here." : "Thanks. Please open Volunteer Agent to answer tasks or check in; messages here are not read by the team.");
+      return [{ outcome: "volunteer" }];
+    }
     if (!out.length) await sendTelegram(chatId, "Hi! To chat with an agent, please open the Telegram link they shared with you.");
     return out.length ? out : [{ outcome: "unknown_chat" }];
   }
   if (await seenRef(ref)) return [{ outcome: "duplicate" }];
   if (!start[1]) { await sendTelegram(chatId, "Hi! To chat with an agent, please open the Telegram link they shared with you."); return [{ outcome: "start_without_link" }]; } // bare Start: no owner to attach the lead to
   const p = readTelegramPayload(start[1]);
+  if (p?.kind === "v") {
+    const linked = await (await import("./volunteer-agent.js")).linkVolunteerTelegram(p.id, chatId);
+    await sendTelegram(chatId, linked ? `Hi ${firstName(linked.name)}, this chat is now linked to ${linked.organization}.${linked.optedOut ? " You opted out earlier, so nothing is sent until you turn messages on in your profile." : " Reply STOP at any time to opt out."}` : "This link is not valid any more. Please ask the organisation for a new one.");
+    return [{ outcome: linked ? "volunteer_linked" : "invalid_link" }];
+  }
   let lead: typeof reLeads.$inferSelect | undefined; let created = false;
   if (p?.kind === "l") [lead] = await getDb().select().from(reLeads).where(eq(reLeads.id, p.id)).limit(1);
   else if (p?.kind === "o" && (await getDb().select({ id: users.id }).from(users).where(eq(users.id, p.id)).limit(1))[0]) {

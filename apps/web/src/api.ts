@@ -28,7 +28,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     });
   } catch (e: any) {
     if (e?.name === "AbortError") throw e;
-    const message = "No connection to the Helm server. Check your internet, or that the API is running.";
+    const message = "No connection to the server. Check your internet, or that the API is running.";
     reportAppError({ kind: "network", message });
     throw new ApiClientError(0, { code: "network_error", message, retryable: true });
   }

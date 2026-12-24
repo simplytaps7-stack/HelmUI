@@ -391,7 +391,8 @@ function hashAudit(input: string) {
 const CONNECTION_ICON: Record<string, any> = { 'google-gmail': Mail, 'google-calendar': CalendarDays, computer: Monitor };
 const CONNECTION_COLOR: Record<string, string> = { 'google-gmail': '#ea5b4d', 'google-calendar': '#4285f4', computer: '#1987cf' };
 
-export function AppsScreen() {
+// appsOnly: the Volunteer Agent settings page replaces the browser-only organisation settings tab.
+export function AppsScreen({ appsOnly = false }: { appsOnly?: boolean }) {
   const { workspace, agent, navigate, open, notify } = useStore();
   const [tab, setTab] = useState<'apps' | 'settings'>('apps');
   const [settingsTab, setSettingsTab] = useState<'general' | 'members' | 'security' | 'billing' | 'audit'>('general');
@@ -499,7 +500,7 @@ export function AppsScreen() {
     const result = action?.result || task?.result || a.detail || '';
     const failure = action?.error || task?.error || (String(a.status).includes('fail') ? a.detail : '');
     return {
-      id: a.id, ts: a.date, agent: agent.identity?.name || 'Helm', task: task?.title || action?.title || a.title,
+      id: a.id, ts: a.date, agent: agent.identity?.name || 'Volunteer Agent', task: task?.title || action?.title || a.title,
       steps: a.detail || task?.prompt || '', approval, execution, result, failure, status: a.status || 'info', kind: action ? 'action' : task ? 'task' : 'activity',
     };
   });
@@ -512,10 +513,10 @@ export function AppsScreen() {
   });
 
   return <div className="stack">
-    <div className="row" style={{gap:8, flexWrap:'wrap'}}>
+    {!appsOnly && <div className="row" style={{gap:8, flexWrap:'wrap'}}>
       <Btn small primary={tab==='apps'} onClick={()=>setTab('apps')} icon={Grid2x2Plus}>Apps</Btn>
       <Btn small primary={tab==='settings'} onClick={()=>setTab('settings')} icon={Settings2}>Settings</Btn>
-    </div>
+    </div>}
 
     {tab === 'apps' && <>
       <div className="row" style={{gap:8, alignItems:'flex-end'}}>
@@ -547,7 +548,7 @@ export function AppsScreen() {
           })}
           {!rows.length && <div style={{padding:'14px 0'}} className="small">{connectionsLoading ? 'Loading connectors...' : 'No apps match this search.'}</div>}
         </div>
-        <div className="small" style={{marginLeft:12}}>Composio connector layer: Helm owns connection records, status, and approval/audit boundaries. Gmail/Calendar data APIs come in Steps 7/8.</div>
+        <div className="small" style={{marginLeft:12}}>Accounts connect through Composio. Sending mail or changing the calendar always asks for your approval.</div>
       </div>
       <div style={{fontWeight:600,fontSize:12,color:'var(--muted)'}}>On your computer</div>
       <Card style={{padding:'2px 16px', background:'var(--surface-2)'}}><LinkRow icon={Mail} title="Mail" detail="Read messages and prepare replies" onClick={()=>navigate('mail')} /><LinkRow icon={CalendarDays} title="Calendar" detail="Events and reviewed invitations" onClick={()=>navigate('calendar')} /><LinkRow icon={Monitor} title="Computer" detail="Live desktop and session history" onClick={()=>navigate('computer')} /><LinkRow icon={FileText} title="Files" detail="PDFs, forms and filled copies" onClick={()=>navigate('files')} /></Card>

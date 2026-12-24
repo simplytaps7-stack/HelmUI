@@ -447,3 +447,16 @@ UI follow-up (2026-12-08): Node detail panel now includes action/input, executio
 | `GET /v1/me/ai-usage` | today's tokens/calls + caps | Ledger `ai_usage.outcome` = ok / fallback / error |
 | `/manifest.webmanifest` | name, standalone, icons 192/512 | Install: Chrome/Edge (Windows, Mac, Android) "Install app"; iPhone Safari Share -> Add to Home Screen (needed for push on iOS 16.4+) |
 
+### Volunteer Agent (2026-12-24)
+All under `/v1/vol`, signed-in unless noted. Roles: admin, coordinator, leader, viewer; volunteers use `/me`.
+| Endpoint | Notes |
+|---|---|
+| `GET /public/projects` | No sign-in. Published projects of verified organisations, no personal data |
+| `GET /admin/organizations`, `POST /admin/organizations/:id` `{decision, note}` | Header `x-vol-admin-key` = `VOL_ADMIN_KEY`; page `/?verify` |
+| `GET /workspace?orgId=` | Everything the dashboard shows; 404 `no_organisation` when the user has none |
+| `/organizations`, `/invites` (`/preview`, `/accept`), `/members/:id`, `/volunteers` | Organisation, team and directory |
+| `/projects` + `/:id/plan`, `/publish`, `/status`, `/report` | Publish creates an action to approve through `/v1/actions/:id/approve` |
+| `/tasks`, `/registrations`, `/match`, `/assignments`, `/resources`, `/messages` (`/submit`, `/cancel`), `/attendance`, `/updates`, `/evidence` (`/review`), `/playbooks` | Coordination |
+| `/me…` | Own registrations, tasks, check-in, evidence, feedback. `GET /me` includes `computer` (may use browser/desktop) |
+| `GET /v1/auth/config`, `POST /v1/auth/register`, `POST /v1/auth/login` | Email + password sign-in |
+| 403 `computer_not_allowed` | `/v1/computer`, `/v1/browser`, `/v1/workflow-recordings` for accounts outside a verified organisation's coordinators |

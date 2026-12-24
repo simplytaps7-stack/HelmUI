@@ -1148,3 +1148,114 @@ export const aiUsage = pgTable("ai_usage", {
   userCreatedIdx: index("ai_usage_user_created_idx").on(table.userId, table.createdAt),
   threadIdx: index("ai_usage_thread_idx").on(table.threadId),
 }));
+
+// ---------- Volunteer Agent (Docs/volunteer/implementation_plan.md §3). Every row is scoped by org_id. ----------
+const vid = () => varchar("id", { length: 64 }).primaryKey();
+const vstr = (name: string, length: number, def = "") => varchar(name, { length }).notNull().default(def);
+const vtext = (name: string) => text(name).notNull().default("");
+const vlist = (name: string) => jsonb(name).$type<string[]>().notNull().default([]);
+const vts = (name: string) => timestamp(name, { withTimezone: true });
+const vuser = (name: string) => varchar(name, { length: 64 }).references(() => users.id, { onDelete: "set null" });
+const vstamps = () => ({ createdAt: vts("created_at").notNull().defaultNow(), updatedAt: vts("updated_at").notNull().defaultNow() });
+
+export const userCredentials = pgTable("user_credentials", {
+  userId: varchar("user_id", { length: 64 }).primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  passwordHash: varchar("password_hash", { length: 300 }).notNull(),
+  ...vstamps(),
+});
+
+export const volOrganizations = pgTable("vol_organizations", {
+  id: vid(), name: vstr("name", 200), description: vtext("description"), workTypes: vlist("work_types"), locations: vlist("locations"),
+  contactEmail: vstr("contact_email", 320), contactPhone: vstr("contact_phone", 40), policies: vtext("policies"),
+  timezone: vstr("timezone", 64, "UTC"), currency: vstr("currency", 8, "INR"),
+  verification: varchar("verification", { length: 16 }).$type<"unverified" | "pending" | "verified" | "rejected">().notNull().default("unverified"),
+  verificationNote: vtext("verification_note"), createdBy: vuser("created_by"), ...vstamps(),
+});
+const vorg = () => varchar("org_id", { length: 64 }).notNull().references(() => volOrganizations.id, { onDelete: "cascade" });
+
+export const volOrgMembers = pgTable("vol_org_members", {
+  id: vid(), orgId: vorg(), userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  role: varchar("role", { length: 16 }).$type<"admin" | "coordinator" | "leader" | "viewer">().notNull(), ...vstamps(),
+}, (t) => ({ uq: uniqueIndex("vol_org_members_org_user_uq").on(t.orgId, t.userId), userIdx: index("vol_org_members_user_idx").on(t.userId) }));
+
+export const volVolunteers = pgTable("vol_volunteers", {
+  id: vid(), orgId: vorg(), userId: vuser("user_id"), name: vstr("name", 200), email: vstr("email", 320), phone: vstr("phone", 40),
+  telegramChatId: vstr("telegram_chat_id", 64), skills: vlist("skills"), interests: vlist("interests"), availability: vlist("availability"),
+  location: vstr("location", 200), notes: vtext("notes"),
+  consent: jsonb("consent").$type<{ email?: boolean; whatsapp?: boolean; telegram?: boolean; sms?: boolean }>().notNull().default({}),
+  optedOut: boolean("opted_out").notNull().default(false), status: vstr("status", 16, "active"), ...vstamps(),
+}, (t) => ({ orgIdx: index("vol_volunteers_org_idx").on(t.orgId), uq: uniqueIndex("vol_volunteers_org_user_uq").on(t.orgId, t.userId).where(sql`${t.userId} is not null`) }));
+
+export const volInvites = pgTable("vol_invites", {
+  id: vid(), orgId: vorg(), tokenHash: varchar("token_hash", { length: 128 }).notNull().unique(), role: vstr("role", 16),
+  volunteerId: varchar("volunteer_id", { length: 64 }).references(() => volVolunteers.id, { onDelete: "cascade" }),
+  createdBy: vuser("created_by"), expiresAt: vts("expires_at").notNull(), usedAt: vts("used_at"), createdAt: vts("created_at").notNull().defaultNow(),
+});
+
+export const volProjects = pgTable("vol_projects", {
+  id: vid(), orgId: vorg(), name: vstr("name", 200), category: vstr("category", 60, "Other"), objective: vtext("objective"), outcomeTarget: vstr("outcome_target", 300),
+  location: vstr("location", 300), startsAt: vts("starts_at"), endsAt: vts("ends_at"), volunteersNeeded: integer("volunteers_needed").notNull().default(0),
+  instructions: vtext("instructions"), safetyNotes: vtext("safety_notes"), status: vstr("status", 24, "draft"),
+  actionId: varchar("action_id", { length: 64 }), createdBy: vuser("created_by"), publishedAt: vts("published_at"), completedAt: vts("completed_at"), ...vstamps(),
+}, (t) => ({ orgIdx: index("vol_projects_org_idx").on(t.orgId, t.status) }));
+const vproj = () => varchar("project_id", { length: 64 }).notNull().references(() => volProjects.id, { onDelete: "cascade" });
+
+export const volProjectTasks = pgTable("vol_project_tasks", {
+  id: vid(), orgId: vorg(), projectId: vproj(), title: vstr("title", 300), description: vtext("description"), needed: integer("needed").notNull().default(1),
+  status: vstr("status", 24, "not_started"), sensitive: boolean("sensitive").notNull().default(false), dueAt: vts("due_at"), position: integer("position").notNull().default(0),
+  verifiedBy: vuser("verified_by"), verifiedAt: vts("verified_at"), ...vstamps(),
+}, (t) => ({ projIdx: index("vol_project_tasks_project_idx").on(t.projectId) }));
+
+const vvol = () => varchar("volunteer_id", { length: 64 }).notNull().references(() => volVolunteers.id, { onDelete: "cascade" });
+export const volRegistrations = pgTable("vol_registrations", {
+  id: vid(), orgId: vorg(), projectId: vproj(), volunteerId: vvol(), status: vstr("status", 16, "registered"), note: vtext("note"), ...vstamps(),
+}, (t) => ({ uq: uniqueIndex("vol_registrations_project_volunteer_uq").on(t.projectId, t.volunteerId) }));
+
+export const volAssignments = pgTable("vol_assignments", {
+  id: vid(), orgId: vorg(), projectId: vproj(), taskId: varchar("task_id", { length: 64 }).notNull().references(() => volProjectTasks.id, { onDelete: "cascade" }),
+  volunteerId: vvol(), status: vstr("status", 16, "suggested"), reason: vstr("reason", 300), respondedBy: vuser("responded_by"), ...vstamps(),
+}, (t) => ({ uq: uniqueIndex("vol_assignments_task_volunteer_uq").on(t.taskId, t.volunteerId), projIdx: index("vol_assignments_project_idx").on(t.projectId) }));
+
+export const volResources = pgTable("vol_resources", {
+  id: vid(), orgId: vorg(), projectId: vproj(), name: vstr("name", 200), quantity: integer("quantity").notNull().default(1), unit: vstr("unit", 40),
+  status: vstr("status", 16, "needed"), source: vstr("source", 200), owner: vstr("owner", 200), pledgedValue: integer("pledged_value").notNull().default(0), ...vstamps(),
+}, (t) => ({ projIdx: index("vol_resources_project_idx").on(t.projectId) }));
+
+export const volMessages = pgTable("vol_messages", {
+  id: vid(), orgId: vorg(), projectId: varchar("project_id", { length: 64 }).references(() => volProjects.id, { onDelete: "cascade" }),
+  kind: vstr("kind", 24, "update"), channel: vstr("channel", 16, "inapp"), audience: vstr("audience", 24, "confirmed"), recipientIds: vlist("recipient_ids"),
+  subject: vstr("subject", 300), body: vtext("body"), status: vstr("status", 24, "draft"), sendAt: vts("send_at"), sentAt: vts("sent_at"),
+  actionId: varchar("action_id", { length: 64 }), createdBy: vuser("created_by"), ...vstamps(),
+}, (t) => ({ orgIdx: index("vol_messages_org_idx").on(t.orgId, t.createdAt) }));
+
+// One row per recipient, claimed before the provider call, so a retry can never send twice.
+export const volMessageDeliveries = pgTable("vol_message_deliveries", {
+  id: vid(), messageId: varchar("message_id", { length: 64 }).notNull().references(() => volMessages.id, { onDelete: "cascade" }),
+  recipient: vstr("recipient", 320), status: vstr("status", 24, "sending"), result: vtext("result"), ...vstamps(),
+}, (t) => ({ uq: uniqueIndex("vol_message_deliveries_uq").on(t.messageId, t.recipient) }));
+
+export const volAttendance = pgTable("vol_attendance", {
+  id: vid(), orgId: vorg(), projectId: vproj(), volunteerId: vvol(), checkedInAt: vts("checked_in_at").notNull().defaultNow(), checkedOutAt: vts("checked_out_at"),
+  minutes: integer("minutes").notNull().default(0), confirmedBy: vuser("confirmed_by"), ...vstamps(),
+}, (t) => ({ uq: uniqueIndex("vol_attendance_project_volunteer_uq").on(t.projectId, t.volunteerId) }));
+
+export const volFieldUpdates = pgTable("vol_field_updates", {
+  id: vid(), orgId: vorg(), projectId: vproj(), taskId: varchar("task_id", { length: 64 }).references(() => volProjectTasks.id, { onDelete: "set null" }),
+  kind: vstr("kind", 16, "update"), body: vtext("body"), status: vstr("status", 16, "open"), author: vstr("author", 200), createdBy: vuser("created_by"),
+  resolvedBy: vuser("resolved_by"), resolution: vtext("resolution"), ...vstamps(),
+}, (t) => ({ projIdx: index("vol_field_updates_project_idx").on(t.projectId) }));
+
+export const volEvidence = pgTable("vol_evidence", {
+  id: vid(), orgId: vorg(), projectId: vproj(), taskId: varchar("task_id", { length: 64 }).references(() => volProjectTasks.id, { onDelete: "set null" }),
+  kind: vstr("kind", 24, "confirmation"), note: vtext("note"), quantity: integer("quantity"), unit: vstr("unit", 60), fileId: varchar("file_id", { length: 64 }).references(() => files.id, { onDelete: "set null" }),
+  submittedBy: vuser("submitted_by"), submitterName: vstr("submitter_name", 200), status: vstr("status", 24, "submitted"),
+  reviewedBy: vuser("reviewed_by"), reviewNote: vtext("review_note"), reviewedAt: vts("reviewed_at"), ...vstamps(),
+}, (t) => ({ projIdx: index("vol_evidence_project_idx").on(t.projectId) }));
+
+export const volFeedback = pgTable("vol_feedback", {
+  id: vid(), orgId: vorg(), projectId: vproj(), volunteerId: vvol(), rating: integer("rating").notNull(), wouldReturn: boolean("would_return").notNull().default(true), comment: vtext("comment"), ...vstamps(),
+}, (t) => ({ uq: uniqueIndex("vol_feedback_project_volunteer_uq").on(t.projectId, t.volunteerId) }));
+
+export const volReports = pgTable("vol_reports", {
+  id: vid(), orgId: vorg(), projectId: vproj(), summary: vtext("summary"), data: jsonb("data").$type<Record<string, any>>().notNull().default({}), createdBy: vuser("created_by"), createdAt: vts("created_at").notNull().defaultNow(),
+}, (t) => ({ projIdx: index("vol_reports_project_idx").on(t.projectId, t.createdAt) }));

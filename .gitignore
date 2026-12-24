@@ -24,3 +24,4 @@ apps/api/tmp_start*.log
 apps/api/step*.log
 
 apps/api/.data/
+apps/api/data/

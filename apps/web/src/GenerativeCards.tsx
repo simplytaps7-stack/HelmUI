@@ -130,7 +130,7 @@ function stepSummary(st:any): string {
   const o = st?.output?.output; if (!o || typeof o !== 'object') return '';
   if (o.lead && 'duplicate' in o) return o.duplicate ? `Existing lead: ${o.lead.name}` : `New lead: ${o.lead.name}`;
   if (typeof o.score === 'number') return `Score ${o.score} · ${o.priority}${o.stageChanged ? ` · ${o.stageChanged}` : ''}`;
-  if (Array.isArray(o.matches)) return o.matches.length ? `${o.matches.length} match${o.matches.length>1?'es':''}: ${o.matches.map((m:any)=>m.title).join(', ')}` : 'No available match';
+  if (Array.isArray(o.matches)) return o.matches.length ? `${o.matches.length} match${o.matches.length>1?'es':''}: ${o.matches.map((m:any)=>m.title || m.name).filter(Boolean).join(', ')}` : 'No available match';
   if (o.status && Array.isArray(o.guardrails)) return `${o.channel || ''} ${o.status}${o.blockedBy?.length ? ` (${o.blockedBy.join(', ')})` : ''}`.trim();
   if (o.reason) return String(o.reason);
   if (o.nextAction) return `Next: ${o.nextAction}`;
@@ -177,16 +177,16 @@ function AskApproval({ steps, reload }: { steps: any[]; reload: () => void }) {
   const submit = async () => { setBusy(true); setErr(''); try { await api.post(`/v1/re/ops/portal/${actionId}`, { value: value.trim() }); setValue(''); reload(); } catch (e:any) { setErr(e?.message || 'Could not save. Try again.'); } finally { setBusy(false); } };
   if (portal) return <div data-testid="portal-step" role="group" aria-label="Your step on the official portal" style={{border:'1px solid #c9b6d3',background:'#faf6fc',borderRadius:10,padding:10,display:'flex',flexDirection:'column',gap:6}}>
     <b style={{fontSize:13}}>Your step: {String(waiting.title).slice(6)}</b>
-    <div className="small muted">Helm cannot do this step on the government portal for you. Do it there, then enter the number or date here and the workflow continues.</div>
+    <div className="small muted">The agent cannot do this step on the government portal for you. Do it there, then enter the number or date here and the workflow continues.</div>
     <input className="search" aria-label="Number or date from the portal" placeholder="e.g. reference number" value={value} onChange={e=>setValue(e.target.value)} onKeyDown={e=>{ if (e.key==='Enter' && value.trim() && !busy) void submit(); }} />
     {err && <div className="small" role="alert" style={{color:'var(--danger, #c33)'}}>{err}</div>}
     <div className="row" style={{gap:8}}><Btn small primary disabled={busy || !value.trim()} onClick={()=>void submit()}>Save and continue</Btn><Btn small danger disabled={busy} onClick={()=>void decide('deny')}>Stop workflow</Btn></div>
   </div>;
   return <div data-testid="ask-approval" role="group" aria-label="Approval needed" style={{border:'1px solid #e5c58a',background:'#fffaf0',borderRadius:10,padding:10,display:'flex',flexDirection:'column',gap:6}}>
-    <b style={{fontSize:13}}>{draft || caseDraft ? 'Your approval is needed before Helm messages the client' : `Your approval is needed: ${String(waiting.title||'').replace(/^Approve: /,'')}`}</b>
+    <b style={{fontSize:13}}>{draft || caseDraft ? 'Your approval is needed before anyone is contacted' : `Your approval is needed: ${String(waiting.title||'').replace(/^Approve: /,'')}`}</b>
     {!draft && caseDraft && <div className="small"><span className="muted">To {String(caseDraft.to).startsWith('lead:') ? 'the client' : String(caseDraft.to).replace(/^email:/,'')}{caseDraft.queued>1?` · ${caseDraft.queued} messages queued`:''}</span><pre style={{whiteSpace:'pre-wrap',font:'inherit',margin:'6px 0 0',background:'#fff',border:'1px solid var(--line, #eee)',borderRadius:8,padding:8}}>{caseDraft.subject}{'\n\n'}{caseDraft.body}</pre></div>}
     {draft && <div className="small"><span className="muted">To {draft.lead} via {draft.channel}{draft.to ? ` (${draft.to})` : ''}</span><pre style={{whiteSpace:'pre-wrap',font:'inherit',margin:'6px 0 0',background:'#fff',border:'1px solid var(--line, #eee)',borderRadius:8,padding:8}}>{draft.preview}</pre></div>}
-    <div className="small muted">Approve: Helm runs the automatic safety checks (consent, quiet hours, frequency) and sends. Decline: nothing is sent.</div>
+    <div className="small muted">Approve: the agent runs the automatic safety checks (consent, quiet hours, frequency) and sends. Decline: nothing is sent.</div>
     {err && <div className="small" role="alert" style={{color:'var(--danger, #c33)'}}>{err}</div>}
     <div className="row" style={{gap:8}}><Btn small primary disabled={busy} onClick={()=>void decide('approve')}>{draft || caseDraft ? 'Approve and send' : 'Approve'}</Btn><Btn small danger disabled={busy} onClick={()=>void decide('deny')}>Decline</Btn></div>
   </div>;
@@ -227,7 +227,7 @@ function LiveAudit({ runId, run, steps }: { runId: string; run: any; steps: any[
   const rows: string[][] = useMemo(() => {
     if (!audit) return [];
     const tl: any[] = audit.timeline || [];
-    if (tab === 'Timeline') return tl.map((e) => [hhmmss(e.at), e.source === 'approval' ? 'Approval' : 'Helm orchestrator', `${e.event}${e.stepId ? ` · ${e.stepId}` : ''}`]);
+    if (tab === 'Timeline') return tl.map((e) => [hhmmss(e.at), e.source === 'approval' ? 'Approval' : 'Orchestrator', `${e.event}${e.stepId ? ` · ${e.stepId}` : ''}`]);
     if (tab === 'Tools') return steps.map((st) => [st.tool || st.kind, st.status, stepSummary(st) || '-']);
     if (tab === 'Models') return [[`${audit.modelUsage?.llmCalls ?? 0} calls`, `${audit.modelUsage?.tokens ?? 0} tokens`, audit.modelUsage?.note || '']];
     if (tab === 'Approvals') return (audit.approvals || []).map((a: any) => [a.title, a.status, hhmmss(a.decidedAt)]);

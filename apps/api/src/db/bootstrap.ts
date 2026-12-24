@@ -79,10 +79,10 @@ export async function ensureUserShell(user: { id: string; email: string; name: s
     set: { email: user.email, name: user.name, avatarUrl: user.avatarUrl ?? null, updatedAt: new Date() },
   });
   await db.insert(userPreferences).values({ userId: user.id, theme: "sand" }).onConflictDoNothing();
-  await db.insert(agentIdentities).values({ userId: user.id, name: "Helm", tone: "warm", avatar: "sky", showChatUpdates: true }).onConflictDoNothing();
+  await db.insert(agentIdentities).values({ userId: user.id, name: "Volunteer Agent", tone: "warm", avatar: "sky", showChatUpdates: true }).onConflictDoNothing();
   const existingMain = await db.select({ id: threads.id }).from(threads).where(and(eq(threads.userId, user.id), eq(threads.isMain, true))).limit(1);
   if (existingMain.length === 0) {
-    await db.insert(threads).values({ id: user.id === DEV_USER.id ? "main" : `main_${user.id}`, userId: user.id, name: "Helm", archived: false, isMain: true }).onConflictDoNothing();
+    await db.insert(threads).values({ id: user.id === DEV_USER.id ? "main" : `main_${user.id}`, userId: user.id, name: "Volunteer Agent", archived: false, isMain: true }).onConflictDoNothing();
   }
 }
 
@@ -111,7 +111,14 @@ export async function createDevSession(input?: { email?: string; name?: string }
   return { token, expiresAt, user };
 }
 
-export async function createDemoSession(role: "agent" | "broker"): Promise<{ token: string; expiresAt: Date; user: { id: string; email: string; name: string; workspaceRole: "agent" | "broker" } }> {
+export async function createDemoSession(role: "agent" | "broker" | "coordinator" | "volunteer"): Promise<{ token: string; expiresAt: Date; user: { id: string; email: string; name: string; workspaceRole?: "agent" | "broker" } }> {
+  if (role === "coordinator" || role === "volunteer") {
+    const { DEMO_COORDINATOR, DEMO_VOLUNTEER, seedDemoOrg } = await import("../lib/volunteer-demo.js");
+    for (const u of [DEMO_COORDINATOR, DEMO_VOLUNTEER]) await ensureUserShell(u);
+    await seedDemoOrg();
+    const user = role === "coordinator" ? DEMO_COORDINATOR : DEMO_VOLUNTEER;
+    return { ...(await createSessionForUser(user.id)), user };
+  }
   const demo = role === "broker"
     ? { id: "usr_demo_broker", email: "demo-broker@helm.demo", name: "Demo Broker (Judge)" }
     : { id: "usr_demo_agent", email: "demo-agent@helm.demo", name: "Demo Agent (Judge)" };

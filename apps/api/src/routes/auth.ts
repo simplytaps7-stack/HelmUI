@@ -2,7 +2,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { env } from "../config/env.js";
-import { consumeOAuthState, createOAuthState, upsertGoogleUser } from "../db/auth.js";
+import { checkPassword, consumeOAuthState, createOAuthState, createPasswordUser, upsertGoogleUser } from "../db/auth.js";
 import { createDemoSession, createDevSession, createSessionForUser, deleteSessionByToken, ensureUserShell, SESSION_COOKIE_NAME } from "../db/bootstrap.js";
 import { AppError } from "../middleware/errors.js";
 import { logger } from "../lib/logger.js";
@@ -17,7 +17,7 @@ const devSessionSchema = z.object({
 }).strict().optional();
 
 const demoSessionSchema = z.object({
-  role: z.enum(["agent", "broker"]),
+  role: z.enum(["agent", "broker", "coordinator", "volunteer"]),
 }).strict();
 
 function cookieSecure() {
@@ -180,6 +180,43 @@ function demoLoginEnabled() {
   if (env.ALLOW_DEMO_LOGIN === "false") return false;
   return env.NODE_ENV !== "production"; // on by default outside production; set ALLOW_DEMO_LOGIN=true to allow in prod
 }
+
+// ---------- email + password ----------
+authRouter.get("/config", (_req, res) => { res.json({ password: true, google: Boolean(env.GOOGLE_CLIENT_ID?.trim() && env.GOOGLE_CLIENT_SECRET?.trim()), demo: demoLoginEnabled() }); });
+const credentialsSchema = z.object({ email: z.string().trim().toLowerCase().email().max(320), password: z.string().min(1).max(200) }).strict();
+const registerSchema = credentialsSchema.extend({ password: z.string().min(8, "Use at least 8 characters").max(200), name: z.string().trim().min(1).max(200) });
+// shortcut: failures are counted per API process; move to Postgres/Redis when more than one API instance runs.
+const failures = new Map<string, { n: number; until: number }>();
+const MAX_FAILURES = 10, FAILURE_WINDOW_MS = 15 * 60_000;
+async function startSession(res: any, user: { id: string; email: string; name: string }) {
+  const session = await createSessionForUser(user.id);
+  res.cookie(SESSION_COOKIE_NAME, session.token, cookieOptions(session.expiresAt));
+  res.json({ ok: true, expiresAt: session.expiresAt.toISOString(), user: { id: user.id, email: user.email, name: user.name } });
+}
+authRouter.post("/register", async (req, res, next) => {
+  try {
+    const b = registerSchema.parse(req.body ?? {});
+    const user = await createPasswordUser(b);
+    if (!user) throw new AppError({ code: "email_in_use", message: "An account with this email already exists. Please sign in.", status: 409, retryable: false });
+    await ensureUserShell(user);
+    await startSession(res, user);
+  } catch (e) { next(e); }
+});
+authRouter.post("/login", async (req, res, next) => {
+  try {
+    const b = credentialsSchema.parse(req.body ?? {}), now = Date.now();
+    if (failures.size > 10_000) for (const [k, v] of failures) if (v.until < now) failures.delete(k);
+    const f = failures.get(b.email);
+    if (f && f.until > now && f.n >= MAX_FAILURES) throw new AppError({ code: "too_many_attempts", message: "Too many failed attempts. Try again in 15 minutes.", status: 429, retryable: true });
+    const user = await checkPassword(b.email, b.password);
+    if (!user) {
+      failures.set(b.email, { n: f && f.until > now ? f.n + 1 : 1, until: now + FAILURE_WINDOW_MS });
+      throw new AppError({ code: "invalid_credentials", message: "Email or password is not correct.", status: 401, retryable: false });
+    }
+    failures.delete(b.email);
+    await startSession(res, user);
+  } catch (e) { next(e); }
+});
 
 authRouter.post("/demo-session", (req, res, next) => {
   if (!demoLoginEnabled()) {

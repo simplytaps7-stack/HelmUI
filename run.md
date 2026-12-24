@@ -204,3 +204,7 @@ Invoke-RestMethod http://localhost:8866/health
 4. `bash scripts/termux-deploy.sh` → prints `LIVE: https://….trycloudflare.com`. Stop: `bash scripts/termux-deploy.sh stop`.
 5. Add `<LIVE link>/v1/auth/google/callback` to the Google OAuth client's redirect URIs (the link changes each start).
 Runs in production mode: dev login is off, login is Google only. Live voice calls (LiveKit agent) are not started on the phone.
+
+## Volunteer Agent website
+- `/` landing, `/#/login`, `/#/signup`, `/#/app` dashboard. Outside production the login page offers a demo coordinator and a demo volunteer.
+- Set `VOL_ADMIN_KEY` in `apps/api/.env`, then open `/?verify` to verify organisations. Only a verified organisation can publish projects or use the desktop.

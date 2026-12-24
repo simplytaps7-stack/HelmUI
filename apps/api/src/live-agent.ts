@@ -9,6 +9,7 @@ import * as silero from "@livekit/agents-plugin-silero";
 import { z } from "zod";
 import { aiConfig, aiLimits, env } from "./config/env.js";
 import { getLeadSettings, DEFAULT_LIVE_AGENT } from "./routes/re-leads.js";
+import { listProjectsForCall, usesLeads, volContext } from "./lib/volunteer-agent.js";
 import { LIVE_AGENT_NAME, liveFindListings, liveHandoff, liveSaveTranscript } from "./lib/re-live.js";
 
 const STYLE = { warm: "Sound like a friendly, upbeat person: short sentences, natural fillers are fine, never robotic.", formal: "Be polite and professional, like a senior consultant.", brief: "Keep every answer to one or two short sentences." };
@@ -36,9 +37,23 @@ export default defineAgent({
     const cfg = { ...DEFAULT_LIVE_AGENT, ...(await getLeadSettings(ownerId)).liveAgent };
     const lines: { role: string; text: string }[] = [];
 
-    const agent = new voice.Agent({
+    const vol = leadId || (await usesLeads(ownerId)) ? null : await volContext(ownerId);
+    const style = [STYLE[cfg.style], cfg.language === "ar" ? "Reply in Gulf Arabic." : "Reply in English unless the caller speaks another language."];
+    const request_human = llm.tool({ description: "Hand the caller to a human colleague who will call back.", parameters: z.object({ reason: z.string() }),
+      execute: async ({ reason }) => { await liveHandoff(ownerId, leadId, reason); return `Done. Tell the caller: ${cfg.handoffMessage}`; } });
+    const agent = vol?.staff ? new voice.Agent({
+      instructions: [`You are ${cfg.name}, an AI assistant for the volunteer organisation ${vol.org.name}, speaking on a live voice call.`, ...style,
+        "Answer questions about its open volunteer projects. ALWAYS call list_projects first; never invent projects, dates or places. To take part, callers register on the website.",
+        "Speak dates and numbers naturally. No lists, markdown or emojis. For an injury or danger, tell the caller to contact the local emergency number first, then call request_human.",
+        "If the caller asks for a person, is upset, or asks something you cannot answer, call request_human.",
+        "If asked, say plainly that you are an AI assistant."].join("\n"),
+      tools: {
+        list_projects: llm.tool({ description: "The organisation's published volunteer projects.", parameters: z.object({}), execute: async () => { const rows = await listProjectsForCall(vol.org.id); return rows.length ? rows : "No open projects right now."; } }),
+        request_human,
+      },
+    }) : new voice.Agent({
       instructions: [`You are ${cfg.name}, an AI property assistant for a Dubai real-estate brokerage, speaking on a live voice call.`,
-        STYLE[cfg.style], cfg.language === "ar" ? "Reply in Gulf Arabic." : "Reply in English unless the caller speaks another language.",
+        ...style,
         "Answer questions about buying or renting in Dubai. For available homes, ALWAYS call find_listings; never invent listings, prices or availability.",
         "Ask one question at a time: area, bedrooms, budget, timeline. Speak numbers naturally (say 'two million dirhams', not digits). No lists, markdown or emojis.",
         "If the caller asks for a person, is upset, or asks something you cannot answer (legal, mortgage approval, negotiation), call request_human.",
@@ -46,8 +61,7 @@ export default defineAgent({
       tools: {
         find_listings: llm.tool({ description: "Search the brokerage's available listings.", parameters: z.object({ area: z.string().nullable().describe("Dubai area, e.g. Dubai Marina"), beds: z.number().int().nullable(), maxBudgetAed: z.number().nullable() }),
           execute: async (a) => { const rows = await liveFindListings(ownerId, a); return rows.length ? rows : "No matching available listings right now."; } }),
-        request_human: llm.tool({ description: "Hand the caller to a human colleague who will call back.", parameters: z.object({ reason: z.string() }),
-          execute: async ({ reason }) => { await liveHandoff(ownerId, leadId, reason); return `Done. Tell the caller: ${cfg.handoffMessage}`; } }),
+        request_human,
       },
     });
 

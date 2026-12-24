@@ -4,6 +4,7 @@ import { getDb } from "../db/client.js";
 import { actionAudits } from "../db/schema.js";
 import { AppError } from "../middleware/errors.js";
 import { composioConfigured, providerAuthConfigId } from "./connectors.js";
+import { hasComputerAccess } from "./computer-access.js";
 import { kdeControl } from "./kde-control.js";
 
 type ActionRow = { id: string; kind: string; data: Record<string, unknown>; title: string };
@@ -140,6 +141,7 @@ async function claimEmailSendAttempt(actionId: string, userId: string, idempoten
 
 export async function executeApprovedAction(action: ActionRow, userId: string, opts?: { idempotencyKey?: string | null }): Promise<ActionExecutionResult> {
   if (action.kind === "email.send") return await executeEmailSendAction(action, userId, opts);
+  if (action.kind.startsWith("vol.")) return (await import("./volunteer.js")).executeVolAction(action, userId);
 
   if (action.kind === "calendar.create") {
     if (!composioConfigured() || !providerAuthConfigId("google-calendar")) {
@@ -193,6 +195,7 @@ export async function executeApprovedAction(action: ActionRow, userId: string, o
 
   if (action.kind === "desktop.command") {
     const d = action.data || {};
+    if (!(await hasComputerAccess(userId))) return { status: "failed", result: "The desktop is for coordinators of a verified organisation.", metadata: { outcome: "failed", delivery: "not_applicable", provider: "kde" } };
     const op = asString(d.op) === "launch" ? "launch" : "bash";
     const command = asString(d.command);
     if (!command) return { status: "failed", result: "Desktop command missing.", metadata: { outcome: "failed", delivery: "not_applicable", provider: "kde" } };

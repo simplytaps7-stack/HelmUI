@@ -53,6 +53,9 @@ function DesktopSheet({ hidden = false }: { hidden?: boolean }) {
   </Sheet>;
 }
 
+const shown = (v: any): string => Array.isArray(v) ? v.map(shown).join(', ') || 'None'
+  : v && typeof v === 'object' ? JSON.stringify(v, null, 1)
+  : /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(String(v)) ? new Date(v).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : String(v ?? '') || 'None';
 function ReviewSheet() {
   const { detail, workspace, close, decideAction } = useStore();
   const [busy, setBusy] = useState(null);
@@ -76,13 +79,13 @@ function ReviewSheet() {
     catch (e: any) { setDecisionError(e?.message || `Failed to ${decision} action`); }
     finally { setBusy(null); }
   };
-  return <Sheet title={pending ? 'One last look' : action.title} subtitle="Review this exact action before it changes your connected account." onClose={close}>
+  return <Sheet title={pending ? 'One last look' : action.title} subtitle="Nothing happens until you approve exactly this." onClose={close}>
     <div className="stack">
       <div className="row" style={{gap:13}}><div className="link-icon" style={{background:'var(--violet-soft)'}}><ShieldCheck size={22}/></div><div style={{flex:1}}><div style={{fontWeight:600}}>{action.title}</div><div className="small">{action.kind.replace('.', ' - ')}</div></div><Chip tint={pending?'var(--violet-soft)':'var(--success-soft)'}>{statusLabel(action.status)}</Chip></div>
-      <Card>{Object.entries(action.data).map(([k,v]) => <div key={k} style={{marginBottom:12}}><div className="label">{k}</div><div style={{whiteSpace:'pre-wrap'}}>{Array.isArray(v) ? v.join(', ') || 'None' : String(v ?? '') || 'None'}</div></div>)}</Card>
+      <Card>{Object.entries(action.data).filter(([k]) => !(action.kind.startsWith('vol.') && /Id$/.test(k))).map(([k,v]) => <div key={k} style={{marginBottom:12}}><div className="label">{k.replace(/([A-Z])/g, ' $1').replace(/ (at|id)$/i, (m) => m.toLowerCase() === ' at' ? '' : m)}</div><div style={{whiteSpace:'pre-wrap'}}>{shown(v)}</div></div>)}</Card>
       {action.result && <Card style={{background:'var(--success-soft)'}}>{action.result}</Card>}
       <ErrorNotice error={decisionError} />
-      {pending ? <div className="row" style={{flexWrap:'wrap'}}><Btn primary icon={Check} disabled={!!busy} onClick={()=>void run('approve')}>{busy==='approve'?'Approving':'Approve'}</Btn><Btn icon={X} disabled={!!busy} onClick={()=>void run('deny')}>{busy==='deny'?'Declining':'Dont proceed'}</Btn></div> : <Btn onClick={close}>Done</Btn>}
+      {pending ? <div className="row" style={{flexWrap:'wrap'}}><Btn primary icon={Check} disabled={!!busy} onClick={()=>void run('approve')}>{busy==='approve'?'Approving':'Approve'}</Btn><Btn icon={X} disabled={!!busy} onClick={()=>void run('deny')}>{busy==='deny'?'Declining':'Don’t proceed'}</Btn></div> : <Btn onClick={close}>Done</Btn>}
       <Card><SectionHeading title="Audit trail" /><ErrorNotice error={auditError} />{audit.map(ev => <div key={ev.id} style={{padding:'10px 0',borderTop:'1px solid var(--line)'}}><div className="between"><div style={{fontWeight:500}}>{statusLabel(ev.event)}</div><div className="small">{fmtDate(ev.createdAt)} - {fmtTime(ev.createdAt)}</div></div>{ev.idempotencyKey && <div className="small">Idempotency: {ev.idempotencyKey}</div>}</div>)}{!audit.length && !auditError && <div className="muted">No audit events yet.</div>}</Card>
     </div>
   </Sheet>;
@@ -126,7 +129,7 @@ function EmailSheet() {
   const [to, setTo] = useState((d.to||[]).join(', ')); const [cc, setCc] = useState((d.cc||[]).join(', ')); const [bcc, setBcc] = useState((d.bcc||[]).join(', ')); const [subject, setSubject] = useState(d.subject||''); const [body, setBody] = useState(d.body||''); const [attachments, setAttachments] = useState(d.attachmentIds||[]); const [error, setError] = useState('');
   if (detail?.type !== 'email') return null;
   const list = (v: string) => v.split(/[,;\n]/).map(s=>s.trim()).filter(Boolean);
-  return <Sheet title={d.id ? 'Edit draft' : d.threadId ? 'Write a reply' : 'A new message'} subtitle={d.id ? 'Update this draft, then review before sending.' : `From ${workspace.profile.email} - saved privately in Helm`} onClose={close}>
+  return <Sheet title={d.id ? 'Edit draft' : d.threadId ? 'Write a reply' : 'A new message'} subtitle={d.id ? 'Update this draft, then review before sending.' : `From ${workspace.profile.email} - saved privately`} onClose={close}>
     <div className="stack">
       <Field label="To" value={to} onChange={(e:any)=>setTo(e.target.value)} /><div className="two-col"><Field label="Cc" value={cc} onChange={(e:any)=>setCc(e.target.value)} /><Field label="Bcc" value={bcc} onChange={(e:any)=>setBcc(e.target.value)} /></div>
       <Field label="Subject" value={subject} onChange={(e:any)=>setSubject(e.target.value)} /><Field label="Message" textarea value={body} onChange={(e:any)=>setBody(e.target.value)} style={{minHeight:210}} />
@@ -431,7 +434,7 @@ function DelegateSheet() {
     <div className="stack">
       <Card style={{display:'flex',flexDirection:'column',gap:10}}>
         <Field label="Task title (optional)" value={title} onChange={(e:any)=>setTitle(e.target.value)} placeholder="e.g. Prepare weekly plan" />
-        <Field label="What should Helm do?" textarea value={prompt} onChange={(e:any)=>setPrompt(e.target.value)} placeholder="Describe the outcome you want" style={{minHeight:140}} />
+        <Field label="What should the agent do?" textarea value={prompt} onChange={(e:any)=>setPrompt(e.target.value)} placeholder="Describe the outcome you want" style={{minHeight:140}} />
         <div><div className="label" style={{marginBottom:8}}>Task type</div><div className="row" style={{flexWrap:'wrap',gap:8}}>{(['plan','document','finance','agent'] as const).map(k => <Btn key={k} small primary={kind===k} onClick={()=>setKind(k)}>{k==='agent'?'General':statusLabel(k)}</Btn>)}</div></div>
         <ErrorNotice error={error} />
         <div className="row" style={{flexWrap:'wrap',gap:8}}>

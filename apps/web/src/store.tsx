@@ -14,7 +14,6 @@ type Ctx = {
   aiMode: AiMode; aiLabel: string; aiBusy: boolean; stopReply: () => void;
   theme: string; setTheme: (t: string) => void;
   autoWorkflowRecording: boolean; setAutoWorkflowRecording: (v: boolean) => Promise<void>;
-  workspaceRole: 'agent' | 'broker'; setWorkspaceRole: (role: 'agent' | 'broker') => Promise<void>;
   navigate: (s: Section) => void; open: (d?: Detail) => void; close: () => void; notify: (msg: string) => void; ask: (text: string) => void;
   setThreadId: (id: string) => void; newThread: (opts?: { name?: string; select?: boolean }) => Promise<string | null>; renameThread: (id: string, name: string) => void; archiveThread: (id: string, archived: boolean) => void; deleteThread: (id: string) => Promise<void>;
   sendMessage: (text: string, attachmentFileIds?: string[]) => void; chooseOption: (threadId: string, messageId: string, optionId: string) => void;
@@ -36,8 +35,9 @@ type Ctx = {
   desktopWarmed: boolean; warmDesktop: () => void;
   shellReady: boolean; shellError?: string;
   authRequired: boolean;
-  signInWithGoogle: (role?: 'agent' | 'broker') => void;
-  signInDev: (role?: 'agent' | 'broker') => Promise<void>;
+  signInWithGoogle: () => void;
+  signInDemo: (role: 'coordinator' | 'volunteer') => Promise<void>;
+  refreshSession: () => Promise<void>;
   signOut: () => Promise<void>;
 };
 
@@ -132,7 +132,6 @@ export function Provider({ children }: { children: ReactNode }) {
   const [threads, setThreads] = useState<Thread[]>(() => initialThreads);
   const [theme, setThemeState] = useState<string>('paper');
   const [autoWorkflowRecording, setAutoWorkflowRecordingState] = useState<boolean>(false);
-  const [workspaceRole, setWorkspaceRoleState] = useState<'agent' | 'broker'>('agent');
   const [section, setSection] = useState<Section>('chat');
   const [detail, setDetail] = useState<Detail | undefined>();
   const [threadId, setThreadId] = useState('main');
@@ -162,7 +161,6 @@ export function Provider({ children }: { children: ReactNode }) {
   const applyShell = (me: MePayload, threadDtos: ThreadDto[], notifDtos: NotificationDto[], actions: ActionDto[] = [], tasks: TaskDto[] = [], activity: ActivityDto[] = [], mail: MailDto[] = [], events: CalendarEventDto[] = [], files: FileDto[] = [], ideas: IdeaDto[] = [], drafts: any[] = []) => {
         setThemeState(me.preferences?.theme === 'muse' ? 'paper' : (me.preferences?.theme || 'paper'));
         setAutoWorkflowRecordingState((me.preferences as any)?.autoWorkflowRecording === true);
-        setWorkspaceRoleState(((me.preferences as any)?.workspaceRole === 'broker') ? 'broker' : 'agent');
     setWorkspace(w => ({ ...w, profile: { name: me.user.name, email: me.user.email }, preferences: (me.preferences || {}) as any, actions: actions.map(actionFromDto), activity: activity.map(activityFromDto), mail: mail.map((m:any)=>({ id:m.id, threadId:m.threadId||m.id, from:m.from, sender:m.sender, to:m.to||[], subject:m.subject, body:m.body||m.snippet||'', snippet:m.snippet||'', date:m.date, unread:!!m.unread, label:m.label||'inbox', attachments:(m.attachments||[]).map((a:any)=>typeof a==='string'?a:(a?.id||a?.name||'attachment')) })), drafts: (drafts||[]).map((d:any)=>({ id:d.id, to:d.to||[], cc:d.cc||[], bcc:d.bcc||[], subject:d.subject||'', body:d.body||'', attachmentIds:d.attachmentIds||[], threadId:d.threadId||null, status:d.status||'draft', updatedAt:d.updatedAt, createdAt:d.createdAt })), events: events.map((e:any)=>({ id:e.id, calendarId:e.calendarId||'primary', title:e.title, start:e.start, end:e.end, allDay:!!e.allDay, timeZone:e.timeZone||'UTC', location:e.location||'', description:e.description||'', attendees:e.attendees||[] })), files: files.map(fileFromDto) }));
     setAgent(a => ({
       ...a,
@@ -229,23 +227,13 @@ export function Provider({ children }: { children: ReactNode }) {
       try {
         me = await api.get<MePayload>('/v1/me');
       } catch (e) {
-        // Unauthenticated: show the real estate landing/login page.
+        // Unauthenticated: show the landing/login pages.
         setAuthRequired(true);
         setShellError(undefined);
         setShellReady(true);
         return;
       }
       setAuthRequired(false);
-      try {
-        const pendingRole = localStorage.getItem('helm:pendingWorkspaceRole');
-        if (pendingRole === 'agent' || pendingRole === 'broker') {
-          localStorage.removeItem('helm:pendingWorkspaceRole');
-          if ((me.preferences as any)?.workspaceRole !== pendingRole) {
-            await api.patch('/v1/me/preferences', { workspaceRole: pendingRole }).catch(() => {});
-            (me as any).preferences = { ...(me.preferences || {}), workspaceRole: pendingRole };
-          }
-        }
-      } catch {}
       const [threadsRes, notifsRes, actionsRes, tasksRes, activityRes, mailRes, calRes, filesRes, ideasRes, draftsRes] = await Promise.all([
         api.get<{ threads: ThreadDto[] }>('/v1/threads?includeArchived=true'),
         api.get<{ notifications: NotificationDto[] }>('/v1/notifications'),
@@ -296,30 +284,14 @@ export function Provider({ children }: { children: ReactNode }) {
     try { await api.patch('/v1/me/preferences', { autoWorkflowRecording: next }); }
     catch { setAutoWorkflowRecordingState(!next); notify('Failed to save auto-record setting.'); }
   };
-  const setWorkspaceRole = async (role: 'agent' | 'broker') => {
-    const prev = workspaceRole;
-    setWorkspaceRoleState(role);
-    try { localStorage.setItem('helm:pendingWorkspaceRole', role); } catch {}
-    if (authRequiredRef.current) return;
-    try { await api.patch('/v1/me/preferences', { workspaceRole: role }); }
-    catch (err) { if (err instanceof ApiClientError && err.status === 401) return; setWorkspaceRoleState(prev); notify('Failed to save workspace role.'); console.error(err); throw err; }
-  };
-  const signInWithGoogle = (role: 'agent' | 'broker' = workspaceRole) => {
-    try { localStorage.setItem('helm:pendingWorkspaceRole', role); } catch {}
-    const next = encodeURIComponent('/');
-    window.location.href = `/v1/auth/google/start?next=${next}`;
-  };
-  const signInDev = async (role: 'agent' | 'broker' = workspaceRole, _email?: string) => {
-    try { localStorage.setItem('helm:pendingWorkspaceRole', role); } catch {}
-    // Demo/judge login (no Google, no email required). Falls back to dev-session for local dev.
-    let res = await api.post<any>('/v1/auth/demo-session', { role }).catch(() => null);
-    if (!res?.ok) res = await api.post<any>('/v1/auth/dev-session', {});
-    if (!res?.ok) throw new Error('Demo sign-in unavailable');
-    await api.patch('/v1/me/preferences', { workspaceRole: role }).catch(() => {});
+  const signInWithGoogle = () => { window.location.href = `/v1/auth/google/start?next=${encodeURIComponent('/')}`; };
+  const signInDemo = async (role: 'coordinator' | 'volunteer') => {
+    await api.post<any>('/v1/auth/demo-session', { role });
     await bootstrapShell();
   };
   const signOut = async () => {
     try { await api.post('/v1/auth/logout', {}); } catch {}
+    window.location.hash = '#/';
     setAuthRequired(true);
     setShellReady(true);
     setWorkspace(initialWorkspace);
@@ -339,9 +311,11 @@ export function Provider({ children }: { children: ReactNode }) {
   const [desktopMinimized, setDesktopMinimized] = useState(false);
   const [desktopWarmed, setDesktopWarmed] = useState(false);
   const warmDesktop = () => setDesktopWarmed((v) => v || true);
-  const navigate = (s: Section) => { const next = s === 'today' ? 'chat' : s === 'connections' ? 'apps' : s; if (next === 'computer') setDesktopWarmed(true); setSection(next); if (typeof window !== 'undefined') window.scrollTo({ top: 0 }); };
+  // The dashboard routes by hash (volunteer/Dashboard.tsx); older screens navigate by section name.
+  const goPage = (s: string) => { if (new URLSearchParams(window.location.search).get('view') !== 'desktop') window.location.hash = `#/app/${({ playbooks: 'workflows', workflow: 'workflows', library: 'files' } as Record<string, string>)[s] || s}`; };
+  const navigate = (s: Section) => { const next = s === 'today' ? 'chat' : s === 'connections' ? 'apps' : s; if (next === 'computer') setDesktopWarmed(true); setSection(next); goPage(next); if (typeof window !== 'undefined') window.scrollTo({ top: 0 }); };
   const open = (d?: Detail) => { if (d?.type === 'computer') { setDesktopMinimized(false); setDesktopWarmed(true); } setDetail(d); };
-  const ask = (text: string) => { setSection('chat'); setThreadId('main'); setPendingPrompt(text); };
+  const ask = (text: string) => { setSection('chat'); goPage('chat'); setThreadId(threadsRef.current.find(t => t.main)?.id || 'main'); setPendingPrompt(text); };
   const close = () => { if (detail?.type === 'computer') setDesktopMinimized(false); setDetail(undefined); };
   const refreshFiles = async () => {
     const res = await api.get<{ files: FileDto[] }>('/v1/files');
@@ -409,6 +383,8 @@ export function Provider({ children }: { children: ReactNode }) {
         onError: (data) => { const targetId = activeRunRef.current?.assistantMessageId || assistantId; patchMessage(tid, targetId, m => ({ ...m, text: m.text || data?.message || 'Chat run failed.' })); },
       }, controller.signal);
       await loadThreadMessages(tid);
+      const res = await api.get<{ actions: ActionDto[] }>('/v1/actions').catch(() => null); // review cards show the action, so load what the run just created
+      if (res) setWorkspace(w => ({ ...w, actions: res.actions.map(actionFromDto) }));
     } catch (e: any) {
       const stopped = controller.signal.aborted || e?.name === 'AbortError';
       const targetId = activeRunRef.current?.assistantMessageId || assistantId;
@@ -430,7 +406,7 @@ export function Provider({ children }: { children: ReactNode }) {
     };
     const artifact = input.kind === 'finance'
       ? makeArtifact(id, 'finance', 'Finance summary', 'Spending summary from imported data.', { income: 4200, spending: 2310.4, saved: 1889.6, period: { from: '2026-11-01', to: '2026-11-28' }, categories: [{ name: 'Food', amount: 640.2 }, { name: 'Transport', amount: 220 }, { name: 'Subscriptions', amount: 89.99 }], transactions: [{ id: 'tx1', date: '2026-11-02', description: 'Groceries', category: 'Food', amount: 84.5 }] })
-      : makeArtifact(id, input.kind === 'document' ? 'report' : 'plan', input.kind === 'document' ? 'Document draft' : 'Task plan', 'Prepared by Helm.', { presentation: 'I prepared a first pass you can review.', highlights: ['Captured the request', 'Prepared a reviewable output', 'Kept sensitive actions for approval'], sections: [{ title: 'Next steps', items: ['Review the result', 'Approve any external action'] }] });
+      : makeArtifact(id, input.kind === 'document' ? 'report' : 'plan', input.kind === 'document' ? 'Document draft' : 'Task plan', 'Prepared by the agent.', { presentation: 'I prepared a first pass you can review.', highlights: ['Captured the request', 'Prepared a reviewable output', 'Kept sensitive actions for approval'], sections: [{ title: 'Next steps', items: ['Review the result', 'Approve any external action'] }] });
     task.artifactIds = [artifact.id]; task.status = 'succeeded'; task.result = 'Ready for your review.'; task.plan[1].status = 'succeeded';
     setAgent(a => ({ ...a, tasks: [task, ...a.tasks], artifacts: [artifact, ...a.artifacts], notifications: [{ id: uid('n'), taskId: id, title: `${title} is ready`, body: task.result || 'Task completed.', createdAt: nowIso(), read: false } as any, ...a.notifications] }));
     setWorkspace(w => ({ ...w, activity: [{ id: uid('act'), title: `Completed: ${title}`, detail: task.result || '', date: nowIso(), status: 'completed' }, ...w.activity] }));
@@ -557,7 +533,6 @@ export function Provider({ children }: { children: ReactNode }) {
       },
     theme, setTheme,
     autoWorkflowRecording, setAutoWorkflowRecording,
-    workspaceRole, setWorkspaceRole,
     navigate, open, close, notify, ask, setThreadId, refresh, refreshFiles,
       newThread: async (opts) => {
         try {
@@ -864,8 +839,8 @@ export function Provider({ children }: { children: ReactNode }) {
       }
     },
     shellReady, shellError, authRequired,
-    signInWithGoogle, signInDev, signOut,
-  }), [workspace, agent, threads, section, detail, threadId, toast, aiMode, aiLabel, aiBusy, theme, autoWorkflowRecording, workspaceRole, shellReady, shellError, authRequired, computerTab, desktopMinimized, desktopWarmed, computeModeByThread]); // eslint-disable-line react-hooks/exhaustive-deps
+    signInWithGoogle, signInDemo, refreshSession: bootstrapShell, signOut,
+  }), [workspace, agent, threads, section, detail, threadId, toast, aiMode, aiLabel, aiBusy, theme, autoWorkflowRecording, shellReady, shellError, authRequired, computerTab, desktopMinimized, desktopWarmed, computeModeByThread]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return createElement(Store.Provider, { value }, children);
 }

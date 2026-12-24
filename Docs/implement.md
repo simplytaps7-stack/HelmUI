@@ -755,3 +755,15 @@ Source of truth for design: `Docs/real estate/lead/lead_chat.md` (§1 policy v2,
 | M30 | LLM fallback chain + cross-device: main LLM (`LLM_*`) -> fallback model on a separate provider (`LLM_FALLBACK_MODEL` + optional `LLM_FALLBACK_API_KEY`/`LLM_FALLBACK_BASE_URL`) -> deterministic templates; ledger marks ok/fallback/error per model; `GET /api/chat` reports the chain (names only). Installable web app (manifest + icons) for Windows, Mac, Android, iPhone; phone layouts verified | ✅ implemented + verified (test.md "RE-M30") · user review pending |
 | M31 | Broker god's-eye map on the broker Overview (broker workspace only; own book only): MapLibre zoom/pan/pinch, layers properties / leads (dark = hot) / viewings / deal value heat / needs-attention rings (SLA breach, overdue follow-up), filters stage/owner/SLA/viewing days, live refresh every 20 s, area labels, plain/street/satellite base (`MAP_TILE_URL`, `MAP_SATELLITE_URL`), records with no known area counted not invented; `GET /v1/re/analytics/map`; chat "open god's eye map" (summary + hot leads + today's viewings). Not built: consent-gated agent live location (needs mobile app), exact geocoding (area centres + stable offset) | ✅ implemented + verified (test.md "RE-M31") · user review pending |
 | M32 | Settings center + reset/retention (future_plan §13.12): read-only settings overview (profile, workspace, AI & safety, notifications, browser/computer sessions, retention, connected apps); reset with preview -> type RESET -> audit, scopes chat sessions / workspace view / full workspace; chats are archived (never deleted), chats with a run in flight and the current chat are kept, leads/deals/approvals/runs/audit/memory/connections never touched; weekly performance reset off by default (archives chats idle 7+ days, clears read notifications 7+ days old; worker claim prevents double runs). Migration `0035_maintenance` | ✅ implemented + verified (test.md "RE-M32") · user review pending |
+
+## Volunteer Agent tracker (2026-12-24)
+Design: `Docs/volunteer/*`. Branch: `claude/friendly-heisenberg-xlgq7i`.
+| Phase | Scope | Status |
+|---|---|---|
+| V-1 / V-2 | Migration 0039, organisations, team, projects, volunteers, workspace summary | ✅ implemented + verified (test.md VOL-01) · user review pending |
+| V-3 | Project planning by form or chat, approval before publishing | ✅ implemented + verified (VOL-01) · user review pending |
+| V-4 | Registration, matching, assignments | ✅ implemented + verified (VOL-01) · user review pending |
+| V-5 | Messages and reminders: consent, approval, idempotency | ✅ implemented + verified with a mock Telegram; live providers not checked (VOL-01) |
+| V-6 | Attendance, evidence, verification, impact report | ✅ implemented + verified (VOL-01) · user review pending |
+| V-7 | Website replaced by landing, login and dashboard in React | ✅ implemented + browser walk-through (VOL-02) · user UI sign-off pending |
+| V-8 | Remove the real-estate backend | ⏳ not started, needs owner ok |

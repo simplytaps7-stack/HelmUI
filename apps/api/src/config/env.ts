@@ -95,6 +95,7 @@ const EnvSchema = z.object({
   ALLOW_DEV_SESSION: z.enum(["true","false"]).optional(),
   ALLOW_DEMO_LOGIN: z.enum(["true","false"]).optional(),
   FEEDBACK_ADMIN_KEY: z.string().optional(), // opens the feedback results page (/?feedback); unset = page off
+  VOL_ADMIN_KEY: z.string().optional(), // opens the organisation review page (/?verify); unset = organisations cannot be verified
   CSRF_ENFORCE: z.enum(["true","false"]).optional(),
   PADDLEOCR_VL_ENABLED: z.enum(["true","false"]).optional(),
   PADDLEOCR_VL_URL: z.string().optional(),
@@ -176,6 +177,7 @@ export function missingConfig(): { key: string; effect: string }[] {
     [aiConfig.provider !== "scripted", "LLM_API_KEY (or OPENAI_API_KEY)", "AI replies use scripted templates"],
     [has(env.LLM_FALLBACK_API_KEY), "LLM_FALLBACK_API_KEY", "no second LLM if the main one fails"],
     [has(env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET), "GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET", "Google Sign-In is off"],
+    [has(env.VOL_ADMIN_KEY), "VOL_ADMIN_KEY", "organisations cannot be verified, so their projects cannot be published"],
     [has(env.STT_API_KEY), "STT_API_KEY", "voice notes are not transcribed"],
     [has(env.TELEGRAM_BOT_TOKEN), "TELEGRAM_BOT_TOKEN", "Telegram sends report not_configured"],
     [has(env.WHATSAPP_TOKEN, env.WHATSAPP_PHONE_NUMBER_ID), "WHATSAPP_TOKEN + WHATSAPP_PHONE_NUMBER_ID", "WhatsApp sends report not_configured"],

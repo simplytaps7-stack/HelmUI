@@ -1,33 +1,38 @@
-import { useMemo, useState, useEffect, useRef } from 'react';
+import { useEffect, useState } from 'react';
+import { api } from './api';
 import { useStore } from './store';
-import { RealEstateLanding } from './real-estate/Landing';
-import RealEstateWorkspace from './real-estate/Workspace';
-import './real-estate/real-estate.css';
-import './real-estate/real-estate-workspace.css';
+import { errText, go, useHash, type Any } from './volunteer/common';
+import Dashboard from './volunteer/Dashboard';
+import Landing from './volunteer/Landing';
+import Login from './volunteer/Login';
 
+// Routes: #/ landing, #/login and #/signup, #/invite/<token>, #/app/<page> dashboard.
+const INVITE = 'vol.invite'; // survives the Google sign-in round trip
 export default function AppShell() {
-  const { authRequired, shellReady, workspaceRole, setWorkspaceRole, signInWithGoogle, signInDev, toast } = useStore() as any;
+  const { authRequired, shellReady, shellError, refresh, notify } = useStore() as Any;
+  const hash = useHash();
+  const [invite, setInvite] = useState<Any>(null), [notice, setNotice] = useState('');
+  const token = hash.match(/^#\/invite\/([\w-]+)/)?.[1];
 
-  // Apply pending role from Google OAuth roundtrip
   useEffect(() => {
-    if (!shellReady || authRequired) return;
-    try {
-      const pending = localStorage.getItem('helm:pendingWorkspaceRole');
-      if (pending === 'agent' || pending === 'broker') {
-        localStorage.removeItem('helm:pendingWorkspaceRole');
-        if (workspaceRole !== pending) void setWorkspaceRole(pending);
-      }
-    } catch {}
-  }, [shellReady, authRequired]);
+    if (!shellReady) return;
+    if (token) sessionStorage.setItem(INVITE, token);
+    const t = token ?? sessionStorage.getItem(INVITE);
+    if (!t) return;
+    if (authRequired) { if (token) { setInvite({ organization: 'an organisation', role: 'volunteer', pending: true }); go('#/login'); } return; }
+    sessionStorage.removeItem(INVITE);
+    api.post<Any>('/v1/vol/invites/accept', { token: t }).then(() => notify('Invitation accepted. Welcome!')).catch((e) => notify(errText(e))).finally(() => { setInvite(null); go('#/app'); });
+  }, [shellReady, authRequired, token]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!shellReady) {
-    return <div style={{minHeight:'100vh',display:'grid',placeItems:'center',background:'#f7f6f3',color:'#77736f',fontFamily:'DM Sans,Arial,sans-serif'}}>Loading workspace…</div>;
-  }
+  useEffect(() => { // after sign-in continue in the dashboard; signed out, dashboard links lead to the sign-in page
+    if (!shellReady || token) return;
+    if (!authRequired && !hash.startsWith('#/app')) go('#/app');
+    if (authRequired && hash.startsWith('#/app')) { setNotice('Please sign in to continue.'); go('#/login'); }
+    if (authRequired && hash === '#/') setNotice('');
+  }, [shellReady, authRequired, hash, token]);
 
-  if (authRequired) {
-    return <RealEstateLanding role={workspaceRole || 'broker'} onRoleChange={(r)=>void setWorkspaceRole(r).catch(()=>{})} onGoogleSignIn={signInWithGoogle} onDevSignIn={signInDev} notice={toast || ''} />;
-  }
-
-  return <RealEstateWorkspace />;
+  if (!shellReady) return <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', color: '#737a75' }}>Loading…</div>;
+  if (authRequired) return /^#\/(login|signup)/.test(hash) ? <Login signup={hash.startsWith('#/signup')} invite={invite} notice={notice} /> : <Landing />;
+  if (shellError) return <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', textAlign: 'center' }}><div><p role="alert">{shellError}</p><button className="btn" onClick={refresh}>Try again</button></div></div>;
+  return token || sessionStorage.getItem(INVITE) ? null : <Dashboard />;
 }
-

@@ -18,3 +18,4 @@ python payload_api/step1/test_step1.py --base-url http://localhost:8787
 - Step 0: script present
 - Step 1: script present
 - Step 2-12: placeholders until implemented
+- volunteer: `DATABASE_URL=<db of the API> python payload_api/volunteer/test_volunteer.py --base-url=http://localhost:8787 --admin-key=<VOL_ADMIN_KEY>`
