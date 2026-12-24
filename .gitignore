@@ -26,3 +26,4 @@ apps/api/step*.log
 
 # local file storage (uploads, built documents)
 apps/api/data/
+__pycache__/
