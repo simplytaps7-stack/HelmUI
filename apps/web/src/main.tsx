@@ -4,16 +4,21 @@ import { createRoot } from 'react-dom/client'
 import App from './Root'
 import { DeviceProvider } from './device'
 import { Provider } from './store'
+import { AppErrorBanner, AppErrorBoundary } from './AppErrors'
 import '@fontsource-variable/plus-jakarta-sans'
 import './styles.css'
 
+
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <DeviceProvider>
-      <Provider>
-        <App />
-      </Provider>
-    </DeviceProvider>
+    <AppErrorBoundary>
+      <AppErrorBanner />
+      <DeviceProvider>
+        <Provider>
+          <App />
+        </Provider>
+      </DeviceProvider>
+    </AppErrorBoundary>
   </React.StrictMode>,
 )
 

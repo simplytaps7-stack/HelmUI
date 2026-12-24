@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { packFor, PACKS, type Notice } from './rules';
+import GlobalDock from './GlobalDock';
 import { Approval, Assistant, draftReady, Investigation, Legal, Reconciliation, Submission, SUBMITTED, Team, Validation } from './CaseWork';
 import { SEED } from './seed';
 import { api, ApiClientError } from '../api';
@@ -126,6 +127,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
     }
   }
   const store = useStore() as any;
+  const [research, setResearch] = useState('');
   const pending = (store.workspace?.actions ?? []).filter((a: any) => a.status === 'awaiting_review').length;
   useEffect(() => { const p = SECTION_PAGE[store.section]; if (p) setPage(p); }, [store.section]);
   const go = (p: Page, id?: string, t: Tab = 'overview') => { if (id) setCaseId(id); setPage(p); setTab(t); setNote(''); store.navigate(ASSIST.find((a) => a[0] === p)?.[3] || 'tax'); window.scrollTo({ top: 0, behavior: 'smooth' }); };
@@ -343,8 +345,20 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
             </section>}
             {page !== 'ai' && ASSIST.some((a) => a[0] === page) && <section className="tx-page tx-active tx-assist">
               <div className="tx-pagehead"><div><div className="tx-eyebrow">Your AI assistant</div><h1>{ASSIST.find((a) => a[0] === page)?.[2]}</h1></div></div>
-              {page === 'computer' && <ComputerScreen />}
-              {page === 'activity' && <ActivityScreen />}
+              {page === 'computer' && <><div className="tx-panel" style={{ padding: 20, marginBottom: 16 }}><div className="tx-eyebrow">Research</div><h3 style={{ margin: '4px 0 12px' }}>What should Helm look into?</h3>
+                <form style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }} onSubmit={async (e) => { e.preventDefault(); const v = research.trim(); const url = /^https?:\/\//.test(v) ? v : `https://www.google.com/search?q=${encodeURIComponent(v || 'income tax notice section 142(1)')}`; try { const b = await store.createBrowser(url, 'browser'); toast('Browser session started'); store.open?.({ type: 'browser', browser: b }); } catch (err: any) { toast(err?.message || 'Could not start a browser session'); } }}>
+                  <input className="tx-search" style={{ flex: 1, minWidth: 220 }} aria-label="Research a section, client or URL" placeholder="A section, rule, portal page or URL…" value={research} onChange={(e) => setResearch(e.target.value)} /><button className="tx-btn tx-primary" type="submit">Research ↗</button></form>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>{['https://www.incometaxindia.gov.in', 'https://cbic-gst.gov.in', 'Section 142(1) Income-tax Act', 'Section 73 CGST Act DRC-06'].map((x) => <button key={x} className="tx-btn" style={{ minHeight: 30, padding: '4px 10px' }} onClick={() => setResearch(x)}>{x.replace(/^https:\/\/(www\.)?/, '')}</button>)}</div></div>
+                <div className="tx-panel" style={{ padding: 20, marginBottom: 16 }}><h3 style={{ margin: '0 0 8px' }}>Browser sessions</h3>
+                  {(store.workspace?.browsers || []).slice(0, 10).map((b: any) => <div key={b.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '8px 0', borderTop: '1px solid #f0efeb' }}><div style={{ minWidth: 0 }}><b style={{ fontSize: 12 }}>{b.title || b.url || 'Browser session'}</b><small style={{ display: 'block', color: '#8a958e', overflow: 'hidden', textOverflow: 'ellipsis' }}>{b.mode === 'desktop' ? 'Computer' : 'Browser'} · {b.status} · {b.url}</small></div><button className="tx-btn" onClick={() => store.open?.({ type: 'browser', browser: b })}>Open</button></div>)}
+                  {!(store.workspace?.browsers || []).length && <small style={{ color: '#8a958e' }}>No browser sessions yet. Research above, or ask Helm in chat to open a page.</small>}</div>
+                <ComputerScreen /></>}
+              {page === 'activity' && <><div className="tx-panel" style={{ padding: 20, marginBottom: 16 }}><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><h3 style={{ margin: 0 }}>Chat sessions</h3>
+                <button className="tx-btn" onClick={async () => { const id = await store.newThread?.({ name: `Session ${(store.threads || []).filter((t: any) => !t.archived).length + 1}`, select: true }); if (id) go('ai'); }}>＋ New session</button></div>
+                {(store.threads || []).filter((t: any) => !t.archived).slice().sort((x: any, y: any) => String(y.updatedAt || '').localeCompare(String(x.updatedAt || ''))).slice(0, 12).map((t: any) => { const lastMsg = [...(t.messages || [])].reverse().find((m: any) => m.text);
+                  return <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '8px 0', borderTop: '1px solid #f0efeb' }}><div style={{ minWidth: 0 }}><b style={{ fontSize: 12 }}>{t.name || 'Chat session'}{t.id === store.threadId ? ' · current' : ''}</b><small style={{ display: 'block', color: '#8a958e', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{String(lastMsg?.text || 'No messages yet').slice(0, 140)}</small></div><button className="tx-btn" onClick={() => { store.setThreadId(t.id); go('ai'); }}>Open</button></div>; })}
+                {!(store.threads || []).length && <small style={{ color: '#8a958e' }}>No chat sessions yet.</small>}</div>
+                <ActivityScreen /></>}
               {page === 'workflows' && <PlaybooksScreen />}
               {page === 'tasks' && <><TasksScreen /><GoalsScreen /></>}
               {page === 'library' && <FilesScreen />}
@@ -389,6 +403,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
         </form>
       </div>
       {page === 'case' && n && <Assistant key={n.id} n={n} onNotice={putNotice} toast={toast} />}
+      {page !== 'case' && page !== 'ai' && <GlobalDock onOpenChat={() => go('ai')} toast={toast} />}
       {team && <Team onClose={() => setTeam(false)} toast={toast} />}
       <Details />
       <div className="tx-toast" style={{ opacity: toastMsg ? 1 : 0 }} role="status">{toastMsg}</div>

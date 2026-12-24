@@ -6,6 +6,8 @@ import { api, type ActionDto, type ActivityDto, type BrowserSessionDto, type Cal
 import type { ActionProposal, AgentArtifact, AgentTask, AgentWorkspace, Artifact, BrowserSession, CalendarEvent, ChatCard, ChatMessage, Detail, EmailDraft, Goal, Idea, Mail, Monitor, Section, Thread, Workspace } from './types';
 import { initialAgent, initialThreads, initialWorkspace } from './mockData';
 import { browserAddress, browserSite, nowIso, uid } from './utils';
+// An empty reply must not read as success (it used to say 'Done.').
+const NO_REPLY = 'No reply came back, so nothing is confirmed. Please try again.';
 
 type Ctx = {
   workspace: Workspace; agent: AgentWorkspace; threads: Thread[]; section: Section; detail?: Detail; threadId: string; toast: string;
@@ -276,12 +278,12 @@ export function Provider({ children }: { children: ReactNode }) {
   };
 
   useEffect(() => { void bootstrapShell(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (shellReady) void loadThreadMessages(threadId); }, [threadId, shellReady]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (shellReady && !authRequired) void loadThreadMessages(threadId); }, [threadId, shellReady, authRequired]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!shellReady || shellError) return;
+    if (!shellReady || shellError || authRequired) return; // signed out (landing page): nothing to poll
     const t = setInterval(() => { void refreshBrowserSessions(); }, 4000);
     return () => clearInterval(t);
-  }, [shellReady, !!shellError]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shellReady, !!shellError, authRequired]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { document.documentElement.setAttribute('data-theme', theme); }, [theme]);
   const setTheme = (t: string) => {
@@ -401,7 +403,7 @@ export function Provider({ children }: { children: ReactNode }) {
         },
         onCompleted: (data) => {
           const targetId = activeRunRef.current?.assistantMessageId || assistantId;
-          patchMessage(tid, targetId, m => ({ ...m, text: data.text || m.text || 'Done.', cards: Array.isArray(data.cards) ? data.cards : m.cards }));
+          patchMessage(tid, targetId, m => ({ ...m, text: data.text || m.text || NO_REPLY, cards: Array.isArray(data.cards) ? data.cards : m.cards }));
         },
         onRunCompleted: () => { activeRunRef.current = null; },
         onError: (data) => { const targetId = activeRunRef.current?.assistantMessageId || assistantId; patchMessage(tid, targetId, m => ({ ...m, text: m.text || data?.message || 'Chat run failed.' })); },
@@ -456,7 +458,7 @@ export function Provider({ children }: { children: ReactNode }) {
         instructions: buildInstructions(wsRef.current, agentRef.current), history, tools, signal: controller.signal,
         onText: t => patchMessage(tid, assistantId, m => ({ ...m, text: t })),
       });
-      patchMessage(tid, assistantId, m => ({ ...m, text: text || m.text || 'Done.' }));
+      patchMessage(tid, assistantId, m => ({ ...m, text: text || m.text || NO_REPLY }));
     } catch (e: any) {
       const stopped = controller.signal.aborted || e?.name === 'AbortError';
       const msg = stopped ? 'Stopped.' : e?.code === 'rate_limited' ? 'I am getting a lot of requests right now - please try again in a moment.' : e?.code === 'not_granted' ? 'AI access was not granted, so I will use demo replies for now.' : `Sorry - something went wrong (${e?.message || 'unknown error'}).`;

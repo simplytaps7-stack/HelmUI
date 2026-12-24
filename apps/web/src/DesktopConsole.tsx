@@ -129,8 +129,9 @@ export function DesktopWindowView() {
     // Reuse an existing Computer thread; fall back to main chat instead of creating duplicates.
     const existing = (threads || []).find((t: any) => !t.archived && t.name === 'Computer');
     if (existing) { setComputerThreadId(existing.id); setThreadId(existing.id); return; }
-    setComputerThreadId('main');
-    setThreadId('main');
+    const mainId = (threads || []).find((t: any) => t.main)?.id || 'main'; // the server's real main thread id, not the 'main' placeholder
+    setComputerThreadId(mainId);
+    setThreadId(mainId);
   }, [(threads || []).map((t: any) => t.id + ':' + t.archived + ':' + t.name).join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {

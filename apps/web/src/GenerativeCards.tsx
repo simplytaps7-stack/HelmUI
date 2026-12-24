@@ -157,9 +157,29 @@ function WorkflowRunCard({ runId, title }: { runId: string; title: string }) {
         <span><b style={{fontWeight:600}}>{st.title || st.id}</b> <span className="muted">· {st.status}</span>{sum && <span style={{display:'block'}} className="small muted">{sum}</span>}</span>
       </li>; })}
     </ol>
-    {run?.error && <div className="small" style={{color:'var(--danger, #c33)'}}>{run.error}</div>}
+    {run && <AskApproval steps={steps} reload={() => api.get<any>(`/v1/workflow-runs/${runId}`).then((r)=>setRun(r.run)).catch(()=>{})} />}
+    {run?.error && <div className="small" style={{color:'var(--danger, #c33)'}}>{/denied/i.test(run.error) ? 'You declined. Nothing was sent to the client.' : run.error}</div>}
     {run && <LiveAudit runId={runId} run={run} steps={steps} />}
   </Card></div>;
+}
+
+// Ask step: show the exact draft and let the owner approve or decline before anything reaches the client.
+function AskApproval({ steps, reload }: { steps: any[]; reload: () => void }) {
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const waiting = steps.find((s:any)=>s.status==='waiting_approval');
+  const actionId = waiting?.actionId || waiting?.output?.approvalActionId;
+  if (!waiting || !actionId) return null;
+  const draft = steps.find((s:any)=>s.id==='prepare')?.output?.output;
+  const decide = async (d: 'approve'|'deny') => { setBusy(true); setErr(''); try { await api.post(`/v1/actions/${actionId}/${d}`, { idempotencyKey: `ask:${actionId}:${d}` }); reload(); } catch (e:any) { setErr(e?.message || 'Could not record your decision. Try again.'); } finally { setBusy(false); } };
+  const at = steps.indexOf(waiting); const caseDraft = steps.slice(0, at).reverse().map((s:any)=>s.output?.output).find((o:any)=>o?.body && o?.to);
+  return <div data-testid="ask-approval" role="group" aria-label="Approval needed" style={{border:'1px solid #e5c58a',background:'#fffaf0',borderRadius:10,padding:10,display:'flex',flexDirection:'column',gap:6}}>
+    <b style={{fontSize:13}}>{draft || caseDraft ? 'Your approval is needed before Helm sends this' : `Your approval is needed: ${String(waiting.title||'').replace(/^Approve: /,'')}`}</b>
+    {!draft && caseDraft && <div className="small"><span className="muted">To {String(caseDraft.to).startsWith('lead:') ? 'the client' : String(caseDraft.to).replace(/^email:/,'')}{caseDraft.queued>1?` · ${caseDraft.queued} messages queued`:''}</span><pre style={{whiteSpace:'pre-wrap',font:'inherit',margin:'6px 0 0',background:'#fff',border:'1px solid var(--line, #eee)',borderRadius:8,padding:8}}>{caseDraft.subject}{'\n\n'}{caseDraft.body}</pre></div>}
+    {draft && <div className="small"><span className="muted">To {draft.lead} via {draft.channel}{draft.to ? ` (${draft.to})` : ''}</span><pre style={{whiteSpace:'pre-wrap',font:'inherit',margin:'6px 0 0',background:'#fff',border:'1px solid var(--line, #eee)',borderRadius:8,padding:8}}>{draft.preview}</pre></div>}
+    <div className="small muted">Approve: the workflow continues with this step. Decline: it stops and nothing is sent.</div>
+    {err && <div className="small" role="alert" style={{color:'var(--danger, #c33)'}}>{err}</div>}
+    <div className="row" style={{gap:8}}><Btn small primary disabled={busy} onClick={()=>void decide('approve')}>{draft || caseDraft ? 'Approve and send' : 'Approve'}</Btn><Btn small danger disabled={busy} onClick={()=>void decide('deny')}>Decline</Btn></div>
+  </div>;
 }
 
 // lead_chat.md §11: behind-the-scenes view of the same run. Read-only; "done" only from backend evidence.
