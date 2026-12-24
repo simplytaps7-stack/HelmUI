@@ -1,10 +1,11 @@
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { Router, type Request } from "express";
 import { z } from "zod";
 import { getDb } from "../db/client.js";
 import { createHash, randomBytes } from "node:crypto";
-import { actions, fileDerivatives, files, playbooks, playbookVersions, taxDocRequests, taxFirmMembers, taxNoticeEvents, taxNotices, users } from "../db/schema.js";
+import { actions, fileDerivatives, files, playbooks, playbookVersions, workflowRuns, taxDocRequests, taxFirmMembers, taxNoticeEvents, taxNotices, users } from "../db/schema.js";
 import { cacheDel, playbookCacheKey } from "../lib/playbook-cache.js";
+import { runDto, startWorkflowRun } from "../lib/workflow-runs.js";
 import { readStoredFile } from "../lib/file-storage.js";
 import { matchEvidence, requestMessage, type Candidate } from "../lib/tax-evidence.js";
 import { annexures, changed, checkRules, hash, investigate, legalResearch, officialSource, packFor, reconcile as buildRecon, settleRecon, templateDraft, validateDraft, type Case } from "../lib/tax-case.js";
@@ -722,6 +723,63 @@ export async function ensureTaxPlaybooks(userId: string) {
   await getDb().insert(playbookVersions).values({ id: newId("pbv"), playbookId: id, userId, version: 1, name, description, status: "published", steps, metadata, createdAt: now } as any);
   cacheDel(playbookCacheKey(userId));
 }
+
+// ---------- T-B2: case activity (people, Helm agent, workflows) ----------
+const who = (actor: string) => (/via Helm agent/.test(actor) ? "agent" : /^Helm\b/.test(actor) ? "system" : "person");
+const runBrief = (r: typeof workflowRuns.$inferSelect) => { const d: any = runDto(r); return { id: d.id, status: d.status, createdAt: d.createdAt, updatedAt: d.updatedAt, currentStepId: d.currentStepId ?? null, steps: (d.stepStates ?? []).map((x: any) => ({ id: x.id, title: x.title, status: x.status, actionId: x.actionId ?? x.output?.approvalActionId ?? null, error: x.error ?? null })), mine: false, userId: r.userId }; };
+async function caseRuns(c: Ctx, noticeId: string) {
+  return getDb().select().from(workflowRuns).where(and(inArray(workflowRuns.userId, c.userIds), sql`${workflowRuns.input}->>'noticeId' = ${noticeId}`)).orderBy(desc(workflowRuns.createdAt)).limit(20);
+}
+taxNoticesRouter.get("/:id/activity", requireAuth, async (req, res, next) => {
+  try {
+    const c = await firm(req); const row = await own(c, String(req.params.id));
+    const events = (await eventsFor([row.id])).map((e) => ({ at: e.createdAt.toISOString(), actor: e.actor, kind: who(e.actor), text: e.text }));
+    const runs = (await caseRuns(c, row.id)).map((r) => ({ ...runBrief(r), mine: r.userId === req.user!.id }));
+    res.json({ events, runs });
+  } catch (e) { next(e); }
+});
+const noteSchema = z.object({ text: s(2000).min(1) }).strict();
+taxNoticesRouter.post("/:id/activity", requireAuth, validateBody(noteSchema), async (req, res, next) => {
+  try {
+    const c = await firm(req); const row = await own(c, String(req.params.id));
+    await addEvent(row.id, c.firmId, c.actor, `Note: ${(req.body as z.infer<typeof noteSchema>).text}`);
+    res.status(201).json({ notice: dto(await own(c, row.id), await eventsFor([row.id])) });
+  } catch (e) { next(e); }
+});
+export const taxActivityRouter = Router();
+taxActivityRouter.get("/", requireAuth, async (req, res, next) => {
+  try {
+    const c = await firm(req);
+    const rows = await getDb().select({ id: taxNotices.id, ref: taxNotices.ref, client: taxNotices.client }).from(taxNotices).where(eq(taxNotices.userId, c.firmId)).limit(1000);
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const ev = rows.length ? await getDb().select().from(taxNoticeEvents).where(inArray(taxNoticeEvents.noticeId, rows.map((r) => r.id))).orderBy(desc(taxNoticeEvents.createdAt)).limit(Math.min(200, Number(req.query.limit) || 100)) : [];
+    res.json({ events: ev.map((e) => ({ at: e.createdAt.toISOString(), actor: e.actor, kind: who(e.actor), text: e.text, noticeId: e.noticeId, ref: byId.get(e.noticeId)?.ref, client: byId.get(e.noticeId)?.client })) });
+  } catch (e) { next(e); }
+});
+
+// ---------- T-B3: workflows started from a case ----------
+taxNoticesRouter.get("/:id/workflows", requireAuth, async (req, res, next) => {
+  try {
+    const c = await firm(req); const row = await own(c, String(req.params.id)); await ensureTaxPlaybooks(req.user!.id);
+    const pbs = await getDb().select().from(playbooks).where(and(eq(playbooks.userId, req.user!.id), sql`${playbooks.metadata}->>'domain' = 'tax'`));
+    res.json({ playbooks: pbs.map((p) => ({ id: p.id, name: p.name, description: p.description })), runs: (await caseRuns(c, row.id)).map((r) => ({ ...runBrief(r), mine: r.userId === req.user!.id })) });
+  } catch (e) { next(e); }
+});
+const startSchema = z.object({ playbookId: s(64).optional() }).strict();
+taxNoticesRouter.post("/:id/workflows", requireAuth, validateBody(startSchema), async (req, res, next) => {
+  try {
+    const c = await firm(req); const row = await own(c, String(req.params.id)); const me = req.user!.id; await ensureTaxPlaybooks(me);
+    if (isSubmitted(row)) throw bad("submitted", "This reply was submitted — register a follow-up notice for a new reply", 409);
+    const live = (await caseRuns(c, row.id)).find((r) => ["queued", "running", "waiting_approval"].includes(r.status));
+    if (live) throw bad("workflow_running", `A workflow is already running on this case (${live.status.replace("_", " ")}) — finish or cancel it first`, 409);
+    const pbId = (req.body as z.infer<typeof startSchema>).playbookId
+      ?? (await getDb().select({ id: playbooks.id }).from(playbooks).where(and(eq(playbooks.userId, me), eq(playbooks.name, "Tax notice reply"))).limit(1))[0]?.id;
+    if (!pbId) throw notFound();
+    const { run } = await startWorkflowRun({ userId: me, playbookId: pbId, input: { noticeId: row.id, notice: row.id, source: "tax_case" }, idempotencyKey: `case:${row.id}:${Date.now()}`, trigger: "manual" });
+    await addEvent(row.id, c.firmId, c.actor, `Workflow started: Tax notice reply (${run.id})`);
+    res.status(201).json({ run: { ...runBrief(run as any), mine: true } });
+  } catch (e) { next(e); }
+});
 
 // ---------- G4: firm members ----------
 export const taxFirmRouter = Router();

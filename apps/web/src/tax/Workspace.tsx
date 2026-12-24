@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { packFor, PACKS, type Notice } from './rules';
 import GlobalDock from './GlobalDock';
+import { CaseActivity, CaseWorkflow } from './CaseFlow';
 import { Approval, Assistant, draftReady, Investigation, Legal, Reconciliation, Submission, SUBMITTED, Team, Validation } from './CaseWork';
 import { SEED } from './seed';
 import { api, ApiClientError } from '../api';
@@ -30,8 +31,8 @@ const ASSIST: [AssistPage, string, string, string][] = [
   ['apps', '⚯', 'Connectors & apps', 'apps'], ['settings', '⚙', 'Memory & settings', 'memory'],
 ];
 const SECTION_PAGE: Record<string, AssistPage> = { chat: 'ai', computer: 'computer', activity: 'activity', workflow: 'workflows', tasks: 'tasks', goals: 'tasks', ideas: 'tasks', onesphere: 'tasks', library: 'library', files: 'library', apps: 'apps', connections: 'apps', memory: 'settings' };
-type Tab = 'overview' | 'issues' | 'evidence' | 'reconcile' | 'legal' | 'draft' | 'approval' | 'submission' | 'timeline';
-const TABS: [Tab, string][] = [['overview', 'Overview'], ['issues', 'Issues & questions'], ['evidence', 'Documents & evidence'], ['reconcile', 'Reconciliation'], ['legal', 'Legal rules'], ['draft', 'Response draft'], ['approval', 'Review & approval'], ['submission', 'Submission & follow-up'], ['timeline', 'Activity timeline']];
+type Tab = 'overview' | 'issues' | 'evidence' | 'reconcile' | 'legal' | 'draft' | 'approval' | 'submission' | 'workflow' | 'timeline';
+const TABS: [Tab, string][] = [['overview', 'Overview'], ['issues', 'Issues & questions'], ['evidence', 'Documents & evidence'], ['reconcile', 'Reconciliation'], ['legal', 'Legal rules'], ['draft', 'Response draft'], ['approval', 'Review & approval'], ['submission', 'Submission & follow-up'], ['workflow', 'Workflow'], ['timeline', 'Activity']];
 const DONE = ['Approved', ...SUBMITTED.filter((x) => !['Further information requested', 'Hearing scheduled', 'Demand raised', 'Appeal required'].includes(x))];
 const MARKS = [['#edf3ee', '#416d5b'], ['#f2eee7', '#947348'], ['#eeeefa', '#68669b'], ['#f8eeee', '#a15d5b'], ['#eaf0f6', '#53728d']];
 
@@ -97,6 +98,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
   useEffect(() => { setEvReport(null); setNewLink(null); setLinks([]); }, [n?.id]);
   useEffect(() => { if (n && tab === 'evidence') loadLinks(n.id); }, [n?.id, tab]);
   const putNotice = (x: Notice) => setNotices((all) => all.map((y) => (y.id === x.id ? x : y)));
+  const reloadCase = async (id: string) => { try { putNotice((await api.get<{ notice: Notice }>(`/v1/tax/notices/${id}`)).notice); } catch {} };
   async function findEvidence(x: Notice) {
     setBusy('ev');
     try {
@@ -276,7 +278,8 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
     </div>,
     approval: <Approval n={n} role={role} act={(p, body) => act(n, p, body)} busy={busy} />,
     submission: <Submission n={n} role={role} act={(p, body) => act(n, p, body)} toast={toast} onFollowUpNotice={() => { setLinkTo(n); setModal(true); }} />,
-    timeline: <div className="tx-panel tx-issue"><h4>Case activity timeline</h4><div className="tx-activity" style={{ padding: 0 }}>{n.timeline.map((t, k) => <div className="tx-activity-row" key={k}><div className="tx-activity-dot">•</div><div><b>{t.text}</b><small>{new Date(t.at).toLocaleString('en-GB')}</small></div></div>)}</div></div>,
+    workflow: <CaseWorkflow n={n} reload={() => void reloadCase(n.id)} toast={toast} />,
+    timeline: <CaseActivity n={n} onNotice={putNotice} toast={toast} />,
   }[tab];
 
   return (
