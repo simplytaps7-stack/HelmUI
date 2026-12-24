@@ -333,3 +333,12 @@
 @media(max-width:900px){.txw .tx-app{grid-template-columns:1fr}.txw .tx-sidebar{display:none}.txw .tx-topbar{padding:0 20px}.txw .tx-content{padding:23px 20px 90px}.txw .tx-grid-main{grid-template-columns:1fr}.txw .tx-rightcol{grid-template-columns:1fr 1fr}}
 @media(max-width:600px){.txw .tx-topbar{padding:0 14px}.txw .tx-search{width:145px}.txw .tx-content{padding:20px 13px 90px}.txw .tx-pagehead{display:block}.txw .tx-pagehead h1{font-size:27px}.txw .tx-actions{margin-top:14px}.txw .tx-hero{padding:23px;min-height:0}.txw .tx-hero h2{font-size:26px}.txw .tx-hero-art{display:none}.txw .tx-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.txw .tx-stat{padding:13px}.txw .tx-stat strong{font-size:23px}.txw .tx-rightcol{grid-template-columns:1fr}.txw .tx-case-hero{display:block}}
 @media(max-width:600px){.txw .tx-crumb{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}.txw .tx-top-actions{flex-shrink:0;gap:8px}.txw .tx-search{width:120px}}
+.txw .tx-cycle{list-style:none;display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px;padding:0}
+.txw .tx-cycle li{display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:#fff;border-radius:30px;padding:5px 11px 5px 5px;font-size:11px;color:var(--muted)}
+.txw .tx-cycle li span{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:#f1f0ec;font-size:10px;font-weight:800}
+.txw .tx-cycle li b{font-weight:700}.txw .tx-cycle li small{font-size:10px;opacity:.8}
+.txw .tx-cycle li.tx-done{color:var(--green2);border-color:#cfe6de}.txw .tx-cycle li.tx-done span{background:var(--mint);color:var(--green)}
+.txw .tx-cycle li.tx-now{color:var(--ink);border-color:var(--green);box-shadow:0 0 0 3px #0f7a6c14}.txw .tx-cycle li.tx-now span{background:var(--green);color:#fff}
+.txw .tx-review-row{display:grid;grid-template-columns:1.1fr 1.2fr 1fr;gap:14px;padding:12px 0;border-top:1px solid #f0efeb}
+.txw .tx-review-row p{margin:4px 0;font-size:12px;color:var(--ink)}.txw .tx-review-row small{font-size:10px;color:var(--muted)}
+@media(max-width:900px){.txw .tx-review-row{grid-template-columns:1fr}}

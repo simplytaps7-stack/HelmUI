@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { packFor, PACKS, type Notice } from './rules';
 import GlobalDock from './GlobalDock';
-import { CaseActivity, CaseWorkflow } from './CaseFlow';
+import { CaseActivity, CaseWorkflow, CycleTimeline, ReviewBoard } from './CaseFlow';
 import { Approval, Assistant, draftReady, Investigation, Legal, Reconciliation, Submission, SUBMITTED, Team, Validation } from './CaseWork';
 import { SEED } from './seed';
 import { api, ApiClientError } from '../api';
@@ -282,7 +282,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
         <Validation n={n} />
       </div>
     </div>,
-    approval: <Approval n={n} role={role} act={(p, body) => act(n, p, body)} busy={busy} />,
+    approval: <><ReviewBoard n={n} /><div style={{ height: 14 }} /><Approval n={n} role={role} act={(p, body) => act(n, p, body)} busy={busy} /></>,
     submission: <Submission n={n} role={role} act={(p, body) => act(n, p, body)} toast={toast} onFollowUpNotice={() => { setLinkTo(n); setModal(true); }} />,
     workflow: <CaseWorkflow n={n} reload={() => void reloadCase(n.id)} toast={toast} />,
     timeline: <CaseActivity n={n} onNotice={putNotice} toast={toast} />,
@@ -345,7 +345,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
               <div className="tx-case-hero"><div>{pill(n.priority)}<h3 className="tx-case-title">{n.title}</h3><div className="tx-sub">Notice received {n.received} · {n.din ? `DIN ${n.din}` : 'DIN not captured'}</div><div className="tx-case-meta"><span>Response deadline<b>{fmtDate(n.deadline)}</b></span><span>Assigned CA<b>{n.assignedCA}</b></span><span>Case status<b>{n.status}</b></span><span>Rule check<b>{n.draft ? `${n.draft.checks.filter((c) => c.ok).length}/${n.draft.checks.length} matched` : 'No draft yet'}</b></span></div></div><div style={{ textAlign: 'right' }}><div className="tx-sub">TIME REMAINING</div><div className="tx-countdown" style={{ color: daysLeft(n.deadline) <= 3 ? '#b84c47' : '#a66b22' }}>{daysLeft(n.deadline) < 0 ? 'Overdue' : `${String(daysLeft(n.deadline)).padStart(2, '0')} days`}</div><div className="tx-sub">Deadline requires verification</div></div></div>
               {n.working && <div className="tx-evidence" role="status" data-testid="working" style={{ marginBottom: 10 }}>✦ {n.working}… the AI is writing; this page updates itself.</div>}
               <div className="tx-tabs" role="tablist">{TABS.map(([id, l]) => <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'tx-active' : ''} onClick={() => setTab(id)}>{l}</button>)}</div>
-              {caseTab}
+              <CycleTimeline n={n} />{caseTab}
             </section>}
 
             {page === 'ai' && <section className="tx-page tx-active">

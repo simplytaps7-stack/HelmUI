@@ -55,3 +55,39 @@ export function CaseWorkflow({ n, reload, toast }: { n: Notice; reload: () => vo
     </div>
   </div>;
 }
+
+// T-F7: where the reply cycle stands (intake → research → draft → CA review rounds → submission → follow-up).
+export function CycleTimeline({ n }: { n: Notice }) {
+  const d: any = n, auto = n.evidence.filter((e) => e.auto);
+  const steps: [string, boolean, string?][] = [
+    ['Notice read', true, n.intake ? 'extracted' : 'entered'],
+    ['Evidence matched', auto.length > 0, auto.length ? `${auto.filter((e) => e.verification === 'Verified').length}/${auto.length} verified` : undefined],
+    ['Investigated', !!d.findings?.length],
+    ['Strategy validated', !!d.strategy?.validatedBy, d.strategy?.validatedBy],
+    ['Draft ready', !!n.draft && !!d.draft?.validation?.ready, n.draft ? `v${d.draft.version ?? 1}` : undefined],
+    ['CA review', !!n.approval, d.rounds ? `${d.rounds} return${d.rounds > 1 ? 's' : ''}` : undefined],
+    ['Submitted', !!d.submission, d.submission?.ackNumber],
+    ['Follow-up', !!d.followups?.length, d.followups?.length ? n.status : undefined],
+  ];
+  const at = steps.findIndex((s) => !s[1]);
+  return <ol className="tx-cycle" aria-label="Reply cycle">{steps.map(([l, done, note], k) => <li key={l} className={done ? 'tx-done' : k === at ? 'tx-now' : ''}><span>{done ? '✓' : k + 1}</span><b>{l}</b>{note && <small>{note}</small>}</li>)}</ol>;
+}
+
+// T-F5: the CA reviews each point: the department's ask beside Helm's position, the evidence and the law.
+export function ReviewBoard({ n }: { n: Notice }) {
+  const d: any = n; const fnd = new Map((d.findings ?? []).map((f: any) => [f.issue, f])); const strat = new Map((d.strategy?.rows ?? []).map((s: any) => [s.issue, s]));
+  const law = (d.legal ?? []) as any[];
+  return <div className="tx-panel tx-issue" data-testid="review-board"><div className="tx-eyebrow">CA review · point by point</div><h4>Department's ask vs Helm's position</h4>
+    {!d.findings?.length && <p>Run the investigation first — Helm's position per point comes from it.</p>}
+    {n.issues.map((iss, k) => {
+      const id = `Issue ${String(k + 1).padStart(2, '0')}`, f: any = fnd.get(id), s: any = strat.get(id);
+      const need = n.evidence.filter((e) => e.issue === id && e.auto && ['Missing', 'Incomplete', 'Conflicting'].includes(e.verification)).map((e) => e.doc);
+      return <div key={id} className="tx-review-row">
+        <div><small className="tx-eyebrow">{id} · Department asks</small><p>{iss.ask}{iss.amount ? <b> (₹{iss.amount})</b> : null}</p></div>
+        <div><small className="tx-eyebrow">Helm's position</small><p>{iss.status === 'Not applicable' ? 'Not applicable to the assessee.' : s ? <><b>{s.support}.</b> {s.approach}</> : '—'}</p>{f && iss.status !== 'Not applicable' && <small>{f.finding}</small>}</div>
+        <div><small className="tx-eyebrow">Evidence</small><p>{iss.status === 'Not applicable' ? 'Not needed' : f ? `${f.supporting.length} supporting · ${f.contradicting.length} contradicting · ${f.missing.length} missing` : '—'}</p>{need.length > 0 && iss.status !== 'Not applicable' && <small style={{ color: 'var(--red)' }}>Still needed from the client: {need.join(', ')}</small>}</div>
+      </div>;
+    })}
+    {law.length > 0 && <div className="tx-evidence" style={{ marginTop: 10 }}>Law: {law.map((l) => `${l.provision} (${l.status})`).join(' · ')} — unverified citations stay out of the reply until a CA verifies them on an official .gov.in / .nic.in page.</div>}
+  </div>;
+}
