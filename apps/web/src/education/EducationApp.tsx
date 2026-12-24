@@ -10,6 +10,7 @@ import { AgentStatus, AppsScreen, GoalsScreen, IdeasScreen, MemoryScreen, TasksS
 import PlaybooksScreen from "../PlaybooksScreen";
 import ChatScreen from "../Chat";
 import { Details } from "../Details";
+import { FeedbackDialog, GuideTour } from "./Feedback";
 import { Bell, Book, BookOpen, Brain, CalendarDays, CheckSquare, ClipboardCheck, Clock3, FileText, FolderOpen, Globe, GraduationCap, Laptop, LayoutDashboard, LibraryBig, Lightbulb, ListTodo, MessageSquare, NotebookPen, Orbit, Presentation, Search, ShieldCheck, Trophy, Users, Workflow } from "lucide-react";
 import TeacherDashboard from './teacher/TeacherDesign';
 
@@ -245,6 +246,9 @@ export default function EducationApp() {
   const { route, navigate } = useAppRoute();
   const { shellReady, authRequired, role, roleLoading, setRole, logout, workspace, agent, refresh, open, detail } = store;
   const [menu, setMenu] = useState(false);
+  const [tourStep, setTourStep] = useState(-1);
+  const [fbOpen, setFbOpen] = useState(false);
+  useEffect(() => { if (shellReady && !authRequired && role) { const k = 'helm.tour.done.' + role; if (!localStorage.getItem(k)) { const t = setTimeout(() => setTourStep(0), 900); return () => clearTimeout(t); } } }, [shellReady, authRequired, role]);
 
   useEffect(() => { if (route.name === 'landing' && !authRequired && shellReady && role) navigate(workspacePath(role, 'overview'), true); }, [route.name, authRequired, shellReady, role]);
 
@@ -284,16 +288,20 @@ export default function EducationApp() {
     return <div style={{minHeight:'100vh',display:'grid',placeItems:'center',background:'#f7f5f0',fontFamily:'DM Sans,sans-serif',color:'#5f6d66'}}>Loading workspace...</div>;
   }
   const activeRole = role || route.role;
-  if (activeRole === 'teacher') return <TeacherDashboard />;
-  if (activeRole === 'student') return <StudentDesign />;
+  const go = (id:string) => { if (activeRole) navigate(workspacePath(activeRole as WorkspaceRole, id)); setMenu(false); };
+  const feedbackUI = activeRole ? <>
+    <button className="fb-launch" onClick={()=>setFbOpen(true)} aria-label="Send feedback">✎ Feedback</button>
+    <FeedbackDialog open={fbOpen} onClose={()=>setFbOpen(false)} page={route.name === 'workspace' ? ((route as any).section || 'overview') : route.name} defaultKind="testimonial" />
+    {tourStep >= 0 && <GuideTour role={activeRole as WorkspaceRole} step={tourStep} setStep={setTourStep} go={(p)=>go(p)} onFeedback={()=>setFbOpen(true)} />}
+  </> : null;
+  if (activeRole === 'teacher') return <>{feedbackUI}<TeacherDashboard onGuide={()=>setTourStep(0)} onFeedback={()=>setFbOpen(true)} /></>;
+  if (activeRole === 'student') return <>{feedbackUI}<StudentDesign onGuide={()=>setTourStep(0)} onFeedback={()=>setFbOpen(true)} /></>;
   const nav = studentNav;
   const section = route.section || 'overview';
   const item = nav.find(n => n.id === section) || nav[0];
   const title = item.label;
   const profileName = workspace?.profile?.name || 'Helm user';
   const initials = profileName.split(/\s+/).filter(Boolean).slice(0,2).map((p:string)=>p[0]).join('').toUpperCase() || 'H';
-
-  const go = (id:string) => { navigate(workspacePath(activeRole, id)); setMenu(false); };
   const openShared = (s:string) => { go(s); };
 
   const content = (() => {
@@ -332,3 +340,8 @@ export default function EducationApp() {
     {detail && <Details />}
   </div>;
 }
+
+
+
+
+

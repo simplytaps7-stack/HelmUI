@@ -31,6 +31,7 @@ const EnvSchema = z.object({
   AUTH_COOKIE_NAME: z.string().default("helm_session"),
   AUTH_COOKIE_SECURE: z.string().optional(),
   ALLOW_DEV_SESSION: z.enum(["true","false"]).optional(),
+  FEEDBACK_ADMIN_KEY: z.string().optional(), // opens feedback results page (/?feedback); unset/short = admin endpoints off
   CSRF_ENFORCE: z.enum(["true","false"]).optional(),
   PADDLEOCR_VL_ENABLED: z.enum(["true","false"]).optional(),
   PADDLEOCR_VL_URL: z.string().optional(),

@@ -14,7 +14,7 @@ function BrowserSlot() {
   return <div><div style={{marginBottom:10}}><button className="btn" onClick={()=>setComputerTab('Browser')}>Browser sessions</button> <button className="btn" onClick={()=>setComputerTab('Desktop')}>Desktop</button></div><ComputerScreen /></div>;
 }
 
-export default function TeacherDesign() {
+export default function TeacherDesign({ onGuide, onFeedback }: { onGuide?: () => void; onFeedback?: () => void } = {}) {
   const store = useStore() as any;
   const { route, navigate } = useAppRoute();
   const { logout, workspace, refresh, open } = store;
@@ -275,3 +275,4 @@ export default function TeacherDesign() {
     </div>
   );
 }
+

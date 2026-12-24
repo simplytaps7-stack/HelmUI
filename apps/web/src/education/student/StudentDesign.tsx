@@ -9,7 +9,7 @@ import './student-design.css';
 
 function ChatSlot() { return <div style={{height:'100%',minHeight:320}}><ChatScreen /></div>; }
 
-export default function StudentDesign() {
+export default function StudentDesign({ onGuide, onFeedback }: { onGuide?: () => void; onFeedback?: () => void } = {}) {
   const store = useStore() as any;
   const { navigate, route } = useAppRoute();
   const { logout, workspace } = store;
@@ -110,3 +110,4 @@ export default function StudentDesign() {
     </div>
   );
 }
+

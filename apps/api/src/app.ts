@@ -42,6 +42,7 @@ import { registerHealthRoutes } from "./routes/health.js";
 import { hydrationRouter } from "./routes/hydration.js";
 import { ideasRouter } from "./routes/ideas.js";
 import { reLeadsRouter } from "./routes/re-leads.js";
+import { feedbackRouter } from "./routes/feedback.js";
 import { goalsRouter } from "./routes/goals.js";
 import { meRouter } from "./routes/me.js";
 import { notificationsRouter } from "./routes/notifications.js";
@@ -75,6 +76,7 @@ export function createApp() {
   app.use("/v1/actions", rateLimit("actions", { windowMs: 60_000, max: 120 }));
   app.use("/v1/agent/tools", rateLimit("agent-tools", { windowMs: 60_000, max: 120 }));
   app.use("/v1/skills", rateLimit("skills", { windowMs: 60_000, max: 120 }));
+  app.use("/v1/feedback", rateLimit("feedback", { windowMs: 60_000, max: 30 }));
 
   registerHealthRoutes(app);
   app.use("/v1/auth", authRouter);
@@ -92,6 +94,7 @@ export function createApp() {
   app.use("/v1/tasks", tasksRouter);
   app.use("/v1/ideas", ideasRouter);
   app.use("/v1/re/leads", reLeadsRouter);
+  app.use("/v1/feedback", feedbackRouter);
   app.use("/v1/goals", goalsRouter);
   app.use("/v1/playbooks/:id/runs", playbookRunsRouter);
   app.use("/v1/workflow-runs", workflowRunsRouter);

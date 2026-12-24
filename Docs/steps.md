@@ -1226,3 +1226,10 @@ eplication checkpoint has wrong magic 2001363197 instead of 307747550; no 5432 l
 - Both workspaces complete and navigable; shared Helm chat/memory/activity/workflows/approvals/overview/apps/connectors/computer/browser preserved.
 - Unsupported education sections clearly labeled placeholders, no fake persistence.
 - No RE UI strings/routes in active web runtime; no `/v1/re/leads` request from web.
+
+## Education Feedback + Guide Port (Domain 01) - 2026-12-24 21:15:41 +05:30
+- Scope: port Domain-04 feedback+guide system into education workspace only. No real-estate UI/routes. No Plan_Backend.md changes.
+- Gate: aligned before code (this entry + Docs/test.md EFB section + Docs/approve.md EFB section + Docs/implement.md status note).
+- Backend: add `feedback` table to schema + migrations `0027_feedback.sql`, `0028_feedback_audience.sql` + journal entries; add `apps/api/src/routes/feedback.ts` (owner-scoped submit/mine, admin key-protected read/export/image/status; image magic-byte validation); mount `/v1/feedback` in `app.ts` with rate limit; add `FEEDBACK_ADMIN_KEY` to env config.
+- Web: add education-adapted `apps/web/src/education/Feedback.tsx` (FeedbackDialog + GuideTour, no real-estate imports) and `apps/web/src/education/FeedbackAdmin.tsx`; wire `?feedback` admin route in `apps/web/src/Root.tsx`; wire Guide/Feedback buttons + dialog/tour in `apps/web/src/education/EducationApp.tsx` (education selectors/text).
+- Constraints: no fake persistence; no real-email side effects; admin key required for /admin endpoints; do not remove existing real-estate `re-leads` in this slice.

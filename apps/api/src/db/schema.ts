@@ -987,6 +987,27 @@ export const procedureSkillRuns = pgTable("procedure_skill_runs", {
 }));
 
 
+// Preliminary product feedback (testimonials, issues, ideas) with optional screenshot.
+export const feedback = pgTable("feedback", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).references(() => users.id, { onDelete: "set null" }),
+  role: varchar("role", { length: 20 }).notNull().default(""),
+  audience: varchar("audience", { length: 10 }).notNull().default("user"), // user | judge
+  name: varchar("name", { length: 120 }).notNull(),
+  email: varchar("email", { length: 200 }).notNull(),
+  phone: varchar("phone", { length: 40 }).notNull().default(""),
+  kind: varchar("kind", { length: 20 }).notNull(),
+  rating: integer("rating"),
+  message: text("message").notNull(),
+  page: varchar("page", { length: 60 }).notNull().default(""),
+  mayPublish: boolean("may_publish").notNull().default(false),
+  image: text("image"),
+  imageType: varchar("image_type", { length: 30 }),
+  status: varchar("status", { length: 20 }).notNull().default("new"),
+  userAgent: varchar("user_agent", { length: 300 }).notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({ createdIdx: index("feedback_created_idx").on(t.createdAt), kindIdx: index("feedback_kind_idx").on(t.kind, t.status) }));
+
 export const reLeads = pgTable("re_leads", {
   id: varchar("id", { length: 64 }).primaryKey(),
   userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
