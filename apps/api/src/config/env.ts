@@ -67,6 +67,11 @@ const EnvSchema = z.object({
   TELEGRAM_API_BASE: z.string().default("https://api.telegram.org"),
   HUBSPOT_TOKEN: z.string().optional(),
   HUBSPOT_API_BASE: z.string().default("https://api.hubapi.com"),
+  // Salesforce needs one custom field on Lead: Helm_Lead_Id__c (text, unique, external id).
+  SALESFORCE_INSTANCE_URL: z.string().url().optional(),
+  SALESFORCE_TOKEN: z.string().optional(),
+  ZOHO_TOKEN: z.string().optional(),
+  ZOHO_API_BASE: z.string().url().default("https://www.zohoapis.com"),
   CRM_WEBHOOK_URL: z.string().url().optional(),
   CRM_WEBHOOK_SECRET: z.string().optional(),
   // Web Push: generate once with `npx web-push generate-vapid-keys`. Unset = in-app alerts only.
@@ -74,6 +79,20 @@ const EnvSchema = z.object({
   VAPID_PRIVATE_KEY: z.string().optional(),
   VAPID_SUBJECT: z.string().default("mailto:push@helm.local"),
   APP_WEB_URL: z.string().default("http://localhost:5173"),
+  // Speech to text for voice notes and live calls (any OpenAI-compatible /audio/transcriptions).
+  STT_API_KEY: z.string().optional(),
+  STT_BASE_URL: z.string().url().default("https://api.openai.com/v1"),
+  STT_MODEL: z.string().default("whisper-1"),
+  // Live voice agent (LiveKit). It hears with STT_* and speaks with LIVE_TTS_*, which defaults to the STT provider.
+  LIVEKIT_URL: z.string().optional(),
+  LIVEKIT_API_KEY: z.string().optional(),
+  LIVEKIT_API_SECRET: z.string().optional(),
+  LIVE_TTS_MODEL: z.string().default("canopylabs/orpheus-v1-english"),
+  LIVE_TTS_BASE_URL: z.string().url().optional(),
+  LIVE_TTS_API_KEY: z.string().optional(),
+  MAP_TILE_URL: z.string().optional(),
+  MAP_TILE_ATTRIBUTION: z.string().default("© OpenStreetMap contributors"),
+  FEEDBACK_ADMIN_KEY: z.string().optional(), // 12+ characters; opens the feedback results, unset = off
   API_PUBLIC_URL: z.string().optional(),
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
@@ -164,6 +183,8 @@ export function missingConfig(): { key: string; effect: string }[] {
     [has(env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET), "GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET", "Google Sign-In is off"],
     [has(env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY), "VAPID_PUBLIC_KEY + VAPID_PRIVATE_KEY", "no push alerts with the app closed"],
     [has(env.CHANNELS_OWNER_EMAIL), "CHANNELS_OWNER_EMAIL", "WhatsApp, SMS, Telegram, calls and CRM are off"],
+    [has(env.STT_API_KEY), "STT_API_KEY", "voice notes are not transcribed"],
+    [has(env.LIVEKIT_URL, env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET), "LIVEKIT_URL + LIVEKIT_API_KEY + LIVEKIT_API_SECRET", "live voice calls are off"],
   ];
   const out = checks.filter(([ok]) => !ok).map(([, key, effect]) => ({ key, effect }));
   const secure = typeof env.AUTH_COOKIE_SECURE === "string" ? env.AUTH_COOKIE_SECURE === "true" : env.NODE_ENV === "production";

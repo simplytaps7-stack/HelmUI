@@ -7,6 +7,9 @@ import { requireAuth } from "../middleware/auth.js";
 import { AppError, validateBody } from "../middleware/errors.js";
 import { getDb } from "../db/client.js";
 import { actionAudits, actions, activityEntries, agentIdentities, browserSessionEvents, browserSessions, chatRunEvents, chatRuns, threadMessages, threads } from "../db/schema.js";
+import { runLeadCommand } from "../lib/sb-lead-commands.js";
+import { actorFor } from "../lib/sb-leads.js";
+import { installSbPlaybooks } from "../lib/sb-ops.js";
 import { newId } from "../lib/ids.js";
 import { env, aiConfig } from "../config/env.js";
 import { aiComplete, assertAiBudget } from "../lib/ai.js";
@@ -23,7 +26,7 @@ const shq = (v: string) => `'${v.replace(/'/g, "'\\''")}'`;
 import { workerFetch } from "../lib/browser-worker.js";
 import { kdeControl } from "../lib/kde-control.js";
 import { computeActionHash } from "./actions.js";
-import { executeAgentTool, listAgentToolManifests, agentToolNames as registryToolNames } from "./agent-tools.js";
+import { executeAgentTool, listAgentToolManifests, MAINTENANCE_TOOLS, agentToolNames as registryToolNames } from "./agent-tools.js";
 import { captureAutoBrowserAction, ensureAutoRecording } from "../lib/auto-record.js";
 import { cacheGet, cacheSet, cacheDel, playbookCacheKey } from "../lib/playbook-cache.js";
 import { chatResponseCacheGet, chatResponseCacheKey, chatResponseCacheSet } from "../lib/chat-response-cache.js";
@@ -121,7 +124,7 @@ async function createBrowserSession(userId: string, threadId: string, url: strin
   return saved;
 }
 
-const agentToolDefs: any[] = listAgentToolManifests().map((t) => ({
+const agentToolDefs: any[] = listAgentToolManifests().filter((t) => !MAINTENANCE_TOOLS.has(t.name)).map((t) => ({
   type: "function",
   function: { name: t.name, description: `[Agent tool] ${t.description}${t.requiresApproval ? " (requires approval; creates Step 3 action, no direct side effect)." : ""}`, parameters: t.inputSchema },
 }));
@@ -555,10 +558,13 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
     const tryPlaybookFastPath = async (): Promise<{ handled: boolean; text?: string; done?: boolean }> => {
       const raw = body.prompt.trim();
       const m = raw.match(/^(?:run|execute|playbook|run playbook|execute playbook|\/?workflow)\s*[:\-]?\s+(.+)$/i);
+      // "run S5: client ..., items ..." names a Small Business workflow by its code; the rest of the message is its input.
+      const code = raw.match(/^(?:run|execute|\/?workflow)\s+([sl]\d{1,2})\b/i)?.[1]?.toUpperCase();
+      const coded = code ? (await installSbPlaybooks(userId, [code]))[0] : undefined;
       const nameQuery = (m ? m[1] : raw).trim().replace(/^["']|["']$/g, "");
-      if (!nameQuery || nameQuery.length > 160) return { handled: false };
+      if (!coded && (!nameQuery || nameQuery.length > 160)) return { handled: false };
       // only fast-path explicit run commands or exact-ish name matches
-      if (!m && /\s/.test(nameQuery) && nameQuery.split(/\s+/).length > 8) return { handled: false };
+      if (!coded && !m && /\s/.test(nameQuery) && nameQuery.split(/\s+/).length > 8) return { handled: false };
       const cacheKey = playbookCacheKey(userId);
       let rows = cacheGet<any[]>(cacheKey);
       if (!rows) {
@@ -568,7 +574,7 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       if (!rows.length) return { handled: false };
       const norm = (v:string)=>v.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
       const q = norm(nameQuery);
-      const match = rows.find((p:any)=>norm(p.name)===q) || (m ? rows.find((p:any)=>norm(p.name).includes(q) || q.includes(norm(p.name))) : null);
+      const match = (coded && rows.find((p:any)=>p.id===coded.id)) || rows.find((p:any)=>norm(p.name)===q) || (m ? rows.find((p:any)=>norm(p.name).includes(q) || q.includes(norm(p.name))) : null);
       if (!match) return { handled: false };
       // prefer published latest version, else latest version
       const verKey = `${cacheKey}:v:${match.id}`;
@@ -643,7 +649,15 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       return { handled: true, done: true, text: full };
     };
 
-    const fast = await tryPlaybookFastPath();
+    const tryLeadCommand = async (): Promise<{ handled: boolean; text?: string; done?: boolean }> => {
+      const r = await runLeadCommand(await actorFor(userId), body.prompt);
+      if (!r) return { handled: false };
+      if (r.card) await pushCard({ type: "ui", card: r.card });
+      return { handled: true, text: r.text };
+    };
+
+    const command = await tryLeadCommand();
+    const fast = command.handled ? command : await tryPlaybookFastPath();
     if (fast.handled) {
       if ((fast as any).done) return;
       const text = fast.text || "Done.";
@@ -780,6 +794,7 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       `Tone: ${agentTone}.`,
       agentPov ? `Point of view / personality instructions: ${agentPov}` : "",
       "Use tools when they match the request. Step 11 real task tools (execute directly when asked): create_goal, list_goals, list_tasks, read_email, search_email, draft_email, remember, open_screen. propose_event creates an approval-gated calendar action (no direct calendar mutation) and you must say approval is required. track_website is not implemented. For UI cards use show_* tools. For browser/desktop requests call open_browser_session. For Playwright browser sessions (brs_*) use browser_action to navigate/click/type/key/scroll/wait/select/read/screenshot in sequence. For desktop control use desktop_action/desktop_workflow. For sensitive/external actions also use create_approval_action when appropriate; never claim external side effects are done without approval flow. Keep text concise and report actual tool results.",
+      "For leads, clients, meetings, proposals, invoices, suppliers, contracts and reports use the lead_*, invoice_*, vendor_*, contract* and business_* tools. Get sums and prices only from their results. Messages they prepare wait for approval: say 'ready for your approval', never 'sent'.",
       "Format replies as short plain Markdown (bold, lists). Never output HTML tags or buttons; suggest follow-ups as plain text.",
       UNTRUSTED_SYSTEM_RULE,
       "For jobs with 3 or more steps, call show_plan first, then carry out the steps.",

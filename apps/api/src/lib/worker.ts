@@ -88,7 +88,33 @@ async function handleHarness2Playbook(job: any): Promise<Record<string, unknown>
   return await improvePlaybookFromRun(userId, runId, { trigger: "failed_run" }) as any;
 }
 
+async function handleLeadReply(job: any): Promise<Record<string, unknown>> {
+  const { respondToInbound } = await import("./sb-lead-tools.js"), p = job.payload ?? {};
+  return await respondToInbound(String(p.leadId), p.channel, String(p.body ?? ""), String(p.ref)) as any;
+}
+async function handleVoiceNote(job: any): Promise<Record<string, unknown>> {
+  const { processVoiceNote } = await import("./channels.js");
+  return (await processVoiceNote(job.payload) ?? { ok: true }) as any;
+}
+
+let lastLeadCheck = 0, leadCheckRunning = false;
+/** Once a minute, not awaited: email replies, ended pauses, due follow-ups, weekly resets. One failing part never stops the others. */
+async function leadUpkeep() {
+  if (leadCheckRunning || Date.now() - lastLeadCheck < 60_000) return;
+  leadCheckRunning = true; lastLeadCheck = Date.now();
+  const safe = (what: string, run: () => Promise<unknown>) => run().catch((err) => logger.error({ err }, `${what} failed`));
+  const tools = await import("./sb-lead-tools.js"), flows = await import("./sb-lead-workflows.js"), settings = await import("../routes/workspace-settings.js");
+  try {
+    await safe("email replies", () => tools.processEmailReplies());
+    await safe("pause check", () => flows.resumeDuePauses());
+    await safe("lead follow-ups", () => tools.runLeadCadence());
+    await safe("weekly reset", () => settings.runDuePerformanceResets());
+  } finally { leadCheckRunning = false; }
+}
+
 const handlers: Record<string, Handler> = {
+  "sb.lead_reply": handleLeadReply,
+  "sb.voice_note": handleVoiceNote,
   "action.execute.email.send": handleActionExecute,
   "action.execute.calendar.create": handleActionExecute,
   "action.execute.calendar.update": handleActionExecute,
@@ -113,6 +139,7 @@ export async function runWorkerOnce(workerId = `worker_${process.pid}`) {
   }
   { const { pushPending } = await import("./push.js"); await pushPending().catch((err) => logger.error({ err: String(err?.message || err).slice(0, 200) }, "web push run failed")); } // throttled to every 5s inside
   void (await import("./channels.js")).pollTelegram(); // not awaited: a slow Telegram must not hold up jobs. Throttled and error-safe inside
+  void leadUpkeep().catch((err) => logger.error({ err }, "lead upkeep failed"));
   await reclaimStaleRunningJobs().catch(() => null);
   const job = await claimNextJob(workerId);
   if (!job) return null;

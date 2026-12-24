@@ -1223,3 +1223,9 @@ eplication checkpoint has wrong magic 2001363197 instead of 307747550; no 5432 l
 - Only the account in `CHANNELS_OWNER_EMAIL` can use the channels. UI: one panel in Meetings & Communication.
 - Not in scope: AI voice that talks to clients on its own, WhatsApp templates, voice-note transcription, native Salesforce/Zoho (use the CRM webhook).
 - DoD: `test_channels.py`, UI smoke, typechecks, builds and action regressions pass; evidence in `Docs/test.md`.
+
+## Domain 2 (Small Business) - Full AI agent backend (2026-12-24, user requested)
+- Scope: bring the agent backend of `Domain-Plan-08-Lawer-AI-Agent-Workspace` to Small Business. Backend only, no UI change. Plan: `Docs/sb-ai-agent-backend-implementation-plan.md`.
+- Slices: A foundation (observability, self-improvement, feedback), B leads and operations, C wiring (worker, tools, chat, retention, settings). Migration `0030_sb_agent_backend`.
+- Rules kept: every message, call and CRM update needs approval and goes out at most once; stored lead stages and `/v1/re/leads` answers stay compatible with the current screens; all data owner-scoped.
+- DoD: typecheck and build pass; `payload_api/sb_leads`, `sb_ops`, `feedback` tests pass; Steps 11-16, core, harness, channels and UI regressions pass; evidence in `Docs/test.md`.

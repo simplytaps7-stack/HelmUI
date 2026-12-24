@@ -684,3 +684,8 @@ ode payload_api/docproc/test_workflow4_search.mjs PASS (8/8: auth 401, upload+pr
 ## Domain 2 (Small Business) - Client channels with approval (2026-12-22)
 - Client channels added (`lib/channels.ts`, `routes/channels.ts`, migration `0029_client_channels`).
 - Evidence: `Docs/test.md` (same heading). Status: implemented, automated checks pass with a fake provider. Not signed off (pending user).
+
+## Domain 2 (Small Business) - Full AI agent backend (2026-12-24)
+- Slices A, B and C of `Docs/sb-ai-agent-backend-implementation-plan.md`: lead agent, 12 business workflows (S1-S12), 25 lead workflows (L1-L25), AI phone call, voice notes, live voice agent, Salesforce and Zoho, map, observability, self-improvement, feedback, settings and reset. Migration `0030_sb_agent_backend`. No UI change.
+- Every message, call and CRM update still needs approval. The source branch sends some by itself; this one does not.
+- Evidence: `Docs/test.md` (same heading). Status: implemented, automated checks pass with fake providers. Not signed off (pending user).

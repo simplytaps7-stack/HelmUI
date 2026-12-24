@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import express, { Router } from "express";
 import { env } from "../config/env.js";
-import { channelStatus, contactSchema, isChannelOwner, listMessages, proposeContact, recordInbound, recordWhatsappFailure, telegramLink } from "../lib/channels.js";
+import { channelStatus, contactSchema, isChannelOwner, listMessages, proposeContact, receiveVoiceNote, recordInbound, recordWhatsappStatus, telegramLink } from "../lib/channels.js";
 import { requireAuth } from "../middleware/auth.js";
 import { validateBody } from "../middleware/errors.js";
 
@@ -34,24 +34,36 @@ channelWebhooksRouter.post("/whatsapp", express.raw({ type: "*/*", limit: "2mb" 
     if (!env.WHATSAPP_APP_SECRET) return refuse(res, 503, "not_configured");
     if (!Buffer.isBuffer(req.body) || !same(String(req.get("x-hub-signature-256") ?? ""), `sha256=${createHmac("sha256", env.WHATSAPP_APP_SECRET).update(req.body).digest("hex")}`)) return refuse(res, 401, "invalid_signature");
     for (const entry of JSON.parse(req.body.toString("utf8"))?.entry ?? []) for (const { value } of entry?.changes ?? []) {
-      for (const st of value?.statuses ?? []) if (st?.status === "failed") await recordWhatsappFailure(String(st.id), st.errors?.[0]?.title ?? "");
+      for (const st of value?.statuses ?? []) if (st?.id) await recordWhatsappStatus(String(st.id), String(st.status), st.errors?.[0]?.title ?? "");
       for (const m of value?.messages ?? []) {
         if (!m?.id || !m.from || m.type === "reaction") continue;
-        const body = m.text?.body ?? m.button?.text ?? m.interactive?.button_reply?.title ?? m[m.type]?.caption ?? `[${m.type === "audio" ? "Voice note" : "Attachment"}: open WhatsApp to see it]`;
-        await recordInbound({ channel: "whatsapp", from: String(m.from), name: value.contacts?.find((c: any) => c?.wa_id === m.from)?.profile?.name, body, ref: `wa:${m.id}` });
+        const body = m.text?.body ?? m.button?.text ?? m.interactive?.button_reply?.title ?? m[m.type]?.caption ?? "[Attachment: open WhatsApp to see it]";
+        const from = { channel: "whatsapp" as const, from: String(m.from), name: value.contacts?.find((c: any) => c?.wa_id === m.from)?.profile?.name, ref: `wa:${m.id}` };
+        if (m.type === "audio" && m.audio?.id) await receiveVoiceNote({ ...from, mediaId: String(m.audio.id), mime: String(m.audio.mime_type ?? "").split(";")[0] });
+        else await recordInbound({ ...from, body });
       }
     }
     return res.json({ ok: true });
   } catch (e) { return next(e); }
 });
-channelWebhooksRouter.post("/sms", express.urlencoded({ extended: false, limit: "64kb" }), async (req, res, next) => {
+const fromTwilio: express.RequestHandler[] = [express.urlencoded({ extended: false, limit: "64kb" }), (req, res, next) => {
+  if (!env.TWILIO_AUTH_TOKEN || !env.API_PUBLIC_URL) return refuse(res, 503, "not_configured");
+  const p = req.body as Record<string, string>;
+  // Twilio signs the public address (with its query) followed by the sorted form fields.
+  const signed = `${env.API_PUBLIC_URL.replace(/\/$/, "")}${req.originalUrl}${Object.keys(p).sort().map((k) => k + p[k]).join("")}`;
+  return same(String(req.get("x-twilio-signature") ?? ""), createHmac("sha1", env.TWILIO_AUTH_TOKEN).update(signed).digest("base64")) ? next() : refuse(res, 401, "invalid_signature");
+}];
+// The AI call, one request per turn. The signature covers `call`, so it can only be a call Helm started.
+channelWebhooksRouter.post("/voice/ai", ...fromTwilio, async (req, res, next) => {
+  try { res.type("text/xml").send(await (await import("../lib/sb-ai-call.js")).aiCallTurn(req.query as Record<string, string>, req.body)); } catch (e) { next(e); }
+});
+channelWebhooksRouter.post("/voice/status", ...fromTwilio, async (req, res, next) => {
+  try { await (await import("../lib/sb-ai-call.js")).aiCallStatus(String(req.query.call ?? ""), req.body); res.type("text/xml").send("<Response/>"); } catch (e) { next(e); }
+});
+channelWebhooksRouter.post("/sms", ...fromTwilio, async (req, res, next) => {
   try {
-    if (!env.TWILIO_AUTH_TOKEN || !env.API_PUBLIC_URL) return refuse(res, 503, "not_configured");
     const p = req.body as Record<string, string>;
-    // Twilio signs the public address followed by the sorted form fields.
-    const signed = `${env.API_PUBLIC_URL.replace(/\/$/, "")}${req.originalUrl}${Object.keys(p).sort().map((k) => k + p[k]).join("")}`;
-    if (!same(String(req.get("x-twilio-signature") ?? ""), createHmac("sha1", env.TWILIO_AUTH_TOKEN).update(signed).digest("base64"))) return refuse(res, 401, "invalid_signature");
     if (p.MessageSid && p.From) await recordInbound({ channel: "sms", from: p.From, body: p.Body || "[Attachment]", ref: `sms:${p.MessageSid}` });
-    return res.type("text/xml").send("<Response/>"); // empty: Helm never replies by itself
+    return res.type("text/xml").send("<Response/>"); // empty: Helm never replies by itself, it drafts a card
   } catch (e) { return next(e); }
 });

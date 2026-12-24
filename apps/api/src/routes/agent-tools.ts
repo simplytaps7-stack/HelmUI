@@ -16,6 +16,9 @@ import { listChecks, runCheck } from "../lib/checks.js";
 import { createFindings, FINDING_SEVERITIES, FINDING_STATUSES, listFindings, updateFinding } from "../lib/findings.js";
 import { buildDocument } from "../lib/documents.js";
 import { domainPacks } from "../lib/domain-packs.js";
+import { OBSERVABILITY_TOOLS } from "../lib/observability.js";
+import { SB_TOOLS } from "../lib/sb-ops.js";
+import { SELF_IMPROVE_TOOLS } from "../lib/self-improve.js";
 import { searchDocumentEvidence } from "../lib/document-search.js";
 
 export const agentToolsRouter = Router();
@@ -287,6 +290,14 @@ const defs: ToolDef[] = [
   { name: "build_document", description: "Build a working paper / report / summary as a printable document in Files, with findings and a sources appendix.", risk: "low", requiresApproval: false, inputSchema: { type:"object", properties:{ title:{type:"string"}, sections:{type:"array",items:{type:"object",properties:{heading:{type:"string"},body:{type:"string"}}}}, findingIds:{type:"array",items:{type:"string"}}, sources:{type:"array",items:{type:"object",properties:{label:{type:"string"},ref:{type:"string"}}}} }, required:["title"] },
     async execute({ userId, input }) { const b = schemas.build_document.parse(input); const out = await buildDocument(userId, b); return { ...out, cards: [{ type: "ui", card: { kind: "file", fileId: out.file.id, name: out.file.name, title: out.file.name } }] }; } },
 ];
+
+// Small Business tools check their own input and only ever make approval cards. `requiresApproval` lets a workflow wait for the card.
+for (const t of [...SB_TOOLS, ...OBSERVABILITY_TOOLS, ...SELF_IMPROVE_TOOLS])
+  defs.push({ name: t.name as ToolName, description: t.description, risk: t.risk, requiresApproval: "card" in t && Boolean(t.card), inputSchema: { type: "object", properties: t.props ?? {}, ...(t.required ? { required: t.required } : {}) },
+    execute: ({ userId, input, idempotencyKey }) => t.run(userId, input ?? {}, idempotencyKey) });
+
+/** For the owner and workflows, not for everyday chat: AI providers accept at most 128 tools in one request, and each one costs tokens. */
+export const MAINTENANCE_TOOLS = new Set([...OBSERVABILITY_TOOLS, ...SELF_IMPROVE_TOOLS].map((t) => t.name));
 
 const toolMap = new Map(defs.map((d) => [d.name, d]));
 function manifest(d: ToolDef) { return { name: d.name, description: d.description, risk: d.risk, requiresApproval: d.requiresApproval, inputSchema: d.inputSchema }; }

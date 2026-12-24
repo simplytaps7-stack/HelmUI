@@ -953,3 +953,12 @@ ode payload_api/docproc/test_workflow2_classification.mjs PASS. python payload_a
 ## Domain 2 (Small Business) - CopilotKit removed (2026-12-22)
 - User asked to remove CopilotKit from Small Business. Removed the bubble, `/api/copilotkit`, its three packages, settings and docs. Main chat (`/v1/chat/runs`) does not use it. Older entries in Docs that mention it are history.
 - `test_small_business_ui.mjs` 34/34; channels 27/27; shared fixes 12/12; core_c1 25/25 (endpoint answers 404), governance, harness2, re_leads PASS; typecheck and build PASS. With an AI key set: no CopilotKit element or request. Physical UI sign-off: pending user.
+
+## Domain 2 (Small Business) - Full AI agent backend (2026-12-24)
+- `payload_api/sb_leads/test_sb_leads.py` 74/74; `payload_api/sb_leads/test_sb_channels_ai.py` 27/27 (fake WhatsApp, Twilio, speech-to-text); `payload_api/sb_ops/test_sb_ops.py` 33/33; `payload_api/feedback/test_sb_feedback.py` 33/33.
+- Salesforce and Zoho: one approved update each reached a fake server with the right address and fields (checked by hand).
+- Data clean-up: 30-day-old leads history, meetings and business tasks stay, other old runtime data is removed (checked by hand).
+- Regressions PASS: channels 27/27, re_leads 15/15, step11 12/12, step12 12/12, step13 10/10, step14 32/32, step15 17/17, step16 14/14, core_c1 25/25, governance 10/10, harness2 17/17, workflows_h2 18/18, shared fixes 12/12.
+- UI smoke `test_small_business_ui.mjs` 34/34. The HTML design and the React overview were compared in a browser: same sections. The Desktop/Tablet/Mobile preview switch of the prototype is not in React.
+- API typecheck and build, web typecheck PASS. Migration 0030 applied.
+- Not tested: real AI model, WhatsApp, Twilio, Salesforce, Zoho, Gmail sending and speech-to-text. The live voice agent only starts and shows its help; no call was made. Physical sign-off: pending user.

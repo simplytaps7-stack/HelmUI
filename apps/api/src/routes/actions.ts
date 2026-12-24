@@ -6,6 +6,9 @@ import { AppError, validateBody } from "../middleware/errors.js";
 import { getDb } from "../db/client.js";
 import { actionAudits, actions, activityEntries } from "../db/schema.js";
 import { newId } from "../lib/ids.js";
+import { logger } from "../lib/logger.js";
+import { onContactDone } from "../lib/sb-lead-tools.js";
+import { onRecordSent } from "../lib/sb-ops.js";
 import { executeApprovedAction, EMAIL_SEND_EXECUTION_LEASE_MS } from "../lib/executors.js";
 import { enqueueJob, completeJob, failJob } from "../lib/jobs.js";
 import { resumeWorkflowRunAfterApproval } from "../lib/workflow-runs.js";
@@ -378,6 +381,9 @@ async function decide(req: any, res: any, next: any, decision: "approve" | "deny
         }
         await recordAudit({ actionId: id, userId, event: status, idempotencyKey, requestHash: action.hash, detail: { result, ...execMeta } });
         await recordActivity(userId, { title: `${status === "succeeded" ? "Executed" : status === "outcome_unknown" ? "Outcome unknown" : "Execution failed"}: ${action.title}`, detail: result, status, actionId: id, metadata: execMeta });
+        if (status === "succeeded") { // the send already happened: a failed follow-up note must not turn into an error here
+          try { await onContactDone(userId, action as any); await onRecordSent(userId, (action.data ?? {}) as any); } catch (e: any) { logger.error({ err: e, actionId: id }, "business record not updated after send"); }
+        }
 
         if (decision === "approve" && ((action.data as any)?.workflowRunId) && ((action.data as any)?.workflowStepId)) {
           try { await resumeWorkflowRunAfterApproval({ userId, runId: String((action.data as any).workflowRunId), stepId: String((action.data as any).workflowStepId), approved: status === "succeeded", actionId: id, reason: status === "succeeded" ? undefined : result }); } catch {}

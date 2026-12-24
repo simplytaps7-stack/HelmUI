@@ -141,7 +141,11 @@ async function claimEmailSendAttempt(actionId: string, userId: string, idempoten
 }
 
 export async function executeApprovedAction(action: ActionRow, userId: string, opts?: { idempotencyKey?: string | null }): Promise<ActionExecutionResult> {
-  if (action.kind === "email.send") return await executeEmailSendAction(action, userId, opts);
+  if (action.kind === "email.send") {
+    const why = await (await import("./channels.js")).emailBlockedReason(userId, action.data);
+    if (why) return { status: "failed", result: `Not sent. ${why}`, metadata: { outcome: "failed", delivery: "not_applicable", provider: "gmail" } };
+    return await executeEmailSendAction(action, userId, opts);
+  }
   if (CONTACT_KINDS.includes(action.kind)) return await (await import("./channels.js")).executeContactAction(action, userId);
 
   if (action.kind === "calendar.create") {

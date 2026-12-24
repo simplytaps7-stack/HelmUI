@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-export const ACTION_KINDS = ["email.send", "calendar.create", "calendar.update", "calendar.delete", "workflow.approval", "desktop.command", "computer.click", "message.send", "call.start", "crm.sync"] as const;
+export const ACTION_KINDS = ["email.send", "calendar.create", "calendar.update", "calendar.delete", "workflow.approval", "desktop.command", "computer.click", "message.send", "call.start", "call.ai", "crm.sync"] as const;
 export type ActionKind = typeof ACTION_KINDS[number];
 export type ActionRisk = "low" | "medium" | "high" | "critical";
 export type ActionDecision = "approve" | "deny";
@@ -14,12 +14,13 @@ const ACTION_POLICY: Record<ActionKind, { risk: ActionRisk; requiresApproval: bo
   "computer.click": { risk: "high", requiresApproval: true, sideEffect: true, defaultExpiryMs: 60 * 60 * 1000 },
   "message.send": { risk: "high", requiresApproval: true, sideEffect: true, defaultExpiryMs: 24 * 60 * 60 * 1000 },
   "call.start": { risk: "high", requiresApproval: true, sideEffect: true, defaultExpiryMs: 60 * 60 * 1000 },
+  "call.ai": { risk: "high", requiresApproval: true, sideEffect: true, defaultExpiryMs: 60 * 60 * 1000 },
   "crm.sync": { risk: "high", requiresApproval: true, sideEffect: true, defaultExpiryMs: 24 * 60 * 60 * 1000 },
   "workflow.approval": { risk: "medium", requiresApproval: true, sideEffect: false, defaultExpiryMs: 24 * 60 * 60 * 1000 },
 };
 
 /** Reaches a client or outside record and cannot be undone: run once in the approve request, never by the worker. */
-export const CONTACT_KINDS: readonly string[] = ["message.send", "call.start", "crm.sync"];
+export const CONTACT_KINDS: readonly string[] = ["message.send", "call.start", "call.ai", "crm.sync"];
 export const isSendOnce = (kind: string) => kind === "email.send" || CONTACT_KINDS.includes(kind);
 
 export function isActionKind(kind: string): kind is ActionKind {

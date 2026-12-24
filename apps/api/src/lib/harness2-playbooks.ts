@@ -14,19 +14,21 @@ import { executeAgentTool, listAgentToolManifests } from "../routes/agent-tools.
 import { PRACTICE_SAFE_TOOLS, closestTool, getHarnessLessons } from "./harness2.js";
 import { appendRunEvent, getOwnedRun, getOwnedPlaybook } from "./workflow-runs.js";
 import { cacheDel, playbookCacheKey } from "./playbook-cache.js";
+import { SB_TOOLS } from "./sb-ops.js";
 
 type PStep = { id: string; kind: string; title: string; inputs: Record<string, unknown>; dependsOn?: string[]; requiresApproval?: boolean; errorPolicy?: string; [k: string]: unknown };
 type Trace = { stepId: string; kind: string; outcome: "ok" | "simulated" | "error" | "unverified"; error?: string; code?: string; unguarded?: boolean; duplicate?: boolean };
 type Probe = { score: number; trace: Trace[] };
 type Edit = { type: string; reason: string; apply: (steps: PStep[]) => PStep[] };
 
+const SB_TOOL_NAMES = new Set(SB_TOOLS.map((t) => t.name));
 const asObj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v)) ? v as Record<string, unknown> : {};
 const READ_UI = new Set(["observe", "observe_screen", "screenshot", "windows", "read", "clipboard_get"]);
 const actionOf = (s: PStep) => String(s.inputs?.action || "").trim().toLowerCase();
 const toolOf = (s: PStep) => String(s.inputs?.tool || s.inputs?.name || "").trim();
 const isWait = (s?: PStep) => !!s && s.kind === "desktop" && ["wait", "wait_for"].includes(actionOf(s));
 
-function normSteps(raw: unknown): PStep[] {
+export function normSteps(raw: unknown): PStep[] {
   return (Array.isArray(raw) ? raw : []).map((s: any, i: number) => ({ ...asObj(s), id: String(s?.id || `step_${i + 1}`), kind: String(s?.kind || "api"), title: String(s?.title || `Step ${i + 1}`), inputs: asObj(s?.inputs), dependsOn: Array.isArray(s?.dependsOn) ? s.dependsOn.map(String) : [] }));
 }
 
@@ -53,7 +55,7 @@ export async function practicePlaybook(userId: string, steps: PStep[], realFailu
       else if (PRACTICE_SAFE_TOOLS.has(tool)) {
         try { const out: any = await executeAgentTool({ userId, name: tool, input: asObj(input.input), idempotencyKey: null }); Object.assign(t, out?.status === "failed" ? { outcome: "error", code: "tool", error: String(out?.error || "tool failed") } : { outcome: "ok" }); }
         catch (e: any) { Object.assign(t, { outcome: "error", code: "tool", error: String(e?.message || e).slice(0, 300) }); }
-      } else t.unguarded = !s.requiresApproval && !m.requiresApproval;
+      } else t.unguarded = !s.requiresApproval && !m.requiresApproval && !SB_TOOL_NAMES.has(tool); // sb tools make their own approval cards
     } else if (s.kind === "script" && !String(input.command || input.cmd || "").trim()) Object.assign(t, { outcome: "error", code: "input", error: "Script step missing inputs.command" });
     else if (s.kind === "file") {
       const p = String(input.path || input.filePath || "").trim(); const full = path.resolve(root, p);
@@ -74,7 +76,7 @@ export async function practicePlaybook(userId: string, steps: PStep[], realFailu
   return { score, trace };
 }
 
-function proposeEdits(steps: PStep[], probe: Probe): Edit[] {
+export function proposeEdits(steps: PStep[], probe: Probe): Edit[] {
   const known = listAgentToolManifests().map((t) => String(t.name));
   const err = (code: string) => probe.trace.filter((t) => t.outcome === "error" && t.code === code).map((t) => t.stepId);
   const edits: Edit[] = [];
@@ -177,5 +179,5 @@ export async function improvePlaybookFromRun(userId: string, runId: string, opts
 
 export async function shouldAutoImprovePlaybook(userId: string, playbookId: string) {
   const [latest] = await getDb().select().from(playbookVersions).where(and(eq(playbookVersions.playbookId, playbookId), eq(playbookVersions.userId, userId))).orderBy(desc(playbookVersions.version)).limit(1);
-  return !(latest && asObj(latest.metadata).origin === "harness2" && latest.status !== "published");
+  return !(latest && asObj(latest.metadata).origin === "harness2" && !["published", "archived"].includes(latest.status));
 }

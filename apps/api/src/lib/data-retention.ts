@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { lt, inArray } from "drizzle-orm";
+import { and, inArray, lt, or, sql, type SQL } from "drizzle-orm";
 import { getDb } from "../db/client.js";
 import { logger } from "./logger.js";
 import {
@@ -16,6 +16,17 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const DATA_RETENTION_DAYS = Math.max(1, Number(process.env.DATA_RETENTION_DAYS || 7));
 export const DATA_PURGE_ON_STARTUP = process.env.DATA_PURGE_ON_STARTUP !== "false";
 export const DATA_PURGE_INTERVAL_MS = Math.max(60_000, Number(process.env.DATA_PURGE_INTERVAL_MS || DAY_MS));
+
+// Leads and their history, booked meetings and business tasks are the owner's records, not runtime data: kept much longer.
+export const RE_AUDIT_RETENTION_DAYS = Math.max(DATA_RETENTION_DAYS, Number(process.env.RE_AUDIT_RETENTION_DAYS || 365));
+const LEAD_ACTIONS = sql`select id from actions where data->>'leadId' is not null or data->>'recordId' is not null`;
+const BUSINESS_KEEP: Record<string, SQL> = {
+  activity_entries: sql`${activityEntries.metadata}->>'kind' in ('re_lead', 're_lead_settings', 'sb_ops', 'memory', 'eval_case')`,
+  actions: sql`${actions.id} in (${LEAD_ACTIONS})`,
+  action_audits: sql`${actionAudits.actionId} in (${LEAD_ACTIONS})`,
+  calendar_events_cache: sql`${calendarEventsCache.raw}->>'kind' = 'sb_meeting'`,
+  tasks: sql`${tasks.kind} = 'sb_ops'`,
+};
 
 type TableLike = any;
 
@@ -84,7 +95,9 @@ export async function purgeExpiredGeneratedData(now = new Date()): Promise<Recor
   const deleted: Record<string, number> = {};
   for (const t of RETENTION_TABLES) {
     try {
-      const rows = await db.delete(t.table).where(lt(t.col, cutoff)).returning({ id: (t.table as any).id });
+      const keep = BUSINESS_KEEP[t.name];
+      const where = keep ? and(lt(t.col, cutoff), or(sql`(${keep}) is not true`, lt(t.col, new Date(now.getTime() - RE_AUDIT_RETENTION_DAYS * DAY_MS)))) : lt(t.col, cutoff);
+      const rows = await db.delete(t.table).where(where).returning({ id: (t.table as any).id });
       deleted[t.name] = rows.length;
     } catch (err: any) {
       deleted[t.name] = -1;

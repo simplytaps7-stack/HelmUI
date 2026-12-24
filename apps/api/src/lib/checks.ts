@@ -13,6 +13,11 @@ export type CheckDef = { id: string; label: string; description: string; tables:
 
 const MAX_ROWS = 20_000;
 
+/** Cells starting with = + - @ get a leading ' so a spreadsheet never runs them as formulas. The BOM makes Excel read every language. */
+export function toCsv(cols: string[], rows: Record<string, unknown>[]) {
+  const cell = (v: unknown) => { let t = v == null ? "" : String(v); if (/^[=+\-@\t\r]/.test(t)) t = `'${t}`; return `"${t.replace(/"/g, '""')}"`; };
+  return `\ufeff${[cols.join(","), ...rows.map((r) => cols.map((c) => cell(r[c])).join(","))].join("\r\n")}\r\n`;
+}
 export function parseCsv(text: string): Row[] {
   const out: string[][] = []; let row: string[] = []; let cell = ""; let q = false;
   const src = text.replace(/^﻿/, "");

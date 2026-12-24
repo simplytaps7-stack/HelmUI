@@ -1,219 +1,65 @@
 # Full AI Agent Backend Implementation Plan — Domain 2 Small Business (Backend only)
 
-**Branch:** `Domain-Plan-02-Small-Business-Workspace`  
-**Reference:** `Domain-Plan-08-Lawer-AI-Agent-Workspace` (full AI agent backend)  
+**Branch:** `Domain-Plan-02-Small-Business-Workspace` (work branch: `claude/intelligent-faraday-9hezuo`)  
+**Reference:** `Domain-Plan-08-Lawer-AI-Agent-Workspace` (its agent backend is a real-estate one: leads, properties, viewings)  
 **Domain:** Small Businesses & Professionals — backend only (no UI changes)  
-**Status:** PLANNED / NOT STARTED (gate required before implementation)  
-**Gate rule:** Follow `Docs/implement.md` — no code/schema/migrations/routes/tests before this plan doc is aligned to the current approved step. `Plan_Backend.md` is read-only (never change).
+**Status:** go-ahead given by the user on 2026-12-24 ("see and start making progress"). Progress is in section 6.  
+**Gate rule:** Follow `Docs/implement.md`. `Plan_Backend.md` is read-only (never change).
 
 ---
 
-## 1. Current state — Domain 2 (backend)
+## 1. Current state before this work (checked in code, 2026-12-24)
 
-| Category | Present | Missing |
-|----------|---------|---------|
-| AI libs | `push.ts` | `observability.ts`, `self-improve.ts`, `re-areas.ts`, `re-crm-sync.ts`, `re-lead-commands.ts`, `re-lead-tools.ts`, `re-lead-workflows.ts`, `re-live.ts`, `re-map.ts`, `re-ops.ts` |
-| AI routes | `re-leads.ts` | `feedback.ts`, `re-deals.ts`, `re-ops.ts`, `re-properties.ts`, `re-team.ts`, `re-webhooks.ts`, `workspace-settings.ts` |
-| AI migrations | (none specific) | `0027`–`0038` range |
-| AI tests | (none specific) | `payload_api/re_leads/test_re_*.py`, `payload_api/re_ops/test_re_ops.py`, `payload_api/feedback/test_feedback.py` |
+| Area | Already on this branch | Missing |
+|------|------------------------|---------|
+| Leads | `routes/re-leads.ts` (CRUD, 7 stages), table `re_leads` | scoring, assignment, SLA, consent, cadence, settings, analytics, import/export |
+| Channels | `lib/channels.ts`, `routes/channels.ts`: WhatsApp, SMS, Telegram, calls, HubSpot/CRM webhook, all behind approval cards | reply drafts, voice notes, WhatsApp templates and receipts, AI call, Salesforce/Zoho |
+| Push, env loader, AI fallback | done (0028, shared core update) | — |
+| Observability, self-improvement, feedback, deals, services, team, operations engine, live voice agent, map, workspace settings | — | all |
 
----
+Migrations on this branch end at `0029_client_channels`, so new ones start at `0030` (the earlier draft of this plan used 0027–0038, which are taken).
 
-## 2. Missing AI backend techs — Small Business domain mapping
+## 2. Decisions
 
-Small Business mapping of lawyer `re-*` to small-business equivalents:
+1. **Approval first, always.** The reference can send to clients on its own. The Small Business screens promise "Nothing is sent outside your workspace until you approve it", so here every message, call and CRM update is an approval card. Automation prepares cards; it never sends.
+2. **The 7 stored stages stay** (`new, qualified, follow_up, viewing, negotiation, won, lost`; the UI shows Meeting and Proposal for two of them). The reference's extra stages map to these: contacting/contacted → `new` + contact state; nurturing/dormant → `follow_up`; offer/closing → `negotiation`.
+3. **Reuse `lib/channels.ts`** for all sending and receiving. No second sender, poller or webhook set.
+4. **Real-estate parts are replaced, not copied:** properties → services, viewing → meeting, offer → proposal, Dubai areas → the owner's own service areas, AED → the owner's currency, property catalog N1–N36 → the 12 Small Business workflows.
+5. **Not ported:** demo login, relaxed Google sign-in state check, broker/agent roles in the UI (backend team access is ported).
 
-| Lawyer (real-estate) | Small Business equivalent | Purpose |
-|---------------------|--------------------------|---------|
-| `re-leads.ts` | `sb-leads.ts` | Lead/CRM CRUD (already present — keep) |
-| `re-deals.ts` | `sb-deals.ts` | Deals pipeline API |
-| `re-properties.ts` | `sb-properties.ts` | Business locations/properties API |
-| `re-team.ts` | `sb-team.ts` | Staff/team access API |
-| `re-ops.ts` | `sb-ops.ts` | Business operations engine |
-| `re-webhooks.ts` | `sb-webhooks.ts` | Webhooks |
-| `feedback.ts` | `sb-feedback.ts` | Customer feedback CRUD + audience |
-| `re-lead-tools.ts` | `sb-lead-tools.ts` | Lead AI tools (agent tool registry) |
-| `re-lead-workflows.ts` | `sb-lead-workflows.ts` | Lead automation workflows |
-| `re-crm-sync.ts` | `sb-crm-sync.ts` | CRM native sync |
-| `re-live.ts` | `sb-live.ts` | Live agent/chat |
-| `re-map.ts` | `sb-map.ts` | Service-area map |
-| `re-areas.ts` | `sb-areas.ts` | Area data |
+## 3. File map
 
-### 2.1 New lib files (apps/api/src/lib/)
+| Reference | Small Business |
+|-----------|----------------|
+| `routes/re-leads.ts` (model part) | `lib/sb-leads.ts`; `routes/re-leads.ts` keeps its address and answers |
+| `lib/re-lead-tools.ts` | `lib/sb-lead-tools.ts` |
+| `lib/re-lead-workflows.ts` | `lib/sb-lead-workflows.ts` |
+| `lib/re-lead-commands.ts` | `lib/sb-lead-commands.ts` |
+| `lib/re-ops.ts` | `lib/sb-ops.ts` (invoices, vendors, contracts, onboarding, reports) |
+| `lib/re-crm-sync.ts`, `routes/re-webhooks.ts` | `lib/channels.ts`, `routes/channels.ts` |
+| `lib/re-map.ts`, `lib/re-areas.ts` | `lib/sb-map.ts` |
+| `lib/re-live.ts`, `live-agent.ts` | `lib/sb-live.ts`, `live-agent.ts` |
+| `routes/re-deals.ts`, `re-properties.ts`, `re-team.ts`, `re-ops.ts` | `routes/sb.ts` (`/v1/sb/deals`, `/services`, `/team`, `/records`, `/invoices`, `/workflows`, `/settings`, `/analytics`, `/map`, `/live-session`) |
+| `lib/observability.ts`, `lib/self-improve.ts`, `routes/feedback.ts`, `routes/workspace-settings.ts` | same names |
+| migrations 0027–0038 | `0030_sb_agent_backend` |
 
-| File | Approx size | Purpose |
-|------|-----------|---------|
-| `observability.ts` | 69 lines | Structured observability baseline |
-| `self-improve.ts` | 220 lines | Self-improvement / safety evals |
-| `sb-areas.ts` | 17 lines | Service-area data |
-| `sb-crm-sync.ts` | 92 lines | CRM native sync |
-| `sb-lead-commands.ts` | 259 lines | Lead chat commands |
-| `sb-lead-tools.ts` | 970 lines | Lead AI tools (agent tool registry) |
-| `sb-lead-workflows.ts` | 563 lines | Lead automation workflows |
-| `sb-live.ts` | 54 lines | Live agent |
-| `sb-map.ts` | 79 lines | Service-area map |
-| `sb-ops.ts` | 698 lines | Business operations engine |
+## 4. Slices
 
-Modified lib files: `ai.ts` (+26), `data-retention.ts` (+14), `executors.ts` (+4), `harness2-playbooks.ts` (+8), `playbook-schedule.ts` (+4), `worker.ts` (+13), `workflow-runs.ts` (+20)
+- **A. Foundation:** observability tools, run audit export, self-improvement tools, feedback.
+- **B. Leads and operations:** data model, tools, cadence, reply drafts, rules, outreach, enrichment, analytics, team, deals, services, CRM adapters, AI call, voice notes, map, live agent, operations engine and playbooks.
+- **C. Wiring:** worker, tool registry, chat commands, retention, Harness 2, workspace settings, env.
 
-### 2.2 New route files (apps/api/src/routes/)
+## 5. Tests
 
-| File | Approx size | Purpose |
-|------|-----------|---------|
-| `sb-feedback.ts` | 124 lines | Customer feedback CRUD + audience |
-| `sb-deals.ts` | 66 lines | Deals pipeline API |
-| `sb-ops.ts` | 15 lines | Ops route |
-| `sb-properties.ts` | 64 lines | Business locations API |
-| `sb-team.ts` | 58 lines | Staff/team access API |
-| `sb-webhooks.ts` | 83 lines | Webhooks |
-| `workspace-settings.ts` | 135 lines | Workspace settings API |
+- `payload_api/sb_leads/test_sb_leads.py` — model, settings, tools, cadence, commands, analytics, team, observability, self-improvement.
+- `payload_api/sb_leads/test_sb_channels_ai.py` — reply drafts, voice notes, templates, receipts, AI call and email replies against a fake provider.
+- `payload_api/sb_ops/test_sb_ops.py` — the 12 workflows and the operations engine.
+- `payload_api/feedback/test_sb_feedback.py` — feedback and workspace settings.
+- Regressions: Steps 11–16, core_c1, governance, harness2, re_leads, channels, shared fixes, small business UI smoke.
 
-Modified route files: `agent-tools.ts` (+43), `auth.ts` (+89), `browser-sessions.ts` (+7), `chat-v1.ts` (+88), `computer-sessions.ts` (+7), `health.ts` (+3), `me.ts` (+35), `notifications.ts` (+26), `shell.ts` (+9)
+## 6. Progress
 
-### 2.3 New DB migrations (apps/api/src/db/migrations/)
-
-| Migration | Purpose |
-|-----------|---------|
-| `0027_sb_properties_deals_team.sql` | Properties, deals, team tables |
-| `0028_sb_lead_model_v2.sql` | Lead model v2 |
-| `0029_sb_lead_automation_pause.sql` | Lead automation pause |
-| `0030_sb_lead_settings.sql` | Lead settings |
-| `0031_sb_lead_cadence.sql` | Lead cadence |
-| `0032_sb_lead_notifications.sql` | Lead notifications |
-| `0033_sb_team_access.sql` | Team access |
-| `0034_sb_web_push.sql` | Web push |
-| `0035_sb_maintenance.sql` | Maintenance |
-| `0036_sb_records.sql` | Records |
-| `0037_sb_feedback.sql` | Feedback |
-| `0038_sb_feedback_audience.sql` | Feedback audience |
-
-Migration 0026: check existing `0026` on domain 2 before adding `0027`.
-
-### 2.4 New test files (payload_api/)
-
-| Test file | Purpose |
-|-----------|---------|
-| `payload_api/feedback/test_sb_feedback.py` | Small business feedback tests |
-| `payload_api/sb_leads/test_env_config.py` | Env config |
-| `payload_api/sb_leads/test_sb_lead_replies.py` | Lead replies |
-| `payload_api/sb_leads/test_sb_ai_call.py` | AI call |
-| `payload_api/sb_leads/test_sb_ai_replies.py` | AI replies |
-| `payload_api/sb_leads/test_sb_analytics.py` | Analytics |
-| `payload_api/sb_leads/test_sb_approval.py` | Approval |
-| `payload_api/sb_leads/test_sb_cadence.py` | Cadence |
-| `payload_api/sb_leads/test_sb_channels.py` | Channels |
-| `payload_api/sb_leads/test_sb_chat_commands.py` | Chat commands |
-| `payload_api/sb_leads/test_sb_crm_native.py` | CRM native |
-| `payload_api/sb_leads/test_sb_deal_flow.py` | Deal flow |
-| `payload_api/sb_leads/test_sb_enrichment.py` | Enrichment |
-| `payload_api/sb_leads/test_sb_gods_eye.py` | God's eye |
-| `payload_api/sb_leads/test_sb_lead_tools.py` | Lead tools |
-| `payload_api/sb_leads/test_sb_leads.py` | Leads |
-| `payload_api/sb_leads/test_sb_live_agent.py` | Live agent |
-| `payload_api/sb_leads/test_sb_llm_fallback.py` | LLM fallback |
-| `payload_api/sb_leads/test_sb_m22.py` | M22 |
-| `payload_api/sb_leads/test_sb_m28_m29.py` | M28/M29 |
-| `payload_api/sb_leads/test_sb_observability.py` | Observability |
-| `payload_api/sb_leads/test_sb_outreach.py` | Outreach |
-| `payload_api/sb_leads/test_sb_push.py` | Push |
-| `payload_api/sb_leads/test_sb_rules.py` | Rules |
-| `payload_api/sb_leads/test_sb_safety_evals.py` | Safety evals |
-| `payload_api/sb_leads/test_sb_self_improve.py` | Self-improve |
-| `payload_api/sb_leads/test_sb_settings.py` | Settings |
-| `payload_api/sb_leads/test_sb_settings_reset.py` | Settings reset |
-| `payload_api/sb_leads/test_sb_notifications.py` | Notifications |
-| `payload_api/sb_leads/test_sb_voice.py` | Voice |
-| `payload_api/sb_leads/test_sb_workflows.py` | Workflows |
-| `payload_api/sb_ops/test_sb_ops.py` | Ops |
-
----
-
-## 3. Implementation order (backend slices only)
-
-### Phase A — Foundation infra
-
-**A1. Observability lib** — `apps/api/src/lib/observability.ts`
-- Request IDs, structured pino logs, rate limits, CSRF/errors
-- Depends on: existing Step 12 security controls
-
-**A2. Self-improve lib** — `apps/api/src/lib/self-improve.ts`
-- Self-improvement / safety evals
-- Depends on: observability
-
-**A3. Feedback route + lib** — `apps/api/src/routes/sb-feedback.ts` + migrations `0037_sb_feedback.sql`, `0038_sb_feedback_audience.sql`
-- Customer feedback CRUD + audience
-- Depends on: self-improve
-
-### Phase B — Small Business lead domain
-
-**B1. Lead data model migrations** — `0027_sb_properties_deals_team.sql`, `0028_sb_lead_model_v2.sql`, `0030_sb_lead_settings.sql`, `0031_sb_lead_cadence.sql`, `0033_sb_team_access.sql`
-
-**B2. Lead lib files** — `sb-areas.ts`, `sb-crm-sync.ts`, `sb-lead-commands.ts`, `sb-lead-tools.ts`, `sb-lead-workflows.ts`, `sb-live.ts`, `sb-map.ts`, `sb-ops.ts`
-
-**B3. Lead routes** — `sb-leads.ts` (exists), `sb-deals.ts`, `sb-properties.ts`, `sb-team.ts`, `sb-ops.ts`, `sb-webhooks.ts`
-
-**B4. Automation pause + settings + notifications** — `0029_sb_lead_automation_pause.sql`, `0032_sb_lead_notifications.sql`, `0034_sb_web_push.sql`, `0035_sb_maintenance.sql`, `0036_sb_records.sql`
-
-**B5. Lead tests** — `payload_api/sb_leads/test_sb_*.py` + `payload_api/sb_ops/test_sb_ops.py`
-
-### Phase C — Modified/existing files
-
-**C1. Lib modifications** — `ai.ts`, `data-retention.ts`, `executors.ts`, `harness2-playbooks.ts`, `playbook-schedule.ts`, `worker.ts`, `workflow-runs.ts`
-
-**C2. Route modifications** — `agent-tools.ts`, `auth.ts`, `browser-sessions.ts`, `chat-v1.ts`, `computer-sessions.ts`, `health.ts`, `me.ts`, `notifications.ts`, `shell.ts`, `workspace-settings.ts`
-
----
-
-## 4. Step entries for Docs/steps.md
-
-Add section **"Full AI Agent Backend — Domain 2 Small Business (backend only)"**:
-
-```
-## Full AI Agent Backend — Phase A1: Observability lib (Domain 2)
-
-> Scope (smallest complete): additive `apps/api/src/lib/observability.ts`; no DB/migration; no new route; backend only, no UI.
-> Gate: docs aligned before code; no Plan_Backend.md changes.
-
-1. Lib: implement observability.ts.
-2. Static: `pnpm --filter @helm/api typecheck && pnpm --filter @helm/api build`.
-3. Test: `payload_api/sb_leads/test_sb_observability.py` smoke; regression Step 11/12/13/14/15/16.
-4. Evidence in Docs/test.md, status in Docs/implement.md.
-```
-
-(Repeat for A2–C2 with small-business file scope.)
-
----
-
-## 5. Test entries for Docs/test.md
-
-Add section **"Full AI Agent Backend — Domain 2 Small Business"** table:
-
-| ID | Test | Method / Command | Expected | Status | Evidence / Notes |
-|----|------|-----------------|----------|--------|-----------------|
-| SB-01 | Observability smoke | `payload_api/sb_leads/test_sb_observability.py` | All pass | [ ] | New |
-| SB-02 | Lead tools smoke | `payload_api/sb_leads/test_sb_lead_tools.py` | All pass | [ ] | New |
-| SB-03 | Lead workflows smoke | `payload_api/sb_leads/test_sb_workflows.py` | All pass | [ ] | New |
-| SB-04 | Self-improve smoke | `payload_api/sb_leads/test_sb_self_improve.py` | All pass | [ ] | New |
-| SB-05 | Live agent smoke | `payload_api/sb_leads/test_sb_live_agent.py` | All pass | [ ] | New |
-| SB-XX | Regression Step 11 | `payload_api/step11/test_step11.py` | 12/12 PASS | [ ] | Regression |
-| SB-XX | Static | `pnpm --filter @helm/api typecheck && build` | Both pass | [ ] | Each slice |
-
----
-
-## 6. Progress tracking for Docs/implement.md
-
-```
-## Full AI Agent Backend — Domain 2 Small Business (PLANNED, backend only, not started)
-
-### Missing techs
-- Lib: observability.ts, self-improve.ts, sb-areas.ts, sb-crm-sync.ts, sb-lead-commands.ts, sb-lead-tools.ts, sb-lead-workflows.ts, sb-live.ts, sb-map.ts, sb-ops.ts
-- Routes: sb-feedback.ts, sb-deals.ts, sb-ops.ts, sb-properties.ts, sb-team.ts, sb-webhooks.ts, workspace-settings.ts
-- Migrations: 0027–0038 (sb_*)
-- Tests: payload_api/sb_leads/test_sb_*.py, payload_api/sb_ops/test_sb_ops.py, payload_api/feedback/test_sb_feedback.py
-
-### Implementation order: Phase A → Phase B → Phase C
-### Status: PLANNED — awaiting explicit go-ahead per slice.
-```
+See `Docs/implement.md` ("Domain 2 (Small Business) - Full AI agent backend") for status and `Docs/test.md` for evidence.
 
 ---
 
@@ -226,7 +72,3 @@ Add section **"Full AI Agent Backend — Domain 2 Small Business"** table:
 - **Owner-scope:** All new routes/tables owner-scoped by `user_id`; unauth → 401; cross-user → 404.
 - **No fake persistence:** No fabricated events/evidence/outcomes.
 - **Gate per slice:** docs aligned → code → static → tests → evidence → implement.md update → user sign-off → next slice.
-
----
-
-**Next step:** User must explicitly authorize the first slice (recommend Phase A1: Observability lib) before any code is written.
