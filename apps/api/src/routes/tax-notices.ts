@@ -3,7 +3,8 @@ import { Router, type Request } from "express";
 import { z } from "zod";
 import { getDb } from "../db/client.js";
 import { createHash, randomBytes } from "node:crypto";
-import { fileDerivatives, files, taxDocRequests, taxFirmMembers, taxNoticeEvents, taxNotices, users } from "../db/schema.js";
+import { actions, fileDerivatives, files, playbooks, playbookVersions, taxDocRequests, taxFirmMembers, taxNoticeEvents, taxNotices, users } from "../db/schema.js";
+import { cacheDel, playbookCacheKey } from "../lib/playbook-cache.js";
 import { readStoredFile } from "../lib/file-storage.js";
 import { matchEvidence, requestMessage, type Candidate } from "../lib/tax-evidence.js";
 import { annexures, changed, checkRules, hash, investigate, legalResearch, officialSource, packFor, reconcile as buildRecon, settleRecon, templateDraft, validateDraft, type Case } from "../lib/tax-case.js";
@@ -89,8 +90,9 @@ async function eventsFor(ids: string[]) {
 
 // ---------- G4 firm context ----------
 type Ctx = { firmId: string; role: "owner" | "ca" | "associate"; actor: string; userIds: string[] };
-async function firm(req: Request): Promise<Ctx> {
-  const me = req.user!; const actor = me.name || me.email || "";
+async function firm(req: Request): Promise<Ctx> { return firmOf(req.user!); }
+async function firmOf(me: { id: string; name?: string | null; email?: string | null }, via = ""): Promise<Ctx> {
+  const actor = (me.name || me.email || "") + via;
   const [m] = await getDb().select().from(taxFirmMembers).where(eq(taxFirmMembers.email, (me.email || "").toLowerCase())).limit(1);
   const firmId = m && m.ownerUserId !== me.id ? m.ownerUserId : me.id;
   const emails = (await getDb().select({ email: taxFirmMembers.email }).from(taxFirmMembers).where(eq(taxFirmMembers.ownerUserId, firmId))).map((x) => x.email);
@@ -642,6 +644,84 @@ taxNoticesRouter.post("/:id/assistant", requireAuth, validateBody(askSchema), as
     res.json({ notice: await store(c, row, d) });
   } catch (e) { next(e); }
 });
+
+// ---------- T-B1/T-B4: the same case steps as agent tools (chat, agent runs, playbooks) ----------
+// The agent acts under the caller's firm role. CA decisions (approve, verify law, submit) stay on the case screen;
+// strategy validation runs only behind an approved workflow approval step (the CA's click in Activity).
+async function agentCtx(userId: string) {
+  const [me] = await getDb().select({ id: users.id, name: users.name, email: users.email }).from(users).where(eq(users.id, userId)).limit(1);
+  if (!me) throw notFound();
+  return firmOf(me, " · via Helm agent");
+}
+async function findCase(c: Ctx, q: unknown) {
+  const t = String(q ?? "").trim(); if (!t) throw bad("validation_error", "Say which notice: its reference (e.g. NTC-2026-0148) or client name");
+  const rows = await getDb().select().from(taxNotices).where(eq(taxNotices.userId, c.firmId)).limit(1000);
+  const ref = t.match(/[A-Z]{2,6}-\d{4}-\d{3,}/i)?.[0]?.toUpperCase();
+  const hit = rows.filter((r) => r.id === t || (ref && r.ref.toUpperCase() === ref));
+  const by = hit.length ? hit : rows.filter((r) => t.toLowerCase().includes(r.client.toLowerCase()) || r.client.toLowerCase().includes(t.toLowerCase()));
+  if (by.length !== 1) throw bad(by.length ? "ambiguous" : "not_found", by.length ? `Several notices match: ${by.slice(0, 5).map((r) => `${r.ref} (${r.client}, ${r.section})`).join("; ")} — give the reference` : `No notice matches "${t.slice(0, 80)}"`, by.length ? 409 : 404);
+  return by[0];
+}
+const brief = (r: Row) => ({ id: r.id, ref: r.ref, client: r.client, dept: r.dept, section: r.section, period: r.period, deadline: r.deadline, status: r.status, nextStep: nextStep(r) });
+const after = async (c: Ctx, id: string, text: string) => ({ result: text, case: brief(await own(c, id)) });
+type TaxTool = { name: string; description: string; risk: "low" | "medium" | "high"; props: Record<string, unknown>; required?: string[]; run: (userId: string, input: any) => Promise<unknown> };
+const NOTICE = { notice: { type: "string", description: "Notice reference (e.g. NTC-2026-0148), case id or client name" } };
+export const TAX_TOOLS: TaxTool[] = [
+  { name: "tax_list_notices", description: "List the firm's tax notice cases (soonest deadline first) with status and the next step. Optional filter text and due-within-days.", risk: "low",
+    props: { q: { type: "string" }, dueWithinDays: { type: "number" } },
+    async run(userId, i) {
+      const c = await agentCtx(userId); const q = String(i?.q ?? "").toLowerCase(); const lim = Number(i?.dueWithinDays) || 0;
+      const rows = await getDb().select().from(taxNotices).where(eq(taxNotices.userId, c.firmId)).orderBy(asc(taxNotices.deadline)).limit(1000);
+      const due = (r: Row) => (new Date(`${r.deadline}T00:00:00Z`).getTime() - Date.now()) / 86_400_000;
+      const out = rows.filter((r) => (!q || `${r.ref} ${r.client} ${r.section} ${r.status} ${r.dept}`.toLowerCase().includes(q)) && (!lim || (due(r) <= lim && !isSubmitted(r))));
+      return { count: out.length, notices: out.slice(0, 50).map(brief) };
+    } },
+  { name: "tax_case_status", description: "One tax notice case: facts, issues, evidence gaps, draft state, recent activity and the next step.", risk: "low", props: NOTICE, required: ["notice"],
+    async run(userId, i) {
+      const c = await agentCtx(userId); const r = await findCase(c, i?.notice); const d = r.data as any;
+      return { ...brief(r), issues: (d.issues ?? []).map((x: any) => x.ask), gaps: ((d.evidence ?? []) as any[]).filter((e) => e.auto && MISSING.includes(e.verification)).map((e) => `${e.doc} (${e.verification})`),
+        strategyValidated: !!d.strategy?.validatedBy, draft: d.draft ? { version: d.draft.version, ready: draftReady(d.draft) } : null, approved: !!d.approval,
+        activity: (await eventsFor([r.id])).slice(0, 8).map((e) => `${e.createdAt.toISOString().slice(0, 16)} ${e.actor}: ${e.text}`) };
+    } },
+  { name: "tax_find_evidence", description: "Search the firm's files for the documents each issue of a notice needs and verify them (WU-04/05).", risk: "low", props: NOTICE, required: ["notice"],
+    async run(userId, i) { const c = await agentCtx(userId); const r = await findCase(c, i?.notice); return after(c, r.id, await runStep(c, r.id, "match_evidence")); } },
+  { name: "tax_investigate", description: "Investigate a notice: compare each issue with the matched records; build findings, strategy, reconciliation and legal list (WU-07..09).", risk: "low", props: NOTICE, required: ["notice"],
+    async run(userId, i) { const c = await agentCtx(userId); const r = await findCase(c, i?.notice); return after(c, r.id, await runStep(c, r.id, "investigate")); } },
+  { name: "tax_draft_reply", description: "Draft the reply to a notice and check it against the section rules (needs a CA-validated strategy). Optional CA instruction.", risk: "medium",
+    props: { ...NOTICE, instruction: { type: "string" } }, required: ["notice"],
+    async run(userId, i) { const c = await agentCtx(userId); const r = await findCase(c, i?.notice); return after(c, r.id, (await stepDraft(c, r, String(i?.instruction ?? "").slice(0, 2000))).text); } },
+  { name: "tax_validate_strategy", description: "Record the CA's validation of a notice's response strategy. Works only inside a workflow, after its CA approval step was approved.", risk: "high",
+    props: { ...NOTICE, approvalActionId: { type: "string" } }, required: ["notice", "approvalActionId"],
+    async run(userId, i) {
+      const c = await agentCtx(userId); needCA(c, "validate the response strategy");
+      const [a] = await getDb().select().from(actions).where(and(eq(actions.id, String(i?.approvalActionId ?? "")), eq(actions.userId, userId))).limit(1);
+      if (!a || a.kind !== "workflow.approval" || a.status !== "succeeded") throw bad("approval_required", "A CA must approve the workflow's review step first (Activity & approvals)", 403);
+      const row = await findCase(c, i?.notice); notBusy(row.id); const data: any = { ...(row.data as any) };
+      if (!data.strategy?.rows?.length) throw bad("no_strategy", "Run the investigation first — there is no strategy to validate");
+      if (data.strategy.validatedBy) return after(c, row.id, `Strategy already validated by ${data.strategy.validatedBy}`);
+      data.strategy = { ...data.strategy, validatedBy: c.actor, validatedAt: new Date().toISOString(), approvalActionId: a.id }; refreshDraft(data, row);
+      await store(c, row, data, {}, `Response strategy validated (CA approval ${a.id} in the workflow)`);
+      return after(c, row.id, "Strategy validated");
+    } },
+];
+/** Installs the tax playbooks for a user once (they show on Workflows and run from chat: "run Tax notice reply NTC-…"). */
+export async function ensureTaxPlaybooks(userId: string) {
+  const name = "Tax notice reply";
+  const [have] = await getDb().select({ id: playbooks.id }).from(playbooks).where(and(eq(playbooks.userId, userId), eq(playbooks.name, name))).limit(1);
+  if (have) return;
+  const N = "{{input.notice}}{{input.prompt}}", now = new Date(), id = newId("pb");
+  const steps = [
+    { id: "evidence", kind: "api", title: "Find & verify evidence", inputs: { tool: "tax_find_evidence", input: { notice: N } } },
+    { id: "investigate", kind: "api", title: "Investigate every issue", inputs: { tool: "tax_investigate", input: { notice: N } } },
+    { id: "ca_review", kind: "approval", title: "CA reviews the evidence, findings and response strategy", inputs: {} },
+    { id: "validate", kind: "api", title: "Record CA strategy validation", inputs: { tool: "tax_validate_strategy", input: { notice: N, approvalActionId: "{{steps.ca_review.output.approvalActionId}}" } } },
+    { id: "draft", kind: "api", title: "Draft the reply and run the rule check", inputs: { tool: "tax_draft_reply", input: { notice: N } } },
+  ];
+  const metadata = { origin: "tax_catalog", domain: "tax" }, description = "Evidence → investigation → CA approval → strategy validated → AI draft with rule check. Approve & lock and submission stay with the CA on the case.";
+  await getDb().insert(playbooks).values({ id, userId, name, description, status: "active", latestVersion: 1, metadata, createdAt: now, updatedAt: now } as any);
+  await getDb().insert(playbookVersions).values({ id: newId("pbv"), playbookId: id, userId, version: 1, name, description, status: "published", steps, metadata, createdAt: now } as any);
+  cacheDel(playbookCacheKey(userId));
+}
 
 // ---------- G4: firm members ----------
 export const taxFirmRouter = Router();

@@ -1,6 +1,7 @@
 ﻿import { and, desc, eq } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
+import { ensureTaxPlaybooks } from "./tax-notices.js";
 import { getDb } from "../db/client.js";
 import { playbookVersions, playbooks, workflowRuns } from "../db/schema.js";
 import { newId } from "../lib/ids.js";
@@ -135,6 +136,7 @@ playbooksRouter.put("/:id/schedule", requireAuth, validateBody(scheduleSchema), 
 playbooksRouter.get("/", requireAuth, async (req, res, next) => {
   try {
     const userId = req.user!.id;
+    await ensureTaxPlaybooks(userId);
     const key = `${playbookCacheKey(userId)}:list`;
     const cached = cacheGet<any>(key);
     if (cached) return res.json(cached);

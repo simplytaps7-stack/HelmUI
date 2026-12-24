@@ -24,8 +24,8 @@ type Page = 'dashboard' | 'case' | 'approvals' | AssistPage;
 // Shared assistant screens (same as the other domains). The store's section drives them, so their own navigate() calls land here too.
 type AssistPage = 'ai' | 'computer' | 'activity' | 'workflows' | 'tasks' | 'library' | 'apps' | 'settings';
 const ASSIST: [AssistPage, string, string, string][] = [
-  ['ai', '✳', 'AI workspace', 'chat'], ['computer', '◎', 'Browser & computer', 'computer'], ['activity', '◷', 'Activity & approvals', 'activity'],
-  ['workflows', '⌘', 'Workflows', 'workflow'], ['tasks', '✓', 'Tasks & goals', 'tasks'], ['library', '▤', 'Documents', 'library'],
+  ['ai', '◉', 'Chat', 'chat'], ['activity', '◷', 'Activity', 'activity'], ['workflows', '⌘', 'Workflow', 'workflow'],
+  ['computer', '◎', 'Browser & computer', 'computer'], ['tasks', '✓', 'Tasks & goals', 'tasks'], ['library', '▤', 'Documents', 'library'],
   ['apps', '⚯', 'Connectors & apps', 'apps'], ['settings', '⚙', 'Memory & settings', 'memory'],
 ];
 const SECTION_PAGE: Record<string, AssistPage> = { chat: 'ai', computer: 'computer', activity: 'activity', workflow: 'workflows', tasks: 'tasks', goals: 'tasks', ideas: 'tasks', onesphere: 'tasks', library: 'library', files: 'library', apps: 'apps', connections: 'apps', memory: 'settings' };
@@ -126,6 +126,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
     }
   }
   const store = useStore() as any;
+  const pending = (store.workspace?.actions ?? []).filter((a: any) => a.status === 'awaiting_review').length;
   useEffect(() => { const p = SECTION_PAGE[store.section]; if (p) setPage(p); }, [store.section]);
   const go = (p: Page, id?: string, t: Tab = 'overview') => { if (id) setCaseId(id); setPage(p); setTab(t); setNote(''); store.navigate(ASSIST.find((a) => a[0] === p)?.[3] || 'tax'); window.scrollTo({ top: 0, behavior: 'smooth' }); };
 
@@ -291,7 +292,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
           </nav>
           <div className="tx-workspace-label">Assistant</div>
           <nav className="tx-nav">
-            {ASSIST.map(([id, i, l]) => <button key={id} className={page === id ? 'tx-active' : ''} onClick={() => go(id)}><span className="tx-ico">{i}</span>{l}</button>)}
+            {ASSIST.map(([id, i, l]) => <button key={id} className={page === id ? 'tx-active' : ''} onClick={() => go(id)}><span className="tx-ico">{i}</span>{l}{id === 'activity' && pending > 0 && <span className="tx-count">{pending}</span>}</button>)}
           </nav>
           <div className="tx-side-bottom"><div className="tx-help-card"><b>Need a hand with a case?</b><p>Get guidance on evidence, deadlines and your next best action.</p><button onClick={() => go('approvals')}>Open review queue ↗</button></div>
             <div className="tx-profile"><div className="tx-avatar">{userInitials}</div><div><b>{props.userName}</b><small>Tax Consultant</small></div><button style={{ marginLeft: 'auto', border: 0, background: 'none', color: '#8da99c', fontSize: 11 }} onClick={props.onSignOut} title="Sign out">Sign out</button></div></div>
@@ -337,7 +338,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
             </section>}
 
             {page === 'ai' && <section className="tx-page tx-active">
-              <div className="tx-pagehead"><div><div className="tx-eyebrow">Your AI assistant</div><h1>AI workspace</h1><p>Chat sessions with Browser and Computer: research, browse and work on the desktop with the assistant.</p></div></div>
+              <div className="tx-pagehead"><div><div className="tx-eyebrow">Your AI assistant</div><h1>Chat</h1><p>Chat sessions with Browser and Computer: research, browse and work on the desktop with the assistant.</p></div></div>
               <div className="tx-panel" style={{ padding: 0, overflow: 'hidden', minHeight: 560 }}><ChatScreen embedded /></div>
             </section>}
             {page !== 'ai' && ASSIST.some((a) => a[0] === page) && <section className="tx-page tx-active tx-assist">
