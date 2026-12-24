@@ -18,6 +18,32 @@ An AI-powered recruitment coordinator working **on behalf of the candidate**, no
 **Candidate should:** prepare for interviews, attend them, make career decisions.  
 **Helm handles:** the operational journey from CV understanding to securing an employment offer.
 
+## **Two methods (Method A vs Method B)**
+
+**Method A — New method: genuine job lock (agent-managed, core Helm product)**
+
+Helm does not mass-apply. It pursues **one genuine job at a time**:
+1. Discovery & verification: Helm finds a genuine vacancy and **contacts HR / company / any available people (including CEO)** to confirm the vacancy is real and open.
+2. HR confirmation to proceed: once HR or the company confirms the vacancy is active and willing to consider the candidate, Helm **locks the candidate for that job**.
+3. Candidate cannot quit during the lock: while locked, the candidate **cannot cancel or apply to other jobs** through Method A. The lock holds until one of:
+   - Employer cancels recruitment / vacancy filled / HR rejects → lock releases.
+   - HR says candidate not selected / not proceeding → lock releases.
+   - Candidate **force cancels** explicitly to apply to other jobs → lock releases.
+4. Interview focus: once the interview process starts, the candidate focuses on that one job until hired or until the final decision comes (selected or not). Helm prepares, schedules, follows up, coordinates every round.
+5. Release after final decision: after the interview final decision arrives (hired or not selected), the lock releases; candidate is free to apply to other genuine jobs.
+6. Limit removes once hired: once the candidate gets hired, the one-job limit is removed entirely.
+
+**Motto:** Genuine job, candidate cannot quit — genuine jobs are limited and many employers don't have time to waste. Information collection around one job is genuine and time-consuming, so Helm focuses on one job at a time.
+
+**Method B — Traditional method (apply-and-wait)**
+
+Conventional approach still exists as a separate lower-touch track: tailor resume → discover → upload → hit apply → wait (often no response, candidate doesn't know if job is real). Job enrichment, discovery, and send-CV are part of this older method. Follow-up on traditional applications is a **premium** capability.
+
+## **Three independent states (track separately)**
+- `opportunity_status`: Is the job genuinely open?
+- `qualification_status`: Does the employer consider the candidate eligible to proceed?
+- `pursuit_status`: Is Helm actively representing the candidate for this opportunity (locked)?
+
 ---
 
 ## 2. Why this is different from a conventional job agent
