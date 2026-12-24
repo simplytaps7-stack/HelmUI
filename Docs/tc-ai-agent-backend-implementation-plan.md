@@ -3,7 +3,7 @@
 **Branch:** `Domain-Plan-03-Taxation-Auditing-Workspace`  
 **Reference:** `Domain-Plan-08-Lawer-AI-Agent-Workspace` (full AI agent backend)  
 **Domain:** Taxation & Auditing — backend only (no UI changes)  
-**Status:** PLANNED / NOT STARTED (gate required before implementation)  
+**Status:** IMPLEMENTED 2026-12-24 — see Docs/implement.md "Full AI Agent Backend — Domain 3" and Docs/test.md TC-01/TC-02  
 **Gate rule:** Follow `Docs/implement.md` — no code/schema/migrations/routes/tests before this plan doc is aligned to the current approved step. `Plan_Backend.md` is read-only (never change).
 
 ---

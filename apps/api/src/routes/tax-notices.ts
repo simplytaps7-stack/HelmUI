@@ -649,6 +649,8 @@ taxNoticesRouter.post("/:id/assistant", requireAuth, validateBody(askSchema), as
 // ---------- T-B1/T-B4: the same case steps as agent tools (chat, agent runs, playbooks) ----------
 // The agent acts under the caller's firm role. CA decisions (approve, verify law, submit) stay on the case screen;
 // strategy validation runs only behind an approved workflow approval step (the CA's click in Activity).
+/** Firm context for the tax operations engine (agent tools and /v1/tc routes). */
+export async function tcFirm(user: { id: string; name?: string | null; email?: string | null }, via = "") { const c = await firmOf(user, via); return { ...c, userId: user.id }; }
 async function agentCtx(userId: string) {
   const [me] = await getDb().select({ id: users.id, name: users.name, email: users.email }).from(users).where(eq(users.id, userId)).limit(1);
   if (!me) throw notFound();
@@ -707,6 +709,8 @@ export const TAX_TOOLS: TaxTool[] = [
 ];
 /** Installs the tax playbooks for a user once (they show on Workflows and run from chat: "run Tax notice reply NTC-…"). */
 export async function ensureTaxPlaybooks(userId: string) {
+  const { TC_PLAYBOOKS } = await import("../lib/tc-ops.js");
+  for (const pb of TC_PLAYBOOKS) await installPlaybook(userId, pb.name, pb.description, pb.steps, { origin: "tax_catalog", domain: "tax", code: pb.code });
   const name = "Tax notice reply";
   const [have] = await getDb().select({ id: playbooks.id }).from(playbooks).where(and(eq(playbooks.userId, userId), eq(playbooks.name, name))).limit(1);
   if (have) return;
@@ -719,6 +723,15 @@ export async function ensureTaxPlaybooks(userId: string) {
     { id: "draft", kind: "api", title: "Draft the reply and run the rule check", inputs: { tool: "tax_draft_reply", input: { notice: N } } },
   ];
   const metadata = { origin: "tax_catalog", domain: "tax" }, description = "Evidence → investigation → CA approval → strategy validated → AI draft with rule check. Approve & lock and submission stay with the CA on the case.";
+  await getDb().insert(playbooks).values({ id, userId, name, description, status: "active", latestVersion: 1, metadata, createdAt: now, updatedAt: now } as any);
+  await getDb().insert(playbookVersions).values({ id: newId("pbv"), playbookId: id, userId, version: 1, name, description, status: "published", steps, metadata, createdAt: now } as any);
+  cacheDel(playbookCacheKey(userId));
+}
+
+async function installPlaybook(userId: string, name: string, description: string, steps: unknown[], metadata: Record<string, unknown>) {
+  const [have] = await getDb().select({ id: playbooks.id }).from(playbooks).where(and(eq(playbooks.userId, userId), eq(playbooks.name, name))).limit(1);
+  if (have) return;
+  const now = new Date(), id = newId("pb");
   await getDb().insert(playbooks).values({ id, userId, name, description, status: "active", latestVersion: 1, metadata, createdAt: now, updatedAt: now } as any);
   await getDb().insert(playbookVersions).values({ id: newId("pbv"), playbookId: id, userId, version: 1, name, description, status: "published", steps, metadata, createdAt: now } as any);
   cacheDel(playbookCacheKey(userId));

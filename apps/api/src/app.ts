@@ -8,6 +8,8 @@ import { optionalAuth } from "./middleware/auth.js";
 import { errorHandler, notFound } from "./middleware/errors.js";
 import { requestId } from "./middleware/request-id.js";
 import { csrfProtection } from "./middleware/csrf.js";
+import { feedbackRouter } from "./routes/feedback.js";
+import { tcOpsRouter } from "./routes/tc-ops.js";
 import { rateLimit } from "./middleware/rate-limit.js";
 import { actionsRouter } from "./routes/actions.js";
 import { jobsRouter } from "./routes/jobs.js";
@@ -102,6 +104,8 @@ export function createApp() {
   app.use("/v1/tax/firm", taxFirmRouter);
   app.use("/v1/tax/notices", taxNoticesRouter);
   app.use("/v1/tax/activity", taxActivityRouter);
+  app.use("/v1/tc", tcOpsRouter);
+  app.use("/v1/feedback", rateLimit("feedback", { windowMs: 60_000, max: 30 }), feedbackRouter);
   app.use("/v1/tax/requests", taxRequestsRouter);
   app.use("/v1/re/team", reTeamRouter);
   app.use("/v1/goals", goalsRouter);

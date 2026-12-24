@@ -40,6 +40,7 @@ const EnvSchema = z.object({
   LLM_BASE_URL: z.string().optional(),
   LLM_MODEL: z.string().optional(),
   SESSION_SECRET: z.string().default("dev-session-secret-change-me"),
+  FEEDBACK_ADMIN_KEY: z.string().optional(), // opens the feedback results (/v1/feedback/admin); unset = off
   DATABASE_URL: z.string().optional(),
   REDIS_URL: z.string().optional(),
   BROWSER_WORKER_URL: z.string().optional(),
