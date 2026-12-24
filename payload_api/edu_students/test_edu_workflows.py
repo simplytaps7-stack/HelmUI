@@ -23,9 +23,9 @@ def wait(c, rid, want=("succeeded", "failed", "cancelled", "waiting_approval"), 
 def step(r, sid): return next(x for x in r["stepStates"] if x["id"] == sid)
 def pending(c): return [a for a in c("GET", "/v1/actions")[1]["actions"] if a["status"] == "awaiting_review"]
 
-w = t("GET", "/v1/edu/workflows")[1]["workflows"]; ok("teacher catalog T1-T10", [x["code"] for x in w] == [f"T{i}" for i in range(1, 11)])
-ok("student catalog S1-S10", [x["code"] for x in sam("GET", "/v1/edu/workflows")[1]["workflows"]] == [f"S{i}" for i in range(1, 11)])
-t("GET", "/v1/edu/workflows"); ok("catalog installs once", len([p for p in t("GET", "/v1/playbooks")[1]["playbooks"] if p["name"].startswith("T")]) == 10)
+w = t("GET", "/v1/edu/workflows")[1]["workflows"]; ok("teacher catalog T1-T12", [x["code"] for x in w] == [f"T{i}" for i in range(1, 13)])
+ok("student catalog S1-S12", [x["code"] for x in sam("GET", "/v1/edu/workflows")[1]["workflows"]] == [f"S{i}" for i in range(1, 13)])
+t("GET", "/v1/edu/workflows"); ok("catalog installs once", len([p for p in t("GET", "/v1/playbooks")[1]["playbooks"] if p["name"].startswith("T")]) == 12)
 
 # approval gates
 s, b = tool(t, "edu_assignment_draft", {"text": "Physics: essay on optics due in 5 days", "classId": cid}); aid = b["assignment"]["id"]; ok("draft tool reads topic and due date", s == 200 and "optics" in b["assignment"]["title"] and b["assignment"]["dueAt"], b); ai = b["source"] == "ai"; print("      drafts come from:", b["source"])
@@ -72,20 +72,29 @@ t("POST", f"/v1/actions/{new[0]['id']}/approve", {}, {"Idempotency-Key": "a4" + 
 ok("no Gmail connected: not reported as sent, not sent twice", a["status"] != "succeeded" and r["status"] == "failed" and len([x for x in t("GET", "/v1/actions")[1]["actions"] if x["kind"] == "email.send" and x["data"]["to"] == ["fox@helm.local"]]) == 1, (a["status"], r["status"]))
 
 # the rest of the catalog runs end to end
-for wf, text in (("T1", ""), ("T2", "Physics"), ("T3", "Physics: refraction"), ("T6", "Physics: midterm in 2 weeks"), ("T8", ""), ("T10", "")):
+for wf, text in (("T1", ""), ("T2", "Physics"), ("T3", "Physics: refraction"), ("T6", "Physics: midterm in 2 weeks"), ("T8", ""), ("T10", ""), ("T12", "Physics"), ("T12", "")):
     r = wait(t, start(t, wf, text or wf), ("succeeded", "failed")); ok(f"{wf} runs", r["status"] == "succeeded", r.get("error"))
 r = wait(t, start(t, "T5", "Physics"), ("succeeded", "failed")); ok("T5 with no absences says so", "Nobody was marked absent" in json.dumps(r), r.get("error"))
 essay = "Photosynthesis lets plants store light as sugar. " * 6
-for wf, text in (("S1", ""), ("S2", "run S2 History essay due tomorrow"), ("S3", "volcanoes"), ("S4", "Maths exam in 10 days"), ("S5", ""), ("S6", "City scholarship by 2031-03-01"), ("S7", "Design school application"), ("S8", essay), ("S9", ""), ("S10", "")):
+for wf, text in (("S1", ""), ("S2", "run S2 History essay due tomorrow"), ("S3", "volcanoes"), ("S4", "Maths exam in 10 days"), ("S5", ""), ("S6", "City scholarship by 2031-03-01"), ("S7", "Design school application"), ("S8", essay), ("S9", ""), ("S10", ""), ("S11", "Bakery internship by 2031-04-01")):
     r = wait(sam, start(sam, wf, text or wf), ("succeeded", "failed")); ok(f"{wf} runs", r["status"] == "succeeded", r.get("error"))
 recs = sam("GET", "/v1/edu/records")[1]["records"]; ess = next(x for x in recs if x["kind"] == "assignment"); ok("S2 saved the title and deadline", ess["title"] == "History essay" and ess["dueAt"], ess)
 ok("study plan is one record per day, not copies", len([x for x in recs if x["kind"] == "study_plan"]) == 1); ok("scholarship deadline", next(x for x in recs if x["kind"] == "scholarship")["dueAt"].startswith("2031-03-01"))
+
+intern = next(x for x in sam("GET", "/v1/edu/records")[1]["records"] if x["kind"] == "project"); ok("S11 saved the milestones and deadline", intern["title"] == "Bakery internship" and intern["dueAt"].startswith("2031-04-01") and len(intern["data"]["steps"]) == 5, intern)
+reps = [x["title"] for x in t("GET", "/v1/edu/records")[1]["records"] if x["kind"] == "progress_report"]; ok("T12 saves a report for one class and for all", any("Physics" in x for x in reps) and any("all classes" in x for x in reps), reps)
+for n in ("transcript 2026.txt", "Holiday video ideas.txt"): sam("POST", "/v1/files/import", {"name": n, "mimeType": "text/plain", "contentBase64": "aGVsbG8="})
+r = wait(sam, start(sam, "S12", "S12"), ("succeeded", "failed")); out = step(r, "documents")["output"]["output"]; ok("S12 finds the transcript and lists what is missing", [d["document"] for d in out["found"]] == ["Transcript or report card"] and "CV" in out["missing"] and len(out["missing"]) == 5, out)
+two = t("POST", "/v1/edu/classes", {"name": "Drama", "subject": "Arts"})[1]["class"]["id"]
+for c_, h, topic in ((cid, 100, ""), (two, 100.5, "Masks"), (two, 101, "Voice")): t("POST", f"/v1/edu/classes/{c_}/sessions", {"startsAt": at(hours=h), "endsAt": at(hours=h + 1 if c_ == cid else h + 0.5), "topic": topic})
+r = wait(t, start(t, "T11", "T11"), ("succeeded", "failed")); out = step(r, "check")["output"]["output"]; ok("T11 finds the overlap, not back-to-back sessions, and the session without a topic", len(out["conflicts"]) == 1 and out["conflicts"][0]["why"] == "same teacher" and any("Physics" in x for x in out["unprepared"]) and not any("Drama" in x for x in out["unprepared"]), out)
 
 # chat
 def say(c, p): s, b = chat(c, p); return (b or {}).get("message", {}).get("text", str(b)) if isinstance(b, dict) else str(b)
 ok("chat: daily brief", "need attention" in say(t, "daily brief")); ok("chat: workflows", "run T1" in say(t, "workflows"))
 ok("chat: student cannot run a teacher workflow", "not in your workflow list" in say(sam, "run T4 Physics: x"))
-ok("chat: run T8", "T8" in say(t, "run T8")); ok("chat: pause", "Paused" in say(t, "pause automation"))
+ok("chat: run T8", "T8" in say(t, "run T8")); x = say(sam, "run S12"); ok("chat: a workflow answers with its result", "transcript 2026.txt" in x and "Personal statement" in x, x); m = chat(t, "run T4 Physics: poster due in 4 days")[1]["message"]; card = next((c_["actionId"] for c_ in m["cards"] if c_["type"] == "review"), None); ok("chat: waits for approval and shows the approval card", "Waiting for your approval" in m["text"] and card, m)
+t("POST", f"/v1/actions/{card}/approve", {}, {"Idempotency-Key": "a9" + TS}); time.sleep(6); ok("chat: approving it publishes the assignment", any(a["title"] == "poster" and a["status"] == "published" for a in t("GET", f"/v1/edu/classes/{cid}/assignments")[1]["assignments"])); ok("chat: pause", "Paused" in say(t, "pause automation"))
 ok("paused: no new message drafts", "paused" in json.dumps(tool(t, "edu_message", {"studentIds": [nid], "subject": "x", "body": "y"})[1])); ok("paused: self-improvement stops too", code(tool(t, "improvement_propose", {"runId": rid})[1]) == "paused")
 ok("chat: resume", "Resumed" in say(t, "resume automation"))
 
@@ -107,5 +116,5 @@ ok("run timeline", rid in json.dumps(tool(t, "run_timeline_get", {"runId": rid})
 # settings + reset
 b = t("GET", "/v1/workspace/overview")[1]; ok("workspace overview", "Education automation" in json.dumps(b) and "Teacher" in json.dumps(b), b)
 ok("reset needs confirmation", t("POST", "/v1/workspace/reset", {"scope": "full", "confirm": "yes"})[0] == 400); t("PATCH", "/v1/edu/settings", {"maxMessagesPer24h": 9})
-ok("reset preview", t("POST", "/v1/workspace/reset/preview", {"scope": "full"})[0] == 200); ok("full reset: settings back, classes kept", t("POST", "/v1/workspace/reset", {"scope": "full", "confirm": "RESET"})[0] == 200 and t("GET", "/v1/edu/settings")[1]["settings"]["maxMessagesPer24h"] == 3 and len(t("GET", "/v1/edu/classes")[1]["classes"]) == 1)
+ok("reset preview", t("POST", "/v1/workspace/reset/preview", {"scope": "full"})[0] == 200); ok("full reset: settings back, classes kept", t("POST", "/v1/workspace/reset", {"scope": "full", "confirm": "RESET"})[0] == 200 and t("GET", "/v1/edu/settings")[1]["settings"]["maxMessagesPer24h"] == 3 and len(t("GET", "/v1/edu/classes")[1]["classes"]) == 2)
 finish()

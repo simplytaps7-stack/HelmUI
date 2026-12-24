@@ -12,7 +12,7 @@ import { AppError } from "../middleware/errors.js";
 import { cacheDel, playbookCacheKey } from "./playbook-cache.js";
 // @ts-ignore - used for desktop mode steps
 import { workerFetch } from "./browser-worker.js";
-import { kdeControl } from "./kde-control.js";
+import { kdeControl, shq } from "./kde-control.js";
 import { createHash } from "node:crypto";
 import { computeActionHash, isActionExpired } from "./approval-policy.js";
 import { withProvenance, provenanceDto } from "./provenance.js";
@@ -558,7 +558,7 @@ async function executeStep(run: RunRow, step: any, states: StepState[]): Promise
     }
     if (action === "open_url") {
       const url = String(input.url || "").trim();
-      const cmd = `export DISPLAY=:1; nohup xdg-open ${JSON.stringify(url)} >/tmp/desktop-open.log 2>&1 &`;
+      const cmd = `export DISPLAY=:1; nohup xdg-open ${shq(url)} >/tmp/desktop-open.log 2>&1 &`;
       const r = await kdeControl("/bash", { method: "POST", body: JSON.stringify({ command: cmd, timeout: 15, idempotencyKey: sideEffectIdempotencyKey }) });
       if (!r.ok) return { ok: false, error: (r.body as any)?.error?.message || `Desktop open_url failed (${r.status})` };
       return { ok: true, output: { action, url, result: r.body, idempotencyKey: sideEffectIdempotencyKey } };

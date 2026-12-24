@@ -606,3 +606,8 @@ ode payload_api/docproc/test_workflow4_search.mjs PASS (8/8: auth 401, upload+pr
 - Scope: steps AI-E to AI-I in `Docs/steps.md`: WhatsApp, Telegram, SMS, calls and voice notes with approval; school system and CRM sync; live class audio and voice assistant; campus areas; React teacher and student workspaces on live `/v1/edu/*` data.
 - Evidence: `Docs/test.md` EDB-09 to EDB-14; endpoints in `Docs/book-apr.md`.
 - Open: EDB-08 and EDB-15 (live provider accounts), user UI sign-off. Login pages keep the decorative email and password form; only Google sign-in works.
+
+## Education workflows and Ask AI, slice 3 (2026-12-24, implemented and verified by automated tests, not signed off)
+- Scope: T11, T12, S11, S12, so all 24 areas of `teacher.md` and `student.md` are covered; Ask AI shows workflow results and approval cards; Computer checked against the real KDE desktop.
+- Evidence: `Docs/test.md` EDB-16 to EDB-19.
+- Open: live model and provider accounts, user UI sign-off. Not built: web search for research sources and scholarships, exam practice tracking. All users share one KDE desktop.

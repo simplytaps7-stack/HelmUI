@@ -379,10 +379,10 @@ const loadOrgSettings = (profile: { name: string; email: string }, prefs?: any):
 };
 const slugOk = (s: string) => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s);
 const autonomyMeta: Record<OrgSettings['autonomy'], { label: string; boundary: string }> = {
-  L1: { label: 'L1 â€” Suggest only', boundary: 'Agent can suggest actions and drafts. No tool execution or external side effects without explicit human action per step.' },
-  L2: { label: 'L2 â€” Approve sensitive actions', boundary: 'Agent can read/search/plan. Sensitive actions (email, calendar, payments, external writes) require human approval before execution.' },
-  L3: { label: 'L3 â€” Auto-run low risk', boundary: 'Agent may auto-run low-risk read/organize tasks. Sensitive/external side effects still require approval policies below.' },
-  L4: { label: 'L4 â€” Broad autonomy (guardrailed)', boundary: 'Agent may execute within configured policy boundaries. Sensitive actions still require approval when policy marks them required; all actions audited.' },
+  L1: { label: 'L1 — Suggest only', boundary: 'Agent can suggest actions and drafts. No tool execution or external side effects without explicit human action per step.' },
+  L2: { label: 'L2 — Approve sensitive actions', boundary: 'Agent can read/search/plan. Sensitive actions (email, calendar, payments, external writes) require human approval before execution.' },
+  L3: { label: 'L3 — Auto-run low risk', boundary: 'Agent may auto-run low-risk read/organize tasks. Sensitive/external side effects still require approval policies below.' },
+  L4: { label: 'L4 — Broad autonomy (guardrailed)', boundary: 'Agent may execute within configured policy boundaries. Sensitive actions still require approval when policy marks them required; all actions audited.' },
 };
 function hashAudit(input: string) {
   let h = 2166136261; for (let i = 0; i < input.length; i++) { h ^= input.charCodeAt(i); h = Math.imul(h, 16777619); } return 'h' + (h >>> 0).toString(16).padStart(8, '0');
@@ -623,7 +623,7 @@ export function AppsScreen() {
         <div style={{paddingTop:8,borderTop:'1px solid var(--line)'}}>
           <div style={{fontWeight:600,marginBottom:8}}>Active sessions</div>
           <div style={{padding:'12px 14px',border:'1px solid var(--line)',borderRadius:14,background:'var(--surface-2)'}}>
-            <div className="row" style={{justifyContent:'space-between',gap:8,flexWrap:'wrap'}}><div><div style={{fontWeight:500}}>Current session</div><div className="small">This device Â· signed in as {workspace.profile.email || 'current user'}</div></div><Chip tone="accent">Active</Chip></div>
+            <div className="row" style={{justifyContent:'space-between',gap:8,flexWrap:'wrap'}}><div><div style={{fontWeight:500}}>Current session</div><div className="small">This device · signed in as {workspace.profile.email || 'current user'}</div></div><Chip tone="accent">Active</Chip></div>
           </div>
           <div className="small" style={{marginTop:8}}>Session listing/revocation backend not implemented.</div>
         </div>
@@ -672,7 +672,7 @@ export function AppsScreen() {
               <div className="row" style={{justifyContent:'space-between',gap:8,flexWrap:'wrap',alignItems:'flex-start'}}>
                 <div style={{minWidth:0,flex:1}}>
                   <div style={{fontWeight:600}}>{r.task}</div>
-                  <div className="small">{fmtDate(r.ts)} Â· {new Date(r.ts).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})} Â· agent: {r.agent} Â· {r.kind}</div>
+                  <div className="small">{fmtDate(r.ts)} · {new Date(r.ts).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})} · agent: {r.agent} · {r.kind}</div>
                 </div>
                 <div className="row" style={{gap:6,flexWrap:'wrap'}}>
                   <Chip tone={approvalTone as any}>{approvalLabel}</Chip>
@@ -680,10 +680,10 @@ export function AppsScreen() {
                 </div>
               </div>
               <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:10,marginTop:10}}>
-                <div><div className="small" style={{fontWeight:600}}>Execution steps / detail</div><div className="small">{r.steps || 'â€”'}</div></div>
-                <div><div className="small" style={{fontWeight:600}}>Result</div><div className="small">{r.result || 'â€”'}</div></div>
-                <div><div className="small" style={{fontWeight:600}}>Failure details</div><div className="small" style={{color:r.failure?'var(--danger,#b42318)':'inherit'}}>{r.failure || 'â€”'}</div></div>
-                <div><div className="small" style={{fontWeight:600}}>Integrity</div><div className="small" title="Client-computed integrity indicator; server-side tamper-resistant ledger not implemented.">{integrity} Â· record {r.id}</div></div>
+                <div><div className="small" style={{fontWeight:600}}>Execution steps / detail</div><div className="small">{r.steps || '—'}</div></div>
+                <div><div className="small" style={{fontWeight:600}}>Result</div><div className="small">{r.result || '—'}</div></div>
+                <div><div className="small" style={{fontWeight:600}}>Failure details</div><div className="small" style={{color:r.failure?'var(--danger,#b42318)':'inherit'}}>{r.failure || '—'}</div></div>
+                <div><div className="small" style={{fontWeight:600}}>Integrity</div><div className="small" title="Client-computed integrity indicator; server-side tamper-resistant ledger not implemented.">{integrity} · record {r.id}</div></div>
               </div>
             </div>;
           })}

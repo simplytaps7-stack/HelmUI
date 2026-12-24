@@ -879,9 +879,13 @@ Run against Postgres 16 with a local mock model (`payload_api/edu_students/mock_
 | EDB-10 | Channels, webhooks, school sync, live tokens, campus map, backup AI provider | `test_edu_connect.py`; the script plays every outside service | [x] | 57/57 PASS |
 | EDB-11 | Voice assistant call | Local LiveKit server 1.14.1, spoken audio in, mock speech and AI services | [x] | Greeting heard, question transcribed, real assignment read out, main model failed over to the backup, transcript saved. Server 1.10.0 refuses the token: 1.11 or newer is needed |
 | EDB-12 | Browser: teacher and student together | Class, roster, assignment, hand-in, review, release, message decline, exam, attendance, live class audio both ways, voice assistant | [x] | 18/18 PASS in Chromium |
-| EDB-13 | Browser: every page | Desktop and phone: page errors, API errors, sideways scroll; every button clicked once | [x] | No page or API errors; 257 clicks. Six changed nothing and were checked by hand: three are the already selected choice, two need text typed first, one opens an outside map in a new tab. Known: Workflows page is 2 px too wide on a 390 px phone |
+| EDB-13 | Browser: every page | Desktop and phone: page errors, API errors, sideways scroll; every button clicked once | [x] | No page or API errors; 257 clicks. Six changed nothing and were checked by hand: three are the already selected choice, two need text typed first, one opens an outside map in a new tab. The 2 px overflow on the phone Workflows page was fixed in slice 3 |
 | EDB-14 | Regressions after slice 2 | Slice 1 suites and the 29 older smokes | [x] | 77/77, 69/69, 68/68, 33/33, 10/10; all 29 older scripts give the same result as the untouched branch |
 | EDB-15 | Live WhatsApp, Telegram, Twilio, LiveKit Cloud, speech and CRM accounts | Live provider run | [ ] | Not run: needs accounts and keys |
+| EDB-16 | T11, T12, S11, S12 | `test_edu_workflows.py`; all 24 workflows also run from the chat | [x] | 2026-12-24: 79/79 with the mock model, 78/78 without a key |
+| EDB-17 | Ask AI agent, KDE desktop, browser worker | `test_edu_agent.py` against the real desktop image and browser worker, mock model | [x] | 18/18. The desktop base image came from Docker Hub because lscr.io was blocked here; the worker ran outside Docker with Playwright from this machine |
+| EDB-18 | Approvals in the chat | Browser: a desktop command and T4 approved with one click | [x] | The editor opened on the desktop; the assignment is published in the database |
+| EDB-19 | Regressions after slice 3 | Core, feedback, push, connect, the 29 older smokes, 18-step browser flow | [x] | 77/77, 33/33, 10/10, 57/57; 29 of 29 same result; 18/18 (the voice step timed out once while two browser suites ran together, then passed twice alone) |
 | EDB-08 | Real model, Gmail send, Google sign-in | Live provider run | [ ] | Not run: needs provider keys |
 
 ### React vs HTML design check (2026-12-24, report only, no UI change)

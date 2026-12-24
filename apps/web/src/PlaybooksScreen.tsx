@@ -538,7 +538,7 @@ export default function PlaybooksScreen() {
       const st = failed ? 'failed' : waiting ? 'waiting_approval' : done ? 'succeeded' : 'running';
       const tool = c?.selectedTool || (cycleEvents.find((e:any)=>e?.data?.tool)?.data as any)?.tool || 'tool';
       const id = `cycle_${cn}`;
-      addNode(id, x, y, `Cycle ${cn}: ${tool}`, `tool=${tool} Â· ${c?.status||st}`, st);
+      addNode(id, x, y, `Cycle ${cn}: ${tool}`, `tool=${tool} · ${c?.status||st}`, st);
       edges.push({ id:`${last}->${id}`, source:last, target:id, markerEnd:{type:MarkerType.ArrowClosed}, animated: st==='running' });
       last = id;
       // workflow invocation / approval markers as side nodes
@@ -551,7 +551,7 @@ export default function PlaybooksScreen() {
       const ap = cycleEvents.find((e:any)=>String(e.event).includes('approval') || (e?.data as any)?.actionId);
       if (ap) {
         const aid = `ap_${cn}`;
-        addNode(aid, x - 300 < 40 ? x + 300 : x - 300, y, 'Approval', `actionId=${String((ap.data as any)?.actionId||'n/a')} Â· ${String(ap.event)}`, 'waiting_approval');
+        addNode(aid, x - 300 < 40 ? x + 300 : x - 300, y, 'Approval', `actionId=${String((ap.data as any)?.actionId||'n/a')} · ${String(ap.event)}`, 'waiting_approval');
         edges.push({ id:`${id}->${aid}`, source:id, target:aid, markerEnd:{type:MarkerType.ArrowClosed}, label:'approval' });
       }
       y += 140;
@@ -626,12 +626,12 @@ export default function PlaybooksScreen() {
       {items.length ? items.map(p => { const count = (p.latest?.steps||[]).length || 0; const ver = p.latestVersion ? `Version ${p.latestVersion}${String(p.latestVersion).includes('.') ? '' : '.0'}` : 'Draft'; const status = String((p.latest as any)?.status || (p.latestVersion ? 'ready' : 'draft')); const tone = (status==='ready'||status==='published'||status==='active') ? 'green' : 'amber';
         return <div key={p.id} className="re-card section-card" style={{padding:22,display:'flex',flexDirection:'column',gap:10,minHeight:220,border: sel?.id===p.id ? '1px solid #cfe3de' : '1px solid var(--line)', background:'#fff', boxShadow:'0 1px 2px rgba(20,20,20,.03)'}}>
           <div className="between" style={{gap:10,alignItems:'flex-start'}}>
-            <div style={{fontWeight:800,fontSize:18,letterSpacing:'-.2px',color:'var(--text)',lineHeight:1.25}}>{p.name}</div>
+            <div style={{fontWeight:800,fontSize:18,letterSpacing:'-.2px',color:'var(--text)',lineHeight:1.25,minWidth:0,overflowWrap:'anywhere'}}>{p.name}</div>
             <span className={`pill ${tone}`} style={{flex:'none'}}>{status==='ready'||status==='published'||status==='active' ? 'Ready' : statusLabel(status)}</span>
           </div>
           <div style={{fontSize:12,lineHeight:1.75,color:'var(--muted)',maxWidth:520}}>{p.description || 'Reusable workflow with tracked runs and evidence.'}</div>
           <div className="row" style={{gap:8,marginTop:6,flexWrap:'wrap'}}><span className="pill">{count} steps</span><span className="pill">{ver}</span></div>
-          <div style={{marginTop:'auto',paddingTop:10}}><button className="primary-btn" style={{minWidth:132}} onClick={()=>void pick(p)}>View playbook</button></div>
+          <div style={{marginTop:'auto',paddingTop:10}}><button className="btn primary" style={{minWidth:132}} onClick={()=>void pick(p)}>View playbook</button></div>
         </div>;
       }) : <div className="re-card section-card" style={{gridColumn:'1 / -1',padding:28}}>
         <div style={{maxWidth:520}}>
@@ -681,7 +681,7 @@ export default function PlaybooksScreen() {
         <div style={{border:'1px solid var(--line)',borderRadius:12,padding:10,display:'flex',flexDirection:'column',gap:8,minHeight:520,overflow:'auto'}}>
           <div className="label">Saved playbooks</div>
           {items.length ? items.map(p => <div key={p.id} className="list-row" role="button" tabIndex={0} style={{width:'100%',textAlign:'left',background:sel?.id===p.id?'var(--accent-soft)':'transparent',border:'1px solid var(--line)',borderRadius:10,padding:10,cursor:'pointer',display:'flex',gap:8,alignItems:'center'}} onClick={()=>void pick(p)} onKeyDown={(e)=>{ if(e.key==='Enter'||e.key===' ') { e.preventDefault(); void pick(p); } }}>
-            <div style={{flex:1,minWidth:0}}><div style={{fontWeight:600,fontSize:13}}>{p.name}</div><div className="small muted">{p.latestVersion ? `v${p.latestVersion}` : 'no version'} Â· {(p.latest?.steps||[]).length || 0} steps Â· {(p.provenance?.origin || p.metadata?.origin || 'unknown')}</div></div>
+            <div style={{flex:1,minWidth:0}}><div style={{fontWeight:600,fontSize:13}}>{p.name}</div><div className="small muted">{p.latestVersion ? `v${p.latestVersion}` : 'no version'} · {(p.latest?.steps||[]).length || 0} steps · {(p.provenance?.origin || p.metadata?.origin || 'unknown')}</div></div>
             <Btn small ghost icon={Trash2} onClick={(e:any)=>{ e.stopPropagation(); void remove(p.id); }}> </Btn>
           </div>) : <Empty icon={Plus} title="No playbooks yet" detail="Create one, then add nodes on canvas." />}
         </div>
@@ -813,9 +813,9 @@ export default function PlaybooksScreen() {
           {workspaceItems.filter((it:any)=> workspaceFilter==='all' ? true : workspaceFilter==='linked' ? !!(it.linkedAgentRunId||it.linkedWorkflowRunId) : workspaceFilter==='agent' ? it.kind==='agent_run' : it.kind==='workflow_run').slice(0,20).map((it:any) => {
             const linked = it.linkedAgentRunId || it.linkedWorkflowRunId;
             return <div key={`${it.kind}-${it.id}`} role="button" tabIndex={0} style={{minWidth:260,border:'1px solid var(--line)',borderRadius:10,padding:8,cursor:'pointer',background:(activeRun?.id===it.id||activeAgentRun?.id===it.id)?'var(--accent-soft)':'transparent'}} onClick={()=>{ if(it.kind==='workflow_run') { setExecKind('workflow'); void openWorkflowRunById(it.id); } else { setExecKind('agent'); void loadAgentRun(it.id); } }} onKeyDown={(e)=>{ if(e.key==='Enter'||e.key===' ') { e.preventDefault(); if(it.kind==='workflow_run') { setExecKind('workflow'); void openWorkflowRunById(it.id); } else { setExecKind('agent'); void loadAgentRun(it.id); } } }}>
-              <div style={{display:'flex',justifyContent:'space-between',gap:8,alignItems:'center'}}><div style={{fontWeight:600,fontSize:12}}>{it.kind==='agent_run'?'Agent':'Workflow'} Â· {String(it.id).slice(0,16)}</div>{pill(it.status==='succeeded'||it.status==='completed'?'good':it.status==='failed'?'bad':(it.status||'').includes('waiting')||it.status==='blocked'?'warn':'neutral', it.status)}</div>
+              <div style={{display:'flex',justifyContent:'space-between',gap:8,alignItems:'center'}}><div style={{fontWeight:600,fontSize:12}}>{it.kind==='agent_run'?'Agent':'Workflow'} · {String(it.id).slice(0,16)}</div>{pill(it.status==='succeeded'||it.status==='completed'?'good':it.status==='failed'?'bad':(it.status||'').includes('waiting')||it.status==='blocked'?'warn':'neutral', it.status)}</div>
               <div className="small muted" style={{marginTop:4}}>{String(it.title||'').slice(0,70)}</div>
-              <div className="small muted">{it.source ? `source ${it.source} Â· ` : ''}{linked ? `linked ${String(linked).slice(0,14)}` : 'no link'} Â· {new Date(it.updatedAt||it.createdAt).toLocaleString()}</div>
+              <div className="small muted">{it.source ? `source ${it.source} · ` : ''}{linked ? `linked ${String(linked).slice(0,14)}` : 'no link'} · {new Date(it.updatedAt||it.createdAt).toLocaleString()}</div>
             </div>;
           })}
           {!workspaceItems.length && <div className="small muted">No execution runs yet.</div>}
@@ -826,7 +826,7 @@ export default function PlaybooksScreen() {
           <div className="label">Run history</div>
           {runs.length ? runs.map(r => <div key={r.id} className="list-row" role="button" tabIndex={0} style={{padding:10,border:'1px solid var(--line)',borderRadius:10,cursor:'pointer',background:activeRun?.id===r.id?'var(--accent-soft)':'transparent'}} onClick={()=>{ setExecKind('workflow'); setSelectedWorkflowRunId(r.id); void loadRun(r.id); watchRun(r.id); if (sel?.id && r.playbookVersion) { setSelectedVersion(r.playbookVersion); void loadGraph(sel.id, r.playbookVersion); } }} onKeyDown={(e)=>{ if(e.key==='Enter'||e.key===' ') { e.preventDefault(); setExecKind('workflow'); setSelectedWorkflowRunId(r.id); void loadRun(r.id); watchRun(r.id); if (sel?.id && r.playbookVersion) { setSelectedVersion(r.playbookVersion); void loadGraph(sel.id, r.playbookVersion); } } }}>
             <div style={{display:'flex',justifyContent:'space-between',gap:8,alignItems:'center'}}><div style={{fontWeight:600}}>{r.id}</div>{pill(r.status==='succeeded'?'good':r.status==='failed'?'bad':r.status==='waiting_approval'?'warn':'neutral', r.status)}</div>
-            <div className="small muted">v{r.playbookVersion} Â· {String((r as any).source || r.trigger || 'manual')} Â· {new Date(r.createdAt).toLocaleString()}</div>
+            <div className="small muted">v{r.playbookVersion} · {String((r as any).source || r.trigger || 'manual')} · {new Date(r.createdAt).toLocaleString()}</div>
           </div>) : <div className="small muted">No runs yet.</div>}
         </div>
         <div>
@@ -879,14 +879,14 @@ export default function PlaybooksScreen() {
           {execKind==='agent' ? (agentRuns.length ? agentRuns.map(r => <div key={r.id} className="list-row" role="button" tabIndex={0} style={{padding:10,border:'1px solid var(--line)',borderRadius:10,cursor:'pointer',background:activeAgentRun?.id===r.id?'var(--accent-soft)':'transparent'}} onClick={()=>{ setExecKind('agent'); void loadAgentRun(r.id); }} onKeyDown={(e)=>{ if(e.key==='Enter'||e.key===' ') { e.preventDefault(); setExecKind('agent'); void loadAgentRun(r.id); } }}>
             <div style={{display:'flex',justifyContent:'space-between',gap:8,alignItems:'center'}}><div style={{fontWeight:600,fontSize:12}}>{r.id.slice(0,18)}</div>{pill(r.status==='completed'?'good':r.status==='failed'?'bad':(r.status==='blocked'||r.status==='waiting_approval'||r.status==='waiting_input')?'warn':r.status==='running'?'neutral':'neutral', r.status)}</div>
             <div className="small muted" style={{marginTop:4}}>{String(r.objective||'').slice(0,70)}</div>
-            <div className="small muted">cycles {r.currentCycle}/{r.maxCycles} Â· tools {r.toolCalls}/{r.maxToolCalls}{(r as any).linkedWorkflowRunId ? ` Â· wf ${(String((r as any).linkedWorkflowRunId)).slice(0,10)}` : ''}</div>
+            <div className="small muted">cycles {r.currentCycle}/{r.maxCycles} · tools {r.toolCalls}/{r.maxToolCalls}{(r as any).linkedWorkflowRunId ? ` · wf ${(String((r as any).linkedWorkflowRunId)).slice(0,10)}` : ''}</div>
           </div>) : <Empty icon={Play} title="No agent runs" detail="Start an autonomous run to see persisted execution." />)
           : ((workspaceItems.filter((it:any)=>it.kind==='workflow_run').length ? workspaceItems.filter((it:any)=>it.kind==='workflow_run').slice(0,30).map((it:any) => {
             const linked = it.linkedAgentRunId;
             return <div key={`wf-${it.id}`} className="list-row" role="button" tabIndex={0} style={{padding:10,border:'1px solid var(--line)',borderRadius:10,cursor:'pointer',background:selectedWorkflowRunId===it.id||activeRun?.id===it.id?'var(--accent-soft)':'transparent'}} onClick={()=>{ setExecKind('workflow'); void openWorkflowRunById(it.id); }} onKeyDown={(e)=>{ if(e.key==='Enter'||e.key===' ') { e.preventDefault(); setExecKind('workflow'); void openWorkflowRunById(it.id); } }}>
               <div style={{display:'flex',justifyContent:'space-between',gap:8,alignItems:'center'}}><div style={{fontWeight:600,fontSize:12}}>{String(it.id).slice(0,18)}</div>{pill(it.status==='succeeded'||it.status==='completed'?'good':it.status==='failed'?'bad':(it.status||'').includes('waiting')||it.status==='blocked'?'warn':'neutral', it.status)}</div>
               <div className="small muted" style={{marginTop:4}}>{String(it.title||'Workflow run').slice(0,70)}</div>
-              <div className="small muted">{it.source ? `source ${it.source} Â· ` : ''}{linked ? `linked agent ${String(linked).slice(0,10)}` : 'no linked agent'} Â· v{String(it.playbookVersion||'?')}</div>
+              <div className="small muted">{it.source ? `source ${it.source} · ` : ''}{linked ? `linked agent ${String(linked).slice(0,10)}` : 'no linked agent'} · v{String(it.playbookVersion||'?')}</div>
             </div>;
           }) : <Empty icon={GitBranch} title="No workflow runs" detail="Run a Playbook to see workflow execution here (graph rendering in AEX-S3)." />))}
         </div>
@@ -932,7 +932,7 @@ export default function PlaybooksScreen() {
           <div style={{fontWeight:600}}>{execKind==='agent' ? 'Run details' : 'Workflow run details'}</div>
           {execKind==='agent' && !activeAgentRun && <div className="small muted">Select an agent run to inspect cycles, tool inputs/outputs (redacted), approvals, and errors.</div>}
           {execKind==='agent' && activeAgentRun && <>
-            <div className="small muted">Status: <b>{activeAgentRun.status}</b> Â· cycle {activeAgentRun.currentCycle}/{activeAgentRun.maxCycles} Â· tool calls {activeAgentRun.toolCalls}/{activeAgentRun.maxToolCalls}</div>
+            <div className="small muted">Status: <b>{activeAgentRun.status}</b> · cycle {activeAgentRun.currentCycle}/{activeAgentRun.maxCycles} · tool calls {activeAgentRun.toolCalls}/{activeAgentRun.maxToolCalls}</div>
             {(activeAgentRun as any).linkedWorkflowRunId && <div className="small muted">Linked workflow run: <button className="link-btn" style={{padding:0}} onClick={()=>{ setExecKind('workflow'); void openWorkflowRunById(String((activeAgentRun as any).linkedWorkflowRunId)); }}>{String((activeAgentRun as any).linkedWorkflowRunId)}</button></div>}
             {activeAgentRun.lastError && <div className="small" style={{color:'var(--danger)'}}>Error: {String(activeAgentRun.lastError)}</div>}
             {activeAgentRun.result && <details open><summary className="small muted">Result</summary><pre className="small muted" style={{margin:'6px 0 0',whiteSpace:'pre-wrap'}}>{JSON.stringify(activeAgentRun.result,null,2).slice(0,3000)}</pre></details>}

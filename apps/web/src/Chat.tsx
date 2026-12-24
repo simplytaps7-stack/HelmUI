@@ -185,11 +185,14 @@ function ReviewCardInline({ actionId }: { actionId: string }) {
   if (!a) return null;
   const d = a.data as any;
   const pending = a.status === 'awaiting_review';
-  const isMail = a.kind === 'email.send';
+  const isMail = a.kind === 'email.send', isEvent = a.kind.startsWith('calendar.');
+  const step = d.stepInputs?.input || {}; // a workflow step: show exactly what will be published or released
+  const what = d.command || d.body || step.items?.map((i: any) => `${i.student}: ${i.feedback}`).join('\n\n') || [step.title, step.instructions].filter(Boolean).join('\n\n');
   return (
     <div className="card review-card">
-      <div className="between"><div className="row" style={{ gap: 8 }}><ShieldCheck size={16} color="var(--accent)" /><span className="strong">{isMail ? 'Email draft' : 'Calendar event'}</span></div><Chip tone={pending ? 'accent' : a.status === 'succeeded' ? 'success' : undefined}>{pending ? 'Needs approval' : a.status === 'succeeded' ? (isMail ? 'Sent' : 'Added') : statusLabel(a.status)}</Chip></div>
+      <div className="between"><div className="row" style={{ gap: 8 }}><ShieldCheck size={16} color="var(--accent)" /><span className="strong">{isMail ? 'Email draft' : isEvent ? 'Calendar event' : a.title}</span></div><Chip tone={pending ? 'accent' : a.status === 'succeeded' ? 'success' : undefined}>{pending ? 'Needs approval' : a.status === 'succeeded' ? (isMail ? 'Sent' : isEvent ? 'Added' : 'Done') : statusLabel(a.status)}</Chip></div>
       {isMail ? <div className="review-body"><div className="small">To {(d.to || []).join(', ')}</div><div className="strong">{d.subject}</div><div className="review-text">{d.body}</div></div>
+        : !isEvent ? <div className="review-body"><div className="review-text">{what}</div></div>
         : <div className="review-body"><div className="strong">{d.title}</div><div className="small">{new Date(d.start).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} " {new Date(d.end).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}{d.location ? ` - ${d.location}` : ''}</div></div>}
       {a.result && <div className="small" style={{ color: 'var(--success)' }}>{a.result}</div>}
       {pending && <div className="row wrap"><Btn small primary icon={Check} onClick={() => decideAction(a.id, 'approve')}>Approve</Btn><Btn small ghost onClick={() => open({ type: 'review', action: a })}>Review</Btn><Btn small onClick={() => decideAction(a.id, 'deny')}>Decline</Btn></div>}
@@ -414,7 +417,7 @@ export default function ChatScreen({ embedded = false }: { embedded?: boolean })
       <div className="re-chat-shell">
         <div className="re-card re-chat-main">
           <div className="re-chat-top">
-            <div><div className="re-chat-top-title">Helm assistant</div><div className="small">Ready to help Â· Professional workspace</div></div>
+            <div><div className="re-chat-top-title">Helm assistant</div><div className="small">Ready to help · Professional workspace</div></div>
             <span className="pill green">Connected</span>
           </div>
           <div className="chat-session-bar" style={{ padding: '10px 18px', borderBottom: '1px solid var(--line)', display: 'flex', gap: 10, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>

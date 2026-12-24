@@ -13,9 +13,8 @@ import { toolResultForModel, UNTRUSTED_SYSTEM_RULE } from "../lib/untrusted.js";
 import { assertPublicUrl } from "../lib/net-guard.js";
 
 // Single-quote for bash: nothing inside is expanded ($(), backticks, $VAR).
-const shq = (v: string) => `'${v.replace(/'/g, "'\\''")}'`;
 import { workerFetch } from "../lib/browser-worker.js";
-import { kdeControl } from "../lib/kde-control.js";
+import { kdeControl, shq } from "../lib/kde-control.js";
 import { computeActionHash } from "./actions.js";
 import { executeAgentTool, listAgentToolManifests, agentToolNames as registryToolNames } from "./agent-tools.js";
 import { eduToolHidden } from "../lib/edu-student-tools.js";
@@ -503,7 +502,7 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
     const tryPlaybookFastPath = async (): Promise<{ handled: boolean; text?: string; done?: boolean }> => {
       const raw = body.prompt.trim();
       const m = raw.match(/^(?:run|execute|playbook|run playbook|execute playbook|\/?workflow)\s*[:\-]?\s+(.+)$/i);
-      // Education catalog codes (S1..S10, T1..T10): "run T4 ...", "/workflow S2 ..." installs the catalog on first use and matches by code.
+      // Education catalog codes (S1..S12, T1..T12): "run T4 ...", "/workflow S2 ..." installs the catalog on first use and matches by code.
       const eduCode = m ? m[1].trim().match(/^([st]\d{1,2})\b/i)?.[1]?.toUpperCase() : undefined;
       if (eduCode) { const { ensureEduPlaybooks } = await import("../lib/edu-workflows.js"); await ensureEduPlaybooks(userId); }
       const nameQuery = (m ? m[1] : raw).trim().replace(/^["']|["']$/g, "");
@@ -567,7 +566,7 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
           if (wantsStream) emit('message.delta', { runId, assistantMessageId, delta });
           await getDb().update(threadMessages).set({ text: full, cards, updatedAt: new Date() }).where(eq(threadMessages.id, assistantMessageId));
         }
-        if (terminal.has(String(latest.status)) || running?.status === 'waiting_approval') break; // the live card carries the Approve button
+        if (terminal.has(String(latest.status)) || running?.status === 'waiting_approval') { if (running?.actionId) await pushCard({ type: 'review', actionId: String(running.actionId) }); break; } // the user approves in the chat
         await new Promise((r) => setTimeout(r, 1500));
       }
 
@@ -576,6 +575,11 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
         const tail = `\nFinal status: ${finalStatus}`;
         full += tail;
         if (wantsStream) emit('message.delta', { runId, assistantMessageId, delta: tail });
+      }
+      if (eduCode) {
+        const { eduRunText } = await import("../lib/edu-workflows.js"); const failed = ((latest as any)?.stepStates ?? []).find((s: any) => s?.status === 'failed');
+        const said = [eduRunText((latest as any)?.stepStates ?? []), failed?.error ? `Stopped: ${failed.error}` : '', (latest as any)?.status === 'waiting_approval' ? 'Waiting for your approval. Nothing has been sent, published or released yet.' : ''].filter(Boolean).join('\n');
+        if (said) { full += `\n\n${said}`; if (wantsStream) emit('message.delta', { runId, assistantMessageId, delta: `\n\n${said}` }); }
       }
       if (finalStatus === 'succeeded') {
         await pushCard({ type: 'ui', card: { kind: 'buttons', title: 'Run succeeded', buttons: [{ id: 'save-run-playbook', label: 'Save as playbook', variant: 'primary', prompt: `save run ${String((latest as any)?.id || (run as any).id)} as playbook` }, { id: 'open-workflows', label: 'Open Workflows', openSection: 'workflow' }] } });

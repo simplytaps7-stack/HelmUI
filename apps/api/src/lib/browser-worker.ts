@@ -16,7 +16,9 @@ export async function workerFetch(path: string, init: RequestInit = {}) {
   const headers = new Headers(init.headers || {});
   headers.set("Authorization", `Bearer ${env.WORKER_TOKEN}`);
   if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
-  const resp = await fetch(url, { ...init, headers });
+  let resp: Response;
+  try { resp = await fetch(url, { signal: AbortSignal.timeout(130_000), ...init, headers }); }
+  catch (e: any) { const late = e?.name === "TimeoutError"; return { ok: false, status: late ? 504 : 502, body: { error: { code: late ? "browser_timeout" : "browser_unreachable", message: late ? "The browser did not answer in time." : "The browser service is not running. Start it with: docker compose up -d browser-worker", retryable: false } } }; }
   const ct = resp.headers.get("content-type") || "";
   if (ct.includes("application/json")) {
     const body = await resp.json().catch(() => ({}));

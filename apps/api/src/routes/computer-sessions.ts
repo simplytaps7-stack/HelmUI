@@ -4,7 +4,7 @@ import { z } from "zod";
 import { getDb } from "../db/client.js";
 import { browserSessionEvents, browserSessions, threads } from "../db/schema.js";
 import { captureAutoDesktopAction, ensureAutoRecording, finalizeAutoRecordingForSession } from "../lib/auto-record.js";
-import { kdeControl } from "../lib/kde-control.js";
+import { kdeControl, shq } from "../lib/kde-control.js";
 import { newId } from "../lib/ids.js";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError, validateBody } from "../middleware/errors.js";
@@ -125,7 +125,7 @@ computerSessionsRouter.post("/sessions", requireAuth, validateBody(createSchema)
     if (wake.ok) {
       await getDb().update(browserSessions).set({ status: "active", lastError: null, updatedAt: new Date() }).where(eq(browserSessions.id, row.id));
       if (body.url) {
-        const cmd = `export DISPLAY=:1; nohup xdg-open ${JSON.stringify(body.url)} >/tmp/desktop-open.log 2>&1 &`;
+        const cmd = `export DISPLAY=:1; nohup xdg-open ${shq(body.url)} >/tmp/desktop-open.log 2>&1 &`;
         await kdeControl("/bash", { method: "POST", body: JSON.stringify({ command: cmd, timeout: 15 }) });
         await getDb().update(browserSessions).set({ url: body.url, updatedAt: new Date() }).where(eq(browserSessions.id, row.id));
         await appendEvent(userId, row.id, "navigated", "Desktop open requested", body.url);
@@ -181,7 +181,7 @@ computerSessionsRouter.post("/sessions/:id/action", requireAuth, validateBody(ac
     if (body.type === "open_url") {
       const url = String(body.url || "");
       if (!/^https?:\/\//i.test(url)) throw new AppError({ code: "invalid_request", message: "open_url requires http(s) url", status: 400, retryable: false });
-      const cmd = `export DISPLAY=:1; nohup xdg-open ${JSON.stringify(url)} >/tmp/desktop-open.log 2>&1 &`;
+      const cmd = `export DISPLAY=:1; nohup xdg-open ${shq(url)} >/tmp/desktop-open.log 2>&1 &`;
       r = await kdeControl("/bash", { method: "POST", body: JSON.stringify({ command: cmd, timeout: 15 }) });
       if (r.ok) await getDb().update(browserSessions).set({ url, status: "active", updatedAt: new Date(), lastError: null }).where(eq(browserSessions.id, id));
     } else if (body.type === "click") {

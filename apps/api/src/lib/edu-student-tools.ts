@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, ilike, inArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, ilike, inArray, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { aiConfig } from "../config/env.js";
 import { getDb } from "../db/client.js";
@@ -196,6 +196,21 @@ async function atRisk(userId: string, input: unknown) {
   const list = (await studentStats(classes, await getEduSettings(userId))).filter((s) => s.level !== "ok").sort((x, y) => y.reasons.length - x.reasons.length);
   return { classesChecked: classes.length, count: list.length, students: list, note: "Based on attendance, missing work and scores with the limits in your settings. Not a judgement of the student." };
 }
+type Slot = { classId: string; className: string; teacher: string; room: string; startsAt: Date; endsAt: Date };
+/** Pairs of sessions that overlap in time and share a teacher or a room. */
+export function overlaps<T extends Slot>(rows: T[]) {
+  const sorted = [...rows].sort((a, b) => +a.startsAt - +b.startsAt); const out: { a: T; b: T; why: string }[] = []; const room = (r: T) => r.room.trim().toLowerCase();
+  sorted.forEach((a, i) => { for (const b of sorted.slice(i + 1)) { if (b.startsAt >= a.endsAt) break; const why = a.teacher === b.teacher ? "same teacher" : room(a) && room(a) === room(b) ? "same room" : ""; if (why) out.push({ a, b, why }); } });
+  return out;
+}
+async function timetableCheck(userId: string) {
+  const classes = await visibleClasses(await teacher(userId), "active"); const { timezone: tz } = await getEduSettings(userId); const now = new Date();
+  const rows = classes.length ? await getDb().select().from(eduSessions).where(and(inArray(eduSessions.classId, classes.map((c) => c.id)), eq(eduSessions.status, "scheduled"), gte(eduSessions.endsAt, now), lt(eduSessions.startsAt, new Date(+now + 14 * DAY)))) : [];
+  const slots = rows.map((s) => { const c = classes.find((x) => x.id === s.classId)!; return { ...s, className: c.name, teacher: c.staffId ?? c.userId, room: c.room }; }).sort((a, b) => +a.startsAt - +b.startsAt);
+  const name = (s: (typeof slots)[number]) => `${s.className}, ${fmt(s.startsAt, tz)}`;
+  const conflicts = overlaps(slots).map((o) => ({ first: name(o.a), second: name(o.b), why: o.why })); const unprepared = slots.filter((s) => !s.topic && !s.plan).map(name);
+  return { days: 14, sessions: slots.length, conflicts, unprepared, note: slots.length ? `${conflicts.length} overlap${conflicts.length === 1 ? "" : "s"}, ${unprepared.length} session${unprepared.length === 1 ? "" : "s"} without a topic or plan. Nothing was changed.` : "No sessions are planned in the next two weeks." };
+}
 async function messageDraft(userId: string, input: unknown) {
   const b = z.object({ classId: id.optional(), studentIds: z.array(id).max(200).optional(), text, audience: z.enum(["student", "guardian"]).optional() }).passthrough().parse(input); const a = await teacher(userId); const ask = clean(b.text);
   const roster = await getDb().select().from(eduStudents).where(and(eq(eduStudents.userId, userId), sql`${eduStudents.status} <> 'inactive'`)).limit(5000);
@@ -219,7 +234,7 @@ const CHECKLIST: Record<string, string[]> = {
   scholarship: ["Check who can apply", "Collect certificates", "Ask for recommendation letters", "Write the statement", "Submit before the deadline"],
   application: ["Check entry requirements", "Prepare transcripts and ID", "Write the personal statement", "Ask for references", "Proofread and submit"],
   exam: ["List the topics", "Revise the weakest topic first", "Do a practice paper", "Review mistakes", "Rest the evening before"],
-  project: ["Define the result", "Split into parts", "Do the work", "Review", "Present"], goal: ["Say what done looks like", "Pick the first step", "Review every week"],
+  project: ["Write down what is required", "Set milestones and dates", "Do the work", "Get feedback from your supervisor or teacher", "Prepare the final report"], goal: ["Say what done looks like", "Pick the first step", "Review every week"],
 };
 const trackKinds = ["assignment", "scholarship", "application", "exam", "project", "goal"] as const;
 async function recordAdd(userId: string, input: unknown) {
@@ -290,6 +305,14 @@ async function resourcesOrganize(userId: string) {
   for (const f of rows) { const hit = pickByName([...new Set(topics.filter(Boolean))], (t) => t, f.name); (groups[(Array.isArray(hit) ? hit[0] : hit) ?? "Other"] ??= []).push({ id: f.id, name: f.name }); }
   return { files: rows.length, groups, note: rows.length ? "Grouped by class or subject name in the file name. No file was moved or renamed." : "No files uploaded yet." };
 }
+const DOCUMENTS: [string, RegExp][] = [["Transcript or report card", /transcript|report.?card|marksheet|mark.?sheet|grades/i], ["Certificate or diploma", /certificate|diploma|degree/i], ["Identity document", /passport|identity|(?:^|[^a-z])id(?:[^a-z]|$)|birth/i], ["Recommendation letter", /recommend|reference/i], ["Personal statement", /statement|motivation|cover.?letter/i], ["CV", /(?:^|[^a-z])(?:cv|resume)(?:[^a-z]|$)/i]];
+/** Sorts file names into the documents an application usually needs. */
+export function sortDocuments<T extends { name: string }>(rows: T[]) { return DOCUMENTS.map(([document, re]) => ({ document, files: rows.filter((f) => re.test(f.name)) })); }
+async function documentsCheck(userId: string) {
+  // shortcut: looks at the newest 500 file names only, read the content when students upload scans with names like "scan1.pdf"
+  const rows = await getDb().select({ id: files.id, name: files.name }).from(files).where(eq(files.userId, userId)).orderBy(desc(files.createdAt)).limit(500); const sorted = sortDocuments(rows);
+  return { files: rows.length, found: sorted.filter((d) => d.files.length), missing: sorted.filter((d) => !d.files.length).map((d) => d.document), note: "Recognized by file name. Check expiry dates and each school's own list yourself. No file was moved." };
+}
 const ACADEMIC = ["assignment", "homework", "exam", "class", "course", "lecture", "professor", "teacher", "deadline", "scholarship", "admission", "grade", "submission"];
 async function emailTriage(userId: string) {
   const actor = await actorFor(userId);
@@ -324,11 +347,13 @@ export const EDU_TOOLS: { name: string; role: Role; description: string; risk: "
   { name: "edu_feedback_release", role: "teacher", description: "Release feedback to students. Only runs inside a workflow after approval.", risk: "high", props: { items: { type: "array", items: { type: "object" } } }, required: ["items"], run: feedbackRelease },
   { name: "edu_attendance_followup", role: "teacher", description: "List recent absences and prepare a follow-up message.", risk: "low", props: { classId: S, days: N }, required: ["classId"], run: attendanceFollowup },
   { name: "edu_at_risk", role: "teacher", description: "Students with low attendance, missing work or low scores.", risk: "low", props: { classId: S, text: S }, run: atRisk },
+  { name: "edu_timetable_check", role: "teacher", description: "Overlapping sessions and sessions without a topic or plan in the next two weeks.", risk: "low", props: {}, run: timetableCheck },
   { name: "edu_message_draft", role: "teacher", description: "Draft a message to students or guardians (not sent).", risk: "low", props: { text: S, classId: S, studentIds: { type: "array", items: S }, audience: S }, run: messageDraft },
   { name: "edu_message", role: "teacher", description: "Prepare an email, WhatsApp, Telegram, SMS or phone message to students or guardians for approval. Nothing is sent before approval.", risk: "high", approval: true, props: { studentIds: { type: "array", items: S }, audience: S, channel: { type: "string", enum: [...CHANNELS] }, subject: S, body: S }, required: ["studentIds", "subject", "body"], run: eduMessage },
   { name: "edu_exam_plan", role: "both", description: "Plan preparation for an exam.", risk: "low", props: { text: S, classId: S }, run: examPlan },
   { name: "edu_progress_report", role: "both", description: "Save a progress report (own progress, or a class).", risk: "low", props: { text: S, classId: S }, run: progressReport },
   { name: "edu_resources_organize", role: "both", description: "Group uploaded files by class or subject (moves nothing).", risk: "low", props: {}, run: resourcesOrganize },
+  { name: "edu_documents_check", role: "student", description: "Which application documents are uploaded and which are missing.", risk: "low", props: {}, run: documentsCheck },
   { name: "edu_email_triage", role: "both", description: "Find unread academic email and save reply drafts (not sent).", risk: "low", props: {}, run: emailTriage },
   { name: "edu_record_add", role: "both", description: "Track an assignment, exam, scholarship, application, project or goal.", risk: "low", props: { kind: { type: "string", enum: [...trackKinds] }, text: S, title: S, dueAt: S }, required: ["kind"], run: recordAdd },
   { name: "edu_study_plan", role: "student", description: "Spread open work over the coming days.", risk: "low", props: { days: N }, run: studyPlan },

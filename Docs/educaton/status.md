@@ -51,3 +51,7 @@
 - Both React workspaces now use live `/v1/edu/*` data; the sample names and numbers are gone and the sidebars match the HTML designs.
 - Added: WhatsApp, Telegram, SMS, calls, voice notes, school system and CRM sync, live class audio, voice assistant, campus areas.
 - Evidence: `Docs/test.md` EDB-09 to EDB-14. Open: live provider accounts (EDB-08, EDB-15), user sign-off, login page form.
+
+## 7. Slice 3 (2026-12-24)
+- 24 workflows, each installed as a playbook: T1-T12 and S1-S12. T12 "AI Teaching Assistant" in `teacher.md` is the chat itself.
+- Evidence: `Docs/test.md` EDB-16 to EDB-19. Partial: S3 uses the student's own files only, S6 tracks scholarships but does not search for them.

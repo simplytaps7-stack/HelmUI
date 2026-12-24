@@ -370,6 +370,8 @@ export function Provider({ children }: { children: ReactNode }) {
             return { ...m, cards };
           });
           if (card.type === 'browser') void refreshBrowserSessions();
+          // The new action is not in the workspace yet; without it the card has no Approve button.
+          if (card.type === 'review') void api.get<{ actions: ActionDto[] }>('/v1/actions').then(r => setWorkspace(w => ({ ...w, actions: r.actions.map(actionFromDto) }))).catch(() => notify('Could not load the approval. Reload the page to see it.'));
         },
         onCompleted: (data) => {
           const targetId = activeRunRef.current?.assistantMessageId || assistantId;

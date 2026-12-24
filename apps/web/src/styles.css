@@ -345,7 +345,7 @@ html:not(.desktop) .topbar-title { font-size:16px; }
 .page-title { font-size: 24px; font-weight: 800; letter-spacing: -0.7px; margin: 0; line-height: 1.12; color: var(--text); }
 .page-subtitle { color: #7a8480; font-size: 12px; margin: 5px 0 0; line-height: 1.55; }
 
-/* Bottom nav (phones + tablets) â€” labelled so every icon is clear */
+/* Bottom nav (phones + tablets) — labelled so every icon is clear */
 .nav-wrap { position: sticky; bottom: 0; z-index: 15; padding: 8px 12px calc(10px + var(--safe-bottom)); display: flex; justify-content: center; background: linear-gradient(to top, var(--bg) 65%, transparent); }
 html.desktop .nav-wrap { display: none; }
 .nav { width: min(440px, 100%); display: flex; padding: 6px; background: var(--surface); border-radius: var(--radius-xl); box-shadow: var(--shadow-md); border: 1px solid var(--line); }

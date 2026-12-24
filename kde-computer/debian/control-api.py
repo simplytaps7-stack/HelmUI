@@ -890,9 +890,10 @@ class Handler(BaseHTTPRequestHandler):
                 return _ret({"status":"launched","command":cmd,"pid":p1.stdout.strip()})
             elif p == "/clipboard":
                 text = req_str(body,"text")
-                p1 = subprocess.run(["bash","-lc","xclip -selection clipboard"], env=env(), input=text, capture_output=True, text=True)
+                # xclip stays in the background to serve the clipboard; capturing its output would wait for it forever.
+                p1 = subprocess.run(["bash","-lc","xclip -selection clipboard"], env=env(), input=text, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True)
                 if p1.returncode != 0:
-                    subprocess.run(["bash","-lc","xsel --clipboard --input"], env=env(), input=text, capture_output=True, text=True)
+                    subprocess.run(["bash","-lc","xsel --clipboard --input"], env=env(), input=text, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True)
                 return _ret({"status":"ok"})
             elif p == "/bash":
                 cmd = req_str(body,"command")

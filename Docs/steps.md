@@ -1246,3 +1246,14 @@ eplication checkpoint has wrong magic 2001363197 instead of 307747550; no 5432 l
 5. AI-I React: sidebars match the HTML designs, no dead buttons, sample data replaced by `/v1/edu/*` data in both workspaces.
 6. DoD: typecheck and build (API, web), migration on fresh and upgraded DB, new smokes with local mock providers, slice 1 smokes and older regressions still pass, browser check of both workspaces, evidence in `Docs/test.md`. Live provider accounts are not needed for DoD and are reported as not run.
 7. Status: AI-E to AI-I built and verified by automated tests (`Docs/test.md` EDB-09 to EDB-14). Open: live provider accounts (EDB-08, EDB-15) and user UI sign-off.
+
+## Education workflows, slice 3 (2026-12-24, requested by the user: remaining teacher and student workflows)
+> Scope: the areas of `Docs/educaton/teacher.md` and `student.md` that had no playbook. No migration, nothing is sent or published.
+
+1. T11 Timetable check: overlapping sessions and sessions without a topic or plan (`teacher.md` 4).
+2. T12 Class progress report: saves the report, then lists students who need support (`teacher.md` 8 and 9).
+3. S11 Internship or project: saves it with milestones, then updates the study plan (`student.md` 11).
+4. S12 Application documents: which documents are present and which are missing (`student.md` 12).
+5. DoD: typecheck and build, `test_edu_workflows.py` with and without a model, other education smokes, browser check of the new buttons.
+6. Added on the user's request "ask AI and computer should work": workflow results and approval cards in the chat; clipboard hang, unreachable desktop/browser and unsafe open-URL quoting fixed (`kde-computer/debian/control-api.py`, `lib/kde-control.ts`, `lib/browser-worker.ts`).
+7. Status: built and verified by automated tests (`Docs/test.md` EDB-16 to EDB-19). Open: live model (EDB-08) and user UI sign-off.
