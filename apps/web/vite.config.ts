@@ -26,6 +26,9 @@ function quietProxy(target: string) {
 export default defineConfig({
   customLogger: logger,
   plugins: [react()],
+  // Pre-bundle packages used only by lazily loaded screens, so the dev server does not re-bundle mid-session
+  // (that reload made the open page fail with "Failed to fetch dynamically imported module").
+  optimizeDeps: { include: ["livekit-client", "maplibre-gl"] },
   server: {
     host: "0.0.0.0",
     port: 5173,

@@ -1,7 +1,8 @@
 // @ts-nocheck
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-const GodsEyeMap = lazy(() => import('./GodsEyeMap')); // broker only; keeps the map library out of the main bundle
-const LiveAgentPanel = lazy(() => import('./LiveAgentPanel'));
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazyRetry } from '../AppErrors';
+const GodsEyeMap = lazyRetry(() => import('./GodsEyeMap')); // broker only; keeps the map library out of the main bundle
+const LiveAgentPanel = lazyRetry(() => import('./LiveAgentPanel'));
 import { useStore } from '../store';
 import { api } from '../api';
 import ChatScreen from '../Chat';

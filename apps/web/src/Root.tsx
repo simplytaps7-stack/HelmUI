@@ -1,9 +1,10 @@
 // @ts-nocheck
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
+import { lazyRetry } from "./AppErrors";
 import AppShell from "./App";
 import { DesktopWindowView } from "./DesktopConsole";
 
-const FeedbackAdmin = lazy(() => import("./real-estate/FeedbackAdmin"));
+const FeedbackAdmin = lazyRetry(() => import("./real-estate/FeedbackAdmin"));
 
 export default function Root() {
   const q = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : new URLSearchParams();
