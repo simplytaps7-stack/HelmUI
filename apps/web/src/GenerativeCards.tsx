@@ -8,7 +8,7 @@ import type { UiCard } from './types';
 function clamp(n:number,min:number,max:number){ return Math.max(min, Math.min(max,n)); }
 
 export function UiCardView({ card, messageId }: { card: UiCard; messageId: string }) {
-  const { chooseOption, sendMessage, threadId, decideAction, open, workspace } = useStore();
+  const { chooseOption, sendMessage, threadId, decideAction, open, workspace, navigate } = useStore();
   const [values, setValues] = useState<Record<string,string>>(card.kind==='form' ? (card.values||{}) : {});
   const [submitted, setSubmitted] = useState(false);
 
@@ -30,7 +30,7 @@ export function UiCardView({ card, messageId }: { card: UiCard; messageId: strin
     return <Card style={{padding:16,display:'flex',flexDirection:'column',gap:10}}>
       {card.title && <div style={{fontWeight:600}}>{card.title}</div>}
       <div className="row" style={{gap:8,flexWrap:'wrap'}}>
-        {card.buttons.map(b => <Btn key={b.id} small primary={b.variant==='primary'} danger={b.variant==='danger'} onClick={()=>{ if ((b as any).openSection) (useStore.getState() as any).navigate?.((b as any).openSection); else sendMessage(b.prompt || b.label); }}>{b.label}</Btn>)}
+        {card.buttons.map(b => <Btn key={b.id} small primary={b.variant==='primary'} danger={b.variant==='danger'} onClick={()=>{ if ((b as any).openSection) navigate((b as any).openSection); else sendMessage(b.prompt || b.label); }}>{b.label}</Btn>)}
       </div>
     </Card>;
   }

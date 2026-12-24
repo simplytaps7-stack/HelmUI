@@ -1,8 +1,8 @@
 // @ts-nocheck
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, Check, FileText, Plus, ShieldCheck, Sparkles, Square, X } from 'lucide-react';
+import { ArrowUp, Check, FileText, Paperclip, Plus, ShieldCheck, Sparkles, Square, X } from 'lucide-react';
 import { useStore } from './store';
-import { Btn, Card, CheckRow, Chip } from './ui';
+import { Btn, Card, CheckRow, Chip, ErrorNotice } from './ui';
 import { AssistantMarkdown } from './markdown';
 import { statusLabel } from './utils';
 import { UiCardView } from './GenerativeCards';

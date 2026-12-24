@@ -65,6 +65,9 @@ function messageFromDto(dto: ThreadMessageDto): ChatMessage {
 function actionFromDto(dto: ActionDto): ActionProposal {
   return { id: dto.id, title: dto.title, kind: dto.kind, data: dto.data || {}, status: dto.status as any, hash: dto.hash, createdAt: dto.createdAt, expiresAt: dto.expiresAt, result: dto.result, error: dto.error, account: dto.account };
 }
+function goalFromDto(dto: GoalDto): Goal {
+  return { id: dto.id, title: dto.title, description: dto.description || '', category: dto.category || '', status: (dto.status as Goal['status']) || 'active', milestones: (dto.milestones || []).map(m => ({ id: m.id, title: m.title, done: !!m.done })), createdAt: dto.createdAt };
+}
 function taskFromDto(dto: TaskDto): AgentTask {
   return {
     id: dto.id, title: dto.title, prompt: dto.prompt, kind: dto.kind as any, status: dto.status as any,
@@ -144,6 +147,7 @@ export function Provider({ children }: { children: ReactNode }) {
   const [shellReady, setShellReady] = useState(false);
   const [shellError, setShellError] = useState<string | undefined>();
   const [authRequired, setAuthRequired] = useState(false);
+  const authRequiredRef = useRef(false); authRequiredRef.current = authRequired; // read inside async callbacks
   const backendUnavailableRef = useRef(false);
   const [computeModeByThread, setComputeModeByThread] = useState<Record<string, 'browser' | 'desktop'>>(() => ls('helm:computeModeByThread', {} as any));
   const [computerTab, setComputerTab] = useState<'Browser' | 'Desktop' | 'Terminal' | 'Files'>('Desktop');

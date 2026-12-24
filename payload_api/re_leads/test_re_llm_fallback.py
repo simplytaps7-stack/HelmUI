@@ -28,7 +28,11 @@ process.exit(0);
 env = dict(os.environ, LLM_API_KEY="primary-test", LLM_BASE_URL=f"http://127.0.0.1:{pp}/v1", LLM_MODEL="main-model",
            LLM_FALLBACK_MODEL="backup-model", LLM_FALLBACK_API_KEY="fallback-test", LLM_FALLBACK_BASE_URL=f"http://127.0.0.1:{fp}/v1",
            AI_MAX_RETRIES="0", NODE_USE_ENV_PROXY="", NO_PROXY="127.0.0.1,localhost", no_proxy="127.0.0.1,localhost")
-out = subprocess.run(["npx", "tsx", "--input-type=module", "-e", script], cwd=API, env=env, capture_output=True, text=True, timeout=120)
+# A temporary .mts file (not `tsx --input-type=module -e`, which newer tsx versions refuse).
+tmp = os.path.join(API, f".llm-fallback-check-{os.getpid()}.mts")
+with open(tmp, "w") as fh: fh.write(script)
+try: out = subprocess.run(["npx", "tsx", tmp], cwd=API, env=env, capture_output=True, text=True, timeout=120)
+finally: os.remove(tmp)
 line = [l for l in out.stdout.splitlines() if l.startswith("{")]
 if not line: print(out.stdout[-2000:], out.stderr[-2000:]); sys.exit(1)
 d = json.loads(line[-1]); ok = 0; checks = [

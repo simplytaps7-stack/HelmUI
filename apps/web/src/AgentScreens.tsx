@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDownToLine, ArrowRight, Bell, CalendarDays, CheckCheck, ChevronRight, CircleDollarSign, CreditCard, FileText, Globe2, Grid2x2Plus, Heart, Lightbulb, Mail, Monitor, Plus, RefreshCw, ScrollText, Settings2, Shield, ShieldCheck, SlidersHorizontal, Square, Target, Trash2, UserPlus, Users, X } from 'lucide-react';
 import { useStore } from './store';
-import { api, type TaskDto, type TaskEventDto } from './api';
+import { api, type ConnectionCatalogItemDto, type TaskDto, type TaskEventDto } from './api';
 import { Btn, Card, CheckRow, Chip, Empty, ErrorNotice, Field, LinkRow, SectionHeading, Sheet } from './ui';
 import { fmtDate, fmtTime, relativeDate, statusLabel } from './utils';
 import type { AgentTask, Goal, Idea, Monitor as MonitorType } from './types';
