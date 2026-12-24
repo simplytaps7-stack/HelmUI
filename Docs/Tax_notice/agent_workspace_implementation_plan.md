@@ -166,3 +166,41 @@ The React workspace talks to the existing tax-notice backend (`/v1/tax/notices`,
 - Agent memory injection into LLM could increase token cost/caps — enforce per-run budget.
 - Background jobs tracked in memory only; restart leaves status "Drafting" — document as known limitation, defer persistent job store to later slice.
 - nginx 15 MB upload limit configured but untested — test in T-F1 file upload.
+
+## 9. Client document collection additions (new intake items to implement)
+The following client document list is added to the tax notice onboarding/workflow as new fields and evidence patterns to collect from the client before/during investigation.
+
+| # | Item | Covered by current backend? | Backend gap to fill |
+|---|------|----------------------------|---------------------|
+| 1 | Note on all income sources; business profile of each restaurant outlet | No | New intake field: income sources + multi-outlet business profile |
+| 2 | Computation of total income | No | New field: total income computation + supporting schedule |
+| 3 | P&L, Balance Sheet, tax audit report (3CA/3CB + 3CD) | Partial (`/audit/i`, `/books of account/i`) | Explicit P&L / Balance Sheet / 3CA-3CB / 3CD evidence rows |
+| 4 | Bank and FD list, full-year statements, FD certificates | Partial (bank statements only) | FD list / FD certificates evidence pattern |
+| 5 | Billing/accounting software names, versions, users, period used | No | New intake field: software stack + period of use |
+| 6 | Monthly MIS; PetPooja bill edit/delete (audit-log) reports | No | PetPooja audit-log evidence pattern |
+| 7 | Bill-wise sales export from PetPooja, per outlet | No | New field: bill-wise sales export per outlet |
+| 8 | Deleted/modified bill list with reason | No | New field: deleted/modified bills with reasons |
+| 9 | Daily cash register: sales, expenses, bank deposits, closing balance | Partial (`/bank\|deposit\|cash/i` only) | Daily cash register model (sales/expenses/deposits/closing balance) |
+| 10 | PetPooja turnover vs ITR reconciliation for ₹24,76,018 | Partial (`/reconcil/i`, `/turnover/i`) | Formal turnover vs ITR reconciliation row with the specific figure |
+| 11 | Day-wise and branch-wise cash expense register | No | New field: day-wise / branch-wise cash expense register |
+| 12 | Per outlet: staff count, tables, annual sales, salary register | Partial (`/salary/i` → Form 16 only) | Staff count / tables / annual sales per outlet |
+| 13 | Reasons for cash payments; ₹10,000 cash limit (Section 40A(3)) | No | New rule: Section 40A(3) cash-payment check |
+| 14 | Cash expenses reconciled to cash book and ledgers | Partial (`/reconcil/i`, `/expen/i`) | Explicit cash book vs ledger reconciliation row |
+| 15 | GSTR-1, GSTR-3B (and GSTR-9 if filed); note on how sales recorded | Partial (GSTR-1/3B only) | GSTR-9 template + sales-recording note field |
+| 16 | 26AS vs AIS vs GST returns vs ITR reconciliation | Partial (generic reconciliation only) | Formal 4-way reconciliation table (ITR vs AIS vs 26AS vs GST) |
+| 17 | Declaration of legal proceedings / stay orders, or nil declaration | No | New declaration field |
+| 18 | Evidence for each deduction or exemption claimed | Partial (`requiredDocs` per issue) | Ensure every deduction/exemption issue maps to evidence rows |
+| 19 | Mark N/A questions as "Not Applicable" | Covered (`State` includes `Not applicable`) | No gap — already supported |
+
+### Backend changes needed for these additions
+- New intake fields in `apps/api/src/lib/tax-intake.ts` (income sources, business profile, software stack, cash register, staff/tables/sales, legal proceedings declaration, sales-recording note).
+- New evidence patterns: FD certificates, PetPooja audit-log, bill-wise sales export, deleted/modified bills, daily cash register, branch-wise register, GSTR-9, 3CA/3CB/3CD.
+- New rule: Section 40A(3) ₹10,000 cash limit check.
+- Formal reconciliation tables: PetPooja turnover vs ITR (₹24,76,018), cash book vs ledger, 4-way (ITR vs AIS vs 26AS vs GST).
+- All new evidence rows feed the existing `matchEvidence()` → `CaseInfo.evidence` flow with states (Verified / Extracted-not-verified / Incomplete / Conflicting / Missing / Not applicable).
+- Rule packs updated so restaurants/multi-outlet notices classify correctly and apply the right evidence rows.
+
+### Verification
+- Smoke tests: each new intake field saves and loads; each new evidence pattern matches correct documents; Section 40A(3) check flags cash payments > ₹10,000; reconciliation rows compute difference correctly; N/A marking works for non-applicable questions.
+- All under `Docs/implement.md` gates — no code before step docs are prepared and aligned.
+
