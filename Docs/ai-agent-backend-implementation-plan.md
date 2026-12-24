@@ -1,121 +1,167 @@
-# Full AI Agent Backend Implementation Plan — Education Branch
+# Full AI Agent Backend Implementation Plan — Education Branch (Education domain only, no real estate)
 
 **Branch:** `Domain-Plan-01-Education-Student-Workspace`  
-**Source:** `Domain-Plan-08-Lawer-AI-Agent-Workspace` (full AI agent backend reference)  
+**Source reference:** `Domain-Plan-08-Lawer-AI-Agent-Workspace` (full AI agent backend reference, real-estate domain)  
+**Target domain:** Education — students, teachers, classes, assignments, enrollments (NO real estate)  
 **Status:** PLANNED / NOT STARTED (gate required before implementation)  
 **Gate rule:** Follow `Docs/implement.md` — no code/schema/migrations/routes/tests before this plan doc is aligned to the current approved step. `Plan_Backend.md` is read-only (never change).
 
 ---
 
-## 1. Current state — Education branch (has base AI infra)
+## 1. Branch-wide status check — every Domain-Plan branch
+
+| Branch | observability | push | self-improve | re-lead-tools | re-lead-workflows | re-ops | feedback | re-leads | re-deals | re-properties | re-team | re-webhooks | workspace-settings | Status |
+|--------|--------------|------|-------------|--------------|------------------|--------|----------|----------|----------|--------------|---------|------------|-------------------|--------|
+| Domain-Plan-01-Education | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ (re-leads.ts only, real-estate) | ❌ | ❌ | ❌ | ❌ | ❌ | NOT IMPLEMENTED — has real-estate re-leads.ts that must be removed/replaced |
+| Domain-Plan-02-Small-Business | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | PARTIAL — push only |
+| Domain-Plan-03-Taxation-Auditing | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | PARTIAL — missing re-ops, feedback |
+| Domain-Plan-04-Real-Estate | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | IMPLEMENTED |
+| Domain-Plan-05-Older_AI_Adoption | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | IMPLEMENTED |
+| Domain-Plan-06-AI_Community_Volunteer | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | IMPLEMENTED |
+| Domain-Plan-07-AI_Job_search_Apply | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | IMPLEMENTED |
+| Domain-Plan-08-Lawer-AI-Agent | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | IMPLEMENTED (reference) |
+
+**Education branch (Domain-Plan-01) has 0 AI agent backend libs implemented.** It has `re-leads.ts` (real-estate) which must be removed — education domain only.
+
+---
+
+## 2. Current state — Education branch (has base AI infra)
 
 The education branch already implements the core AI agent backend foundation (Steps 0–20 signed off):
 
 - **Lib:** `agent-runtime.ts`, `executors.ts`, `harness2.ts`, `playbook-schedule.ts`, `workflow-runs.ts`, `worker.ts`, `ai.ts`, `data-retention.ts`, `approval-policy.ts`, `auto-record.ts`, `browser-worker.ts`, `business-document-classifier.ts`, `connectors.ts`, `document-*`, `execution-router.ts`, `file-storage.ts`, `ideas.ts`, `jobs.ts`, `kde-control.ts`, `net-guard.ts`, `ocr-*`, `playbook-cache.ts`, `procedure-skills.ts`, `provenance.ts`, `skill-management.ts`, `skills.ts`, `sync-jobs.ts`, `untrusted.ts`
-- **Routes:** `agent.ts`, `agent-tools.ts`, `auth.ts`, `chat.ts`, `chat-v1.ts`, `execution.ts`, `playbooks.ts`, `workflow-runs.ts`, `connections.ts`, `mail.ts`, `calendar.ts`, `files.ts`, `tasks.ts`, `goals.ts`, `ideas.ts`, `notifications.ts`, `search.ts`, `threads.ts`, `browser-sessions.ts`, `computer-sessions.ts`, `computer.ts`, `shell.ts`, `me.ts`, `health.ts`
+- **Routes:** `agent.ts`, `agent-tools.ts`, `auth.ts`, `chat.ts`, `chat-v1.ts`, `execution.ts`, `playbooks.ts`, `workflow-runs.ts`, `connections.ts`, `mail.ts`, `calendar.ts`, `files.ts`, `tasks.ts`, `goals.ts`, `ideas.ts`, `notifications.ts`, `search.ts`, `threads.ts`, `browser-sessions.ts`, `computer-sessions.ts`, `computer.ts`, `shell.ts`, `me.ts`, `health.ts`, `re-leads.ts` (real-estate — **to be removed**)
 - **DB migrations:** `0000`–`0026_user_role.sql` (incl. `0024_re_leads.sql`, `0025_dev_ai_usage.sql`)
-- **Tests:** `payload_api/step*/test_step*.py`, `payload_api/workflow_step*/test_workflow_step*.py`, `payload_api/step17/test_step17.py`, `payload_api/step18/test_step18.py`, `payload_api/step19/test_step19.py`, `payload_api/step20/test_step20.py`, `payload_api/docproc/test_*.mjs|ts`, `payload_api/email/test_email_management_e2e.mjs`, `payload_api/harness2/test_harness2.py`, etc.
+- **Tests:** `payload_api/step*/test_step*.py`, `payload_api/workflow_step*/test_workflow_step*.py`, etc.
 
 ---
 
-## 2. Missing — Full AI agent backend techs (present on lawyer branch, absent on education)
+## 3. Missing — Full AI agent backend techs, adapted to education domain (NO real estate)
 
-### 2.1 New lib files (apps/api/src/lib/)
+Mapping lawyer `re-*` (real-estate) → education `edu-*` equivalents:
+
+| Lawyer (real-estate) | Education equivalent | Purpose |
+|---------------------|---------------------|---------|
+| `re-leads.ts` | `edu-students.ts` | Student CRUD + enrollment + chat (replaces real-estate re-leads.ts) |
+| `re-deals.ts` | `edu-enrollments.ts` | Enrollment/deal equivalent API |
+| `re-properties.ts` | `edu-classes.ts` | Class/course API |
+| `re-team.ts` | `edu-staff.ts` | Teacher/staff access API |
+| `re-ops.ts` | `edu-ops.ts` | Education operations engine |
+| `re-webhooks.ts` | `edu-webhooks.ts` | Webhooks (notifications, etc.) |
+| `re-lead-tools.ts` | `edu-student-tools.ts` | Student AI tools (agent tool registry) |
+| `re-lead-workflows.ts` | `edu-enrollment-workflows.ts` | Enrollment automation workflows |
+| `re-crm-sync.ts` | `edu-crm-sync.ts` | Parent/student communication sync |
+| `re-live.ts` | `edu-live.ts` | Live class/session |
+| `re-map.ts` | `edu-campus-map.ts` | Campus/area map |
+| `re-areas.ts` | `edu-campus-areas.ts` | Campus area data |
+| `feedback.ts` | `edu-feedback.ts` | Student/teacher feedback CRUD + audience |
+
+### 3.1 New lib files (apps/api/src/lib/) — education domain
 
 | File | Approx size | Purpose |
 |------|-----------|---------|
 | `observability.ts` | 69 lines | Structured observability baseline (request IDs, pino logs, rate limits, CSRF/errors) — extends Step 12 |
-| `push.ts` | 35 lines | Push notification service |
-| `re-areas.ts` | 17 lines | Real-estate area data |
-| `re-crm-sync.ts` | 92 lines | CRM native sync |
-| `re-lead-commands.ts` | 259 lines | Lead chat commands |
-| `re-lead-tools.ts` | 970 lines | Lead AI tools (agent tool registry for leads) |
-| `re-lead-workflows.ts` | 563 lines | Lead automation workflows |
-| `re-live.ts` | 54 lines | Live agent (real-time) |
-| `re-map.ts` | 79 lines | Map / area view |
-| `re-ops.ts` | 698 lines | Real-estate operations engine |
+| `push.ts` | 35 lines | Push notification service (class/assignment reminders) |
 | `self-improve.ts` | 220 lines | Self-improvement / safety evals |
+| `edu-campus-areas.ts` | 17 lines | Campus area data |
+| `edu-crm-sync.ts` | 92 lines | Parent/student communication sync |
+| `edu-chat-commands.ts` | 259 lines | Student chat commands |
+| `edu-student-tools.ts` | 970 lines | Student AI tools (agent tool registry) |
+| `edu-enrollment-workflows.ts` | 563 lines | Enrollment automation workflows |
+| `edu-live.ts` | 54 lines | Live class/session |
+| `edu-campus-map.ts` | 79 lines | Campus map view |
+| `edu-ops.ts` | 698 lines | Education operations engine |
 
-Modified lib files on lawyer branch: `ai.ts` (+26), `data-retention.ts` (+14), `executors.ts` (+4), `harness2-playbooks.ts` (+8), `playbook-schedule.ts` (+4), `worker.ts` (+13), `workflow-runs.ts` (+20)
+Modified lib files (backport from lawyer branch): `ai.ts` (+26), `data-retention.ts` (+14), `executors.ts` (+4), `harness2-playbooks.ts` (+8), `playbook-schedule.ts` (+4), `worker.ts` (+13), `workflow-runs.ts` (+20)
 
-### 2.2 New route files (apps/api/src/routes/)
+### 3.2 New route files (apps/api/src/routes/) — education domain
 
 | File | Approx size | Purpose |
 |------|-----------|---------|
-| `feedback.ts` | 124 lines | Feedback CRUD + audience |
-| `re-deals.ts` | 66 lines | Deals API |
-| `re-leads.ts` | 460 lines | Leads CRUD + automation + chat |
-| `re-ops.ts` | 15 lines | Ops route |
-| `re-properties.ts` | 64 lines | Properties API |
-| `re-team.ts` | 58 lines | Team access API |
-| `re-webhooks.ts` | 83 lines | Webhooks (Telegram, etc.) |
+| `edu-feedback.ts` | 124 lines | Student/teacher feedback CRUD + audience |
+| `edu-enrollments.ts` | 66 lines | Enrollment API |
+| `edu-students.ts` | 460 lines | Student CRUD + enrollment + chat (REPLACES real-estate re-leads.ts) |
+| `edu-ops.ts` | 15 lines | Ops route |
+| `edu-classes.ts` | 64 lines | Class/course API |
+| `edu-staff.ts` | 58 lines | Teacher/staff access API |
+| `edu-webhooks.ts` | 83 lines | Webhooks |
 | `workspace-settings.ts` | 135 lines | Workspace settings API |
 
-Modified route files on lawyer branch: `agent-tools.ts` (+43), `auth.ts` (+89), `browser-sessions.ts` (+7), `chat-v1.ts` (+88), `computer-sessions.ts` (+7), `health.ts` (+3), `me.ts` (+35), `notifications.ts` (+26), `shell.ts` (+9)
+Modified route files: `agent-tools.ts` (+43), `auth.ts` (+89), `browser-sessions.ts` (+7), `chat-v1.ts` (+88), `computer-sessions.ts` (+7), `health.ts` (+3), `me.ts` (+35), `notifications.ts` (+26), `shell.ts` (+9)
 
-### 2.3 New DB migrations (apps/api/src/db/migrations/)
+### 3.3 New DB migrations (apps/api/src/db/migrations/) — education domain
 
 | Migration | Purpose |
 |-----------|---------|
-| `0027_re_properties_deals_team.sql` | Properties, deals, team tables |
-| `0028_re_lead_model_v2.sql` | Lead model v2 |
-| `0029_lead_automation_pause.sql` | Lead automation pause |
-| `0030_lead_settings.sql` | Lead settings |
-| `0031_re_lead_cadence.sql` | Lead cadence |
-| `0032_re_lead_telegram.sql` | Lead Telegram integration |
-| `0033_re_team_access.sql` | Team access |
-| `0034_web_push.sql` | Web push |
-| `0035_maintenance.sql` | Maintenance |
-| `0036_re_records.sql` | Records |
-| `0037_feedback.sql` | Feedback |
-| `0038_feedback_audience.sql` | Feedback audience |
+| `0027_edu_classes_enrollments_staff.sql` | Classes, enrollments, staff tables |
+| `0028_edu_student_model_v2.sql` | Student model v2 |
+| `0029_edu_enrollment_pause.sql` | Enrollment pause |
+| `0030_edu_student_settings.sql` | Student settings |
+| `0031_edu_student_cadence.sql` | Student cadence |
+| `0032_edu_student_notifications.sql` | Student notifications (replaces Telegram) |
+| `0033_edu_staff_access.sql` | Staff access |
+| `0034_edu_web_push.sql` | Web push |
+| `0035_edu_maintenance.sql` | Maintenance |
+| `0036_edu_records.sql` | Records |
+| `0037_edu_feedback.sql` | Feedback |
+| `0038_edu_feedback_audience.sql` | Feedback audience |
 
-Also: `0026_re_workspace_role.sql` exists on both branches (education has `0026_user_role.sql` instead — different).
+**Migration 0026 conflict:** Education has `0026_user_role.sql`; lawyer has `0026_re_workspace_role.sql`. Education migrations start at `0027` (no collision).
 
-### 2.4 New test files (payload_api/)
+### 3.4 New test files (payload_api/) — education domain
 
 | Test file | Purpose |
 |-----------|---------|
-| `payload_api/feedback/test_feedback.py` | Feedback tests |
-| `payload_api/re_leads/test_env_config.py` | Env config |
-| `payload_api/re_leads/test_re_agent_replies.py` | Agent replies |
-| `payload_api/re_leads/test_re_ai_call.py` | AI call |
-| `payload_api/re_leads/test_re_ai_replies.py` | AI replies |
-| `payload_api/re_leads/test_re_analytics.py` | Analytics |
-| `payload_api/re_leads/test_re_approval.py` | Approval |
-| `payload_api/re_leads/test_re_cadence.py` | Cadence |
-| `payload_api/re_leads/test_re_channels.py` | Channels |
-| `payload_api/re_leads/test_re_chat_commands.py` | Chat commands |
-| `payload_api/re_leads/test_re_crm_native.py` | CRM native |
-| `payload_api/re_leads/test_re_deal_flow.py` | Deal flow |
-| `payload_api/re_leads/test_re_enrichment.py` | Enrichment |
-| `payload_api/re_leads/test_re_gods_eye.py` | God's eye |
-| `payload_api/re_leads/test_re_lead_tools.py` | Lead tools |
-| `payload_api/re_leads/test_re_leads.py` | Leads |
-| `payload_api/re_leads/test_re_live_agent.py` | Live agent |
-| `payload_api/re_leads/test_re_llm_fallback.py` | LLM fallback |
-| `payload_api/re_leads/test_re_m22.py` | M22 |
-| `payload_api/re_leads/test_re_m28_m29.py` | M28/M29 |
-| `payload_api/re_leads/test_re_observability.py` | Observability |
-| `payload_api/re_leads/test_re_outreach.py` | Outreach |
-| `payload_api/re_leads/test_re_push.py` | Push |
-| `payload_api/re_leads/test_re_rules.py` | Rules |
-| `payload_api/re_leads/test_re_safety_evals.py` | Safety evals |
-| `payload_api/re_leads/test_re_self_improve.py` | Self-improve |
-| `payload_api/re_leads/test_re_settings.py` | Settings |
-| `payload_api/re_leads/test_re_settings_reset.py` | Settings reset |
-| `payload_api/re_leads/test_re_telegram.py` | Telegram |
-| `payload_api/re_leads/test_re_voice.py` | Voice |
-| `payload_api/re_leads/test_re_workflows.py` | Workflows |
-| `payload_api/re_ops/test_re_ops.py` | Ops |
+| `payload_api/feedback/test_edu_feedback.py` | Education feedback tests |
+| `payload_api/edu_students/test_env_config.py` | Env config |
+| `payload_api/edu_students/test_edu_student_replies.py` | Student replies |
+| `payload_api/edu_students/test_edu_ai_call.py` | AI call |
+| `payload_api/edu_students/test_edu_ai_replies.py` | AI replies |
+| `payload_api/edu_students/test_edu_analytics.py` | Analytics |
+| `payload_api/edu_students/test_edu_approval.py` | Approval |
+| `payload_api/edu_students/test_edu_cadence.py` | Cadence |
+| `payload_api/edu_students/test_edu_channels.py` | Channels |
+| `payload_api/edu_students/test_edu_chat_commands.py` | Chat commands |
+| `payload_api/edu_students/test_edu_crm_native.py` | CRM native |
+| `payload_api/edu_students/test_edu_enrollment_flow.py` | Enrollment flow |
+| `payload_api/edu_students/test_edu_enrichment.py` | Enrichment |
+| `payload_api/edu_students/test_edu_gods_eye.py` | God's eye |
+| `payload_api/edu_students/test_edu_student_tools.py` | Student tools |
+| `payload_api/edu_students/test_edu_students.py` | Students |
+| `payload_api/edu_students/test_edu_live_class.py` | Live class |
+| `payload_api/edu_students/test_edu_llm_fallback.py` | LLM fallback |
+| `payload_api/edu_students/test_edu_m22.py` | M22 |
+| `payload_api/edu_students/test_edu_m28_m29.py` | M28/M29 |
+| `payload_api/edu_students/test_edu_observability.py` | Observability |
+| `payload_api/edu_students/test_edu_outreach.py` | Outreach |
+| `payload_api/edu_students/test_edu_push.py` | Push |
+| `payload_api/edu_students/test_edu_rules.py` | Rules |
+| `payload_api/edu_students/test_edu_safety_evals.py` | Safety evals |
+| `payload_api/edu_students/test_edu_self_improve.py` | Self-improve |
+| `payload_api/edu_students/test_edu_settings.py` | Settings |
+| `payload_api/edu_students/test_edu_settings_reset.py` | Settings reset |
+| `payload_api/edu_students/test_edu_notifications.py` | Notifications |
+| `payload_api/edu_students/test_edu_voice.py` | Voice |
+| `payload_api/edu_students/test_edu_workflows.py` | Workflows |
+| `payload_api/edu_ops/test_edu_ops.py` | Ops |
 
-Plus UI helper scripts: `payload_api/re_leads/ui_m*.cjs`
+Plus UI helper scripts: `payload_api/edu_students/ui_m*.cjs`
 
 ---
 
-## 3. Implementation order (smallest complete slices first)
+## 4. Pre-implementation cleanup (education domain only)
 
-Per project convention, implement additive slices, one at a time, with gate docs + tests before code. Order:
+Before implementing new techs, remove real-estate code from education branch:
+
+1. **Remove `apps/api/src/routes/re-leads.ts`** — real-estate leads route, not education domain
+2. **Remove migration `0024_re_leads.sql`** — real-estate leads migration (check if referenced elsewhere first)
+3. **Remove `apps/api/src/db/migrations/0024_re_leads.sql`** if present and not depended on
+
+Then implement education-domain techs per Phase A → Phase B → Phase C.
+
+---
+
+## 5. Implementation order (smallest complete slices first)
 
 ### Phase A — Foundation infra (lib + routes that other slices depend on)
 
@@ -124,32 +170,32 @@ Per project convention, implement additive slices, one at a time, with gate docs
 - Depends on: existing Step 12 security controls
 
 **A2. Push lib** — `apps/api/src/lib/push.ts`
-- Push notification service
+- Push notification service (class/assignment reminders)
 - Depends on: observability
 
 **A3. Self-improve lib** — `apps/api/src/lib/self-improve.ts`
 - Self-improvement / safety evals
 - Depends on: observability, push
 
-**A4. Feedback route + lib** — `apps/api/src/routes/feedback.ts` + migrations `0037_feedback.sql`, `0038_feedback_audience.sql`
-- Feedback CRUD + audience
+**A4. Feedback route + lib** — `apps/api/src/routes/edu-feedback.ts` + migrations `0037_edu_feedback.sql`, `0038_edu_feedback_audience.sql`
+- Student/teacher feedback CRUD + audience
 - Depends on: self-improve (safety evals for feedback content)
 
-### Phase B — Real-estate lead domain (the core AI agent backend)
+### Phase B — Education student domain (core AI agent backend)
 
-**B1. Lead data model migrations** — `0027_re_properties_deals_team.sql`, `0028_re_lead_model_v2.sql`, `0030_lead_settings.sql`, `0031_re_lead_cadence.sql`, `0033_re_team_access.sql`
-- Properties, deals, team, leads v2, settings, cadence, team access
+**B1. Student data model migrations** — `0027_edu_classes_enrollments_staff.sql`, `0028_edu_student_model_v2.sql`, `0030_edu_student_settings.sql`, `0031_edu_student_cadence.sql`, `0033_edu_staff_access.sql`
+- Classes, enrollments, staff, student v2, settings, cadence, staff access
 
-**B2. Lead lib files** — `re-areas.ts`, `re-crm-sync.ts`, `re-lead-commands.ts`, `re-lead-tools.ts`, `re-lead-workflows.ts`, `re-live.ts`, `re-map.ts`, `re-ops.ts`
-- Lead tools (970 lines — largest single lib), workflows, ops engine, CRM sync, commands, live agent, map, areas
+**B2. Student lib files** — `edu-campus-areas.ts`, `edu-crm-sync.ts`, `edu-chat-commands.ts`, `edu-student-tools.ts`, `edu-enrollment-workflows.ts`, `edu-live.ts`, `edu-campus-map.ts`, `edu-ops.ts`
+- Student tools (970 lines — largest single lib), workflows, ops engine, CRM sync, commands, live class, campus map, areas
 
-**B3. Lead routes** — `re-leads.ts`, `re-deals.ts`, `re-properties.ts`, `re-team.ts`, `re-ops.ts`, `re-webhooks.ts`
-- `re-leads.ts` (460 lines — largest route), deals, properties, team, ops, webhooks
+**B3. Student routes** — `edu-students.ts`, `edu-enrollments.ts`, `edu-classes.ts`, `edu-staff.ts`, `edu-ops.ts`, `edu-webhooks.ts`
+- `edu-students.ts` (460 lines — largest route), enrollments, classes, staff, ops, webhooks
 
-**B4. Lead automation pause + settings + Telegram** — `0029_lead_automation_pause.sql`, `0032_re_lead_telegram.sql`, `0034_web_push.sql`, `0035_maintenance.sql`, `0036_re_records.sql`
-- Automation pause, Telegram, web push, maintenance, records
+**B4. Enrollment pause + settings + notifications** — `0029_edu_enrollment_pause.sql`, `0032_edu_student_notifications.sql`, `0034_edu_web_push.sql`, `0035_edu_maintenance.sql`, `0036_edu_records.sql`
+- Enrollment pause, notifications, web push, maintenance, records
 
-**B5. Lead tests** — `payload_api/re_leads/test_re_*.py` (26 files) + `payload_api/re_ops/test_re_ops.py`
+**B5. Student tests** — `payload_api/edu_students/test_edu_*.py` (29 files) + `payload_api/edu_ops/test_edu_ops.py`
 
 ### Phase C — Modified/existing files (backport lawyer branch changes)
 
@@ -159,66 +205,73 @@ Per project convention, implement additive slices, one at a time, with gate docs
 
 ---
 
-## 4. Step entries for Docs/steps.md
+## 6. Step entries for Docs/steps.md
 
-Add a new section: **"Full AI Agent Backend (education domain)"** with sub-sections A1–B5, each following the steps.md convention:
+Add a new section: **"Full AI Agent Backend — Education domain"** with sub-sections, each following the steps.md convention:
 
 ```
-## Full AI Agent Backend — Phase A1: Observability lib
+## Full AI Agent Backend — Phase A1: Observability lib (education)
 
 > Scope (smallest complete): additive `apps/api/src/lib/observability.ts`; no DB/migration; no new route; reuses existing pino logger + Step 12 rate-limit/CSRF.
 > Gate: docs aligned before code; no Plan_Backend.md changes.
 
 1. Lib: implement observability.ts (request IDs, pino structured logs, rate-limit hooks, CSRF/error redaction).
 2. Static: `pnpm --filter @helm/api typecheck && pnpm --filter @helm/api build`.
-3. Test: `payload_api/re_leads/test_re_observability.py` smoke; regression Step 11/12/13/14/15/16.
+3. Test: `payload_api/edu_students/test_edu_observability.py` smoke; regression Step 11/12/13/14/15/16.
 4. Evidence in Docs/test.md, status in Docs/implement.md.
 ```
 
-(Repeat for A2–B5 with file-specific scope.)
+(Repeat for A2–B5 with education file-specific scope.)
 
 ---
 
-## 5. Test entries for Docs/test.md
+## 7. Test entries for Docs/test.md
 
 Add a new section **"Full AI Agent Backend — Education"** with a table per slice:
 
 | ID | Test | Method / Command | Expected | Status | Evidence / Notes |
 |----|------|-----------------|----------|--------|-----------------|
-| AI-01 | Observability smoke | `payload_api/re_leads/test_re_observability.py` | All pass | [ ] | New |
-| AI-02 | Lead tools smoke | `payload_api/re_leads/test_re_lead_tools.py` | All pass | [ ] | New |
-| AI-03 | Lead workflows smoke | `payload_api/re_leads/test_re_workflows.py` | All pass | [ ] | New |
-| AI-04 | Self-improve smoke | `payload_api/re_leads/test_re_self_improve.py` | All pass | [ ] | New |
-| AI-05 | Live agent smoke | `payload_api/re_leads/test_re_live_agent.py` | All pass | [ ] | New |
-| ... | (all 26 re_leads + re_ops tests) | ... | ... | [ ] | New |
+| AI-01 | Observability smoke | `payload_api/edu_students/test_edu_observability.py` | All pass | [ ] | New |
+| AI-02 | Student tools smoke | `payload_api/edu_students/test_edu_student_tools.py` | All pass | [ ] | New |
+| AI-03 | Enrollment workflows smoke | `payload_api/edu_students/test_edu_workflows.py` | All pass | [ ] | New |
+| AI-04 | Self-improve smoke | `payload_api/edu_students/test_edu_self_improve.py` | All pass | [ ] | New |
+| AI-05 | Live class smoke | `payload_api/edu_students/test_edu_live_class.py` | All pass | [ ] | New |
+| ... | (all 29 edu_students + edu_ops tests) | ... | ... | [ ] | New |
 | AI-XX | Regression: Step 11 | `payload_api/step11/test_step11.py` | 12/12 PASS | [ ] | Regression |
 | AI-XX | Regression: Step 12 | `payload_api/step12/test_step12.py` | 12/12 PASS | [ ] | Regression |
 | AI-XX | Static | `pnpm --filter @helm/api typecheck && build` | Both pass | [ ] | Each slice |
 
 ---
 
-## 6. Progress tracking for Docs/implement.md
+## 8. Progress tracking for Docs/implement.md
 
 Add a new section:
 
 ```
 ## Full AI Agent Backend — Education branch (PLANNED, not started)
 
-### Missing techs (from Domain-Plan-08-Lawer-AI-Agent-Workspace)
-- Lib: observability.ts, push.ts, self-improve.ts, re-areas.ts, re-crm-sync.ts, re-lead-commands.ts, re-lead-tools.ts, re-lead-workflows.ts, re-live.ts, re-map.ts, re-ops.ts
-- Routes: feedback.ts, re-deals.ts, re-leads.ts, re-ops.ts, re-properties.ts, re-team.ts, re-webhooks.ts, workspace-settings.ts
-- Migrations: 0027–0038 (re_*, lead_*, feedback_*, web_push, maintenance, records)
-- Tests: payload_api/re_leads/test_re_*.py (26), payload_api/re_ops/test_re_ops.py, payload_api/feedback/test_feedback.py
+### Domain: Education (students, teachers, classes, enrollments) — NO real estate
 
-### Implementation order: Phase A (foundation) → Phase B (lead domain) → Phase C (modified files)
+### Cleanup required
+- Remove `apps/api/src/routes/re-leads.ts` (real-estate, already present on branch but wrong domain)
+- Remove `apps/api/src/db/migrations/0024_re_leads.sql` (real-estate, if not depended on)
+
+### Missing techs (education domain equivalents)
+- Lib: observability.ts, push.ts, self-improve.ts, edu-campus-areas.ts, edu-crm-sync.ts, edu-chat-commands.ts, edu-student-tools.ts, edu-enrollment-workflows.ts, edu-live.ts, edu-campus-map.ts, edu-ops.ts
+- Routes: edu-feedback.ts, edu-enrollments.ts, edu-students.ts, edu-ops.ts, edu-classes.ts, edu-staff.ts, edu-webhooks.ts, workspace-settings.ts
+- Migrations: 0027–0038 (edu_*)
+- Tests: payload_api/edu_students/test_edu_*.py (29), payload_api/edu_ops/test_edu_ops.py, payload_api/feedback/test_edu_feedback.py
+
+### Implementation order: Phase A (foundation) → Phase B (student domain) → Phase C (modified files)
 ### Status: PLANNED — awaiting explicit implementation go-ahead per slice.
 ```
 
 ---
 
-## 7. Constraints / non-negotiables (from implement.md)
+## 9. Constraints / non-negotiables (from implement.md)
 
 - **Additive only:** Steps 0–20 remain signed off; do not modify existing signed-off behavior.
+- **No real estate:** Education domain only — students, teachers, classes, enrollments. No properties, deals, leads, CRM, Telegram.
 - **No new orchestration engine:** No LangGraph, Temporal, Hermes, or second tool registry/worker. Reuse existing DB+worker, agent-runtime, Step 3 approvals/audits, Step 11 tool registry.
 - **No Plan_Backend.md changes** unless user explicitly says ok.
 - **Owner-scope:** All new routes/tables owner-scoped by `user_id`; unauth → 401; cross-user → 404.
@@ -227,13 +280,13 @@ Add a new section:
 
 ---
 
-## 8. Risks / decisions needing confirmation before coding
+## 10. Risks / decisions needing confirmation before coding
 
-- **Domain fit:** The lawyer branch AI techs are real-estate domain (leads, deals, properties, CRM, Telegram). Education branch is student/teacher domain. Confirm whether to adapt re-* techs to education semantics (students/classes/assignments) or keep as-is for parity.
-- **Migration 0026 conflict:** Education has `0026_user_role.sql`; lawyer has `0026_re_workspace_role.sql`. Need migration numbering strategy to avoid collision (e.g., renumber lawyer migrations to 0039+ on education branch).
+- **Migration 0026 conflict:** Education has `0026_user_role.sql`; lawyer has `0026_re_workspace_role.sql`. Education migrations start at `0027` (no collision) — confirmed safe.
+- **re-leads.ts already on education branch:** Present but real-estate domain. Must be removed before implementing `edu-students.ts`.
 - **Dependencies:** Check `apps/api/package.json` and `pnpm-lock.yaml` for any new deps lawyer branch added that education lacks.
 - **Env vars:** Lawyer `.env.example` (+50 lines) may add required env vars; confirm which are needed vs optional.
 
 ---
 
-**Next step:** User must explicitly authorize the first slice (recommend Phase A1: Observability lib) before any code is written.
+**Next step:** User must explicitly authorize the first slice (recommend cleanup of real-estate `re-leads.ts`, then Phase A1: Observability lib) before any code is written.
