@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useEffect, useState } from 'react';
-import './real-estate-workspace.css';
+import './legal.css';
 
 // Owner's feedback results (/?feedback). No account: the FEEDBACK_ADMIN_KEY from apps/api/.env, kept for this browser tab only.
 const KEY = 'helm.feedback.adminKey';
@@ -28,14 +28,14 @@ export default function FeedbackAdmin() {
   const mark = async (id: string, status: string) => { try { await call(`/v1/feedback/admin/${id}`, key, { method: 'PATCH', body: JSON.stringify({ status }) }); void load(); } catch (e: any) { setErr(e.message); } };
   const stars = (n: number | null) => (n ? '★'.repeat(n) + '☆'.repeat(5 - n) : '');
 
-  if (!key || !data) return <div className="re21"><main className="fbadmin"><div className="wf-sheet" style={{ position: 'static', margin: '10vh auto', maxWidth: 440 }}>
+  if (!key || !data) return <div className="lg-fb"><main className="fbadmin"><div className="wf-sheet" style={{ position: 'static', margin: '10vh auto', maxWidth: 440 }}>
     <h2 className="panel-title">Feedback results</h2><p className="sub">Enter the FEEDBACK_ADMIN_KEY from apps/api/.env.</p>
     <form onSubmit={(e) => { e.preventDefault(); void load(input.trim()); }}><input className="search" type="password" aria-label="Feedback key" value={input} onChange={(e) => setInput(e.target.value)} style={{ width: '100%' }} />
       {err && <p className="fb-err" role="alert">{err}</p>}<div className="actions" style={{ marginTop: 10 }}><button className="btn" type="submit" disabled={!input.trim()}>Open results</button></div></form>
   </div></main></div>;
 
   const s = data.summary;
-  return <div className="re21" style={{ minHeight: '100vh' }}><main className="fbadmin" style={{ maxWidth: 1100, margin: '0 auto', padding: '28px 20px' }}>
+  return <div className="lg-fb" style={{ minHeight: '100vh' }}><main className="fbadmin" style={{ maxWidth: 1100, margin: '0 auto', padding: '28px 20px' }}>
     <div className="wf-card-top"><div><div className="eyebrow">HELMUI · PRELIMINARY FEEDBACK</div><h1 className="heading" style={{ margin: '6px 0' }}>What users and judges say</h1></div>
       <div className="actions"><button className="btn" onClick={async () => { try { const r = await call('/v1/feedback/admin/export.csv', key); const u = URL.createObjectURL(await r.blob()); const a = document.createElement('a'); a.href = u; a.download = `helmui-feedback-${new Date().toISOString().slice(0, 10)}.csv`; a.click(); URL.revokeObjectURL(u); } catch (e: any) { setErr(e.message); } }}>Download CSV</button><button className="btn light" onClick={() => void load()}>Refresh</button><button className="btn light" onClick={() => { sessionStorage.removeItem(KEY); setKey(''); setData(null); }}>Lock</button></div></div>
     <div className="fbadmin-tiles">

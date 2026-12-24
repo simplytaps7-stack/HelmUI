@@ -32,6 +32,7 @@ export const chatV1Router = Router();
 const runSchema = z.object({
   threadId: z.string().min(1),
   prompt: z.string().min(1).max(20000),
+  matterId: z.string().max(64).nullish(), // the matter open on screen
   computeMode: z.enum(["browser","desktop"]).optional(),
 }).strict();
 
@@ -592,7 +593,8 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
     };
 
     // Legal chat commands: answered from real data, no model needed. Headers go out before any card (stream rule).
-    const legalCmd = await (async () => { const { runLegalCommand } = await import("../lib/legal-tools.js"); try { return await runLegalCommand(userId, body.prompt); } catch (e: any) { return { text: `Could not do that: ${e?.message || e}` }; } })();
+    const currentMatter = body.matterId ? await (await import("../lib/legal.js")).ownMatter(userId, body.matterId) : null;
+    const legalCmd = await (async () => { const { runLegalCommand } = await import("../lib/legal-tools.js"); try { return await runLegalCommand(userId, body.prompt, currentMatter?.id); } catch (e: any) { return { text: `Could not do that: ${e?.message || e}` }; } })();
     if (legalCmd) {
       full = legalCmd.text;
       if (wantsStream) {
@@ -671,7 +673,7 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       return res.status(201).json({ run: { id: runId, status: "succeeded", threadId: body.threadId, assistantMessageId }, message: { id: assistantMessageId, role: "assistant", text, cards } });
     }
 
-    const cacheKey = chatResponseCacheKey(userId, body.prompt, (body.computeMode === "desktop" ? "desktop" : "browser"));
+    const cacheKey = chatResponseCacheKey(userId, `${body.threadId}|${body.matterId || ""}|${body.prompt}`, (body.computeMode === "desktop" ? "desktop" : "browser"));
     const cachedSafe = chatResponseCacheGet<{ text: string; cards: any[] }>(cacheKey);
     if (cachedSafe && typeof cachedSafe.text === "string") {
       const text = cachedSafe.text;
@@ -732,7 +734,7 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
     }
 
     const identity = (await getDb().select().from(agentIdentities).where(eq(agentIdentities.userId, userId)).limit(1))[0];
-    const agentName = String(identity?.name || "Helm").trim() || "Helm";
+    const agentName = String(identity?.name || "HelmUI").trim() || "HelmUI";
     const agentTone = String((identity as any)?.tone || "warm").trim() || "warm";
     const agentPov = String((identity as any)?.pov || "").trim();
     const liveMode = body.computeMode === "desktop" ? "desktop" : "browser";
@@ -743,6 +745,7 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
     const systemPrompt = [
       `You are ${agentName}, the AI legal assistant in HelmUI.`,
       LEGAL_SYSTEM_RULE,
+      currentMatter ? `The lawyer has one matter open: ${JSON.stringify(currentMatter.title)} (matterId ${currentMatter.id}). "This matter" or "this case" means that one.` : "",
       liveSession ? `Open ${liveMode} session: ${liveSession.id}. Use this sessionId for ${liveMode === "desktop" ? "desktop_action/desktop_workflow" : "browser_action"} (for desktop: observe or screenshot first, then act, then verify).` : "",
       "Only say a task is done after a tool result confirms it; if you did not run a tool or it failed, say so plainly.",
       `Tone: ${agentTone}.`,

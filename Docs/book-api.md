@@ -447,3 +447,23 @@ UI follow-up (2026-12-08): Node detail panel now includes action/input, executio
 | `GET /v1/me/ai-usage` | today's tokens/calls + caps | Ledger `ai_usage.outcome` = ok / fallback / error |
 | `/manifest.webmanifest` | name, standalone, icons 192/512 | Install: Chrome/Edge (Windows, Mac, Android) "Install app"; iPhone Safari Share -> Add to Home Screen (needed for push on iOS 16.4+) |
 
+
+### Domain 8 - HelmUI Legal API (2026-12-24)
+All `/v1/legal/*` routes need sign-in and return only the signed-in lawyer's records.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /v1/auth/options`, `POST /v1/auth/password/{signup,login,change}` | Sign-in methods; email + password accounts |
+| `POST /v1/legal/files?name=` | Raw upload up to 100 MB (PDF, DOCX, text, JPG/PNG) |
+| `GET /v1/legal/dashboard` | Counts, recent matters, items that need a decision |
+| `/v1/legal/clients`, `/clients/conflict-check?name=` | Clients and conflict check on own records |
+| `/v1/legal/matters`, `/matters/:id`, `/matters/:id/clients` | Matters |
+| `/matters/:id/documents`, `/documents/:id`, `/documents/:id/pages/:n`, `/documents/:id/ingest`, `/matters/:id/extract`, `/matters/:id/search?q=` | Case documents, page text, event extraction, search |
+| `/matters/:id/timeline`, `/timeline/proposed`, `/timeline/propose`, `/timeline/approve`, `/history/versions` | Proposals and immutable approved versions; approve returns 409 when `baseVersion` is stale |
+| `/matters/:id/evidence`, `/evidence/build` | Evidence register and gaps |
+| `/v1/legal/sources`, `/sources/:id/{ingest,units,pages/:n,treatments}`, `/search`, `/citations` | Library and journals |
+| `/v1/legal/research`, `/research/:id/verify` | Exact passages; each starts `unverified` |
+| `/v1/legal/drafts`, `/drafts/:id/approve`, `/drafts/:id/export` | Drafts with revisions |
+| `/v1/legal/deadlines`, `/matters/:id/deadlines` | Dates; those found in documents start `proposed` |
+| `/v1/legal/updates`, `/updates/:id/{apply,dismiss}` | Legal updates and affected matters |
+| `POST /v1/chat/runs` | New optional `matterId`: "this matter" means the one on screen (own matters only) |

@@ -44,15 +44,15 @@ export async function libraryAnswer(userId: string, question: string): Promise<R
   return hits.length ? { text: `From your library (not verified yet):\n\n${quotes(hits)}` } : { text: `I found nothing on this in your library. Add the Act, book or judgment in **Legal Library**, or switch to **Browser** and look it up on an official site.` };
 }
 /** Commands answered from real data, no model needed. Returns null when the message is not one of them. */
-export async function runLegalCommand(userId: string, prompt: string): Promise<Reply | null> {
+export async function runLegalCommand(userId: string, prompt: string, matterId?: string | null): Promise<Reply | null> {
   const t = prompt.trim().replace(/\s+/g, " "); if (t.length > 600) return null; let m: RegExpMatchArray | null;
-  const need = async (ref: string): Promise<any> => findMatter(userId, ref); const none = (ref: string) => ({ text: `I could not find one matter matching "${clip(ref, 80)}". Say **show my matters** to see the names.` });
+  const need = async (ref: string): Promise<any> => findMatter(userId, matterId && /^(?:this|the|my|the current)(?: open)? (?:matter|case)[.?!]?$/i.test(ref.trim()) ? matterId : ref); const none = (ref: string) => ({ text: `I could not find one matter matching "${clip(ref, 80)}". Say **show my matters** to see the names.` });
   if (/^(?:show|list|open|what are)?\s*(?:all |me )*(?:my |the )?(?:active )?(?:matters|cases)[.?!]?$/i.test(t)) {
     const rows = await L.listMatters(userId); if (!rows.length) return { text: "You have no matters yet. Say **create matter** followed by its name, or open **My Cases**." };
     return { text: `You have ${rows.length} matter${rows.length === 1 ? "" : "s"}.`, card: { kind: "table", title: "My matters", columns: ["Matter", "Court", "Next date", "To review"], rows: rows.slice(0, 15).map((r) => [r.title, r.court || "-", r.nextDeadline ? date(r.nextDeadline) : "-", String(r.proposedChanges)]) } };
   }
   if ((m = t.match(/^(?:create|open|add|start) (?:a )?new (?:matter|case)(?: (?:called|named|for))?:? (.{3,200})$/i) || t.match(/^(?:create|add) (?:a )?(?:matter|case)(?: (?:called|named|for))?:? (.{3,200})$/i))) { const r = await L.createMatter(userId, { title: m[1].replace(/^["']|["'.]+$/g, "") }); return { text: `Opened **${r.matter.title}**. Add its documents in **My Cases** and I will propose the case history from them.` }; }
-  if ((m = t.match(/^(?:show |open |give me )?(?:the )?(?:case history|timeline|chronology|list of dates)(?: of| for| in)? (.+)$/i))) {
+  if ((m = t.match(/^(?:show |open |give me )?(?:the )?(?:case history|timeline|chronology|list of dates)(?: of| for| in|:)? (.+)$/i))) {
     const x = await need(m[1]); if (!x) return none(m[1]); const tl = await L.timeline(userId, x.id);
     return tl.events.length ? { text: `**${x.title}**: approved case history, version ${tl.version}.${x.proposedChanges ? ` ${x.proposedChanges} proposed change(s) still wait for your review.` : ""}`, card: { kind: "table", title: "Case history", columns: ["Date", "Event", "Status", "Source"], rows: tl.events.slice(0, 40).map((e: any) => [date(e.eventDate), e.title, e.factStatus, e.document ? `${e.document}, p. ${e.page}` : "No document"]) } } : { text: `**${x.title}** has no approved history yet. ${x.proposedChanges ? `${x.proposedChanges} proposed change(s) wait for you in **Case History**.` : "Add its documents and I will propose one."}` };
   }
@@ -61,7 +61,7 @@ export async function runLegalCommand(userId: string, prompt: string): Promise<R
   }
   if ((m = t.match(/^search (?:in )?(?:the )?(?:documents|files|papers) (?:of|in) (.+?) for (.+)$/i))) { const x = await need(m[1]); if (!x) return none(m[1]); const hits = await L.searchPages(userId, m[2], { matterId: x.id, limit: 6 }); return { text: hits.length ? `In **${x.title}** only:\n\n${quotes(hits)}` : `Nothing in the documents of **${x.title}** matches that.` }; }
   if ((m = t.match(/^(?:search|find|look up)(?: in)?(?: my| the)?(?: legal)? (?:library|books|law)(?: for| on)? (.+)$/i))) return libraryAnswer(userId, m[1]);
-  if ((m = t.match(/^research:? (.{3,})$/i))) { const r = await L.runResearch(userId, { question: m[1] }); return { text: `${r.research.answer || r.research.answerNote}${r.results.length ? `\n\n${r.results.slice(0, 6).map((x) => `**${x.rank}. ${x.title}${x.citation ? `, ${x.citation}` : ""}** (p. ${x.page}) · ${x.verification}\n> ${clip(x.quote, 350)}`).join("\n\n")}\n\nSaved in **Legal Research**, where you can verify each authority.` : ""}` }; }
+  if ((m = t.match(/^research:? (.{3,})$/i))) { const r = await L.runResearch(userId, { question: m[1], matterId }); return { text: `${r.research.answer || r.research.answerNote}${r.results.length ? `\n\n${r.results.slice(0, 6).map((x) => `**${x.rank}. ${x.title}${x.citation ? `, ${x.citation}` : ""}** (p. ${x.page}) · ${x.verification}\n> ${clip(x.quote, 350)}`).join("\n\n")}\n\nSaved in **Legal Research**, where you can verify each authority.` : ""}` }; }
   if ((m = t.match(/^(?:draft|prepare|write) (?:a |an |the )?(.+?) (?:for|in) (.+)$/i))) {
     const want = norm(m[1]); const type = Object.entries(L.DRAFT_TYPES).find(([k, v]) => norm(v.name) === want || k.replace(/_/g, " ") === want || norm(v.name).split(" / ").includes(want) || (want.length > 4 && norm(v.name).includes(want))); if (!type) return null;
     const x = await need(m[2]); if (!x) return none(m[2]); const d = await L.createDraft(userId, { matterId: x.id, draftType: type[0] });

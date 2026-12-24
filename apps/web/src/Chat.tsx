@@ -1,8 +1,8 @@
 // @ts-nocheck
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, Check, FileText, Plus, ShieldCheck, Sparkles, Square, X } from 'lucide-react';
+import { ArrowUp, Check, FileText, Paperclip, Plus, ShieldCheck, Sparkles, Square, X } from 'lucide-react';
 import { useStore } from './store';
-import { Btn, Card, CheckRow, Chip } from './ui';
+import { Btn, Card, CheckRow, Chip, ErrorNotice } from './ui';
 import { AssistantMarkdown } from './markdown';
 import { statusLabel } from './utils';
 import { UiCardView } from './GenerativeCards';
@@ -212,7 +212,8 @@ function CardView({ card, messageId }: { card: ChatCard; messageId: string }) {
   if (card.type === 'ui') return <UiCardView card={card.card as UiCard} messageId={messageId} />;
   return null;
 }
-export default function ChatScreen({ embedded = false }: { embedded?: boolean }) {
+// matter: the matter open on screen, so "this case" means that one and nothing else.
+export default function ChatScreen({ matter }: { matter?: { id: string; title: string } | null }) {
   const { threads, threadId, setThreadId, sendMessage, addLocalChat, clearThreadMessages, newThread, workspace, agent, shellReady, shellError, authRequired, navigate, aiMode, aiLabel, aiBusy, stopReply, computeMode, setComputeMode, saveIdentity, uploadChatFile, createBrowser } = useStore() as any;
   const thread = threads.find((t: any) => t.id === threadId) || threads[0];
   const sessionTabs = (threads || []).filter((t: any) => !t.archived).slice(0, 8);
@@ -332,7 +333,7 @@ export default function ChatScreen({ embedded = false }: { embedded?: boolean })
         '• /status — show chat/session status',
         '• /whoami, /id — show workspace/profile info',
         '',
-        'Tip: regular messages (without /) go to Helm as normal.',
+        'Tip: regular messages (without /) go to the agent as normal.',
       ].join('\n'));
       return true;
     }
@@ -344,7 +345,7 @@ export default function ChatScreen({ embedded = false }: { embedded?: boolean })
     }
     if (cmd === '/status') {
       addLocalChat(trimmed, [
-        `Agent: ${agent.identity?.name || 'Helm'}`,
+        `Agent: ${agent.identity?.name || 'HelmUI'}`,
         `Mode: ${aiLabel}`,
         `Shell ready: ${shellReady ? 'yes' : 'no'} · busy: ${(aiBusy || busy) ? 'yes' : 'no'} · auth required: ${authRequired ? 'yes' : 'no'}`,
         `Thread: ${thread.name || thread.id}${thread.main ? ' (main)' : ''}`,
@@ -359,8 +360,8 @@ export default function ChatScreen({ embedded = false }: { embedded?: boolean })
       addLocalChat(trimmed, [
         `User: ${profile.name || 'local-user'}`,
         profile.email ? `Email: ${profile.email}` : undefined,
-        `Workspace: ${workspace.name || 'Helm'}`,
-        `Agent: ${agent.identity?.name || 'Helm'} (${agent.identity?.tone || 'warm'})`,
+        `Workspace: ${workspace.name || 'HelmUI'}`,
+        `Agent: ${agent.identity?.name || 'HelmUI'} (${agent.identity?.tone || 'warm'})`,
         agent.identity?.pov ? `POV: ${agent.identity.pov}` : undefined,
         `Thread: ${thread.id}`,
       ].filter(Boolean).join('\n'));
@@ -382,17 +383,15 @@ export default function ChatScreen({ embedded = false }: { embedded?: boolean })
     }
     const ids = [...attachments];
     clearDraft(); setBusy(true);
-    sendMessage(full, ids);
+    sendMessage(full, ids, matter?.id);
     setTimeout(() => setBusy(false), 700);
   }
   function submit() { const text = draft.trim(); if (!text || busy || aiBusy || uploading) return; send(text); }
 
-  const starters: { label: string; run: () => void }[] = [
-    { label: 'Summarize my property leads', run: () => send('Summarize my property leads and what needs attention today.') },
-    { label: 'Prepare a follow-up plan for today', run: () => send('Prepare a follow-up plan for today for my real-estate leads.') },
-    { label: 'Compare recent listings in Whitefield', run: () => send('Compare recent listings in Whitefield and highlight the best options.') },
-    { label: 'Review pending approvals', run: () => send('Show pending approvals and what needs my review.') },
-  ];
+  const starters: { label: string; run: () => void }[] = (matter
+    ? [['Show the case history', 'Show the timeline of this matter'], ['Prepare a hearing note', 'Draft a hearing note for this matter'], ['What needs my attention here?', 'What needs my attention in this matter?']]
+    : [['Show my matters', 'Show my matters'], ['Upcoming court dates', 'Show my upcoming court dates'], ['Research a legal issue', ''], ['Review pending approvals', 'Show pending approvals and what needs my review.']]
+  ).map(([label, text]) => ({ label, run: () => { if (text) send(text); else { setDraft('Research: '); inputRef.current?.focus(); } } }));
 
   const slashCommands = [
     { cmd: '/help', hint: 'Show commands' },
@@ -409,62 +408,62 @@ export default function ChatScreen({ embedded = false }: { embedded?: boolean })
   const showSlash = slashQuery !== null && !draft.slice(1).includes(' ') && !aiBusy && !busy;
   const slashMatches = showSlash ? slashCommands.filter((c) => c.cmd.slice(1).startsWith(slashQuery || '')) : [];
 
-  const showIntro = visible.length <= 2 && !draft;
+  const showIntro = visible.length === 0;
   return (
-    <div className="chat re-chat-page re-chat-redesign">
-      <div className="re-chat-window">
-        <div className="re-chat-head">
-          <div className="re-chat-head-left">
-            <div className="re-chat-brandmark">{"\u2726"}</div>
+    <div className="chat lg-chat-page lg-chat-redesign">
+      <div className="lg-chat-window">
+        <div className="lg-chat-head">
+          <div className="lg-chat-head-left">
+            <div className="lg-chat-brandmark">{"\u2726"}</div>
             <div>
-              <div className="re-chat-top-title">Helm AI Assistant</div>
-              <div className="re-chat-head-sub">{busy || aiBusy ? 'Working on it...' : 'Ready to help'} · approvals stay with you</div>
+              <div className="lg-chat-top-title">HelmUI Legal Agent</div>
+              <div className="lg-chat-head-sub">{busy || aiBusy ? 'Working on it...' : 'Ready to help'} · approvals stay with you</div>
             </div>
           </div>
-          <div className="re-chat-head-right">
-            <span className="re-chat-pill-live">Connected</span>
+          <div className="lg-chat-head-right">
+            <span className={`lg-chat-pill-live ${shellError ? 'off' : ''}`}>{matter ? `Matter: ${matter.title}` : shellError ? 'Not connected' : 'Connected'}</span>
           </div>
         </div>
 
-        <div className="re-chat-toolbar">
-          <div className="re-chat-sessions">
+        <div className="lg-chat-toolbar">
+          <div className="lg-chat-sessions">
             {sessionTabs.map((t: any) => {
               const active = t.id === threadId;
               const label = t.name || (t.main ? 'Main chat' : 'Session');
-              return <button key={t.id} type="button" className={`re-chat-session ${active ? 'active' : ''}`} onClick={() => setThreadId(t.id)} title={label}>{label}</button>;
+              return <button key={t.id} type="button" className={`lg-chat-session ${active ? 'active' : ''}`} onClick={() => setThreadId(t.id)} title={label}>{label}</button>;
             })}
-            <button type="button" className="re-chat-session add" aria-label="New session" title="New session" onClick={() => { void onNewSession(); }}>+</button>
+            <button type="button" className="lg-chat-session add" aria-label="New session" title="New session" onClick={() => { void onNewSession(); }}>+</button>
           </div>
-          <div className="re-chat-modes">
+          <div className="lg-chat-modes">
             <span className="small">Mode</span>
-            <button type="button" className={`re-chat-mode ${computeMode !== 'desktop' ? 'active' : ''}`} onClick={() => { setComputeMode('browser'); void startSession('browser'); }}>Browser</button>
-            <button type="button" className={`re-chat-mode ${computeMode === 'desktop' ? 'active' : ''}`} onClick={() => { setComputeMode('desktop'); void startSession('desktop'); }}>Computer</button>
+            <button type="button" aria-pressed={computeMode !== 'desktop'} className={`lg-chat-mode ${computeMode !== 'desktop' ? 'active' : ''}`} onClick={() => { setComputeMode('browser'); void startSession('browser'); }}>Browser</button>
+            <button type="button" aria-pressed={computeMode === 'desktop'} className={`lg-chat-mode ${computeMode === 'desktop' ? 'active' : ''}`} onClick={() => { setComputeMode('desktop'); void startSession('desktop'); }}>Computer</button>
           </div>
         </div>
 
-        <div className="chat-log re-chat-log" aria-live="polite">
+        <div className="chat-log lg-chat-log" aria-live="polite">
           {showIntro && (
-            <div className="re-chat-empty">
-              <div className="re-chat-empty-mark">{"\u2726"}</div>
-              <div className="re-chat-empty-title">What can I help you with?</div>
-              <div className="re-chat-empty-sub">Plan, research, draft, or take action. External side effects always ask for your approval.</div>
-              <div className="re-chat-starters">
-                {starters.map(s => <button key={s.label} className="re-chat-starter" onClick={s.run}>{s.label}</button>)}
+            <div className="lg-chat-empty">
+              <div className="lg-chat-empty-mark">{"\u2726"}</div>
+              <div className="lg-chat-empty-title">How can I help your practice?</div>
+              <div className="lg-chat-empty-sub">Ask about a case, research a provision, or prepare a draft. You approve everything that leaves this workspace.</div>
+              <div className="lg-chat-starters">
+                {starters.map(s => <button key={s.label} className="lg-chat-starter" onClick={s.run}>{s.label}</button>)}
               </div>
             </div>
           )}
           {visible.map((m) => (
             <div key={m.id} className={`msg-group ${m.role}`}>
-              {m.role === 'assistant' && (m.text || m.cards?.length) && <div className="re-chat-msg-meta"><span className="re-chat-msg-dot" />Helm</div>}
+              {m.role === 'assistant' && (m.text || m.cards?.length) && <div className="lg-chat-msg-meta"><span className="lg-chat-msg-dot" />{agent.identity?.name || 'HelmUI'}</div>}
               {(m.text || m.role === 'user') && <div className={`msg ${m.role}`}>{m.role === 'assistant' ? <AssistantMarkdown text={m.text} /> : m.text}</div>}
               {m.cards?.map((c, i) => <div key={i} className="msg-card"><CardView card={c} messageId={m.id} /></div>)}
             </div>
           ))}
-          {thinking && <div className="msg-group assistant"><div className="re-chat-msg-meta"><span className="re-chat-msg-dot" />Helm</div><div className="msg assistant typing" aria-label="Helm is typing"><span /><span /><span /></div></div>}
+          {thinking && <div className="msg-group assistant"><div className="lg-chat-msg-meta"><span className="lg-chat-msg-dot" />{agent.identity?.name || 'HelmUI'}</div><div className="msg assistant typing" aria-label="The agent is typing"><span /><span /><span /></div></div>}
           <div ref={endRef} />
         </div>
 
-        <div className="chat-dock re-chat-dock">
+        <div className="chat-dock lg-chat-dock">
           {picking && <Card style={{ marginBottom: 10, padding: 15 }}>
             <div className="between" style={{ gap: 10, marginBottom: 8, alignItems: 'center' }}>
               <div className="strong">Add a document</div>
@@ -479,23 +478,23 @@ export default function ChatScreen({ embedded = false }: { embedded?: boolean })
             <div style={{ maxHeight: 230, overflow: 'auto' }}>{workspace.files.length ? workspace.files.map((f: any) => <CheckRow key={f.id} label={f.name} checked={attachments.includes(f.id)} onChange={() => setAttachments((a) => a.includes(f.id) ? a.filter((x) => x !== f.id) : [...a, f.id])} />) : <div className="muted">No files yet. Upload a file to attach it to this chat.</div>}</div>
           </Card>}
           {uploadError && !picking && <ErrorNotice error={uploadError} />}
-          <div className={`composer re-chat-composer ${focused ? 'focus' : ''}`} style={{ position: 'relative' }}>
-            {showSlash && slashMatches.length > 0 && <div className="re-chat-slash">
+          <div className={`composer lg-chat-composer ${focused ? 'focus' : ''}`} style={{ position: 'relative' }}>
+            {showSlash && slashMatches.length > 0 && <div className="lg-chat-slash">
               <div className="small" style={{ padding: '6px 8px', fontWeight: 600 }}>Commands</div>
-              {slashMatches.map((c) => <button key={c.cmd} type="button" onMouseDown={(e) => { e.preventDefault(); setDraft(c.template || c.cmd); requestAnimationFrame(() => inputRef.current?.focus()); }} className="re-chat-slash-item">
+              {slashMatches.map((c) => <button key={c.cmd} type="button" onMouseDown={(e) => { e.preventDefault(); setDraft(c.template || c.cmd); requestAnimationFrame(() => inputRef.current?.focus()); }} className="lg-chat-slash-item">
                 <span style={{ fontWeight: 600, fontSize: 13 }}>{c.cmd}</span>
                 <span className="small" style={{ color: 'var(--muted)' }}>{c.hint}</span>
               </button>)}
             </div>}
             {attachments.length > 0 && <div className="row wrap" style={{ gap: 6, padding: '8px 8px 0' }}>{workspace.files.filter((f) => attachments.includes(f.id)).map((f) => <button key={f.id} className="chip accent" style={{ border: 0, padding: '7px 11px', fontSize: 12 }} onClick={() => setAttachments((ids) => ids.filter((id) => id !== f.id))}><FileText size={13} /><span className="truncate" style={{ maxWidth: 180 }}>{f.name}</span><X size={12} /></button>)}</div>}
-            <div className="composer-row re-chat-composer-row">
+            <div className="composer-row lg-chat-composer-row">
               <button className="icon-btn" aria-label="Attach a document" title="Attach a document" onClick={() => setPicking(!picking)} style={{ background: picking ? 'var(--accent-soft)' : undefined }} disabled={uploading}><Plus size={22} /></button>
-              <textarea ref={inputRef} rows={1} aria-label="Message Helm" value={draft} onChange={(e) => setDraft(e.target.value)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} placeholder="Ask Helm anything..."
+              <textarea ref={inputRef} rows={1} aria-label="Message the legal agent" value={draft} onChange={(e) => setDraft(e.target.value)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} placeholder="Ask about a case, a provision, or a draft…"
                 onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }} />
               <button className={`send-btn ${draft.trim() || aiBusy ? 'ready' : ''}`} aria-label={aiBusy ? 'Stop reply' : (uploading ? 'Uploading file' : 'Send message')} title={aiBusy ? 'Stop reply' : (uploading ? 'Wait for upload' : 'Send (Enter)')} disabled={(!draft.trim() && !aiBusy) || uploading} onClick={() => (aiBusy ? stopReply() : submit())}>{aiBusy ? <Square size={16} fill="currentColor" strokeWidth={0} /> : <span style={{fontSize:18,lineHeight:1}}>{"\u2191"}</span>}</button>
             </div>
           </div>
-          <div className="re-chat-ai-line"><span>Helm can prepare actions; external side effects require your review.</span></div>
+          <div className="lg-chat-ai-line"><span>Check the original source before you rely on an answer. Sending, filing and approving stay with you.</span></div>
         </div>
       </div>
     </div>

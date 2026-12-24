@@ -25,6 +25,7 @@ notificationsRouter.get("/", requireAuth, async (req, res, next) => {
         read: n.read,
         taskId: n.taskId,
         actionId: n.actionId,
+        metadata: n.metadata ?? {},
         createdAt: n.createdAt.toISOString(),
       })),
     });

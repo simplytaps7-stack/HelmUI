@@ -1,33 +1,20 @@
-import { useMemo, useState, useEffect, useRef } from 'react';
+// @ts-nocheck
+// Website → sign-in → workspace.
+import { lazy, Suspense } from 'react';
 import { useStore } from './store';
-import { RealEstateLanding } from './real-estate/Landing';
-import RealEstateWorkspace from './real-estate/Workspace';
-import './real-estate/real-estate.css';
-import './real-estate/real-estate-workspace.css';
+import { useRoute } from './legal/kit';
+import { Landing, Login } from './legal/Site';
+
+const Workspace = lazy(() => import('./legal/Workspace'));
+const Wait = () => <div role="status" style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: '#faf7f2', color: '#5b6a7f', fontFamily: 'DM Sans,Arial,sans-serif' }}>Opening your workspace…</div>;
 
 export default function AppShell() {
-  const { authRequired, shellReady, workspaceRole, setWorkspaceRole, signInWithGoogle, signInDev, toast } = useStore() as any;
-
-  // Apply pending role from Google OAuth roundtrip
-  useEffect(() => {
-    if (!shellReady || authRequired) return;
-    try {
-      const pending = localStorage.getItem('helm:pendingWorkspaceRole');
-      if (pending === 'agent' || pending === 'broker') {
-        localStorage.removeItem('helm:pendingWorkspaceRole');
-        if (workspaceRole !== pending) void setWorkspaceRole(pending);
-      }
-    } catch {}
-  }, [shellReady, authRequired]);
-
-  if (!shellReady) {
-    return <div style={{minHeight:'100vh',display:'grid',placeItems:'center',background:'#f7f6f3',color:'#77736f',fontFamily:'DM Sans,Arial,sans-serif'}}>Loading workspace…</div>;
-  }
-
-  if (authRequired) {
-    return <RealEstateLanding role={workspaceRole || 'broker'} onRoleChange={(r)=>void setWorkspaceRole(r).catch(()=>{})} onGoogleSignIn={signInWithGoogle} onDevSignIn={signInDev} notice={toast || ''} />;
-  }
-
-  return <RealEstateWorkspace />;
+  const { authRequired, shellReady } = useStore() as any; const [route, go] = useRoute();
+  if (!shellReady) return <Wait />;
+  if (!authRequired) return <Suspense fallback={<Wait />}><Workspace /></Suspense>;
+  const page = route.page;
+  if (!page) return <Landing go={(p) => go({ page: p })} />;
+  // A deep link while signed out shows sign-in and then opens that same page.
+  const auth = ['login', 'signup'].includes(page);
+  return <Login mode={page === 'signup' ? 'signup' : 'login'} setMode={(m) => go({ page: m }, true)} home={() => go({})} onDone={() => { if (auth) go({ page: 'dashboard' }, true); }} />;
 }
-

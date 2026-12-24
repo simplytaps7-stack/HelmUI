@@ -28,7 +28,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     });
   } catch (e: any) {
     if (e?.name === "AbortError") throw e;
-    const message = "No connection to the Helm server. Check your internet, or that the API is running.";
+    const message = "No connection to the HelmUI server. Check your internet, or that the API is running.";
     reportAppError({ kind: "network", message });
     throw new ApiClientError(0, { code: "network_error", message, retryable: true });
   }
@@ -69,7 +69,7 @@ export const api = {
 
 export type MePayload = {
   user: { id: string; email: string; name: string; avatarUrl?: string | null };
-  preferences: { theme: string; autoWorkflowRecording?: boolean; workspaceRole?: 'agent' | 'broker' };
+  preferences: { theme: string; autoWorkflowRecording?: boolean };
   identity: { name: string; tone: "warm" | "concise" | "thoughtful"; avatar: "sky" | "sand" | "lilac"; showChatUpdates: boolean };
   summary: { unreadNotifications: number; awaitingApprovals: number; newIdeas: number; activeTask: null | { id: string; title: string; status: string }; threadCount: number };
 };

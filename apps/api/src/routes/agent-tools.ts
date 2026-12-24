@@ -238,7 +238,7 @@ const defs: ToolDef[] = [
       await getDb().insert(activityEntries).values({ id: newId("act"), userId, title: `Tracking website: ${title.slice(0,120)}`, detail: body.instruction || body.url, status: "info", actionId: null, taskId: null, metadata: { kind: "website_track", trackId: id, url: body.url, instruction: body.instruction || null, hash, title, notify: !!body.notify, checkedAt: now.toISOString(), contentBytes: Buffer.byteLength(text, "utf8") } } as any);
       return { tracked: { id, url: body.url, title, hash, checkedAt: now.toISOString(), notify: !!body.notify }, note: "Snapshot recorded. Re-run track_website to compare hashes; background scheduling is not enabled." };
     } },
-  { name: "skills_list", description: "List Safety-Sentinel-approved skills available to Helm (read-only).", risk: "low", requiresApproval: false, inputSchema: { type:"object", properties:{} },
+  { name: "skills_list", description: "List Safety-Sentinel-approved skills available to HelmUI (read-only).", risk: "low", requiresApproval: false, inputSchema: { type:"object", properties:{} },
     async execute({ input }) {
       schemas.skills_list.parse(input || {});
       const skills = listApprovedSkills();

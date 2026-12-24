@@ -11,7 +11,6 @@ import { aiConfig, aiLimits, env } from "../config/env.js";
 import { aiUsageToday } from "../lib/ai.js";
 import { newId } from "../lib/ids.js";
 import { getOrCreatePreferences } from "./shell.js";
-import { getLeadSettings } from "./re-leads.js";
 
 export const workspaceSettingsRouter = Router();
 const SCOPES = ["session", "workspace", "full", "performance"] as const;
@@ -37,10 +36,11 @@ export async function resetPreview(userId: string, scope: Scope, keep: string[] 
   ];
   if (scope !== "session") reset.push({ what: "Read notifications removed", count: await n(sql`select count(*)::int n from notifications where ${notifFilter(userId, scope)}`) });
   if (scope === "workspace" || scope === "full") reset.push({ what: "This browser's saved view settings (alerts toggle, selected run)" });
-  if (scope === "full") reset.push({ what: "Lead automation back to defaults (send window, caps, routing and automation rules, pause); CRM and WhatsApp connection settings stay" }, { what: "Theme and auto-recording back to defaults (workspace role stays)" });
+  if (scope === "full") reset.push({ what: "Theme and auto-recording back to defaults" });
   const kept = [
     { what: "Main chat, chats with a run in progress, and chats you chose to keep", count: await n(sql`select count(*)::int n from threads t where t.user_id = ${userId} and t.archived = false`) - reset[0].count! },
-    { what: "Leads, deals, properties and team", count: await n(sql`select (select count(*) from re_leads where user_id = ${userId}) + (select count(*) from re_deals where user_id = ${userId}) + (select count(*) from re_properties where user_id = ${userId}) + (select count(*) from re_team_members where user_id = ${userId}) as n`) },
+    { what: "Matters, clients, documents, case history, evidence, research, drafts and dates", count: await n(sql`select count(*)::int n from legal_matters where user_id = ${userId}`) },
+    { what: "Legal library and journals", count: await n(sql`select count(*)::int n from legal_sources where user_id = ${userId}`) },
     { what: "Approvals and actions (pending ones stay pending)", count: await n(sql`select count(*)::int n from actions where user_id = ${userId}`) },
     { what: "Audit trail and activity history", count: await n(sql`select count(*)::int n from activity_entries where user_id = ${userId}`) },
     { what: "Workflow runs, recordings and playbooks", count: await n(sql`select (select count(*) from workflow_runs where user_id = ${userId}) + (select count(*) from playbooks where user_id = ${userId}) as n`) },
@@ -59,15 +59,13 @@ export async function applyReset(userId: string, scope: Scope, keep: string[] = 
   const m: Record<string, unknown> = { ...((prefs as any).maintenance ?? {}) };
   const set: Record<string, unknown> = { updatedAt: new Date() };
   if (scope === "full") {
-    const ls = (prefs.leadSettings ?? {}) as Record<string, unknown>;
-    set.leadSettings = Object.fromEntries(["crmWebhookUrl", "crmProvider", "whatsappTemplate"].filter((k) => k in ls).map((k) => [k, ls[k]]));
-    set.leadAutomationPaused = false; set.theme = "paper"; set.autoWorkflowRecording = false;
+    set.theme = "paper"; set.autoWorkflowRecording = false;
   }
   const at = new Date().toISOString();
   if (scope === "performance") m.lastPerformanceResetAt = at; else { m.lastResetAt = at; m.lastResetScope = scope; }
   set.maintenance = m;
   await db.update(userPreferences).set(set as any).where(eq(userPreferences.userId, userId));
-  const detail = `${archived} chat session${archived === 1 ? "" : "s"} archived, ${removed} read notification${removed === 1 ? "" : "s"} removed${scope === "full" ? ", lead automation and theme back to defaults" : ""}. Nothing deleted from leads, deals, approvals, runs or audit.`;
+  const detail = `${archived} chat session${archived === 1 ? "" : "s"} archived, ${removed} read notification${removed === 1 ? "" : "s"} removed${scope === "full" ? ", theme back to default" : ""}. No legal work, approvals, runs or audit entries were deleted.`;
   await db.insert(activityEntries).values({ id: newId("act"), userId, title: scope === "performance" ? "Weekly performance reset ran" : `Workspace reset (${scope})`, detail, status: "info", taskId: null, actionId: null,
     metadata: { kind: "workspace_reset", scope, by, archived, removedNotifications: removed } } as any);
   return { scope, archived, removedNotifications: removed, detail, at };
@@ -90,21 +88,19 @@ workspaceSettingsRouter.get("/overview", requireAuth, async (req, res, next) => 
     const prefs: any = await getOrCreatePreferences(uid); const m = prefs.maintenance ?? {};
     const [me] = await db.select({ name: users.name, email: users.email }).from(users).where(eq(users.id, uid)).limit(1);
     const [idn] = await db.select().from(agentIdentities).where(eq(agentIdentities.userId, uid)).limit(1);
-    const ls = await getLeadSettings(uid); const usage = await aiUsageToday(uid);
+    const usage = await aiUsageToday(uid);
     const conns = rows(await db.execute(sql`select provider, status from connections where user_id = ${uid} order by provider`));
     const sess = rows(await db.execute(sql`select (select count(*) from browser_sessions where user_id = ${uid} and status not in ('closed','failed','stopped')) b, (select count(*) from computer_sessions where user_id = ${uid} and status not in ('closed','failed','stopped')) c,
       (select count(*) from threads where user_id = ${uid} and archived = false) open, (select count(*) from threads where user_id = ${uid} and archived = true) arch,
       (select count(*) from push_subscriptions where user_id = ${uid}) push, (select count(*) from notifications where user_id = ${uid} and read = false) unread`))[0] ?? {};
     const when = (v?: string) => (v ? new Date(v).toISOString() : null);
     const nextPerf = m.performanceReset ? new Date(Math.max(Date.now(), (m.lastPerformanceResetAt ? Date.parse(m.lastPerformanceResetAt) : 0) + WEEK_MS)).toISOString() : null;
-    const hours = `${String(ls.sendStartHour).padStart(2, "0")}:00–${String(ls.sendEndHour).padStart(2, "0")}:00`;
     res.json({ groups: [
-      { id: "profile", title: "Profile & identity", items: [["Name", me?.name || "-"], ["Email", me?.email || "-"], ["Assistant name", idn?.name ?? "Helm"], ["Assistant tone", idn?.tone ?? "warm"]] },
-      { id: "workspace", title: "Workspace", items: [["Workspace role", prefs.workspaceRole === "broker" ? "Broker" : "Agent"], ["Theme", prefs.theme], ["Auto-record workflows", prefs.autoWorkflowRecording ? "on" : "off"]] },
+      { id: "profile", title: "Profile & identity", items: [["Name", me?.name || "-"], ["Email", me?.email || "-"], ["Assistant name", idn?.name ?? "HelmUI"], ["Assistant tone", idn?.tone ?? "warm"]] },
+      { id: "workspace", title: "Workspace", items: [["Auto-record workflows", prefs.autoWorkflowRecording ? "on" : "off"]] },
       { id: "ai", title: "AI behaviour & safety", items: [["Main model", aiConfig.apiKey ? aiConfig.model : "not configured"], ["Fallback model", aiLimits.fallbackModel ? `${aiLimits.fallbackModel} (${aiLimits.fallbackApiKey ? "second provider" : "same provider"})` : "none"],
-        ["AI tokens today", `${usage.tokens.toLocaleString("en-US")} of ${aiLimits.dailyTokenCap ? aiLimits.dailyTokenCap.toLocaleString("en-US") : "no cap"}`], ["Lead automation", ls.paused ? "paused" : "active"],
-        ["Send window", `${hours} ${ls.timezone}`], ["Max messages per lead per 24h", String(ls.maxSendsPer24h)], ["Lead routing", ls.assignMode === "owner_only" ? "owner only" : "lowest load"], ["Automation rules", String((ls.automationRules ?? []).length)]] },
-      { id: "notifications", title: "Notifications", items: [["Unread", String(sess.unread ?? 0)], ["Background push", env.VAPID_PUBLIC_KEY ? `available · ${sess.push ?? 0} device${Number(sess.push) === 1 ? "" : "s"} subscribed` : "needs VAPID keys"]] },
+        ["AI tokens today", `${usage.tokens.toLocaleString("en-US")} of ${aiLimits.dailyTokenCap ? aiLimits.dailyTokenCap.toLocaleString("en-US") : "no cap"}`], ["Sending, filing and approving", "only after you approve"]] },
+      { id: "notifications", title: "Notifications", items: [["Unread", String(sess.unread ?? 0)], ["Background push", env.VAPID_PUBLIC_KEY ? `available · ${sess.push ?? 0} device${Number(sess.push) === 1 ? "" : "s"} subscribed` : "not set up on the server"]] },
       { id: "sessions", title: "Browser & computer sessions", items: [["Open browser sessions", String(sess.b ?? 0)], ["Open computer sessions", String(sess.c ?? 0)], ["Chat sessions", `${sess.open ?? 0} open · ${sess.arch ?? 0} archived`]] },
       { id: "retention", title: "Memory & retention", items: [["Weekly performance reset", m.performanceReset ? "on" : "off"], ["Last performance reset", when(m.lastPerformanceResetAt) ?? "never"], ["Next performance reset", nextPerf ?? "-"],
         ["Last manual reset", m.lastResetAt ? `${when(m.lastResetAt)} (${m.lastResetScope})` : "never"]] },

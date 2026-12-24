@@ -27,4 +27,6 @@ assert.deepEqual(extractUnits([{ page: 1, text: "1. Leave granted.\n2. The appel
 
 assert(bestPassage(act[2].text, searchTerms("What is the penalty for failing to pay?")).quote.includes("fails to pay"));
 assert(similarity("Agreement was signed at Delhi", "The agreement signed at Delhi by parties") >= 0.6);
+const letter = extractEvents([{ page: 1, text: "LEGAL NOTICE\nDate: 12 March 2024\nThe parties signed the sale agreement on 5 January 2024." }]);
+assert.deepEqual(letter.map((e) => [e.eventDate, e.quote]), [["2024-01-05", "The parties signed the sale agreement on 5 January 2024."]]); // the letter's own date line must not swallow the first fact
 console.log("legal text rules: all checks passed");

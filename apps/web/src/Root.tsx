@@ -3,7 +3,7 @@ import { lazy, Suspense } from "react";
 import AppShell from "./App";
 import { DesktopWindowView } from "./DesktopConsole";
 
-const FeedbackAdmin = lazy(() => import("./real-estate/FeedbackAdmin"));
+const FeedbackAdmin = lazy(() => import("./legal/FeedbackAdmin"));
 
 export default function Root() {
   const q = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : new URLSearchParams();

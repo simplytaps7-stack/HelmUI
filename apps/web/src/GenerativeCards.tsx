@@ -30,7 +30,7 @@ export function UiCardView({ card, messageId }: { card: UiCard; messageId: strin
     return <Card style={{padding:16,display:'flex',flexDirection:'column',gap:10}}>
       {card.title && <div style={{fontWeight:600}}>{card.title}</div>}
       <div className="row" style={{gap:8,flexWrap:'wrap'}}>
-        {card.buttons.map(b => <Btn key={b.id} small primary={b.variant==='primary'} danger={b.variant==='danger'} onClick={()=>{ if ((b as any).openSection) (useStore.getState() as any).navigate?.((b as any).openSection); else sendMessage(b.prompt || b.label); }}>{b.label}</Btn>)}
+        {card.buttons.map(b => <Btn key={b.id} small primary={b.variant==='primary'} danger={b.variant==='danger'} onClick={()=>{ if ((b as any).openSection) navigate((b as any).openSection); else sendMessage(b.prompt || b.label); }}>{b.label}</Btn>)}
       </div>
     </Card>;
   }
@@ -128,9 +128,6 @@ const STEP_ICON: Record<string,string> = { succeeded:'✓', failed:'✕', runnin
 function stepSummary(st:any): string {
   if (st?.error) return String(st.error).slice(0,140);
   const o = st?.output?.output; if (!o || typeof o !== 'object') return '';
-  if (o.lead && 'duplicate' in o) return o.duplicate ? `Existing lead: ${o.lead.name}` : `New lead: ${o.lead.name}`;
-  if (typeof o.score === 'number') return `Score ${o.score} · ${o.priority}${o.stageChanged ? ` · ${o.stageChanged}` : ''}`;
-  if (Array.isArray(o.matches)) return o.matches.length ? `${o.matches.length} match${o.matches.length>1?'es':''}: ${o.matches.map((m:any)=>m.title).join(', ')}` : 'No available match';
   if (o.status && Array.isArray(o.guardrails)) return `${o.channel || ''} ${o.status}${o.blockedBy?.length ? ` (${o.blockedBy.join(', ')})` : ''}`.trim();
   if (o.reason) return String(o.reason);
   if (o.nextAction) return `Next: ${o.nextAction}`;
@@ -165,34 +162,24 @@ function WorkflowRunCard({ runId, title }: { runId: string; title: string }) {
 
 // Ask step: show the exact draft and let the owner approve or decline before anything reaches the client.
 function AskApproval({ steps, reload }: { steps: any[]; reload: () => void }) {
-  const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [value, setValue] = useState('');
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const waiting = steps.find((s:any)=>s.status==='waiting_approval');
   const actionId = waiting?.actionId || waiting?.output?.approvalActionId;
   if (!waiting || !actionId) return null;
   const draft = steps.find((s:any)=>s.id==='prepare')?.output?.output;
   const decide = async (d: 'approve'|'deny') => { setBusy(true); setErr(''); try { await api.post(`/v1/actions/${actionId}/${d}`, { idempotencyKey: `ask:${actionId}:${d}` }); reload(); } catch (e:any) { setErr(e?.message || 'Could not record your decision. Try again.'); } finally { setBusy(false); } };
-  // Case workflows (N1-N36): show the last drafted message; a "[you]" step takes the official number instead of a plain approve.
   const at = steps.indexOf(waiting); const caseDraft = steps.slice(0, at).reverse().map((s:any)=>s.output?.output).find((o:any)=>o?.body && o?.to);
-  const portal = String(waiting.title||'').startsWith('[you] ');
-  const submit = async () => { setBusy(true); setErr(''); try { await api.post(`/v1/re/ops/portal/${actionId}`, { value: value.trim() }); setValue(''); reload(); } catch (e:any) { setErr(e?.message || 'Could not save. Try again.'); } finally { setBusy(false); } };
-  if (portal) return <div data-testid="portal-step" role="group" aria-label="Your step on the official portal" style={{border:'1px solid #c9b6d3',background:'#faf6fc',borderRadius:10,padding:10,display:'flex',flexDirection:'column',gap:6}}>
-    <b style={{fontSize:13}}>Your step: {String(waiting.title).slice(6)}</b>
-    <div className="small muted">Helm cannot do this step on the government portal for you. Do it there, then enter the number or date here and the workflow continues.</div>
-    <input className="search" aria-label="Number or date from the portal" placeholder="e.g. reference number" value={value} onChange={e=>setValue(e.target.value)} onKeyDown={e=>{ if (e.key==='Enter' && value.trim() && !busy) void submit(); }} />
-    {err && <div className="small" role="alert" style={{color:'var(--danger, #c33)'}}>{err}</div>}
-    <div className="row" style={{gap:8}}><Btn small primary disabled={busy || !value.trim()} onClick={()=>void submit()}>Save and continue</Btn><Btn small danger disabled={busy} onClick={()=>void decide('deny')}>Stop workflow</Btn></div>
-  </div>;
   return <div data-testid="ask-approval" role="group" aria-label="Approval needed" style={{border:'1px solid #e5c58a',background:'#fffaf0',borderRadius:10,padding:10,display:'flex',flexDirection:'column',gap:6}}>
-    <b style={{fontSize:13}}>{draft || caseDraft ? 'Your approval is needed before Helm messages the client' : `Your approval is needed: ${String(waiting.title||'').replace(/^Approve: /,'')}`}</b>
-    {!draft && caseDraft && <div className="small"><span className="muted">To {String(caseDraft.to).startsWith('lead:') ? 'the client' : String(caseDraft.to).replace(/^email:/,'')}{caseDraft.queued>1?` · ${caseDraft.queued} messages queued`:''}</span><pre style={{whiteSpace:'pre-wrap',font:'inherit',margin:'6px 0 0',background:'#fff',border:'1px solid var(--line, #eee)',borderRadius:8,padding:8}}>{caseDraft.subject}{'\n\n'}{caseDraft.body}</pre></div>}
-    {draft && <div className="small"><span className="muted">To {draft.lead} via {draft.channel}{draft.to ? ` (${draft.to})` : ''}</span><pre style={{whiteSpace:'pre-wrap',font:'inherit',margin:'6px 0 0',background:'#fff',border:'1px solid var(--line, #eee)',borderRadius:8,padding:8}}>{draft.preview}</pre></div>}
-    <div className="small muted">Approve: Helm runs the automatic safety checks (consent, quiet hours, frequency) and sends. Decline: nothing is sent.</div>
+    <b style={{fontSize:13}}>{draft || caseDraft ? 'Your approval is needed before HelmUI messages the client' : `Your approval is needed: ${String(waiting.title||'').replace(/^Approve: /,'')}`}</b>
+    {!draft && caseDraft && <div className="small"><span className="muted">To {String(caseDraft.to).replace(/^email:/,'')}{caseDraft.queued>1?` · ${caseDraft.queued} messages queued`:''}</span><pre style={{whiteSpace:'pre-wrap',font:'inherit',margin:'6px 0 0',background:'#fff',border:'1px solid var(--line, #eee)',borderRadius:8,padding:8}}>{caseDraft.subject}{'\n\n'}{caseDraft.body}</pre></div>}
+    {draft && <div className="small"><span className="muted">To {draft.to || 'the client'} via {draft.channel}</span><pre style={{whiteSpace:'pre-wrap',font:'inherit',margin:'6px 0 0',background:'#fff',border:'1px solid var(--line, #eee)',borderRadius:8,padding:8}}>{draft.preview}</pre></div>}
+    <div className="small muted">Approve: the step runs as shown. Decline: nothing is sent.</div>
     {err && <div className="small" role="alert" style={{color:'var(--danger, #c33)'}}>{err}</div>}
     <div className="row" style={{gap:8}}><Btn small primary disabled={busy} onClick={()=>void decide('approve')}>{draft || caseDraft ? 'Approve and send' : 'Approve'}</Btn><Btn small danger disabled={busy} onClick={()=>void decide('deny')}>Decline</Btn></div>
   </div>;
 }
 
-// lead_chat.md §11: behind-the-scenes view of the same run. Read-only; "done" only from backend evidence.
+// Behind-the-scenes view of the same run. Read-only; "done" only from backend evidence.
 const AUDIT_TABS = ['Timeline','Tools','Models','Approvals','Safety','Audit','Self-improvement', 'Flow'] as const;
 const hhmmss = (iso?: string) => iso ? new Date(iso).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit', second:'2-digit' }) : '';
 function findGuardrails(v: any, out: any[] = [], depth = 0): any[] {
@@ -227,7 +214,7 @@ function LiveAudit({ runId, run, steps }: { runId: string; run: any; steps: any[
   const rows: string[][] = useMemo(() => {
     if (!audit) return [];
     const tl: any[] = audit.timeline || [];
-    if (tab === 'Timeline') return tl.map((e) => [hhmmss(e.at), e.source === 'approval' ? 'Approval' : 'Helm orchestrator', `${e.event}${e.stepId ? ` · ${e.stepId}` : ''}`]);
+    if (tab === 'Timeline') return tl.map((e) => [hhmmss(e.at), e.source === 'approval' ? 'Approval' : 'HelmUI orchestrator', `${e.event}${e.stepId ? ` · ${e.stepId}` : ''}`]);
     if (tab === 'Tools') return steps.map((st) => [st.tool || st.kind, st.status, stepSummary(st) || '-']);
     if (tab === 'Models') return [[`${audit.modelUsage?.llmCalls ?? 0} calls`, `${audit.modelUsage?.tokens ?? 0} tokens`, audit.modelUsage?.note || '']];
     if (tab === 'Approvals') return (audit.approvals || []).map((a: any) => [a.title, a.status, hhmmss(a.decidedAt)]);
@@ -235,7 +222,7 @@ function LiveAudit({ runId, run, steps }: { runId: string; run: any; steps: any[
     if (tab === 'Audit') return [['Run', `${audit.run?.id} · v${audit.run?.playbookVersion}`, `${audit.run?.trigger} · ${audit.run?.status}`], ...steps.map((st) => [st.title || st.id, st.idempotencyKey || '-', st.actionId || (st.output?.output?.actionId ?? '-')])];
     return tl.filter((e) => String(e.event).startsWith('harness2')).map((e) => [hhmmss(e.at), e.data?.outcome || e.event, e.data?.adoptedVersion ? `draft v${e.data.adoptedVersion} (needs review)` : `baseline ${e.data?.baseline?.score ?? '-'}`]);
   }, [audit, tab, steps]);
-  const empty: Record<string, string> = { Approvals: 'No approval needed (policy lead.autonomy.v2: guardrails run automatically).', Safety: 'No send in this run, so no guardrail checks.', 'Self-improvement': 'No improvement activity for this run.' };
+  const empty: Record<string, string> = { Approvals: 'No approval needed in this run.', Safety: 'No send in this run, so no guardrail checks.', 'Self-improvement': 'No improvement activity for this run.' };
   return <details onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)} data-testid="live-audit">
     <summary className="small muted" style={{cursor:'pointer'}}>Live execution & audit</summary>
     <div role="tablist" aria-label="Execution views" style={{display:'flex',flexWrap:'wrap',gap:4,margin:'8px 0'}}>

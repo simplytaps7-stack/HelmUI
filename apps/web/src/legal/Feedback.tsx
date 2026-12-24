@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 
-// Preliminary feedback (testimonial / issue / idea) with an optional screenshot, plus the guided tour for users and judges.
+// Preliminary feedback (testimonial / issue / idea) with an optional screenshot.
 const KINDS = [
   { id: 'testimonial', label: 'Testimonial', hint: 'What did you like? May we quote you?' },
   { id: 'issue', label: 'Issue', hint: 'What went wrong, and on which screen?' },
@@ -50,7 +50,7 @@ export function FeedbackDialog({ open, onClose, page, defaultKind = 'testimonial
     } catch (e: any) { setErr(e?.message || 'Could not send. Please try again.'); } finally { setBusy(false); }
   };
   const k = KINDS.find((x) => x.id === kind) || KINDS[0];
-  return <div className="wf-overlay" onClick={onClose}><form className="wf-sheet fb-sheet" role="dialog" aria-modal="true" aria-label="Send feedback" onClick={(e) => e.stopPropagation()} onSubmit={submit}
+  return <div className="lg-fb wf-overlay" onClick={onClose}><form className="wf-sheet fb-sheet" role="dialog" aria-modal="true" aria-label="Send feedback" onClick={(e) => e.stopPropagation()} onSubmit={submit}
     onPaste={(e) => { const f = [...(e.clipboardData?.files || [])].find((x) => x.type.startsWith('image/')); if (f) { e.preventDefault(); void pick(f); } }}>
     <div className="wf-card-top"><span className="wf-code">FEEDBACK · {page || 'workspace'}</span><button type="button" className="btn light" aria-label="Close feedback" onClick={onClose}>✕</button></div>
     <h2 className="panel-title" style={{ margin: '8px 0 4px' }}>Help us improve HelmUI</h2>
@@ -74,37 +74,4 @@ export function FeedbackDialog({ open, onClose, page, defaultKind = 'testimonial
     <div className="actions"><button className="btn" type="submit" disabled={busy}>{busy ? 'Sending…' : sent ? 'Send more feedback' : 'Send feedback'}</button><button type="button" className="btn light" onClick={onClose}>Close</button></div>
     <p className="sub" style={{ marginBottom: 0 }}>Your feedback goes only to the HelmUI team, to decide what to build next.</p>
   </form></div>;
-}
-
-// Guided tour: one step per screen, from the dashboard to sending feedback. Opens the right page itself.
-export const TOUR = (broker: boolean) => [
-  { page: 'overview', target: '.main', title: 'Welcome to HelmUI', text: `This is your ${broker ? 'broker' : 'agent'} dashboard: today's leads, deals and what needs you. The tour shows the 5 things to try. Use Next, or Skip anytime.` },
-  { page: 'leads', target: '[data-page="leads"]', title: '1 · Leads', text: 'Every enquiry lands here with a score, stage and next action. Open a lead to see its timeline, or add one with "New lead".' },
-  { page: 'workflows', target: '.wf-grid', title: '2 · Workflows', text: 'Each card is a ready workflow with its steps. Press "View workflow", type the details, then "Run now". Try N1 Property onboarding or A4 Property match.' },
-  { page: 'workflows', target: '.ai-topbtn', title: '3 · AI assistant', text: 'Ask in plain words, e.g. "run A11" or "what should I do today?". Runs show live, step by step, in the chat.' },
-  { page: 'workflows', target: '[aria-label="Open cases"]', title: '4 · You stay in control', text: 'Nothing is sent to a client until you approve the exact message. Government portal steps (Form A, Ejari...) wait for you to enter the official number. Cases keep track here.' },
-  { page: '', target: '.fb-launch', title: '5 · Tell us what you think', text: 'Press Feedback on any screen: a testimonial, an issue, an idea, with a screenshot if you like. Name and email are enough.', feedback: true },
-];
-
-export function GuideTour({ broker, step, setStep, go, onFeedback }: { broker: boolean; step: number; setStep: (n: number) => void; go: (p: string) => void; onFeedback: () => void }) {
-  const steps = TOUR(broker); const s = steps[step];
-  useEffect(() => {
-    if (!s) return;
-    if (s.page) go(s.page);
-    let el: Element | null = null;
-    const t = setTimeout(() => { el = document.querySelector(s.target); el?.classList.add('tour-focus'); el?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 350);
-    return () => { clearTimeout(t); el?.classList.remove('tour-focus'); };
-  }, [step]);
-  if (!s) return null;
-  const end = () => { localStorage.setItem(`helm.tour.done.${broker ? 'broker' : 'agent'}`, '1'); setStep(-1); };
-  return <div className="tour-card" role="dialog" aria-label={`Guide step ${step + 1} of ${steps.length}`} aria-live="polite">
-    <div className="wf-card-top"><span className="wf-code">GUIDE · STEP {step + 1} OF {steps.length}</span><button className="btn light" aria-label="Close guide" onClick={end}>✕</button></div>
-    <h3>{s.title}</h3><p>{s.text}</p>
-    <div className="tour-dots" aria-hidden="true">{steps.map((_, i) => <span key={i} className={i === step ? 'on' : ''} />)}</div>
-    <div className="actions">
-      {step > 0 && <button className="btn light" onClick={() => setStep(step - 1)}>Back</button>}
-      {s.feedback ? <button className="btn" onClick={() => { end(); onFeedback(); }}>Give feedback now</button> : <button className="btn" onClick={() => setStep(step + 1)}>Next</button>}
-      <button className="textlink" onClick={end}>{s.feedback ? 'Finish' : 'Skip tour'}</button>
-    </div>
-  </div>;
 }

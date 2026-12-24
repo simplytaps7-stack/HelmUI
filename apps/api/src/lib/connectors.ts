@@ -18,7 +18,7 @@ const CATALOG: CatalogEntry[] = [
     kind: "connector",
     auth: "composio",
     capabilities: ["mail.read", "mail.draft", "mail.send.approval_required"],
-    description: "Read and draft Gmail messages through a Helm-managed Composio connection.",
+    description: "Read and draft Gmail messages through a HelmUI-managed Composio connection.",
   },
   {
     provider: "google-calendar",
@@ -26,7 +26,7 @@ const CATALOG: CatalogEntry[] = [
     kind: "connector",
     auth: "composio",
     capabilities: ["calendar.read", "calendar.write.approval_required"],
-    description: "Read and propose Google Calendar changes through a Helm-managed Composio connection.",
+    description: "Read and propose Google Calendar changes through a HelmUI-managed Composio connection.",
   },
   {
     provider: "computer",
@@ -34,7 +34,7 @@ const CATALOG: CatalogEntry[] = [
     kind: "local",
     auth: "none",
     capabilities: ["computer.observe", "computer.control"],
-    description: "Local Helm computer/browser runtime.",
+    description: "Local HelmUI computer/browser runtime.",
   },
 ];
 

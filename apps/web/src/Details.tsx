@@ -126,7 +126,7 @@ function EmailSheet() {
   const [to, setTo] = useState((d.to||[]).join(', ')); const [cc, setCc] = useState((d.cc||[]).join(', ')); const [bcc, setBcc] = useState((d.bcc||[]).join(', ')); const [subject, setSubject] = useState(d.subject||''); const [body, setBody] = useState(d.body||''); const [attachments, setAttachments] = useState(d.attachmentIds||[]); const [error, setError] = useState('');
   if (detail?.type !== 'email') return null;
   const list = (v: string) => v.split(/[,;\n]/).map(s=>s.trim()).filter(Boolean);
-  return <Sheet title={d.id ? 'Edit draft' : d.threadId ? 'Write a reply' : 'A new message'} subtitle={d.id ? 'Update this draft, then review before sending.' : `From ${workspace.profile.email} - saved privately in Helm`} onClose={close}>
+  return <Sheet title={d.id ? 'Edit draft' : d.threadId ? 'Write a reply' : 'A new message'} subtitle={d.id ? 'Update this draft, then review before sending.' : `From ${workspace.profile.email} - saved privately in HelmUI`} onClose={close}>
     <div className="stack">
       <Field label="To" value={to} onChange={(e:any)=>setTo(e.target.value)} /><div className="two-col"><Field label="Cc" value={cc} onChange={(e:any)=>setCc(e.target.value)} /><Field label="Bcc" value={bcc} onChange={(e:any)=>setBcc(e.target.value)} /></div>
       <Field label="Subject" value={subject} onChange={(e:any)=>setSubject(e.target.value)} /><Field label="Message" textarea value={body} onChange={(e:any)=>setBody(e.target.value)} style={{minHeight:210}} />
@@ -431,7 +431,7 @@ function DelegateSheet() {
     <div className="stack">
       <Card style={{display:'flex',flexDirection:'column',gap:10}}>
         <Field label="Task title (optional)" value={title} onChange={(e:any)=>setTitle(e.target.value)} placeholder="e.g. Prepare weekly plan" />
-        <Field label="What should Helm do?" textarea value={prompt} onChange={(e:any)=>setPrompt(e.target.value)} placeholder="Describe the outcome you want" style={{minHeight:140}} />
+        <Field label="What should HelmUI do?" textarea value={prompt} onChange={(e:any)=>setPrompt(e.target.value)} placeholder="Describe the outcome you want" style={{minHeight:140}} />
         <div><div className="label" style={{marginBottom:8}}>Task type</div><div className="row" style={{flexWrap:'wrap',gap:8}}>{(['plan','document','finance','agent'] as const).map(k => <Btn key={k} small primary={kind===k} onClick={()=>setKind(k)}>{k==='agent'?'General':statusLabel(k)}</Btn>)}</div></div>
         <ErrorNotice error={error} />
         <div className="row" style={{flexWrap:'wrap',gap:8}}>

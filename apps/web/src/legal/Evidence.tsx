@@ -1,0 +1,27 @@
+// @ts-nocheck
+// Documents & evidence: what proves each fact, and what is missing.
+import { useState } from 'react';
+import { api } from '../api';
+import { DocumentsPanel } from './Matters';
+import { B, Confirm, Empty, Form, Load, MatterPick, Modal, PageHead, Panel, Quote, Tabs, Tag, canOpen, count, edited, given, label, useAct, useLegal, useLoad } from './kit';
+
+export function EvidencePage() {
+  const { route, go } = useLegal(); const id = route.matterId; const tab = route.tab || 'documents'; const docs = useLoad(id ? `/v1/legal/matters/${id}/documents` : null, (d) => d.documents.some((x: any) => ['queued', 'processing'].includes(x.status)));
+  return <><PageHead eyebrow="Legal practice" title="Documents & evidence" sub="Keep every fact tied to the page that proves it."><MatterPick value={id} onChange={(m) => go({ page: 'evidence', matterId: m, tab: route.tab }, true)} /></PageHead>
+    {id ? <Load of={docs}>{(d) => <><Tabs name="Documents or evidence" tabs={[['documents', 'Documents', d.documents.length], ['register', 'Evidence register']]} value={tab} onChange={(t) => go({ page: 'evidence', matterId: id, tab: t }, true)} />
+      {tab === 'documents' ? <DocumentsPanel key={id} matterId={id} documents={d.documents} reload={docs.reload} /> : <EvidencePanel key={id} matterId={id} documents={d.documents} />}</>}</Load> : <Empty title="Choose a matter">Documents belong to one matter and stay there.</Empty>}</>;
+}
+
+const STATUS: [string, string][] = [['unverified', 'Unverified'], ['verified', 'Verified'], ['admitted', 'Admitted'], ['disputed', 'Disputed']];
+export function EvidencePanel({ matterId, documents }: { matterId: string; documents: any[] }) {
+  const base = `/v1/legal/matters/${matterId}/evidence`; const load = useLoad(base); const { openPage } = useLegal(); const { act, busy } = useAct(); const [edit, setEdit] = useState<any>(null); const [gone, setGone] = useState<any>(null);
+  const save = async (v: any) => { const body = { ...v, page: v.page ? Number(v.page) : null, documentId: v.documentId || null }; await (edit.id ? api.patch(`${base}/${edit.id}`, body) : api.post(base, given(body))); setEdit(null); load.reload(); };
+  return <Load of={load}>{({ items, flags }) => <>
+    {flags.length > 0 && <Panel title={`${count(flags.length, 'point')} to check`}><ul className="lg-ul">{flags.map((f: any, i: number) => <li key={i}><Tag s={f.kind === 'missing' ? 'review' : f.kind === 'duplicate' ? '' : 'disputed'}>{label(f.kind)}</Tag> {f.message}</li>)}</ul></Panel>}
+    <Panel title="Evidence register" actions={<><B busy={busy === 'build'} onClick={() => act('build', () => api.post(`${base}/build`), (r) => { load.reload(); return r.created ? `${count(r.created, 'entry', 'entries')} added from the approved history.` : 'Every sourced event is already in the register.'; })}>Fill from case history</B><B kind="primary" onClick={() => setEdit({ status: 'unverified', evidenceType: 'document' })}>+ Add evidence</B></>}>
+      {items.length ? <div className="lg-table-wrap"><table className="lg-table"><thead><tr><th>Mark</th><th>Evidence</th><th>Proves</th><th>Status</th><th><span className="lg-sr">Actions</span></th></tr></thead><tbody>{items.map((e: any) => <tr key={e.id}><td>{e.label || '—'}</td><td><b>{e.title}</b>{e.document ? <Quote from={`${e.document}${e.page ? `, p. ${e.page}` : ''}`} onOpen={canOpen(e) ? () => openPage(e) : undefined}>{e.quote || 'No quote recorded'}</Quote> : <p className="lg-bad">No document linked</p>}{e.notes && <p>{e.notes}</p>}</td><td>{e.event || '—'}{e.party && <p>{e.party}</p>}</td>
+        <td><select className="lg-select" aria-label={`Status of ${e.title}`} value={e.status} onChange={(x) => act('s', () => api.patch(`${base}/${e.id}`, { status: x.target.value }), 'Status saved.').then(load.reload)}>{STATUS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></td><td><div className="lg-row"><B onClick={() => setEdit({ ...e, page: e.page || '' })}>Edit</B><B onClick={() => setGone(e)}>Remove</B></div></td></tr>)}</tbody></table></div>
+        : <Empty title="No evidence recorded">Fill it from the approved case history, or add an entry yourself.</Empty>}</Panel>
+    {edit && <Modal title={edit.id ? 'Edit evidence' : 'Add evidence'} onClose={() => setEdit(null)}><Form initial={edit} submit="Save evidence" onCancel={() => setEdit(null)} onSubmit={(v) => save(edited(v))} fields={[{ name: 'title', label: 'What it shows', required: true }, { name: 'label', label: 'Exhibit mark', half: true, placeholder: 'E-1' }, { name: 'evidenceType', label: 'Type', required: true, half: true, options: ['document', 'witness', 'expert', 'digital', 'photograph', 'physical', 'other'].map((x) => [x, label(x)]) }, { name: 'documentId', label: 'Document', half: true, options: documents.map((d) => [d.id, d.title]) }, { name: 'page', label: 'Page', type: 'number', half: true }, { name: 'quote', label: 'Exact words', type: 'textarea' }, { name: 'party', label: 'Relied on by', half: true }, { name: 'status', label: 'Status', required: true, half: true, options: STATUS }, { name: 'notes', label: 'Notes', type: 'textarea' }]} /></Modal>}
+    {gone && <Confirm title="Remove this entry?" yes="Remove entry" onClose={() => setGone(null)} onYes={async () => { await api.delete(`${base}/${gone.id}`); load.reload(); return true; }}>“{gone.title}” leaves the evidence register. The document stays.</Confirm>}</>}</Load>;
+}

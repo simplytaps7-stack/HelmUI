@@ -143,6 +143,9 @@ def base_suite():
     r = chat(f"timeline of Asha Traders v Blue Supply {RUN}"); check("LEGAL-81 chat timeline", "version 2" in r["text"] and r["cards"], r)
     r = chat("search library for personal liberty"); check("LEGAL-82 chat library search cites page", "Article 21" in r["text"] and "p. 2" in r["text"], r)
     r = chat(f"draft a synopsis for Asha Traders v Blue Supply {RUN}"); check("LEGAL-83 chat draft", "Draft ready" in r["text"], r)
+    s, b = a("POST", "/v1/chat/runs", {"threadId": t, "prompt": "timeline: this matter", "matterId": M.split("/")[4]}); check("LEGAL-85 chat knows the open matter", s == 201 and "version 2" in b["message"]["text"], b)
+    s, b = a("POST", "/v1/chat/runs", {"threadId": t, "prompt": "timeline: this matter"}); check("LEGAL-86 no open matter, nothing guessed", s == 201 and "version 2" not in b["message"]["text"], b)
+    s, b = o("POST", "/v1/chat/runs", {"threadId": o("GET", "/v1/threads")[1]["threads"][0]["id"], "prompt": "timeline: this matter", "matterId": M.split("/")[4]}); check("LEGAL-87 another lawyer's matter id gives nothing", "version 2" not in json.dumps(b), b)
     s, b = a("GET", "/v1/agent/tools"); names = [t["name"] for t in b["tools"]]; check("LEGAL-84 agent has legal tools, no real-estate tools, no approval tool", "legal_library_search" in names and not any(x.startswith(("lead_", "ops_")) for x in names) and not any("approve" in x and x.startswith("legal") for x in names), names)
     s, b = a("GET", "/v1/re/leads"); check("LEGAL-L8 real-estate API is off", s == 404, b)
 

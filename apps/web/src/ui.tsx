@@ -46,6 +46,10 @@ export function Sheet({ title, subtitle, children, onClose, wide, floating, mini
     const h = Math.min(window.innerHeight * 0.82, window.innerHeight - 40);
     return { x: Math.max(20, (window.innerWidth - w) / 2), y: Math.max(20, (window.innerHeight - h) / 2), w, h };
   });
+  useEffect(() => { // keyboard users start inside the dialog (Escape works) and return to where they were
+    if (floating) return; const before = document.activeElement as HTMLElement | null;
+    if (!ref.current?.contains(before)) ref.current?.focus(); return () => before?.focus?.();
+  }, [floating]);
   const drag = useRef<{x:number;y:number,px:number,py:number}|null>(null);
   const resize = useRef<{x:number;y:number,w:number,h:number,px:number,py:number,edge:Edge}|null>(null);
   useEffect(() => {
@@ -96,7 +100,7 @@ export function Sheet({ title, subtitle, children, onClose, wide, floating, mini
     { edge: 'sw', style: { bottom: 0, left: 0, width: edgeHit + 8, height: edgeHit + 8, cursor: 'nesw-resize' } },
   ] : [];
   return <div className={`sheet-backdrop ${floating ? 'floating' : ''}`} onClick={(e) => { if (!hidden && !floating && e.target === e.currentTarget) onClose(); }} onKeyDown={(e) => { if (!hidden && e.key === 'Escape') onClose(); }} style={hidden ? { position: 'fixed' as const, left: -99999, top: 0, width: 1, height: 1, opacity: 0.01, pointerEvents: 'none' as const, overflow: 'hidden' } : undefined} aria-hidden={hidden ? true : undefined}>
-    <div ref={ref} className={cls} style={hidden ? { ...(style || {}), position: 'fixed' as const, left: -99999, top: 0, width: 1, height: 1, maxHeight: 1, overflow: 'hidden', opacity: 0.01, pointerEvents: 'none' as const } : style} role="dialog" aria-modal={!floating && !hidden} aria-label={title} aria-hidden={hidden ? true : undefined}>
+    <div ref={ref} tabIndex={-1} className={cls} style={hidden ? { ...(style || {}), position: 'fixed' as const, left: -99999, top: 0, width: 1, height: 1, maxHeight: 1, overflow: 'hidden', opacity: 0.01, pointerEvents: 'none' as const } : style} role="dialog" aria-modal={!floating && !hidden} aria-label={title} aria-hidden={hidden ? true : undefined}>
       {!floating && <div className="sheet-head" onPointerDown={startDrag}>
         <div className="grow"><h2 className="sheet-title">{title}</h2>{subtitle && <p className="muted" style={{ marginTop: 4 }}>{subtitle}</p>}</div>
         <IconBtn icon={X} label="Close" onClick={onClose} />

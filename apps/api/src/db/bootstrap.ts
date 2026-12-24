@@ -38,7 +38,7 @@ export async function ensureDevSeed(): Promise<void> {
 
   await db.insert(agentIdentities).values({
     userId: DEV_USER.id,
-    name: "Helm",
+    name: "HelmUI",
     tone: "warm",
     avatar: "sky",
     showChatUpdates: true,
@@ -50,7 +50,7 @@ export async function ensureDevSeed(): Promise<void> {
     await db.insert(threads).values({
       id: "main",
       userId: DEV_USER.id,
-      name: "Helm",
+      name: "Main chat",
       archived: false,
       isMain: true,
     }).onConflictDoNothing();
@@ -79,10 +79,10 @@ export async function ensureUserShell(user: { id: string; email: string; name: s
     set: { email: user.email, name: user.name, avatarUrl: user.avatarUrl ?? null, updatedAt: new Date() },
   });
   await db.insert(userPreferences).values({ userId: user.id, theme: "sand" }).onConflictDoNothing();
-  await db.insert(agentIdentities).values({ userId: user.id, name: "Helm", tone: "warm", avatar: "sky", showChatUpdates: true }).onConflictDoNothing();
+  await db.insert(agentIdentities).values({ userId: user.id, name: "HelmUI", tone: "warm", avatar: "sky", showChatUpdates: true }).onConflictDoNothing();
   const existingMain = await db.select({ id: threads.id }).from(threads).where(and(eq(threads.userId, user.id), eq(threads.isMain, true))).limit(1);
   if (existingMain.length === 0) {
-    await db.insert(threads).values({ id: user.id === DEV_USER.id ? "main" : `main_${user.id}`, userId: user.id, name: "Helm", archived: false, isMain: true }).onConflictDoNothing();
+    await db.insert(threads).values({ id: user.id === DEV_USER.id ? "main" : `main_${user.id}`, userId: user.id, name: "Main chat", archived: false, isMain: true }).onConflictDoNothing();
   }
 }
 

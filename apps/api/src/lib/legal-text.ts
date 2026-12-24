@@ -42,11 +42,11 @@ export function findDates(text: string): { iso: string; index: number; raw: stri
 }
 
 const ABBR = /(?:^|[\s(])(?:v|vs|no|nos|rs|dt|mr|mrs|ms|dr|smt|shri|sri|hon|ltd|pvt|co|art|sec|ss|s|p|pp|para|paras|vol|ed|id|cl|sub-sec|w\.e\.f|i\.e|e\.g|anr|ors|cr|crl|adv|[a-z])\.$/i;
-/** Verbatim sentences (whitespace squashed) with their offset in the page text. */
+/** Verbatim sentences (whitespace squashed; heading and "Date:" lines stand alone) with their offset in the page text. */
 export function sentences(text: string): { text: string; index: number }[] {
   const out: { text: string; index: number }[] = []; let start = 0;
   const push = (end: number) => { const t = squash(text.slice(start, end)); if (t) out.push({ text: t, index: start + (text.slice(start, end).search(/\S/) || 0) }); start = end; };
-  for (const m of text.matchAll(/[.?!;](?=["'”’)]*\s)|\n\s*\n|\n(?=\s*(?:\(?\d{1,3}[.)]|\([a-z]\))\s)/g)) {
+  for (const m of text.matchAll(/[.?!;](?=["'”’)]*\s)|\n\s*\n|\n(?=\s*(?:\(?\d{1,3}[.)]|\([a-z]\))\s)|(?<=(?:^|\n)[^\S\n]*(?:(?:[Dd]ated?|DATED?)\b[^\n]{0,40}\d{4}\.?|\p{Lu}{4,}[\p{Lu}\d .,&'()-]{0,60})[^\S\n]*)\n/gu)) {
     const end = m.index! + m[0].length;
     if (m[0] === "." && (ABBR.test(text.slice(Math.max(0, end - 10), end)) || !/^["'”’)]*\s+["'“‘(]*[\p{Lu}\p{Lo}\d]/u.test(text.slice(end)) || /(?:^|\n)\s*\d{1,3}[A-Z]{0,2}\.$/.test(text.slice(Math.max(0, end - 8), end)))) continue;
     push(end);
