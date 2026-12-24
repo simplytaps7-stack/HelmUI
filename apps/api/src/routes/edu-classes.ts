@@ -126,7 +126,9 @@ const asgDto = (a: typeof eduAssignments.$inferSelect) => ({ id: a.id, classId: 
 const withDue = (b: any) => (b.dueAt === undefined ? b : { ...b, dueAt: b.dueAt ? new Date(b.dueAt) : null });
 eduClassesRouter.get("/classes/:id/assignments", h(async (req) => {
   const c = await classFor(req.user, id(req.params.id));
-  return { assignments: (await getDb().select().from(eduAssignments).where(eq(eduAssignments.classId, c.id)).orderBy(desc(eduAssignments.createdAt)).limit(500)).map(asgDto) };
+  const rows = await getDb().select().from(eduAssignments).where(eq(eduAssignments.classId, c.id)).orderBy(desc(eduAssignments.createdAt)).limit(500);
+  const counts = rows.length ? await getDb().select({ id: eduSubmissions.assignmentId, students: sql<number>`count(*)::int`, handedIn: sql<number>`count(${eduSubmissions.submittedAt})::int`, waiting: sql<number>`count(*) filter (where ${eduSubmissions.status} = 'submitted')::int` }).from(eduSubmissions).where(inArray(eduSubmissions.assignmentId, rows.map((a) => a.id))).groupBy(eduSubmissions.assignmentId) : [];
+  return { assignments: rows.map((a) => { const n = counts.find((x) => x.id === a.id); return { ...asgDto(a), students: n?.students ?? 0, handedIn: n?.handedIn ?? 0, waiting: n?.waiting ?? 0 }; }) };
 }));
 eduClassesRouter.post("/classes/:id/assignments", validateBody(asgBody.partial().required({ title: true })), h(async (req) => {
   const c = await classFor(req.user, id(req.params.id), "manager");

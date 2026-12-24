@@ -31,10 +31,19 @@ The user asked for the full Domain-Plan-08 backend tech on this branch, backend 
 
 **Result (2026-12-24):** slice 1 is implemented and passes its automated tests (`Docs/test.md` EDB-01 to EDB-07).
 
-**Later slices (need the user's provider accounts or keys, or a product decision)**
-- Messaging and voice: WhatsApp, Telegram, Twilio SMS and calls, voice-note transcription.
-- `edu-live` (LiveKit live class agent), `edu-crm-sync` and `edu-webhooks` (school system sync), `edu-campus-map` and `edu-campus-areas`.
-- Wiring the React workspaces to these APIs (the user asked for backend only).
+**Slice 2 (2026-12-24, user authorized: "complete all")**
+
+| Part | Files |
+|---|---|
+| Channels: WhatsApp, Telegram, SMS, calls, voice notes, inbound replies | `lib/edu-channels.ts`, `routes/edu-webhooks.ts`, migration `0030_edu_channels.sql` |
+| School system sync | `lib/edu-crm-sync.ts` |
+| Live class and AI voice assistant | `lib/edu-live.ts`, `live-agent.ts` |
+| Campus map and areas (areas are entered by the teacher, so one file) | `lib/edu-campus-map.ts` |
+| React workspaces on live data | `apps/web/src/education/*` |
+
+- Every channel uses one new approval action, `message.send`. Unlike the reference branch, nothing is sent or answered automatically: an incoming message only produces a reply draft.
+- Result: built and tested, see `Docs/test.md` EDB-09 to EDB-14. Not tested with live provider accounts (EDB-08, EDB-15).
+- `me.ts` and `shell.ts` need no change: the reference edits there are real-estate role settings.
 
 ---
 

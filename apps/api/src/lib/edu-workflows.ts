@@ -12,7 +12,7 @@ const T = "{{input.prompt}}", C = "{{steps.class.output.output.class.id}}";
 const step = (id: string, title: string, tool: string, input: Record<string, unknown> = {}, approve = false): Step => ({ id, kind: "api", title, inputs: { tool, input }, ...(approve ? { requiresApproval: true } : {}) });
 const cls = step("class", "Find the class", "edu_class_resolve", { text: T, classId: "{{input.classId}}" });
 const out = (id: string, path: string) => `{{steps.${id}.output.output.${path}}}`;
-const message = (from: string) => step("send", "Email, after your approval", "edu_message", { studentIds: out(from, "studentIds"), audience: out(from, "audience"), subject: out(from, "subject"), body: out(from, "body") });
+const message = (from: string) => step("send", "Send, after your approval", "edu_message", { studentIds: out(from, "studentIds"), audience: out(from, "audience"), channel: out(from, "channel"), subject: out(from, "subject"), body: out(from, "body") });
 
 export const EDU_PLAYBOOKS: Record<"teacher" | "student", Entry[]> = {
   teacher: [
@@ -20,11 +20,11 @@ export const EDU_PLAYBOOKS: Record<"teacher" | "student", Entry[]> = {
     { code: "T2", name: "T2 Class and session planning", description: "Creates the next four weeks of sessions from the schedule and shows how the class is doing.", steps: [cls, step("sessions", "Plan the next four weeks", "edu_sessions_generate", { classId: C }), step("summary", "Class summary", "edu_class_summary", { classId: C })] },
     { code: "T3", name: "T3 Lesson plan draft", description: "Drafts a lesson plan for you to review.", steps: [cls, step("plan", "Draft the lesson plan", "edu_lesson_plan_draft", { classId: C, text: T })] },
     { code: "T4", name: "T4 Create and publish an assignment", description: "Drafts the assignment, then waits for your approval before students see it.", steps: [cls, step("draft", "Draft the assignment", "edu_assignment_draft", { classId: C, text: T }), step("publish", "Publish to the class", "edu_assignment_publish", { assignmentId: out("draft", "assignment.id"), title: out("draft", "assignment.title"), instructions: out("draft", "assignment.instructions"), dueAt: out("draft", "assignment.dueAt") }, true)] },
-    { code: "T5", name: "T5 Attendance follow-up", description: "Finds recent absences and prepares a message to guardians. Sent only after your approval.", steps: [cls, step("absent", "Find recent absences", "edu_attendance_followup", { classId: C }), message("absent")] },
+    { code: "T5", rev: 2, name: "T5 Attendance follow-up", description: "Finds recent absences and prepares a message to guardians. Sent only after your approval.", steps: [cls, step("absent", "Find recent absences", "edu_attendance_followup", { classId: C }), message("absent")] },
     { code: "T6", name: "T6 Exam planning", description: "Plans the steps before an exam.", steps: [cls, step("exam", "Plan the exam", "edu_exam_plan", { classId: C, text: T })] },
     { code: "T7", name: "T7 Feedback on submissions", description: "Drafts feedback, then waits for your approval before students see it. Scores are only ever yours.", steps: [cls, step("draft", "Draft feedback", "edu_feedback_draft", { classId: C }), step("release", "Release feedback to students", "edu_feedback_release", { items: out("draft", "items") }, true)] },
     { code: "T8", name: "T8 Students who need support", description: "Checks attendance, missing work and scores.", steps: [step("risk", "Check every class", "edu_at_risk", { text: T })] },
-    { code: "T9", name: "T9 Message to students or guardians", description: "Drafts a message. Sent only after your approval.", steps: [step("draft", "Draft the message", "edu_message_draft", { text: T }), message("draft")] },
+    { code: "T9", rev: 2, name: "T9 Message to students or guardians", description: "Drafts a message (add \"by WhatsApp\", \"by SMS\", \"on Telegram\" or \"by phone\"; email otherwise). Sent only after your approval.", steps: [step("draft", "Draft the message", "edu_message_draft", { text: T }), message("draft")] },
     { code: "T10", name: "T10 Organize teaching resources", description: "Groups your files by class and subject. Moves nothing.", steps: [step("files", "Group files", "edu_resources_organize")] },
   ],
   student: [

@@ -1044,6 +1044,9 @@ export const eduStudents = pgTable("edu_students", {
   guardianName: varchar("guardian_name", { length: 200 }).notNull().default(""),
   guardianEmail: varchar("guardian_email", { length: 320 }).notNull().default(""),
   phone: varchar("phone", { length: 40 }).notNull().default(""),
+  guardianPhone: varchar("guardian_phone", { length: 40 }).notNull().default(""),
+  telegramChatId: varchar("telegram_chat_id", { length: 40 }).notNull().default(""),
+  guardianTelegramChatId: varchar("guardian_telegram_chat_id", { length: 40 }).notNull().default(""),
   status: varchar("status", { length: 16 }).notNull().default("active"),
   contactConsent: varchar("contact_consent", { length: 16 }).notNull().default("unknown"),
   notes: text("notes").notNull().default(""),
@@ -1053,6 +1056,17 @@ export const eduStudents = pgTable("edu_students", {
   ownerEmailIdx: uniqueIndex("edu_students_owner_email_idx").on(t.userId, t.email).where(sql`${t.email} <> ''`),
   emailIdx: index("edu_students_email_idx").on(t.email),
 }));
+
+export type CampusArea = { name: string; lat: number; lng: number; rooms: string[] };
+export const eduIntegrations = pgTable("edu_integrations", {
+  userId: varchar("user_id", { length: 64 }).primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  syncUrl: varchar("sync_url", { length: 500 }).notNull().default(""),
+  syncSecret: varchar("sync_secret", { length: 80 }).notNull().default(""),
+  crmProvider: varchar("crm_provider", { length: 16 }).notNull().default(""),
+  whatsappTemplate: jsonb("whatsapp_template").$type<{ name: string; language: string } | null>(),
+  campusAreas: jsonb("campus_areas").$type<CampusArea[]>().notNull().default([]),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 export const eduEnrollments = pgTable("edu_enrollments", {
   id: varchar("id", { length: 64 }).primaryKey(),

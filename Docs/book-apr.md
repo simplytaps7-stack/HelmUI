@@ -314,4 +314,10 @@ All need a session. Teacher endpoints need `users.role = teacher` (403); another
 | `/v1/workspace/{overview,reset/preview,reset}` | Workspace settings and reset |
 | `/v1/notifications/push/{key,subscribe,unsubscribe}` | Web Push |
 
+| `GET/PATCH /v1/edu/integrations`, `POST /integrations/{secret,sync-all}` | Channels, school system, CRM, campus areas (teacher) |
+| `GET /v1/edu/students/:id/telegram`, `DELETE .../telegram/:audience` | Telegram invite links |
+| `GET /v1/edu/live`, `POST /v1/edu/sessions/:id/live`, `POST /v1/edu/live/assistant` | Live class and voice assistant |
+| `GET /v1/edu/campus-map` | Classes placed on campus areas |
+| `/v1/webhooks/edu/{whatsapp,telegram,twilio/sms,twilio/status,voice}`, `POST /v1/webhooks/edu/roster/:ownerId` | Signed incoming webhooks |
+
 Removed: `/v1/re/leads`. The `re_leads` table is kept.

@@ -751,6 +751,9 @@ export async function processWorkflowRun(runId: string, workerId: string) {
           await patchRun(runRow.id, { status: "waiting_approval", currentStepId: waiting.id, error: null } as any);
           return { ok: true, skipped: true, status: "waiting_approval" };
         }
+      } else if (act?.status === "executing") { // still sending: running the step again would create a second message
+        await patchRun(runRow.id, { status: "waiting_approval", currentStepId: waiting.id, error: null } as any);
+        return { ok: true, skipped: true, status: "waiting_approval" };
       }
     } else {
       return { ok: true, skipped: true, status: "waiting_approval" };

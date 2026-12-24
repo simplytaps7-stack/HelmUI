@@ -8,6 +8,7 @@
     "db:migrate": "tsx src/db/migrate.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
+    "live:agent": "tsx src/live-agent.ts start",
     "typecheck": "tsc --noEmit",
     "worker": "tsx src/worker.ts",
     "worker:once": "tsx src/worker.ts --once"
@@ -15,11 +16,15 @@
   "dependencies": {
     "@copilotkit/runtime": "^1.54.1",
     "@huggingface/transformers": "4.3.2",
+    "@livekit/agents": "1.12.1",
+    "@livekit/agents-plugin-openai": "1.12.1",
+    "@livekit/agents-plugin-silero": "1.12.1",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "drizzle-orm": "^0.45.4",
     "express": "^4.21.2",
+    "livekit-server-sdk": "2.21.0",
     "openai": "^4.89.0",
     "pg": "^8.23.1",
     "pino": "^9.9.0",

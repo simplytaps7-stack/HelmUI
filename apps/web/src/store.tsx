@@ -309,7 +309,7 @@ export function Provider({ children }: { children: ReactNode }) {
   const [desktopMinimized, setDesktopMinimized] = useState(false);
   const [desktopWarmed, setDesktopWarmed] = useState(false);
   const warmDesktop = () => setDesktopWarmed((v) => v || true);
-  const navigate = (s: Section) => { const next = s === 'today' ? 'chat' : s === 'connections' ? 'apps' : s; if (next === 'computer') setDesktopWarmed(true); setSection(next); if (typeof window !== 'undefined') window.scrollTo({ top: 0 }); };
+  const navigate = (s: Section) => { const next = s === 'today' ? 'chat' : s === 'connections' ? 'apps' : s; if (next === 'computer') setDesktopWarmed(true); setSection(next); if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('helm:navigate', { detail: next })); if (typeof window !== 'undefined') window.scrollTo({ top: 0 }); };
   const open = (d?: Detail) => { if (d?.type === 'computer') { setDesktopMinimized(false); setDesktopWarmed(true); } setDetail(d); };
   const ask = (text: string) => { setSection('chat'); setThreadId('main'); setPendingPrompt(text); };
   const close = () => { if (detail?.type === 'computer') setDesktopMinimized(false); setDetail(undefined); };

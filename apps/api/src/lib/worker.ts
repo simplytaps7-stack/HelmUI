@@ -1,4 +1,5 @@
 ﻿import { and, desc, eq } from "drizzle-orm";
+import { env } from "../config/env.js";
 import { getDb } from "../db/client.js";
 import { actions, actionAudits, activityEntries } from "../db/schema.js";
 import { claimNextJob, completeJob, failJob, heartbeatJob, JOB_HEARTBEAT_MS, reclaimStaleRunningJobs } from "./jobs.js";
@@ -93,6 +94,8 @@ const handlers: Record<string, Handler> = {
   "action.execute.calendar.update": handleActionExecute,
   "action.execute.calendar.delete": handleActionExecute,
   "action.execute.desktop.command": handleActionExecute,
+  "edu.sync": async (job) => (await import("./edu-crm-sync.js")).handleSync(job),
+  "edu.crm": async (job) => (await import("./edu-crm-sync.js")).handleCrm(job),
   "mail.sync": handleMailSync,
   "calendar.sync": handleCalendarSync,
   "ideas.refresh": handleIdeasRefresh,
@@ -109,6 +112,7 @@ export async function runWorkerOnce(workerId = `worker_${process.pid}`) {
   if (Date.now() - lastMinuteCheck > 60_000) { // education reminders + weekly reset, at most once a minute
     lastMinuteCheck = Date.now();
     await (await import("./edu-ops.js")).runEduReminders().catch((err) => logger.error({ err: String(err?.message || err).slice(0, 200) }, "education reminders failed"));
+    await (await import("./edu-channels.js")).closeStaleSends().catch((err) => logger.error({ err: String(err?.message || err).slice(0, 200) }, "closing interrupted sends failed"));
     await (await import("../routes/workspace-settings.js")).runDuePerformanceResets().then((o) => o.length && logger.info({ resets: o }, "weekly performance reset")).catch((err) => logger.error({ err: String(err?.message || err).slice(0, 200) }, "performance reset failed"));
   }
   if (Date.now() - lastScheduleCheck > 15_000) { // scheduled playbooks: cheap check, at most every 15s
@@ -117,6 +121,7 @@ export async function runWorkerOnce(workerId = `worker_${process.pid}`) {
     await runDueSchedules().catch((err) => logger.error({ err }, "playbook schedule check failed"));
   }
   { const { pushPending } = await import("./push.js"); await pushPending().catch((err) => logger.error({ err: String(err?.message || err).slice(0, 200) }, "web push run failed")); } // throttled to every 5s inside
+  if (env.TELEGRAM_POLL === "true") await (await import("./edu-channels.js")).pollTelegram().catch((err) => logger.error({ err: String(err?.message || err).slice(0, 200) }, "telegram poll failed"));
   await reclaimStaleRunningJobs().catch(() => null);
   const job = await claimNextJob(workerId);
   if (!job) return null;

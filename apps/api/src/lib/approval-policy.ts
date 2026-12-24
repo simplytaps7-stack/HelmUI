@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
 
-export const ACTION_KINDS = ["email.send", "calendar.create", "calendar.update", "calendar.delete", "workflow.approval", "desktop.command"] as const;
+export const ACTION_KINDS = ["email.send", "message.send", "calendar.create", "calendar.update", "calendar.delete", "workflow.approval", "desktop.command"] as const;
 export type ActionKind = typeof ACTION_KINDS[number];
 export type ActionRisk = "low" | "medium" | "high" | "critical";
 export type ActionDecision = "approve" | "deny";
 
 const ACTION_POLICY: Record<ActionKind, { risk: ActionRisk; requiresApproval: boolean; sideEffect: boolean; defaultExpiryMs: number }> = {
   "email.send": { risk: "high", requiresApproval: true, sideEffect: true, defaultExpiryMs: 24 * 60 * 60 * 1000 },
+  "message.send": { risk: "high", requiresApproval: true, sideEffect: true, defaultExpiryMs: 24 * 60 * 60 * 1000 }, // WhatsApp, Telegram, SMS, call
   "calendar.create": { risk: "high", requiresApproval: true, sideEffect: true, defaultExpiryMs: 24 * 60 * 60 * 1000 },
   "calendar.update": { risk: "high", requiresApproval: true, sideEffect: true, defaultExpiryMs: 24 * 60 * 60 * 1000 },
   "calendar.delete": { risk: "critical", requiresApproval: true, sideEffect: true, defaultExpiryMs: 24 * 60 * 60 * 1000 },

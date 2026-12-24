@@ -267,7 +267,7 @@ async function decide(req: any, res: any, next: any, decision: "approve" | "deny
     } else if (isSideEffect) {
       // EWF-1: email.send has exactly one execution owner (this inline approval path).
       // Do not enqueue a worker-executable email.send job; worker replay must never send.
-      const job = action.kind === "email.send"
+      const job = action.kind === "email.send" || action.kind === "message.send"
         ? null
         : await enqueueJob({ userId, kind: `action.execute.${action.kind}`, payload: { actionId: action.id }, idempotencyKey: `action:${action.id}:execute` });
       jobId = (job as any)?.id || null;
@@ -343,7 +343,8 @@ async function decide(req: any, res: any, next: any, decision: "approve" | "deny
             await recordAudit({ actionId: id, userId, event: "execution.accepted_by_provider", idempotencyKey: idempotencyKey ? `${idempotencyKey}:accepted` : `action:${id}:accepted_by_provider`, requestHash: action.hash, detail: { ...execMeta } });
           }
         } catch (err: any) {
-          if (action.kind === "email.send") {
+          if (action.kind === "message.send") { status = "outcome_unknown"; result = err?.message || "Message outcome unknown"; execMeta = { outcome: "outcome_unknown", delivery: "unconfirmed" }; }
+          else if (action.kind === "email.send") {
             status = "outcome_unknown";
             result = err?.message || "Email send outcome unknown";
             execMeta = { outcome: "outcome_unknown", delivery: "unconfirmed", provider: "gmail", jobId, errorCode: err?.code || "executor_exception", errorMessage: err?.message || String(err) };

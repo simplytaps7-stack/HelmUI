@@ -44,6 +44,8 @@ import { ideasRouter } from "./routes/ideas.js";
 import { eduClassesRouter } from "./routes/edu-classes.js";
 import { eduStudentsRouter } from "./routes/edu-students.js";
 import { eduOpsRouter } from "./routes/edu-ops.js";
+import { eduConnectRouter } from "./routes/edu-connect.js";
+import { eduWebhooksRouter } from "./routes/edu-webhooks.js";
 import { feedbackRouter } from "./routes/feedback.js";
 import { workspaceSettingsRouter } from "./routes/workspace-settings.js";
 import { goalsRouter } from "./routes/goals.js";
@@ -69,7 +71,7 @@ export function createApp() {
   );
   const corsOrigin = env.CORS_ORIGIN === "*" ? true : env.CORS_ORIGIN.split(",").map((s) => s.trim());
   app.use(cors({ origin: corsOrigin, credentials: true }));
-  app.use(express.json({ limit: "2mb" }));
+  app.use(express.json({ limit: "2mb", verify: (req: any, _res, buf) => { if (req.url?.startsWith("/v1/webhooks/")) req.rawBody = buf; } })); // webhook signatures cover the exact bytes
   app.use(cookieParser());
   app.use(optionalAuth);
   app.use(csrfProtection);
@@ -81,6 +83,8 @@ export function createApp() {
   app.use("/v1/skills", rateLimit("skills", { windowMs: 60_000, max: 120 }));
 
   app.use("/v1/feedback", rateLimit("feedback", { windowMs: 60_000, max: 30 }));
+
+  app.use("/v1/webhooks", rateLimit("webhooks", { windowMs: 60_000, max: 600 }));
 
   registerHealthRoutes(app);
   app.use("/v1/auth", authRouter);
@@ -97,7 +101,9 @@ export function createApp() {
   app.use("/v1/actions", actionsRouter);
   app.use("/v1/tasks", tasksRouter);
   app.use("/v1/ideas", ideasRouter);
+  app.use("/v1/webhooks/edu", eduWebhooksRouter);
   app.use("/v1/edu", eduOpsRouter);
+  app.use("/v1/edu", eduConnectRouter);
   app.use("/v1/edu", eduStudentsRouter);
   app.use("/v1/edu", eduClassesRouter);
   app.use("/v1/feedback", feedbackRouter);

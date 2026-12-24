@@ -46,6 +46,38 @@ const EnvSchema = z.object({
   VAPID_PUBLIC_KEY: z.string().optional(),
   VAPID_PRIVATE_KEY: z.string().optional(),
   VAPID_SUBJECT: z.string().default("mailto:push@helm.local"),
+  // Message channels. Each is off until its keys are set; every message still needs a person's approval.
+  WHATSAPP_TOKEN: z.string().optional(),
+  WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),
+  WHATSAPP_APP_SECRET: z.string().optional(),
+  WHATSAPP_VERIFY_TOKEN: z.string().optional(),
+  WHATSAPP_API_BASE: z.string().default("https://graph.facebook.com/v21.0"),
+  TELEGRAM_BOT_TOKEN: z.string().optional(),
+  TELEGRAM_BOT_USERNAME: z.string().optional(),
+  TELEGRAM_WEBHOOK_SECRET: z.string().optional(),
+  TELEGRAM_POLL: z.enum(["true", "false"]).optional(), // "true": the worker fetches updates (no public URL needed)
+  TELEGRAM_API_BASE: z.string().default("https://api.telegram.org"),
+  TWILIO_ACCOUNT_SID: z.string().optional(),
+  TWILIO_AUTH_TOKEN: z.string().optional(),
+  TWILIO_FROM_NUMBER: z.string().optional(),
+  TWILIO_API_BASE: z.string().default("https://api.twilio.com/2010-04-01"),
+  STT_API_KEY: z.string().optional(),
+  STT_BASE_URL: z.string().default("https://api.openai.com/v1"),
+  STT_MODEL: z.string().default("whisper-1"),
+  LIVEKIT_URL: z.string().optional(),
+  LIVEKIT_API_KEY: z.string().optional(),
+  LIVEKIT_API_SECRET: z.string().optional(),
+  LIVE_TTS_BASE_URL: z.string().optional(), // default: STT_BASE_URL
+  LIVE_TTS_API_KEY: z.string().optional(), // default: STT_API_KEY
+  LIVE_TTS_MODEL: z.string().default("tts-1"),
+  LIVE_TTS_VOICE: z.string().default("alloy"),
+  // Native sync targets for the student list (one account per server; each teacher opts in).
+  HUBSPOT_TOKEN: z.string().optional(),
+  HUBSPOT_API_BASE: z.string().default("https://api.hubapi.com"),
+  SALESFORCE_TOKEN: z.string().optional(),
+  SALESFORCE_INSTANCE_URL: z.string().optional(),
+  ZOHO_TOKEN: z.string().optional(),
+  ZOHO_API_BASE: z.string().default("https://www.zohoapis.com"),
   APP_WEB_URL: z.string().default("http://localhost:5173"),
   API_PUBLIC_URL: z.string().optional(),
   GOOGLE_CLIENT_ID: z.string().optional(),
@@ -137,6 +169,11 @@ export function missingConfig(): { key: string; effect: string }[] {
     [has(env.LLM_FALLBACK_API_KEY), "LLM_FALLBACK_API_KEY", "no second LLM if the main one fails"],
     [has(env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET), "GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET", "Google Sign-In is off"],
     [has(env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY), "VAPID_PUBLIC_KEY + VAPID_PRIVATE_KEY", "no push alerts with the app closed"],
+    [has(env.WHATSAPP_TOKEN, env.WHATSAPP_PHONE_NUMBER_ID), "WHATSAPP_TOKEN + WHATSAPP_PHONE_NUMBER_ID", "WhatsApp messages are off"],
+    [has(env.TELEGRAM_BOT_TOKEN, env.TELEGRAM_BOT_USERNAME), "TELEGRAM_BOT_TOKEN + TELEGRAM_BOT_USERNAME", "Telegram messages are off"],
+    [has(env.TWILIO_ACCOUNT_SID, env.TWILIO_AUTH_TOKEN, env.TWILIO_FROM_NUMBER), "TWILIO_ACCOUNT_SID + TWILIO_AUTH_TOKEN + TWILIO_FROM_NUMBER", "SMS and calls are off"],
+    [has(env.STT_API_KEY), "STT_API_KEY", "voice notes are not transcribed"],
+    [has(env.LIVEKIT_URL, env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET), "LIVEKIT_URL + LIVEKIT_API_KEY + LIVEKIT_API_SECRET", "live classes and the voice assistant are off"],
   ];
   const out = checks.filter(([ok]) => !ok).map(([, key, effect]) => ({ key, effect }));
   const secure = typeof env.AUTH_COOKIE_SECURE === "string" ? env.AUTH_COOKIE_SECURE === "true" : env.NODE_ENV === "production";

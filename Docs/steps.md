@@ -1235,3 +1235,14 @@ eplication checkpoint has wrong magic 2001363197 instead of 307747550; no 5432 l
 3. AI-C Agent tools, S1-S10 and T1-T10 playbooks, chat commands, attention engine, reminders, analytics.
 4. AI-D Real-estate leads code removed; table and applied migration kept.
 5. DoD: API typecheck + build, web typecheck, migrations on a fresh and an upgraded DB, `payload_api/edu_students/*` and `payload_api/feedback/*` pass, Step 11/12/14/15/16, harness2, governance regressions compared with the untouched branch, evidence in `Docs/test.md`.
+
+## Full AI Agent Backend, Education domain, slice 2 (2026-12-24, user authorized: "complete all")
+> Scope: the parts left out of slice 1, then the React workspaces. Same rules: every outgoing message waits for a person; `Docs/Plan_Backend.md` untouched.
+
+1. AI-E Channels: WhatsApp, Telegram, SMS, voice call, voice-note transcription, inbound replies and STOP (`lib/edu-channels.ts`, `routes/edu-webhooks.ts`, migration 0030). Reply drafts wait for approval.
+2. AI-F School system sync: signed outgoing webhook, signed inbound roster, HubSpot/Salesforce/Zoho contact upsert (`lib/edu-crm-sync.ts`).
+3. AI-G Live: class rooms and AI voice assistant over LiveKit (`lib/edu-live.ts`, `live-agent.ts`).
+4. AI-H Campus map and areas (`lib/edu-campus-map.ts`), backup AI provider test.
+5. AI-I React: sidebars match the HTML designs, no dead buttons, sample data replaced by `/v1/edu/*` data in both workspaces.
+6. DoD: typecheck and build (API, web), migration on fresh and upgraded DB, new smokes with local mock providers, slice 1 smokes and older regressions still pass, browser check of both workspaces, evidence in `Docs/test.md`. Live provider accounts are not needed for DoD and are reported as not run.
+7. Status: AI-E to AI-I built and verified by automated tests (`Docs/test.md` EDB-09 to EDB-14). Open: live provider accounts (EDB-08, EDB-15) and user UI sign-off.

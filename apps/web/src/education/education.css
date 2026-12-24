@@ -183,3 +183,5 @@
   .edu-chat-slot .re-chat-main{min-height:0 !important}
   .edu-chat-slot .re-chat-log,.edu-chat-slot .chat-log{min-height:0 !important}
 }
+
+html body .edu-welcome{display:block}

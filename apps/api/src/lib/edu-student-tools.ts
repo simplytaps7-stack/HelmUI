@@ -4,6 +4,7 @@ import { aiConfig } from "../config/env.js";
 import { getDb } from "../db/client.js";
 import { actions, activityEntries, eduAssignments, eduAttendance, eduRecords, eduSessions, eduStudents, eduSubmissions, files, mailDrafts, mailMessages } from "../db/schema.js";
 import { aiComplete } from "./ai.js";
+import { addressOf, CHANNELS, channelReady, integrationsFor, noAddress, whatsappWindowOpen, type Audience, type Channel } from "./edu-channels.js";
 import { computeActionHash } from "./approval-policy.js";
 import { searchDocumentEvidence } from "./document-search.js";
 import { actorFor, assertStudent, assertTeacher, assignmentFor, bad, classFor, classStudents, DAY, fmt, generateSessions, getEduSettings, localDate, logEdu, myWork, myWorkDto, parseDue, publishAssignment, releaseFeedback, releaseItems, studentStats, visibleClasses, addDays, type Actor, type EduClass, type EduStudent } from "./edu-core.js";
@@ -11,7 +12,7 @@ import { attention, dailyBrief, studentProgress, teacherAnalytics } from "./edu-
 import { newId } from "./ids.js";
 
 // Education tools for the Step 11 registry. Nothing here sends, publishes or releases on its own:
-// messages become an email.send review action; publish and release need an approved step in the same workflow run.
+// messages become an email.send or message.send review action; publish and release need an approved step in the same workflow run.
 
 const id = z.string().trim().min(1).max(64);
 const text = z.string().max(8000).optional().default("");
@@ -68,40 +69,51 @@ async function needApproval(userId: string, key: string | null, what: string) {
 }
 
 // ---------- messages (approval-gated) ----------
-const messageIn = z.object({ studentIds: z.array(id).min(1).max(200), audience: z.enum(["student", "guardian"]).default("student"), subject: z.string().trim().min(1).max(300), body: z.string().trim().min(1).max(10_000) });
+const messageIn = z.object({ studentIds: z.array(id).min(1).max(200), audience: z.enum(["student", "guardian"]).default("student"), channel: z.enum(CHANNELS).default("email"), subject: z.string().trim().min(1).max(300), body: z.string().trim().min(1).max(10_000) });
 export type Check = { check: string; pass: boolean; detail: string };
-/** Who can be written to: only this teacher's roster, not opted out, with an address, under the daily cap. */
-export async function messageRecipients(userId: string, studentIds: string[], audience: "student" | "guardian") {
+/** Who can be written to: only this teacher's roster, not opted out, reachable on this channel, under the daily cap. */
+export async function messageRecipients(userId: string, studentIds: string[], audience: Audience, channel: Channel) {
   const cfg = await getEduSettings(userId);
   const rows = await getDb().select().from(eduStudents).where(and(eq(eduStudents.userId, userId), inArray(eduStudents.id, studentIds)));
   if (rows.length !== new Set(studentIds).size) throw bad("not_found", "One or more students are not on your roster.", 404);
   const since = new Date(Date.now() - DAY);
   const recent = await getDb().select({ meta: activityEntries.metadata }).from(activityEntries).where(and(eq(activityEntries.userId, userId), sql`${activityEntries.metadata}->>'kind' = 'edu_message'`, gte(activityEntries.createdAt, since)));
   const count = (sid: string) => recent.filter((r) => ((r.meta as any).studentIds ?? []).includes(sid)).length;
-  const skipped: { studentId: string; name: string; reason: string }[] = []; const ok: { student: EduStudent; email: string }[] = [];
+  const skipped: { studentId: string; name: string; reason: string }[] = []; const ok: { student: EduStudent; address: string }[] = []; const template = channel === "whatsapp" && (await integrationsFor(userId)).whatsappTemplate;
   for (const s of rows) {
-    const email = audience === "guardian" ? s.guardianEmail : s.email;
-    const reason = s.status === "inactive" ? "inactive" : s.contactConsent === "opted_out" ? "opted out of messages" : !email ? `no ${audience} email` : count(s.id) >= cfg.maxMessagesPer24h ? `already ${cfg.maxMessagesPer24h} messages in 24 hours` : null;
-    if (reason) skipped.push({ studentId: s.id, name: s.name, reason }); else ok.push({ student: s, email });
+    const address = addressOf(s, channel, audience);
+    const reason = s.status === "inactive" ? "inactive" : s.contactConsent === "opted_out" ? "opted out of messages" : !address ? noAddress(channel, audience) : count(s.id) >= cfg.maxMessagesPer24h ? `already ${cfg.maxMessagesPer24h} messages in 24 hours` : channel === "whatsapp" && !template && !(await whatsappWindowOpen(s, audience)) ? "has not written on WhatsApp in the last 24 hours, and no approved template is set" : null;
+    if (reason) skipped.push({ studentId: s.id, name: s.name, reason }); else ok.push({ student: s, address });
   }
   return { cfg, ok, skipped };
 }
 export async function eduMessage(userId: string, input: unknown, key: string | null) {
   const b = messageIn.parse(input); const actor = await actorFor(userId); assertTeacher(actor);
-  const { cfg, ok, skipped } = await messageRecipients(userId, b.studentIds, b.audience);
-  const checks: Check[] = [{ check: "automation_active", pass: !cfg.paused, detail: cfg.paused ? "automation is paused" : "" }, { check: "has_recipients", pass: ok.length > 0, detail: skipped.map((s) => `${s.name}: ${s.reason}`).join("; ") }];
+  const { cfg, ok, skipped } = await messageRecipients(userId, b.studentIds, b.audience, b.channel); const email = b.channel === "email";
+  const checks: Check[] = [{ check: "automation_active", pass: !cfg.paused, detail: cfg.paused ? "automation is paused" : "" }, { check: "channel_ready", pass: channelReady(b.channel), detail: channelReady(b.channel) ? "" : `${b.channel} is not set up on the server` }, { check: "has_recipients", pass: ok.length > 0, detail: skipped.map((s) => `${s.name}: ${s.reason}`).join("; ") }];
   const failed = checks.filter((c) => !c.pass);
   if (failed.length) {
     await logEdu(userId, `Message blocked: ${b.subject}`, failed.map((c) => c.detail || c.check).join("; "), { guardrails: checks }, "blocked");
     throw bad("guardrail_blocked", `Not prepared: ${failed.map((c) => c.detail || c.check).join("; ")}`, 409, { checks });
   }
-  const emails = [...new Set(ok.map((r) => r.email))]; const run = runStep(key);
+  // shortcut: other channels send one by one while you wait; move to a queue if classes above 25 need them.
+  if (!email && ok.length > 25) throw bad("too_many_recipients", "WhatsApp, Telegram, SMS and calls go to at most 25 people at a time. Use email for larger groups.");
+  const emails = [...new Set(ok.map((r) => r.address))]; const run = runStep(key);
   // More than one family: everyone in bcc, so nobody sees another family's address.
-  const data = { to: emails.length === 1 ? emails : [actor.email], cc: [], bcc: emails.length === 1 ? [] : emails, subject: b.subject, body: b.body, audience: b.audience, recipients: ok.map((r) => r.student.name), skipped, consentUnknown: ok.filter((r) => r.student.contactConsent === "unknown").map((r) => r.student.name), source: "edu_message", ...(run ? { workflowRunId: run.runId, workflowStepId: run.stepId } : {}) };
-  const now = new Date(); const row = { id: newId("action_edu"), userId, title: `Email ${ok.length} ${b.audience}${ok.length === 1 ? "" : "s"}: ${b.subject}`.slice(0, 500), kind: "email.send", data, status: "awaiting_review", hash: computeActionHash(userId, "email.send", data), expiresAt: new Date(now.getTime() + DAY), createdAt: now, updatedAt: now };
+  const data = { ...(email ? { to: emails.length === 1 ? emails : [actor.email], cc: [], bcc: emails.length === 1 ? [] : emails } : { channel: b.channel, to: emails, recipientIds: ok.map((r) => ({ studentId: r.student.id, address: r.address })) }), subject: b.subject, body: b.body, audience: b.audience, recipients: ok.map((r) => r.student.name), skipped, consentUnknown: ok.filter((r) => r.student.contactConsent === "unknown").map((r) => r.student.name), source: "edu_message", ...(run ? { workflowRunId: run.runId, workflowStepId: run.stepId } : {}) };
+  const now = new Date(); const row = { id: newId("action_edu"), userId, title: `${{ email: "Email", whatsapp: "WhatsApp", telegram: "Telegram", sms: "SMS", call: "Call" }[b.channel]} ${ok.length} ${b.audience}${ok.length === 1 ? "" : "s"}: ${b.subject}`.slice(0, 500), kind: email ? "email.send" : "message.send", data, status: "awaiting_review", hash: computeActionHash(userId, email ? "email.send" : "message.send", data), expiresAt: new Date(now.getTime() + DAY), createdAt: now, updatedAt: now };
   await getDb().insert(actions).values(row as any);
-  await getDb().insert(activityEntries).values({ id: newId("act"), userId, title: `Review requested: ${row.title}`.slice(0, 300), detail: "Nothing is sent until you approve it.", status: "awaiting_review", taskId: null, actionId: row.id, metadata: { kind: "edu_message", studentIds: ok.map((r) => r.student.id), audience: b.audience } } as any);
+  await getDb().insert(activityEntries).values({ id: newId("act"), userId, title: `Review requested: ${row.title}`.slice(0, 300), detail: "Nothing is sent until you approve it.", status: "awaiting_review", taskId: null, actionId: row.id, metadata: { kind: "edu_message", studentIds: ok.map((r) => r.student.id), audience: b.audience, channel: b.channel } } as any);
   return { action: { id: row.id, status: row.status, kind: row.kind, title: row.title }, recipients: ok.length, skipped, note: "Waiting for your approval. Nothing was sent." };
+}
+
+/** Prepares an answer to an incoming message. It waits for the teacher like any other message. Without a model there is no draft. */
+export async function draftReply(s: EduStudent, audience: Audience, channel: Channel, text: string) {
+  if (!aiConfig.apiKey || (await getEduSettings(s.userId)).paused || !(await messageRecipients(s.userId, [s.id], audience, channel)).ok.length) return false;
+  const a = await actorFor(s.userId);
+  const d = await draft(s.userId, "reply", `You draft a short, friendly reply from a teacher to ${audience === "guardian" ? "a parent or guardian" : "a student"}. If the answer is not in the message, say the teacher will check. Return only the reply.`, `Teacher: ${a.name}\nStudent: ${s.name}\nTheir message: ${text}`, "");
+  if (d.source !== "ai") return false;
+  await eduMessage(s.userId, { studentIds: [s.id], audience, channel, subject: `Reply to ${audience === "guardian" ? s.guardianName || `${s.name}'s guardian` : s.name}`, body: d.text }, null); return true;
 }
 
 // ---------- teacher tools ----------
@@ -176,7 +188,7 @@ async function attendanceFollowup(userId: string, input: unknown) {
   const rows = await getDb().select({ studentId: eduStudents.id, name: eduStudents.name, n: sql<number>`count(*)::int` }).from(eduAttendance).innerJoin(eduSessions, eq(eduSessions.id, eduAttendance.sessionId)).innerJoin(eduStudents, eq(eduStudents.id, eduAttendance.studentId))
     .where(and(eq(eduSessions.classId, cls.id), eq(eduAttendance.status, "absent"), gte(eduSessions.startsAt, new Date(Date.now() - b.days * DAY)))).groupBy(eduStudents.id).orderBy(desc(sql`count(*)`));
   if (!rows.length) throw bad("nothing_to_follow_up", `Nobody was marked absent in ${cls.name} in the last ${b.days} days.`, 409);
-  return { class: classDto(cls), absent: rows, studentIds: rows.map((r) => r.studentId), audience: "guardian", subject: `Absence from ${cls.name}`, body: `Hello,\n\nOur records show an absence from ${cls.name} in the last ${b.days} days. Please let me know the reason, and whether any help is needed to catch up.\n\nThank you,\n${a.name ?? ""}`.trim() };
+  return { class: classDto(cls), absent: rows, studentIds: rows.map((r) => r.studentId), audience: "guardian", channel: "email", subject: `Absence from ${cls.name}`, body: `Hello,\n\nOur records show an absence from ${cls.name} in the last ${b.days} days. Please let me know the reason, and whether any help is needed to catch up.\n\nThank you,\n${a.name ?? ""}`.trim() };
 }
 async function atRisk(userId: string, input: unknown) {
   const b = classText.parse(input); const a = await teacher(userId); let classes = await visibleClasses(a, "active");
@@ -194,9 +206,11 @@ async function messageDraft(userId: string, input: unknown) {
   else { const cls = await findClass(a, b.classId, ask); who = (await classStudents(cls.id)).map((r) => r.student).filter((s) => s.userId === userId); label = cls.name; }
   if (!who.length) throw bad("no_recipients", "No students to write to.", 409);
   const audience = b.audience ?? (/\b(parents?|guardians?|mother|father|famil(?:y|ies))\b/i.test(ask) ? "guardian" : "student");
-  const about = topicOf(without(ask, label).replace(/^(?:message|email|write to|tell|parents?|guardians?|students?|of|about|that)\b[\s:]*/gi, ""), "an update");
-  const d = await draft(userId, "message", `You draft a short, warm email from a teacher to ${audience === "guardian" ? "a parent or guardian" : "students"}. Return only the body.`, `Teacher: ${a.name}\nTo: ${label}\nAbout: ${ask}`, `Hello,\n\nI am writing about ${about}.\n\nThank you,\n${a.name ?? ""}`.trim());
-  return { audience, studentIds: who.map((s) => s.id), to: label, subject: cut(about.charAt(0).toUpperCase() + about.slice(1), 120), body: d.text, source: d.source, note: d.note };
+  const via = ask.match(/\b(?:by|via|on|over|through)\s+(whatsapp|telegram|sms|text|phone|call|email)\b/i) ?? ask.match(/^(whatsapp|telegram|sms|call|phone)\b/i); const said = via?.[1].toLowerCase();
+  const channel = said === "text" ? "sms" : said === "phone" ? "call" : said ?? "email";
+  const about = topicOf(without(via ? ask.replace(via[0], " ") : ask, label).replace(/^(?:message|email|write to|tell|parents?|guardians?|students?|of|about|that)\b[\s:]*/gi, ""), "an update");
+  const d = await draft(userId, "message", `You draft a short, warm ${channel === "email" ? "email" : "message"} from a teacher to ${audience === "guardian" ? "a parent or guardian" : "students"}. Return only the body.`, `Teacher: ${a.name}\nTo: ${label}\nAbout: ${ask}`, `Hello,\n\nI am writing about ${about}.\n\nThank you,\n${a.name ?? ""}`.trim());
+  return { audience, channel, studentIds: who.map((s) => s.id), to: label, subject: cut(about.charAt(0).toUpperCase() + about.slice(1), 120), body: d.text, source: d.source, note: d.note };
 }
 
 // ---------- student tools ----------
@@ -311,7 +325,7 @@ export const EDU_TOOLS: { name: string; role: Role; description: string; risk: "
   { name: "edu_attendance_followup", role: "teacher", description: "List recent absences and prepare a follow-up message.", risk: "low", props: { classId: S, days: N }, required: ["classId"], run: attendanceFollowup },
   { name: "edu_at_risk", role: "teacher", description: "Students with low attendance, missing work or low scores.", risk: "low", props: { classId: S, text: S }, run: atRisk },
   { name: "edu_message_draft", role: "teacher", description: "Draft a message to students or guardians (not sent).", risk: "low", props: { text: S, classId: S, studentIds: { type: "array", items: S }, audience: S }, run: messageDraft },
-  { name: "edu_message", role: "teacher", description: "Prepare an email to students or guardians for approval. Nothing is sent before approval.", risk: "high", approval: true, props: { studentIds: { type: "array", items: S }, audience: S, subject: S, body: S }, required: ["studentIds", "subject", "body"], run: eduMessage },
+  { name: "edu_message", role: "teacher", description: "Prepare an email, WhatsApp, Telegram, SMS or phone message to students or guardians for approval. Nothing is sent before approval.", risk: "high", approval: true, props: { studentIds: { type: "array", items: S }, audience: S, channel: { type: "string", enum: [...CHANNELS] }, subject: S, body: S }, required: ["studentIds", "subject", "body"], run: eduMessage },
   { name: "edu_exam_plan", role: "both", description: "Plan preparation for an exam.", risk: "low", props: { text: S, classId: S }, run: examPlan },
   { name: "edu_progress_report", role: "both", description: "Save a progress report (own progress, or a class).", risk: "low", props: { text: S, classId: S }, run: progressReport },
   { name: "edu_resources_organize", role: "both", description: "Group uploaded files by class or subject (moves nothing).", risk: "low", props: {}, run: resourcesOrganize },

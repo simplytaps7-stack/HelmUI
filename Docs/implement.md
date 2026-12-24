@@ -600,4 +600,9 @@ ode payload_api/docproc/test_workflow4_search.mjs PASS (8/8: auth 401, upload+pr
 ## Full AI Agent Backend, Education domain, slice 1 (2026-12-24, implemented and verified by automated tests, not signed off)
 - Scope: `Docs/ai-agent-backend-implementation-plan.md` section 0; steps AI-A to AI-D in `Docs/steps.md`. Backend only, no UI change.
 - Evidence: `Docs/test.md` EDB-01 to EDB-07; endpoints in `Docs/book-apr.md`.
-- Open: EDB-08 (live model, Gmail, Google sign-in), later slices (messaging and voice, LiveKit, school system sync, campus map), connecting the React workspaces to `/v1/edu/*`.
+- Open: EDB-08 (live model, Gmail, Google sign-in), EDB-15 (live message, voice and CRM accounts), user UI sign-off.
+
+## Full AI Agent Backend, Education domain, slice 2 (2026-12-24, implemented and verified by automated tests, not signed off)
+- Scope: steps AI-E to AI-I in `Docs/steps.md`: WhatsApp, Telegram, SMS, calls and voice notes with approval; school system and CRM sync; live class audio and voice assistant; campus areas; React teacher and student workspaces on live `/v1/edu/*` data.
+- Evidence: `Docs/test.md` EDB-09 to EDB-14; endpoints in `Docs/book-apr.md`.
+- Open: EDB-08 and EDB-15 (live provider accounts), user UI sign-off. Login pages keep the decorative email and password form; only Google sign-in works.

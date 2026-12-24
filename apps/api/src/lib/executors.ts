@@ -140,6 +140,7 @@ async function claimEmailSendAttempt(actionId: string, userId: string, idempoten
 
 export async function executeApprovedAction(action: ActionRow, userId: string, opts?: { idempotencyKey?: string | null }): Promise<ActionExecutionResult> {
   if (action.kind === "email.send") return await executeEmailSendAction(action, userId, opts);
+  if (action.kind === "message.send") return await (await import("./edu-channels.js")).executeMessageSend(action, userId);
 
   if (action.kind === "calendar.create") {
     if (!composioConfigured() || !providerAuthConfigId("google-calendar")) {

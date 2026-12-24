@@ -46,3 +46,8 @@
 ## 5. Backend slice 1 (2026-12-24)
 - Education backend is implemented and tested (`Docs/test.md` EDB-01 to EDB-07): classes, roster, attendance, assignments, submissions, records, approval-gated messages, workflows T1-T10 and S1-S10, reminders, analytics, push, self-improvement, settings and reset.
 - This replaces the "Planned" backend state above for those areas. The React workspaces still show sample data.
+
+## 6. Slice 2 (2026-12-24)
+- Both React workspaces now use live `/v1/edu/*` data; the sample names and numbers are gone and the sidebars match the HTML designs.
+- Added: WhatsApp, Telegram, SMS, calls, voice notes, school system and CRM sync, live class audio, voice assistant, campus areas.
+- Evidence: `Docs/test.md` EDB-09 to EDB-14. Open: live provider accounts (EDB-08, EDB-15), user sign-off, login page form.

@@ -33,7 +33,7 @@ export async function improvementObserveRuns(userId: string, input: unknown) {
   const { days: d } = days.parse(input); const since = new Date(Date.now() - d * DAY);
   const runs = await db().select({ id: workflowRuns.id, playbookId: workflowRuns.playbookId, error: workflowRuns.error, createdAt: workflowRuns.createdAt }).from(workflowRuns).where(and(eq(workflowRuns.userId, userId), eq(workflowRuns.status, "failed"), gte(workflowRuns.createdAt, since))).orderBy(desc(workflowRuns.createdAt)).limit(200);
   const tools = await db().select({ tool: agentToolRuns.toolName, error: agentToolRuns.error, status: agentToolRuns.status }).from(agentToolRuns).where(and(eq(agentToolRuns.userId, userId), inArray(agentToolRuns.status, ["failed", "not_implemented"]), gte(agentToolRuns.createdAt, since))).limit(500);
-  const msgs = await db().select({ status: actions.status, n: sql<number>`count(*)::int` }).from(actions).where(and(eq(actions.userId, userId), eq(actions.kind, "email.send"), gte(actions.createdAt, since))).groupBy(actions.status);
+  const msgs = await db().select({ status: actions.status, n: sql<number>`count(*)::int` }).from(actions).where(and(eq(actions.userId, userId), inArray(actions.kind, ["email.send", "message.send"]), gte(actions.createdAt, since))).groupBy(actions.status);
   const sends = Object.fromEntries(msgs.map((m) => [m.status, m.n]));
   const [blocked] = await db().select({ n: sql<number>`count(*)::int` }).from(activityEntries).where(and(eq(activityEntries.userId, userId), eq(activityEntries.status, "blocked"), gte(activityEntries.createdAt, since)));
   const byTool: Record<string, number> = {}; for (const t of tools) byTool[t.tool] = (byTool[t.tool] ?? 0) + 1;

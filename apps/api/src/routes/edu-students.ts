@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getDb } from "../db/client.js";
 import { eduClasses, eduEnrollments, eduRecords, eduSessions, eduAttendance, eduStaff, eduStudents, eduSubmissions } from "../db/schema.js";
 import { bad, classFor, getEduSettings, logEdu, myRosterIds, myWork, myWorkDto, notifyEdu, ownStudent, studentOnly, studentStats, teacherOnly, visibleClasses } from "../lib/edu-core.js";
+import { queueSync } from "../lib/edu-crm-sync.js";
 import { newId } from "../lib/ids.js";
 import { requireAuth } from "../middleware/auth.js";
 import { validateBody } from "../middleware/errors.js";
@@ -17,8 +18,8 @@ const email = z.string().trim().toLowerCase().email().max(320).or(z.literal(""))
 const uniqueEmail = (e: any) => { throw (e?.code ?? e?.cause?.code) === "23505" ? bad("duplicate_email", "Someone with this email is already on the list.", 409) : e; };
 
 // ---------- roster ----------
-const studentBody = z.object({ name: z.string().trim().min(1).max(200), email, guardianName: z.string().trim().max(200), guardianEmail: email, phone: z.string().trim().max(40), status: z.enum(["active", "inactive"]), contactConsent: z.enum(["unknown", "granted", "opted_out"]), notes: z.string().trim().max(5000) }).strict();
-const dto = (s: typeof eduStudents.$inferSelect) => ({ id: s.id, name: s.name, email: s.email, guardianName: s.guardianName, guardianEmail: s.guardianEmail, phone: s.phone, status: s.status, contactConsent: s.contactConsent, notes: s.notes, createdAt: s.createdAt.toISOString(), updatedAt: s.updatedAt.toISOString() });
+const studentBody = z.object({ name: z.string().trim().min(1).max(200), email, guardianName: z.string().trim().max(200), guardianEmail: email, phone: z.string().trim().max(40), guardianPhone: z.string().trim().max(40), status: z.enum(["active", "inactive"]), contactConsent: z.enum(["unknown", "granted", "opted_out"]), notes: z.string().trim().max(5000) }).strict();
+const dto = (s: typeof eduStudents.$inferSelect) => ({ id: s.id, name: s.name, email: s.email, guardianName: s.guardianName, guardianEmail: s.guardianEmail, phone: s.phone, guardianPhone: s.guardianPhone, telegram: { student: !!s.telegramChatId, guardian: !!s.guardianTelegramChatId }, status: s.status, contactConsent: s.contactConsent, notes: s.notes, createdAt: s.createdAt.toISOString(), updatedAt: s.updatedAt.toISOString() });
 eduStudentsRouter.get("/students", teacherOnly, h(async (req) => {
   const q = z.object({ q: z.string().trim().max(200).optional(), status: z.enum(["active", "inactive"]).optional(), limit: z.coerce.number().int().min(1).max(500).default(100), offset: z.coerce.number().int().min(0).default(0) }).parse(req.query); const like = `%${(q.q ?? "").replace(/[\\%_]/g, "\\$&")}%`;
   const where = and(eq(eduStudents.userId, req.user.id), q.status ? eq(eduStudents.status, q.status) : undefined, q.q ? or(ilike(eduStudents.name, like), ilike(eduStudents.email, like)) : undefined);
@@ -27,16 +28,18 @@ eduStudentsRouter.get("/students", teacherOnly, h(async (req) => {
 }));
 eduStudentsRouter.post("/students", teacherOnly, validateBody(studentBody.partial().required({ name: true })), h(async (req) => {
   const [s] = await getDb().insert(eduStudents).values({ ...req.body, id: newId("estu"), userId: req.user.id }).returning().catch(uniqueEmail);
+  await queueSync(req.user.id, [s.id]);
   await logEdu(req.user.id, `Student added: ${s.name}`, "", { studentId: s.id });
   return { student: dto(s) };
 }, 201));
-eduStudentsRouter.post("/students/import", teacherOnly, validateBody(z.object({ students: z.array(studentBody.pick({ name: true, email: true, guardianName: true, guardianEmail: true, phone: true }).partial().required({ name: true })).min(1).max(500), classId: z.string().max(64).optional() }).strict()), h(async (req) => {
+eduStudentsRouter.post("/students/import", teacherOnly, validateBody(z.object({ students: z.array(studentBody.pick({ name: true, email: true, guardianName: true, guardianEmail: true, phone: true, guardianPhone: true }).partial().required({ name: true })).min(1).max(500), classId: z.string().max(64).optional() }).strict()), h(async (req) => {
   const cls = req.body.classId ? await classFor(req.user, req.body.classId, "owner") : null;
   const rows = await getDb().transaction(async (tx) => {
     const added = await tx.insert(eduStudents).values(req.body.students.map((s: any) => ({ ...s, id: newId("estu"), userId: req.user.id }))).onConflictDoNothing().returning();
     if (cls && added.length) await tx.insert(eduEnrollments).values(added.map((s) => ({ id: newId("eenr"), userId: req.user.id, classId: cls.id, studentId: s.id })));
     return added;
   });
+  await queueSync(req.user.id, rows.map((s) => s.id));
   await logEdu(req.user.id, "Students imported", `${rows.length} added, ${req.body.students.length - rows.length} already on the list`, { classId: cls?.id });
   return { added: rows.length, skipped: req.body.students.length - rows.length, students: rows.map(dto) };
 }, 201));
@@ -47,6 +50,7 @@ eduStudentsRouter.get("/students/:id", teacherOnly, h(async (req) => {
 eduStudentsRouter.patch("/students/:id", teacherOnly, validateBody(studentBody.partial()), h(async (req) => {
   const s = await ownStudent(req.user.id, id(req.params.id));
   const [u] = await getDb().update(eduStudents).set({ ...req.body, updatedAt: new Date() }).where(eq(eduStudents.id, s.id)).returning().catch(uniqueEmail);
+  await queueSync(req.user.id, [s.id]);
   await logEdu(req.user.id, `Student updated: ${u.name}`, Object.keys(req.body).join(", "), { studentId: s.id });
   return { student: dto(u) };
 }));

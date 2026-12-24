@@ -875,6 +875,13 @@ Run against Postgres 16 with a local mock model (`payload_api/edu_students/mock_
 | EDB-05 | Web Push | Encrypted push delivered once, dead subscription removed | [x] | `test_edu_push.py` 10/10 PASS (local mock push service) |
 | EDB-06 | Feedback | Save, screenshot checks, admin key, CSV | [x] | `test_feedback.py` 33/33 PASS |
 | EDB-07 | Regressions | Same results as the untouched branch | [x] | All 29 older smokes run on both. Same pass/fail result on every script. Step 12 failed its `worker run-once` check once while suites ran in parallel and passed 12/12 alone. Scripts that fail on both here: ewf1, step2, 3, 9, 17, 18, 20, target_p1 (at least partly missing Docker, browser worker, KDE desktop, Windows `cmd`) |
+| EDB-09 | Migration 0030 | Fresh DB and the upgraded DB | [x] | 2026-12-24 PASS |
+| EDB-10 | Channels, webhooks, school sync, live tokens, campus map, backup AI provider | `test_edu_connect.py`; the script plays every outside service | [x] | 57/57 PASS |
+| EDB-11 | Voice assistant call | Local LiveKit server 1.14.1, spoken audio in, mock speech and AI services | [x] | Greeting heard, question transcribed, real assignment read out, main model failed over to the backup, transcript saved. Server 1.10.0 refuses the token: 1.11 or newer is needed |
+| EDB-12 | Browser: teacher and student together | Class, roster, assignment, hand-in, review, release, message decline, exam, attendance, live class audio both ways, voice assistant | [x] | 18/18 PASS in Chromium |
+| EDB-13 | Browser: every page | Desktop and phone: page errors, API errors, sideways scroll; every button clicked once | [x] | No page or API errors; 257 clicks. Six changed nothing and were checked by hand: three are the already selected choice, two need text typed first, one opens an outside map in a new tab. Known: Workflows page is 2 px too wide on a 390 px phone |
+| EDB-14 | Regressions after slice 2 | Slice 1 suites and the 29 older smokes | [x] | 77/77, 69/69, 68/68, 33/33, 10/10; all 29 older scripts give the same result as the untouched branch |
+| EDB-15 | Live WhatsApp, Telegram, Twilio, LiveKit Cloud, speech and CRM accounts | Live provider run | [ ] | Not run: needs accounts and keys |
 | EDB-08 | Real model, Gmail send, Google sign-in | Live provider run | [ ] | Not run: needs provider keys |
 
 ### React vs HTML design check (2026-12-24, report only, no UI change)
