@@ -1,10 +1,10 @@
-import { facts } from "../lib/tc-ops.js";
+import { facts, tcOpen } from "../lib/tc-ops.js";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { Router, type Request } from "express";
 import { z } from "zod";
 import { getDb } from "../db/client.js";
 import { createHash, randomBytes } from "node:crypto";
-import { actions, fileDerivatives, files, playbooks, playbookVersions, workflowRuns, taxDocRequests, taxFirmMembers, taxNoticeEvents, taxNotices, users } from "../db/schema.js";
+import { actions, fileDerivatives, files, playbooks, playbookVersions, workflowRuns, taxDocRequests, taxFirmMembers, taxNoticeEvents, taxNotices, tcRecords, users } from "../db/schema.js";
 import { cacheDel, playbookCacheKey } from "../lib/playbook-cache.js";
 import { runDto, startWorkflowRun } from "../lib/workflow-runs.js";
 import { readStoredFile } from "../lib/file-storage.js";
@@ -819,6 +819,52 @@ export const NR_PLAYBOOKS: { code: string; name: string; description: string; st
   { code: "NR6", name: "NR6 Submission record", description: "After you file on the portal: checklist → CA confirms → acknowledgement recorded with the exact approved text ('ack: …').", steps: [api("check", "Run the submission checklist", "tax_submission_check", { notice: N }), ok("ca_filed", "CA confirms the approved reply was filed with this acknowledgement"), api("submit", "Record the submission", "tax_record_submission", { notice: N, text: P, approvalActionId: gate("ca_filed") })] },
   { code: "NR7", name: "NR7 Follow-up & closure", description: "Record the department's response ('outcome: Hearing scheduled, next date: …'); a new date becomes the case deadline.", steps: [api("status", "Check the case", "tax_case_status", { notice: N }), ok("ca_ok", "CA confirms the outcome"), api("record", "Record the outcome", "tax_record_followup", { notice: N, text: P, approvalActionId: gate("ca_ok") })] },
 ];
+// ---------- Examples and demo data: a ready-to-run command for every workflow, built from the firm's own cases ----------
+const addDays = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+const dmy = (iso: string) => iso.split("-").reverse().join("/");
+/** A complete Section 142(1) notice (demo taxpayer); each call gets a new DIN so it can be registered again. */
+export function demoNoticeText() {
+  const din = `ITBA/AST/S/142(1)/2026-27/${String(Date.now()).slice(-10)}`;
+  return `GOVERNMENT OF INDIA\nINCOME TAX DEPARTMENT\nOffice of the Assessing Officer, Ward 12(3), Mumbai\n\nDIN: ${din}\nDate: ${dmy(addDays(0))}\n\nTo,\nDemo Bistro Pvt. Ltd.\nPAN: AAACD1234K\n\nSubject: Notice under section 142(1) of the Income-tax Act, 1961 for Assessment Year 2025-26\n\nIn connection with the assessment proceedings for A.Y. 2025-26, you are requested to furnish the following on or before ${dmy(addDays(15))}:\n\n1. Explain the nature and source of cash deposits of Rs. 12,40,000 made in your bank account during the year, with copies of bank statements.\n2. Furnish copies of purchase invoices for expenditure claimed under the head "Professional charges".\n3. Reconcile the turnover shown in the return with the turnover reported in GST returns and Form 26AS.\n\nAssessing Officer\nWard 12(3), Mumbai`;
+}
+const DEMO_CLIENT = "Demo Bistro Pvt Ltd, PAN: AAACD1234K, GSTIN: 27AAACD1234K1Z5, email: demo.client@example.com, turnover: 12 crore, cash receipts: 20%, type: company";
+/** Generate demo data: one registered notice (read from the demo notice text, CA checkpoint recorded) and one demo client. */
+export async function generateDemo(c: Ctx) {
+  const { x, draft } = readNotice(demoNoticeText());
+  const n = await createNotice(c, createSchema.parse({ ref: `NTC-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`, client: draft.client, dept: draft.dept, section: draft.section, period: draft.period, deadline: draft.deadline, din: draft.din,
+    title: `Notice under Section ${draft.section} (demo)`, received: today(), priority: "High", issues: x.issues.map((q) => ({ ask: q.ask, action: "Explanation to be confirmed from client records", status: "Not started", ref: `Demo notice line ${q.line}`, expectedEvidence: q.expectedEvidence })),
+    evidence: [{ doc: "Original notice (demo text)", issue: "All", availability: "Available", verification: "Uploaded" }], reconcile: [],
+    intake: { fileId: null, fileName: null, extractedAt: new Date().toISOString(), summary: x.summary.slice(0, 2000), flags: x.flags.slice(0, 50), fields: x.fields, category: x.classification.category, template: x.classification.template, checkpoint: { identity: true, authenticity: true, dates: true, by: c.actor, at: new Date().toISOString() } } }));
+  const cl = await tcOpen({ ...c, userId: (c as any).userId ?? c.firmId }, { kind: "client", text: DEMO_CLIENT });
+  return { notice: { id: n.id, ref: n.ref, client: n.client }, client: cl.client };
+}
+/** A filled "run <code> …" for the firm's data: the right case for the stage (e.g. NR6 needs an approved reply), demo values for the facts. */
+export async function workflowExample(c: Ctx, code: string): Promise<{ code: string; text: string | null; note: string }> {
+  const C = code.toUpperCase();
+  if (C === "NR1") return { code: C, text: `run NR1\n${demoNoticeText()}`, note: "A demo Section 142(1) notice (new DIN each time). Paste your own notice text the same way." };
+  if (C.startsWith("TC")) {
+    const [cl] = await getDb().select({ title: tcRecords.title }).from(tcRecords).where(and(eq(tcRecords.firmId, c.firmId), eq(tcRecords.kind, "client"))).orderBy(desc(tcRecords.updatedAt)).limit(1);
+    const who = cl?.title || "Demo Bistro Pvt Ltd";
+    const T: Record<string, string> = { TC1: `run TC1 Client onboarding for ${DEMO_CLIENT}`, TC2: `run TC2 Compliance calendar for ${who}`, TC3: `run TC3 Tax audit for ${who}, turnover: 12 crore, cash_pct: 20`,
+      TC4: `run TC4 Document request for ${who}, documents: bank statements, purchase invoices`, TC5: "run TC5 Deadline scan", TC6: `run TC6 Filing acknowledgement for ${who}, return_type: ITR-6`, TC7: `run TC7 Fee invoice for ${who}, fee: 25000, firm_state: 27`, TC8: "run TC8 Staff workload" };
+    return T[C] ? { code: C, text: T[C], note: "Demo values — change them to your client's. Emails go out only after you approve, and only to the address shown (example.com never delivers)." } : { code: C, text: null, note: "Unknown workflow" };
+  }
+  const rows = await getDb().select().from(taxNotices).where(eq(taxNotices.userId, c.firmId)).orderBy(desc(taxNotices.updatedAt)).limit(200);
+  const d = (r: Row) => r.data as any;
+  const pick: Record<string, [(r: Row) => boolean, (r: Row) => string, string]> = {
+    NR0: [(r) => !isSubmitted(r) && !d(r).approval, (r) => `run NR0 ${r.ref} exception: demo — remaining documents to be furnished at the hearing`, "a notice not yet approved"],
+    NR2: [(r) => !isSubmitted(r), (r) => `run NR2 ${r.ref}`, "an open notice"],
+    NR3: [(r) => !isSubmitted(r) && !d(r).approval, (r) => `run NR3 ${r.ref}`, "a notice not yet approved"],
+    NR4: [(r) => !!d(r).draft && !d(r).approval && !isSubmitted(r), (r) => `run NR4 ${r.ref} exception: demo — remaining documents to be furnished at the hearing`, "a notice with a draft (run NR3 first)"],
+    NR5: [(r) => !!d(r).draft && !d(r).approval && !isSubmitted(r), (r) => `run NR5 ${r.ref} task: add the bank statement reference to point 1`, "a notice with a draft (run NR3 first)"],
+    NR6: [(r) => !!d(r).approval && !isSubmitted(r), (r) => `run NR6 ${r.ref} ack: DEMO-ACK-${String(Date.now()).slice(-8)}, date: ${today()}`, "an approved reply (run NR4 first)"],
+    NR7: [(r) => isSubmitted(r), (r) => `run NR7 ${r.ref} outcome: Hearing scheduled, next date: ${addDays(30)}, note: demo follow-up`, "a submitted reply (run NR6 first)"],
+  };
+  const p = pick[C]; if (!p) return { code: C, text: null, note: "Unknown workflow" };
+  const r = rows.find(p[0]);
+  return r ? { code: C, text: p[1](r), note: `Uses ${r.ref} (${r.client}). Demo values are marked "demo" — replace them with real ones.` }
+    : { code: C, text: null, note: `No case is at this stage yet: ${C} needs ${p[2]}. Generate demo data, or run the earlier workflow first.` };
+}
 export const NR3_PLAYBOOK = { code: "NR3", name: "Tax notice reply", description: "Evidence → investigation → CA validates the strategy → AI draft with rule check. Approve & lock stays with NR4.", steps: PREP as unknown[] }; // same steps ensureTaxPlaybooks installs
 for (const pb of NR_PLAYBOOKS) { const ids = (pb.steps as any[]).map((x) => x.id); if (new Set(ids).size !== ids.length) throw new Error(`duplicate step id in ${pb.code}`); }
 

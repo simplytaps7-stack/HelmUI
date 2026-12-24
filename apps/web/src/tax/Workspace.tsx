@@ -381,7 +381,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
             {page === 'clients' && <ClientsPage toast={toast} />}
             {page === 'compliance' && <CompliancePage toast={toast} />}
             {page === 'audits' && <AuditsPage toast={toast} />}
-            {page === 'catalog' && <WorkflowsPage />}
+            {page === 'catalog' && <WorkflowsPage toast={toast} />}
             {page === 'approvals' && <section className="tx-page tx-active">
               <div className="tx-pagehead"><div><div className="tx-eyebrow">Professional oversight</div><h1>Review &amp; Approval</h1><p>Drafts that match every rule wait here for your approval. Drafts that could not be fixed by rebuilding need your input.</p></div></div>
               <div className="tx-panel"><div className="tx-table-wrap"><table><thead><tr><th>Client / Case ID</th><th>Section</th><th>Rule check</th><th>Attempts</th><th>Deadline</th><th>Status</th><th></th></tr></thead><tbody>

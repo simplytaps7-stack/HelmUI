@@ -154,20 +154,24 @@ const HINT: Record<string, string> = {
   NR5: 'Notice reference, task: what Helm should change', NR6: 'Notice reference, ack: acknowledgement number, date: YYYY-MM-DD', NR7: 'Notice reference, outcome: Hearing scheduled, next date: YYYY-MM-DD',
 };
 export const askHelm = (text: string) => window.dispatchEvent(new CustomEvent('helm:ask', { detail: text })); // GlobalDock opens and sends it
-export function WorkflowsPage() {
+export function WorkflowsPage({ toast }: { toast: Toast }) {
   const [wfs, setWfs] = useState([] as Wf[]); const [group, setGroup] = useState('All'); const [open, setOpen] = useState(null as Wf | null); const [input, setInput] = useState('');
+  const [note, setNote] = useState(''); const [busy, setBusy] = useState(false);
+  // Opening a workflow fills in a ready-to-run example from your own cases (demo values marked "demo"); edit it or run it as is.
+  const example = async (w: Wf) => { setNote('Loading an example…'); try { const r = await api.get<{ text: string | null; note: string }>(`/v1/tc/workflows/${w.code}/example`); setInput(r.text ? r.text.replace(/^run\s+(?:NR|TC)\d+[ \t]*\n?/i, '') : ''); setNote(r.note); } catch (e: any) { setNote(e?.message || String(e)); } };
+  const demo = async () => { setBusy(true); try { const r = await api.post<{ notice: { ref: string; client: string }; client: string }>('/v1/tc/demo', {}); toast(`Demo data: notice ${r.notice.ref} (${r.notice.client}) and client ${r.client}`); if (open) await example(open); } catch (e: any) { toast(e?.message || String(e)); } finally { setBusy(false); } };
   useEffect(() => { api.get<{ workflows: Wf[] }>('/v1/tc/workflows').then((r) => setWfs(r.workflows)).catch(() => setWfs([])); }, []);
   const groups = ['All', ...Array.from(new Set(wfs.map((w) => w.group)))] as string[];
   const hint = (w: Wf) => HINT[w.code] || 'Client name, then details as "key: value", e.g. Spice Route Restaurants Pvt Ltd, turnover: 12 crore';
   const run = (text: string) => { setOpen(null); askHelm(text); };
   return <section className="tx-page tx-active" data-testid="tax-workflows">
-    <div className="tx-pagehead"><div><div className="tx-eyebrow">Notice → reply and firm operations</div><h1>Workflows</h1><p>Reusable workflows that run as playbooks in the chat. Helm does the groundwork and stops at every CA approval step.</p></div></div>
+    <div className="tx-pagehead"><div><div className="tx-eyebrow">Notice → reply and firm operations</div><h1>Workflows</h1><p>Reusable workflows that run as playbooks in the chat. Helm does the groundwork and stops at every CA approval step. Open one to get a filled example; no cases yet? Generate demo data.</p></div><div className="tx-actions"><button className="tx-btn" disabled={busy} onClick={() => void demo()}>{busy ? 'Generating…' : '✦ Generate demo data'}</button></div></div>
     <div className="tx-wf-filters" role="tablist" aria-label="Workflow groups">{groups.map((g) => <button key={g} role="tab" aria-selected={group === g} className={'tx-wf-chip' + (group === g ? ' on' : '')} onClick={() => setGroup(g)}>{g} <small>{g === 'All' ? wfs.length : wfs.filter((w) => w.group === g).length}</small></button>)}</div>
     {!wfs.length && <div className="tx-panel" style={{ padding: 16 }}>Loading workflows…</div>}
     <div className="tx-wf-grid">{wfs.filter((w) => group === 'All' || w.group === group).map((w) => <div className="tx-panel tx-wf-card" key={w.code}>
       <div className="tx-wf-top"><span className="tx-wf-code">{w.code}</span><span className="tx-pill">READY</span></div>
       <h4>{w.name.replace(/^(NR|TC)\d+\s/, '')}</h4><p>{w.description}</p>
-      <div className="tx-wf-foot"><small>{w.steps.length} steps · {w.group}{w.steps.some((x) => x.approval) ? ' · approval' : ''}</small><button className="tx-link" aria-label={`View workflow ${w.name}`} onClick={() => { setOpen(w); setInput(''); }}>View workflow ↗</button></div>
+      <div className="tx-wf-foot"><small>{w.steps.length} steps · {w.group}{w.steps.some((x) => x.approval) ? ' · approval' : ''}</small><button className="tx-link" aria-label={`View workflow ${w.name}`} onClick={() => { setOpen(w); setInput(''); void example(w); }}>View workflow ↗</button></div>
     </div>)}</div>
     {open && <div className="tx-wf-overlay" onClick={() => setOpen(null)}><div className="tx-wf-sheet" role="dialog" aria-modal="true" aria-label={open.name} onClick={(e) => e.stopPropagation()}>
       <div className="tx-wf-top"><span className="tx-wf-code">{open.code} · {open.group}</span><button className="tx-btn" aria-label="Close" onClick={() => setOpen(null)}>✕</button></div>
@@ -176,8 +180,11 @@ export function WorkflowsPage() {
       <p className="tx-sub">Nothing is saved, sent or recorded past an approval step until you approve it in the chat.</p>
       {open.code === 'NR1' ? <textarea className="tx-search" rows={6} style={{ width: '100%', resize: 'vertical' }} placeholder={hint(open)} aria-label="Details for this workflow" value={input} onChange={(e) => setInput(e.target.value)} />
         : <input className="tx-search" style={{ width: '100%' }} placeholder={hint(open)} aria-label="Details for this workflow" value={input} onChange={(e) => setInput(e.target.value)} />}
+      {note && <p className="tx-sub" data-testid="wf-example-note" style={{ margin: '6px 0 0' }}>{note}</p>}
       <div className="tx-actions" style={{ marginTop: 12 }}>
-        <button className="tx-btn tx-primary" disabled={!input.trim()} onClick={() => run(`run ${open.code}${open.code === 'NR1' ? '\n' : ' '}${input.trim()}`)}>Run now</button>
+        <button className="tx-btn" onClick={() => void example(open)}>↺ Fill example</button>
+        {!input.trim() && <button className="tx-btn" disabled={busy} onClick={() => void demo()}>✦ Generate demo data</button>}
+        <button className="tx-btn tx-primary" disabled={!input.trim() && !['TC5', 'TC8'].includes(open.code)} onClick={() => run(`run ${open.code}${open.code === 'NR1' ? '\n' : ' '}${input.trim()}`)}>Run now</button>
         <button className="tx-btn" onClick={() => run(`Help me run the "${open.name}" workflow${input.trim() ? ` for ${input.trim()}` : ''}. Steps: ${open.steps.map((x) => x.title).join('; ')}. Ask me for anything missing first and get my approval before anything is saved or sent.`)}>Run with assistant</button>
       </div>
       <p className="tx-sub" style={{ marginTop: 10 }}>Already saved in Playbooks. From chat you can also type: run {open.code} …</p>

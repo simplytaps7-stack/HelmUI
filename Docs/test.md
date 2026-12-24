@@ -1198,3 +1198,11 @@ Run: `python3 payload_api/re_leads/test_re_m22.py --wa-url=http://localhost:8788
 - Chat fix: `run NR1` followed by a pasted multi-line notice now starts NR1 (the run pattern only matched one line before).
 - `payload_api/tax/test_tax_notice_workflows.py`: **27/27** (adds the catalog and the chat `run NR1` + notice check). Regressions: tc_ops 39/39, agent workspace 20/20, tn3_6 60/60, step14 32/32, step11 12/12. step2 1 failure is old and unrelated: it expects `/v1/tasks/:id` to be a 501 stub.
 - UI (Playwright, live API): Workflows → NR2 → Run now → the chat dock showed the NR2 run waiting at the CA step → Approve in the chat → succeeded 3/3; 0 page errors. Physical sign-off: **pending (user)**.
+
+## TAX-EX-01 — Examples and demo data for every workflow (2026-12-24)
+- `GET /v1/tc/workflows/:code/example`: a ready-to-run `run <code> …` built from the firm's own cases. It picks the case at the right stage (NR4/NR5 need a draft, NR6 an approved reply, NR7 a submitted one) and fills demo facts marked "demo". NR1 gets a full demo Section 142(1) notice with a new DIN. If no case is at that stage, it says which workflow to run first.
+- `POST /v1/tc/demo` and the chat command "generate demo data": one demo notice (Demo Bistro Pvt. Ltd., 3 points, due in 15 days, CA checkpoint recorded) plus one demo client.
+- Chat: `run NR6` with no details (or "run NR6 example") answers with the filled command and a **Run this example** button; with details it runs directly as before.
+- Workflows page: the sheet opens already filled with the example; **Fill example** and **Generate demo data** buttons.
+- `payload_api/tax/test_tax_workflow_examples.py` (fresh account, driven from chat only): **22/22**. Path: demo data → NR1 → NR3 → NR5 → NR4 → NR6 → NR7, plus NR2, NR0, and TC1–TC4, TC6, TC7 started from their examples. Regressions: notice workflows 27/27, tc_ops 39/39, agent workspace 20/20, tn3_6 60/60, tn0 26/26, step14 32/32.
+- UI (Playwright, live API): Generate demo data → NR4 and NR6 sheets filled; chat "run NR2" → example → Run this example → run waiting at the CA step; 0 page errors. Physical sign-off: **pending (user)**.

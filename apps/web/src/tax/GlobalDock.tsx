@@ -35,10 +35,10 @@ export default function GlobalDock({ onOpenChat, toast }: { onOpenChat: () => vo
       <div className="ai-dock-msgs" ref={box}>
         {!msgs.length && <div className="ai-dock-msg ai">Ready to help. Ask which notices are due, run "Tax notice reply" on a notice, research a section in the browser, or work on the computer. Approvals stay with you.</div>}
         {msgs.map((m: any, i: number) => <div key={m.id || i}><div className={'ai-dock-msg ' + (m.role === 'user' ? 'me' : 'ai')}>{m.role !== 'user' && String(m.text || '').trim() ? <AssistantMarkdown text={String(m.text)} /> : (String(m.text || '').trim() || (m.role === 'assistant' && busy ? 'Thinking\u2026' : ''))}</div>
-          {(m.cards || []).filter((c: any) => c?.type === 'ui' && (c.card?.kind === 'workflow_run' || c.card?.kind === 'table')).map((c: any, j: number) => <UiCardView key={c.card.runId || j} card={c.card} messageId={m.id} />)}</div>)}
+          {(m.cards || []).filter((c: any) => c?.type === 'ui' && (c.card?.kind === 'workflow_run' || c.card?.kind === 'table' || c.card?.kind === 'buttons')).map((c: any, j: number) => <UiCardView key={c.card.runId || j} card={c.card} messageId={m.id} />)}</div>)}
         {busy && !last?.text && <div className="ai-dock-msg ai">Thinking{'\u2026'}</div>}
       </div>
-      <div className="ai-dock-suggest">{['Which notices are due this week?', 'Run Tax notice reply on the most urgent notice', 'Research Section 142(1) on incometaxindia.gov.in'].map((s) => <button key={s} disabled={busy} onClick={() => ask(s)}>{s}</button>)}</div>
+      <div className="ai-dock-suggest">{['Generate demo data', 'run NR0', 'Which notices are due this week?'].map((s) => <button key={s} disabled={busy} onClick={() => ask(s)}>{s}</button>)}</div>
       <div className="ai-dock-compose"><textarea rows={3} placeholder="Ask Helm..." aria-label="Message to Helm" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(); } }} />
         <button className="ai-dock-send" aria-label="Send" onClick={() => ask()} disabled={busy || !q.trim()}>{busy ? '\u2026' : '\u2191'}</button></div>
     </div>}
