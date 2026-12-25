@@ -1,0 +1,405 @@
+Use this one real notice. It is exactly the type you need: an Income Tax Department **Section 142(1) information and document request**.
+
+Recommended workflow test case
+
+## **Section 142(1) — MPS Infotecnics Limited**
+
+Government of India · Ministry of Finance · Income Tax Department
+
+**Notice details**
+
+- Assessment Year: 2021–22
+- Notice date: 21 July 2026
+- DIN: ITBA/AST/F/142(1)/2026-27/1091283052(1)
+- Compliance deadline stated: 3 August 2026
+
+[Income tax notice is an official communication from the income tax department](https://images.openai.com/static-rsc-4/IBTzMc2Poi7tjAmCN1Ph9pYIQBwvgXdzAPyXgnpLIZGMUNBBwR0M58AjrjBgogbKM1p4Rpm0c_6WvWlZyv8fzaq2YhqSk7hcvmQTnNjUB9SxbDngRjFy3pqkfUvGVSckptB_3lx6dDWnwcGY1sIuijaOvF2DGMi-T-yMcQcFthY?purpose=inline)
+
+[taxconcept.net](https://taxconcept.net/income-tax/income-tax-notice-is-an-official-communication-from-the-income-tax-department-2/?utm_source=chatgpt.com)
+
+[Open the complete original notice PDF (4 pages)](https://mpsinfotec.com/pdf/Disclosure%20under%20Reg.%2030-Income%20Tax%20Notice.pdf?utm_source=chatgpt.com#page=4)
+
+The company disclosed receipt of the notice and attached the Income Tax Department's notice and annexure.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://mpsinfotec.com\&sz=32)
+
+mpsinfotec.com
+
+
+
+### **What the department requests**
+
+The annexure contains 11 numbered requests, including:
+
+1. Nature of business and income.
+2. Computation of total income.
+3. All bank account details.
+4. Final accounts and supporting documents.
+5. Expense ledgers, TDS details and returns.
+6. Party-wise details of payments received.
+7. Unsecured loan details and creditor confirmations.
+8. Sundry debtors and creditors.
+9. Foreign remittance details and supporting information.
+10. Foreign customer ledgers and bank statements.
+11. SEBI penalty accounting, payment records and explanations.
+
+This is a good test because it combines document collection, financial investigation, transaction reconciliation and explanations.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://mpsinfotec.com\&sz=32)
+
+mpsinfotec.com
+
+
+
+### **Give this exact instruction to Claude**
+
+Upload the PDF and tell Claude:
+
+> Build an end-to-end AI Tax Notice Information and Document Request workflow using this actual Section 142(1) notice as the only test case.
+>
+> The workflow must dynamically extract all 11 requests, identify required documents for each request, collect and verify evidence, identify missing documents, investigate relevant transactions, generate clarification requests, prepare evidence-linked answers and annexures, and route the complete response for CA review and approval.
+>
+> Cover the entire journey from notice upload to final response preparation. Do not create other notice categories or a separate compliance management workflow.
+
+**My suggestion:** Build this one completely before adding another notice type. It will test whether Helm can turn an actual government document request into executable investigation tasks rather than simply generating a checklist.
+
+
+For this **Section 142(1) Income Tax notice**, the CA must prepare a formal, point-by-point written submission answering every question and attach the supporting documents requested by the Assessing Officer.
+
+The submission is not just a bundle of PDFs. It should contain:
+
+1. A covering letter identifying the taxpayer, notice number, DIN, assessment year and relevant section.
+2. A numbered response to each of the 11 information requests.
+3. Supporting schedules, reconciliations and explanations.
+4. An indexed set of documentary annexures.
+5. A declaration or verification where required by the notice or applicable procedure.
+
+The governing provision is **Section 142(1) of the Income-tax Act, 1961**, which empowers the Assessing Officer to require specified accounts, documents and written information. The precise documents depend on the questions in the notice; there is no universal Section 142(1) document checklist.
+
+## **1. Exact documents the CA must prepare**
+
+I have reviewed the actual MPS Infotecnics notice. Below is the submission checklist mapped to its 11 numbered requests.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://mpsinfotec.com\&sz=32)
+
+mpsinfotec.com
+
+
+
+| No. | Government request            | What the CA prepares and submits                                                                                                                                                                                                    |
+| --- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Nature of business and income | Business activity profile, nature of operations, income sources and business-wise income summary.                                                                                                                                   |
+| 2   | Computation of total income   | Signed/verified total income computation for FY 2020–21 (AY 2021–22), with reconciliation to the filed ITR.                                                                                                                         |
+| 3   | All bank accounts             | Bank account master list, account numbers, bank names, account types, and complete statements from 1 April 2020 to 31 March 2021.                                                                                                   |
+| 4   | Final accounts and annexures  | Audited Balance Sheet, Profit & Loss Account, schedules, notes to accounts, audit report and supporting financial statements.                                                                                                       |
+| 5   | Expense ledgers and TDS       | Expense-wise ledger extracts, trading and P&L schedules, TDS deduction summary, relevant TDS returns and government challans.                                                                                                       |
+| 6   | Party-wise receipts           | Customer/purchaser-wise receipt statement, party names, PAN where available, amounts received, transaction dates and corresponding TDS details.                                                                                     |
+| 7   | Unsecured loans               | Lender-wise loan statement, confirmations, lender identity and PAN, creditworthiness evidence, bank transactions, loan agreements where available, and lender ledger accounts. Include loans received and repaid during the year.   |
+| 8   | Debtors and creditors         | Debtor and creditor lists, party-wise ledger accounts, opening and closing balances, transaction details and balance confirmations where required.                                                                                  |
+| 9   | Foreign remittances           | Remitter name, address, PAN/TIN, country, purpose, date, foreign currency amount, INR equivalent and receiving bank account details.                                                                                                |
+| 10  | Foreign customer ledgers      | Foreign customer/remitter ledger accounts and bank statements highlighting the relevant foreign remittance credits.                                                                                                                 |
+| 11  | SEBI penalty                  | SEBI penalty order, payment evidence, bank statements, penalty and interest ledgers, contingent liability ledger, accounting entries, year-wise accounting treatment and written explanation of whether the liability crystallised. |
+
+These are the documents and explanations requested in the actual annexure, supplemented by practical supporting records needed to substantiate the answers.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://mpsinfotec.com\&sz=32)
+
+mpsinfotec.com+1
+
+
+
+## **2. What the final submission to the Income Tax Department should contain**
+
+The CA should assemble one response package:
+
+## **Final response package**
+
+**Document 1 — Covering letter**
+
+Taxpayer details, PAN, AY 2021–22, notice DIN, section, date and submission reference.
+
+**Document 2 — Point-wise reply**
+
+Answers to questions 1–11, in the same order as the notice. Each answer should refer to its supporting annexures.
+
+**Document 3 — Financial schedules**
+
+Income computation, bank summary, expense summary, loan schedules, debtor/creditor schedules and foreign remittance reconciliation.
+
+**Document 4 — Supporting evidence**
+
+Audited financial statements, bank statements, ledgers, TDS returns, challans, confirmations, SEBI orders and payment evidence.
+
+**Document 5 — Annexure index**
+
+Annexure number, document name, relevant period, question number and page references.
+
+**Document 6 — Verification and authorization**
+
+Authentication and submission by the assessee or duly authorized representative, as applicable.
+
+## **3. Applicable sections and rules**
+
+These are the main legal provisions relevant to this notice:
+
+| Provision                               | Relevance                                                                            |
+| --------------------------------------- | ------------------------------------------------------------------------------------ |
+| Section 142(1)(ii), Income-tax Act 1961 | AO's power to require production of accounts and documents.                          |
+| Section 142(1)(iii)                     | AO's power to require written, verified information.                                 |
+| Section 142(2)                          | Further inquiry by the Assessing Officer.                                            |
+| Section 144B                            | Faceless assessment procedure and electronic proceedings, where applicable.          |
+| Section 133(6)                          | Separate power to call for information; not the primary provision under this notice. |
+
+The notice itself requires electronic submission through e-Proceedings. Section 142(1) is the principal authority for this document request.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://www.indiacode.nic.in\&sz=32)
+
+India Code+2
+
+
+
+Useful official resources:
+
+- [Section 142 — India Code](https://www.indiacode.nic.in/bitstream/123456789/2435/1/a1961-43.pdf?1353fe24_page=2&26a8c44d_page=2&4afa040f_page=4\&ed9c9ec3_page=2\&f2aee462_page=2\&utm_source=chatgpt.com#page=573)
+- [Income Tax Department — Faceless Assessment](https://www.incometaxindia.gov.in/en/faceless-scheme?utm_source=chatgpt.com)
+- [Official e-Proceedings submission manual](https://www.incometax.gov.in/iec/foportal/help/respond-to-e-proceedings?utm_source=chatgpt.com)
+
+**Important:** This is a legacy AY 2021–22 proceeding. The applicable law must be checked against the repeal-and-savings provisions of the Income-tax Act, 2025, which commenced on 1 April 2026. Do not blindly apply current-year provisions to an old assessment year.
+
+## **4. How Helm should handle this submission**
+
+This is what I would make your actual workflow produce:
+
+| Workflow stage          | Deliverable                                           |
+| ----------------------- | ----------------------------------------------------- |
+| Notice understanding    | 11 extracted requirements                             |
+| Document identification | Document checklist for each requirement               |
+| Collection              | Uploaded and client-requested documents               |
+| Verification            | Verified, incomplete, conflicting or missing evidence |
+| Investigation           | Financial schedules, reconciliations and explanations |
+| Drafting                | 11 point-wise answers                                 |
+| Annexure preparation    | Numbered, indexed supporting documents                |
+| Validation              | Completeness and evidence checks                      |
+| CA approval             | Approved final response package                       |
+| Submission              | Electronic response and acknowledgement               |
+
+Core product output
+
+The final deliverable from Helm should be a **CA-reviewable Income Tax Notice Response Package**, not merely a generated letter.
+
+One important distinction: the notice does not prescribe every schedule or document format in the table above. The CA must prepare supporting schedules where needed to answer the AO's questions accurately. The taxpayer remains responsible for the truth and completeness of the submission.
+
+For the actual submission, the company or its authorized representative uses the [Income Tax e-Filing portal](https://www.incometax.gov.in/?utm_source=chatgpt.com). The department's e-Proceedings facility supports electronic responses and attachments.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://www.incometax.gov.in\&sz=32)
+
+Income Tax Department+1
+
+
+Workflow Name: Income Tax Section 142(1) — Information & Document Request Resolution
+Purpose: An end-to-end CA workflow to process an actual Income Tax Department notice under Section 142(1), collect requested documents, investigate financial information, prepare evidence-backed answers and submit the final response after CA approval.
+
+This is one complete workflow for the MPS Infotecnics notice. It should not create separate workflows for each question.
+1. Workflow creation
+The workflow starts when the CA uploads the original Section 142(1) notice PDF.
+
+Helm should:
+1. Read the complete notice and annexures.
+2. Extract taxpayer name, PAN, DIN, assessment year, issuing authority, notice date and response deadline.
+3. Identify all 11 numbered information requests.
+4. Preserve the original wording of each request.
+5. Convert each request into an individual investigation task.
+6. Identify documents, schedules and explanations required for each task.
+7. Present the generated workflow for CA confirmation.
+One master workflow
+ All 11 requests run as tasks under the same notice and assessment case.
+2. Complete workflow — 16 stages
+1. Notice intake and registration
+   
+   Upload notice, extract details, identify the applicable section and register the case.
+   
+   - Output: Notice case record.
+2. Notice interpretation
+   
+   Read the notice and annexures, extract all 11 questions and identify exactly what the Assessing Officer requires.
+   
+   - Output: Question-wise requirement list.
+3. Document requirement generation
+   
+   Identify the documents and supporting explanations required for each question.
+   
+   - Output: Question-wise document checklist.
+4. Existing document retrieval
+   
+   Search the client's existing records for ITR, financial statements, ledgers, bank statements, TDS records, loan records and other evidence.
+   
+   - Output: Retrieved evidence mapped to questions.
+5. Missing document collection
+   
+   Identify missing documents and generate a client request with the exact document name, period and purpose.
+   
+   - Output: Outstanding document requests.
+6. Document verification
+   
+   Check taxpayer identity, financial year, readability, completeness, authenticity indicators, amounts and duplicate records.
+   
+   - Output: Verified, incomplete, conflicting or unverified evidence.
+7. Business and income investigation — Q1–Q2
+   
+   Examine business activities, income sources and total income computation. Compare computation with the filed ITR.
+   
+   - Output: Income verification schedule.
+8. Financial statements investigation — Q4–Q5
+   
+   Examine audited accounts, expense ledgers, TDS records, returns and supporting accounting entries.
+   
+   - Output: Financial and expense verification report.
+9. Bank and transaction investigation — Q3
+   
+   Examine bank accounts and statements, identify significant credits and debits, and match relevant transactions with accounting records.
+   
+   - Output: Bank transaction investigation report.
+10. Party-wise receipts investigation — Q6
+    
+    Examine customer-wise receipts, payment details and relevant TDS records. Identify unmatched receipts.
+    
+    - Output: Party-wise receipt reconciliation.
+11. Loan investigation — Q7
+    
+    Verify unsecured loans, lender identity, confirmations, creditworthiness evidence, loan transactions and repayment details.
+    
+    - Output: Lender-wise loan verification schedule.
+12. Debtor and creditor investigation — Q8
+    
+    Verify party balances, ledger transactions, opening and closing balances, and available confirmations.
+    
+    - Output: Debtor and creditor reconciliation.
+13. Foreign remittance investigation — Q9–Q10
+    
+    Examine foreign remittance records, foreign customer ledgers, remitter details and corresponding bank credits.
+    
+    - Output: Foreign remittance reconciliation.
+14. SEBI penalty investigation — Q11
+    
+    Examine the SEBI order, penalty amount, payment records, accounting treatment and relevant ledger entries. Identify whether the liability is disputed, paid or outstanding.
+    
+    - Output: Penalty accounting and explanation report.
+15. Point-wise response and annexure preparation
+    
+    Prepare 11 answers in the original notice order. Link every factual statement to supporting evidence. Generate financial schedules and an indexed annexure package.
+    
+    - Output: Complete draft reply and annexures.
+16. Validation, CA approval and submission
+    
+    Check that all questions are answered, evidence is attached, figures reconcile and unsupported claims are flagged. Send the package for CA approval. After approval, the authorized person submits it through the Income Tax e-Filing portal and records the acknowledgement.
+    
+    - Output: Approved response, submission record and acknowledgement.
+3. Documents the workflow must produce
+At the end, Helm should prepare these deliverables:
+Deliverable	Contents
+1. Covering letter	Taxpayer and notice details
+2. Point-wise reply	Answers to all 11 questions
+3. Income computation	Total income and ITR reconciliation
+4. Financial schedules	Bank, expenses, receipts, loans and balances
+5. Investigation reports	Transaction matching and discrepancies
+6. Supporting documents	Financial statements, ledgers, statements and confirmations
+7. Foreign remittance schedule	Remitter, currency, INR and bank details
+8. SEBI penalty explanation	Order, payment and accounting treatment
+9. Annexure index	Numbered supporting evidence and page references
+10. Final submission package	Approved reply and attachments
+4. Execution and exception rules
+Claude must implement these rules:
+- Missing documents → pause the relevant investigation and request them from the client.
+- Unreadable documents → request a clearer copy.
+- Wrong taxpayer or assessment year → stop and escalate.
+- Conflicting financial figures → create an investigation task.
+- Unmatched bank transactions → investigate; never automatically classify as unexplained income.
+- Missing loan confirmations → request evidence and flag the limitation.
+- Unsupported SEBI penalty explanation → request the order and supporting accounting records.
+- Unverified legal provision → flag for CA legal review.
+- Incomplete answers → return to investigation or drafting.
+- CA rejection → revise the response and submit for approval again.
+- Any material change after approval → require fresh approval.
+- Submission not confirmed → never mark the notice as submitted.
+
+# Build: Income Tax Section 142(1) — Information & Document Request Resolution Workflow
+
+## Objective
+
+Develop one complete, executable AI Tax Notice Response workflow using the supplied MPS Infotecnics Limited Section 142(1) notice as the only test case.
+
+This is an information and document request workflow. Do not build a general tax compliance product or additional notice workflows.
+
+## Workflow requirements
+
+Implement the following 16 stages as one connected workflow:
+
+1. Notice intake and registration.
+2. Notice interpretation and extraction of all 11 questions.
+3. Question-wise document requirement generation.
+4. Retrieval of existing client documents.
+5. Missing document identification and client requests.
+6. Evidence verification.
+7. Business and income investigation (Q1–Q2).
+8. Financial statements and expense investigation (Q4–Q5).
+9. Bank and transaction investigation (Q3).
+10. Party-wise receipts investigation (Q6).
+11. Unsecured loan investigation (Q7).
+12. Debtor and creditor investigation (Q8).
+13. Foreign remittance investigation (Q9–Q10).
+14. SEBI penalty investigation (Q11).
+15. Point-wise response drafting and annexure preparation.
+16. Validation, CA approval, authorized submission and acknowledgement tracking.
+
+## Required investigation outputs
+
+Every investigation must produce:
+- Question number and original notice wording.
+- Required documents.
+- Retrieved evidence and source references.
+- Verified facts and extracted figures.
+- Matched and unmatched transactions, where relevant.
+- Identified discrepancies.
+- Missing information and clarification requests.
+- Investigation findings.
+- Draft answer for the corresponding question.
+
+## Final deliverables
+
+Generate:
+1. Covering letter.
+2. Eleven point-wise responses.
+3. Total income computation and ITR reconciliation.
+4. Bank transaction and financial schedules.
+5. Expense, TDS, receipt, loan and debtor/creditor schedules.
+6. Foreign remittance reconciliation.
+7. SEBI penalty explanation and supporting evidence.
+8. Numbered annexures and annexure index.
+9. Complete final response package for CA approval.
+
+## Approval and execution rules
+
+- Preserve evidence traceability to original files, pages and transactions.
+- Never fabricate missing facts, amounts, documents or legal citations.
+- Distinguish extracted information from verified information.
+- Pause affected tasks when required documents are missing.
+- Escalate conflicting evidence and material financial differences to the CA.
+- Do not classify unmatched transactions automatically as undisclosed income.
+- CA approval is mandatory before final submission.
+- Material edits after approval invalidate the previous approval.
+- Submission must not be marked complete without an actual submission acknowledgement.
+
+## Implementation constraints
+
+Use the existing Helm agent, workflow execution capabilities, approval mechanism, activity history and document-handling capabilities.
+
+Do not introduce a new agent or duplicate workflow engine.
+
+Before implementation, inspect the existing repository instructions and workflow capabilities. Respect locked documentation and existing implementation boundaries. Reuse existing components and services where possible.
+
+Do not claim completion until the entire workflow has been tested end-to-end against the supplied Section 142(1) notice, including missing documents, conflicting evidence, CA rejection, revision, approval and submission acknowledgement scenarios.
+
+
+
+
+
