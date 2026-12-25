@@ -36,6 +36,16 @@ const APPROACH: Record<Support, string> = {
   "Requires CA decision": "CA to decide the position — the records conflict.",
   "Not applicable": "State that this point is not applicable to the assessee.",
 };
+/** Client-safe wording for the reply letter; the CA's internal guidance (APPROACH) never goes into the letter. */
+export const LETTER: Record<Support, string> = {
+  "Fully supported": "The position is explained below and supported by the annexures listed.",
+  "Partially supported": "The position is explained with the documents available; the remaining documents are to be furnished.",
+  "Requires further evidence": "The documents for this point are to be furnished; a short time is requested for them.",
+  "Requires legal interpretation": "The assessee's position on the legal point is set out below.",
+  "Requires taxpayer clarification": "The assessee's explanation is set out below.",
+  "Requires CA decision": "The assessee's position is set out below.",
+  "Not applicable": "This point is not applicable to the assessee.",
+};
 const CASH = /cash (payment|expen)|paid in cash|payments? in cash/i; // Section 40A(3): cash paid above ₹10,000 to a person in a day
 const cashCase = (c: Pick<Case, "dept" | "issues">) => c.dept === "Income Tax" && c.issues.some((i) => CASH.test(i.ask));
 const na = (i: { status?: string }) => i.status === "Not applicable";
@@ -223,7 +233,7 @@ export function templateDraft(c: Case, ann: Annex[]): string {
       const id = label(k), s = strat.get(id), x = fnd.get(id), refs = annFor(id);
       if (na(iss)) return [`${k + 1}. ${iss.ask}`, "   Reply: Not applicable to the assessee."];
       return [`${k + 1}. ${iss.ask}`,
-        `   Reply: ${iss.action && !/to be confirmed/i.test(iss.action) ? iss.action + " " : ""}${s ? s.approach : "Position to be confirmed by the representative."}`,
+        `   Reply: ${iss.action && !/to be confirmed/i.test(iss.action) ? iss.action + " " : ""}${s ? LETTER[s.support] : "Position to be confirmed by the representative."}`,
         ...(x?.supporting.length ? [`   Supporting records: ${refs.join(", ") || x.supporting.join("; ")}.`] : []),
         ...(x?.missing.length ? [`   ${x.missing.map((d) => `${d}: to be furnished.`).join(" ")}`] : []),
         ...(iss.amount ? [`   Amount referred to in the notice: ₹${iss.amount}. ${x?.difference ?? ""}`.trimEnd()] : [])];

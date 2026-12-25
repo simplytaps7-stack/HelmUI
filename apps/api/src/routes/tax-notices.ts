@@ -9,7 +9,7 @@ import { cacheDel, playbookCacheKey } from "../lib/playbook-cache.js";
 import { runDto, startWorkflowRun } from "../lib/workflow-runs.js";
 import { readStoredFile } from "../lib/file-storage.js";
 import { matchEvidence, requestMessage, type Candidate } from "../lib/tax-evidence.js";
-import { annexures, changed, checkRules, hash, investigate, legalResearch, officialSource, packFor, reconcile as buildRecon, settleRecon, templateDraft, validateDraft, type Case } from "../lib/tax-case.js";
+import { LETTER, annexures, changed, checkRules, hash, investigate, legalResearch, officialSource, packFor, reconcile as buildRecon, settleRecon, templateDraft, validateDraft, type Case } from "../lib/tax-case.js";
 import { aiComplete } from "../lib/ai.js";
 import { aiConfig } from "../config/env.js";
 import { logger } from "../lib/logger.js";
@@ -80,7 +80,7 @@ function dto(r: Row, events: EvRow[]) {
     working: jobs.get(r.id) ?? null, createdAt: r.createdAt.toISOString(), updatedAt: r.updatedAt.toISOString(),
   };
 }
-export const caseOf = (r: Row): Case => ({ ...(r.data as any), client: r.client, dept: r.dept, section: r.section, period: r.period, din: r.din ?? undefined, assignedCA: r.assignedCA, received: r.received,
+export const caseOf = (r: Row): Case => ({ ...(r.data as any), client: r.client, dept: r.dept, section: r.section, period: r.period, din: r.din ?? undefined, assignedCA: r.assignedCA.replace(/ · via Helm agent$/, ""), received: r.received,
   issues: (r.data as any).issues ?? [], evidence: (r.data as any).evidence ?? [], reconcile: (r.data as any).reconcile ?? [] });
 const bad = (code: string, message: string, status = 400) => new AppError({ code, message, status, retryable: false });
 const notFound = () => bad("not_found", "Notice not found", 404);
@@ -420,7 +420,7 @@ const AI_SYS = "You draft replies to Indian tax notices for a chartered accounta
 async function aiLetter(userId: string, c: Case, ann: any[], previous: string, failed: string[], instruction: string) {
   if (!aiConfig.apiKey) return null;
   const facts = { client: c.client, taxpayerIds: c.intake?.fields ? { pan: c.intake.fields.pan?.value, gstin: c.intake.fields.gstin?.value, noticeDate: c.intake.fields.noticeDate?.value } : {}, dept: c.dept, section: c.section, period: c.period, din: c.din ?? null,
-    assignedCA: c.assignedCA, issues: c.issues.map((i) => ({ ask: i.ask, amount: i.amount ?? null })), findings: c.findings, strategy: c.strategy?.rows, reconciliation: c.reconcile.filter((r) => r.issue),
+    assignedCA: c.assignedCA, issues: c.issues.map((i) => ({ ask: i.ask, amount: i.amount ?? null })), findings: c.findings, strategy: c.strategy?.rows?.map((x) => ({ ...x, approach: LETTER[x.support] })), reconciliation: c.reconcile.filter((r) => r.issue),
     verifiedLaw: (c.legal ?? []).filter((l) => l.status === "Verified").map((l) => ({ act: l.act, provision: l.provision, point: l.point })),
     annexures: ann.map((a) => ({ letter: a.letter, title: a.title })), toBeFurnished: c.evidence.filter((e) => e.availability !== "Available").map((e) => e.doc), rulePack: packFor(c)?.rules.map((r) => `${r.label}: ${r.fix}`) };
   const ask = previous ? `Rebuild this draft. It failed: ${failed.join("; ")}.${instruction ? ` CA instruction: ${instruction}` : ""}\nFacts: ${JSON.stringify(facts)}\nPrevious draft:\n${previous}` : `Draft the reply.${instruction ? ` CA instruction: ${instruction}` : ""}\nFacts: ${JSON.stringify(facts)}`;

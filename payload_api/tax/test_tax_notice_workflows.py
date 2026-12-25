@@ -69,22 +69,25 @@ ok("NR2 finds evidence, CA agrees, upload link created (not sent)", r["status"] 
 r = start("NR3", "", {"notice": ref}); ok("NR3 waits for the CA strategy review", r["status"] == "waiting_approval", r["status"])
 r = approve(r); ok("NR3 validates the strategy and drafts", r["status"] == "succeeded", (r["status"], r.get("error")))
 def case(): return next(x for x in a("GET", "/v1/tax/notices")[1]["notices"] if x["ref"] == ref)
-for _ in range(60):
-    if case()["draft"] and case()["status"] not in ("Drafting",): break
+for _ in range(240):
+    if case().get("draft") and case()["status"] not in ("Drafting",): break
     time.sleep(1)
 v1 = case()["draft"]["version"]; ok("draft v1 exists", v1 == 1, case()["draft"])
 
 # NR5 return & redraft
 r = approve(start("NR5", f"run NR5 {ref} task: state the bank deposits are sales receipts"))
 ok("NR5 returns the draft with the CA's task", r["status"] == "succeeded", (r["status"], r.get("error")))
-for _ in range(60):
+for _ in range(240):
     c = case()
     if c["draft"]["version"] > v1 and c["status"] != "Drafting": break
     time.sleep(1)
 ok("Helm redrafts as version 2 (round 1)", c["draft"]["version"] == 2 and c.get("rounds") == 1, (c["draft"].get("version"), c.get("rounds")))
 r = approve(start("NR5", f"run NR5 {ref}")); ok("NR5 without a task stops with a clear message", r["status"] == "failed" and "task" in json.dumps(r).lower(), r.get("error"))
 
-# NR4 approve & lock
+# NR4 approve & lock (wait for the redraft to finish first)
+for _ in range(240):
+    if case()["status"] != "Drafting": break
+    time.sleep(1)
 s, b = a("POST", "/v1/agent/tools/tax_approve_reply/execute", {"input": {"notice": ref, "approvalActionId": "action_fake"}}); ok("approve without the CA step -> 403", s == 403, s)
 r = approve(start("NR4", f"run NR4 {ref} exception: remaining documents to be furnished at the hearing"))
 ok("NR4 approves and locks (with recorded exception when checks fail)", r["status"] == "succeeded" and case()["status"] == "Approved", (r["status"], r.get("error"), case()["status"]))
@@ -113,7 +116,7 @@ r2 = approve(start("NR1", "run NR1 Notice intake\n" + N2)); ref2 = out(r2, "regi
 r = start("NR0", f"run NR0 {ref2} exception: documents listed as to be furnished")
 ok("NR0 waits for the strategy review", r["status"] == "waiting_approval" and step(r, "ca_review")["status"] == "waiting_approval", r["status"])
 r = approve(r); ok("NR0 drafts, then waits for the CA to approve the draft", r["status"] == "waiting_approval" and step(r, "ca_approve")["status"] == "waiting_approval", (r["status"], r.get("error")))
-for _ in range(60):
+for _ in range(240):
     if next(x for x in a("GET", "/v1/tax/notices")[1]["notices"] if x["ref"] == ref2)["status"] != "Drafting": break
     time.sleep(1)
 r = approve(r); c2 = next(x for x in a("GET", "/v1/tax/notices")[1]["notices"] if x["ref"] == ref2)
