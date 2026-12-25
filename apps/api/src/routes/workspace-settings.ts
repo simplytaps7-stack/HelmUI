@@ -39,6 +39,7 @@ export async function resetPreview(userId: string, scope: Scope, keep: string[] 
   if (scope === "workspace" || scope === "full") reset.push({ what: "This browser's saved view settings (alerts toggle, selected run)" });
   if (scope === "full") reset.push({ what: "Lead automation back to defaults (send window, caps, routing and automation rules, pause); CRM and WhatsApp connection settings stay" }, { what: "Theme and auto-recording back to defaults (workspace role stays)" });
   const kept = [
+    { what: "Tax notice cases with drafts, approvals and timelines", count: await n(sql`select count(*)::int n from tax_notices where user_id = ${userId}`) },
     { what: "Main chat, chats with a run in progress, and chats you chose to keep", count: await n(sql`select count(*)::int n from threads t where t.user_id = ${userId} and t.archived = false`) - reset[0].count! },
     { what: "Leads, deals, properties and team", count: await n(sql`select (select count(*) from re_leads where user_id = ${userId}) + (select count(*) from re_deals where user_id = ${userId}) + (select count(*) from re_properties where user_id = ${userId}) + (select count(*) from re_team_members where user_id = ${userId}) as n`) },
     { what: "Approvals and actions (pending ones stay pending)", count: await n(sql`select count(*)::int n from actions where user_id = ${userId}`) },

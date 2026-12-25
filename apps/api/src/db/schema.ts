@@ -1148,3 +1148,80 @@ export const aiUsage = pgTable("ai_usage", {
   userCreatedIdx: index("ai_usage_user_created_idx").on(table.userId, table.createdAt),
   threadIdx: index("ai_usage_thread_idx").on(table.threadId),
 }));
+
+// Tax notice workspace (TN-0). shortcut: issues/evidence/reconcile/draft/approval live in `data` jsonb, split into tables when a WU step needs to query them.
+export const taxNotices = pgTable("tax_notices", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  ref: varchar("ref", { length: 64 }).notNull(),
+  client: varchar("client", { length: 200 }).notNull(),
+  dept: varchar("dept", { length: 20 }).notNull(),
+  section: varchar("section", { length: 40 }).notNull(),
+  title: varchar("title", { length: 300 }).notNull().default(""),
+  din: varchar("din", { length: 120 }),
+  period: varchar("period", { length: 40 }).notNull(),
+  received: varchar("received", { length: 40 }).notNull().default(""),
+  deadline: varchar("deadline", { length: 10 }).notNull(),
+  priority: varchar("priority", { length: 20 }).notNull().default("Normal"),
+  status: varchar("status", { length: 40 }).notNull().default("Investigation"),
+  assignedCA: varchar("assigned_ca", { length: 200 }).notNull().default(""),
+  data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  userRefIdx: uniqueIndex("tax_notices_user_ref_idx").on(table.userId, table.ref),
+  userDeadlineIdx: index("tax_notices_user_deadline_idx").on(table.userId, table.deadline),
+}));
+
+export const taxNoticeEvents = pgTable("tax_notice_events", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  noticeId: varchar("notice_id", { length: 64 }).notNull().references(() => taxNotices.id, { onDelete: "cascade" }),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  actor: varchar("actor", { length: 200 }).notNull().default(""),
+  text: text("text").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  noticeIdx: index("tax_notice_events_notice_idx").on(table.noticeId, table.createdAt),
+}));
+
+// TN-2 / G6: client upload links for missing documents; only the SHA-256 of the token is stored.
+export const taxDocRequests = pgTable("tax_doc_requests", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  noticeId: varchar("notice_id", { length: 64 }).notNull().references(() => taxNotices.id, { onDelete: "cascade" }),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  tokenHash: varchar("token_hash", { length: 64 }).notNull(),
+  docs: jsonb("docs").$type<{ doc: string; issue: string; received?: { fileId: string; name: string; at: string }[] }[]>().notNull().default([]),
+  message: text("message").notNull().default(""),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  tokenIdx: uniqueIndex("tax_doc_requests_token_idx").on(table.tokenHash),
+  noticeIdx: index("tax_doc_requests_notice_idx").on(table.noticeId, table.createdAt),
+}));
+
+// TN-5 / G4: firm members of a CA's account (one firm per email).
+export const taxFirmMembers = pgTable("tax_firm_members", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  ownerUserId: varchar("owner_user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  email: varchar("email", { length: 320 }).notNull(),
+  role: varchar("role", { length: 20 }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  emailIdx: uniqueIndex("tax_firm_members_email_idx").on(table.email),
+  ownerIdx: index("tax_firm_members_owner_idx").on(table.ownerUserId),
+}));
+
+export const tcRecords = pgTable("tc_records", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  firmId: varchar("firm_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  createdBy: varchar("created_by", { length: 64 }).references(() => users.id, { onDelete: "set null" }),
+  kind: varchar("kind", { length: 40 }).notNull(),
+  title: varchar("title", { length: 300 }).notNull(),
+  status: varchar("status", { length: 40 }).notNull().default("open"),
+  clientId: varchar("client_id", { length: 64 }),
+  data: jsonb("data").$type<Record<string, any>>().notNull().default({}),
+  dueAt: timestamp("due_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({ firmKindIdx: index("tc_records_firm_kind_idx").on(t.firmId, t.kind, t.status), firmDueIdx: index("tc_records_firm_due_idx").on(t.firmId, t.dueAt) }));

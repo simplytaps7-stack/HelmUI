@@ -501,12 +501,21 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
 
     const tryPlaybookFastPath = async (): Promise<{ handled: boolean; text?: string; done?: boolean }> => {
       const raw = body.prompt.trim();
-      const m = raw.match(/^(?:run|execute|playbook|run playbook|execute playbook|\/?workflow)\s*[:\-]?\s+(.+)$/i);
-      // Catalog codes (A1..A14, B1..B15, N1..N36): "run A1 ...", "/workflow A1 ..." -> install catalog playbooks on first use, match by code.
-      const leadCode = m ? m[1].trim().match(/^([abn]\d{1,2})\b/i)?.[1]?.toUpperCase() : undefined;
-      if (leadCode) { const { ensureLeadPlaybooks } = await import("../lib/re-lead-tools.js"); await ensureLeadPlaybooks(userId); }
+      const m = raw.match(/^(?:run|execute|playbook|run playbook|execute playbook|\/?workflow)\s*[:\-]?\s+([\s\S]+)$/i); // [\s\S]: NR1 carries the pasted multi-line notice
+      // Lead catalog codes (A1..A14, B1..B15): "run A1 ...", "/workflow A1 ..." -> install catalog playbooks on first use, match by code.
+      const leadCode = m ? m[1].trim().match(/^([ab]\d{1,2})\b/i)?.[1]?.toUpperCase() : undefined;
+      if (m) { const { ensureTaxPlaybooks } = await import("./tax-notices.js"); await ensureTaxPlaybooks(userId); } // tax workspace: real-estate lead catalog is not installed
       const nameQuery = (m ? m[1] : raw).trim().replace(/^["']|["']$/g, "");
-      if (!nameQuery || (nameQuery.length > 160 && !leadCode)) return { handled: false }; // catalog runs may carry case facts
+      const taxCode = m ? m[1].trim().match(/^((?:NR|TC)\d{1,2})\b/i)?.[1]?.toUpperCase() : undefined; // tax catalog codes match at any length (NR1 takes the pasted notice)
+      // Tax examples: "run NR6" alone (or "run NR6 example") answers with a filled command and a Run button; "generate demo data" makes a case to try them on.
+      // Cards go into the final message (not streamed early: the stream headers are not open yet).
+      if (/^(?:generate|create|make|load|add)\s+(?:some\s+)?(?:tax\s+)?(?:demo|sample|test)\s+data\b/i.test(raw)) {
+        const { generateDemo, tcFirm } = await import("./tax-notices.js");
+        const g = await generateDemo(await tcFirm(req.user!));
+        cards.push({ type: 'ui', card: { kind: 'buttons', title: 'Try a workflow on it', buttons: [{ id: 'ex-nr0', label: `Run NR0 on ${g.notice.ref}`, variant: 'primary', prompt: `run NR0 ${g.notice.ref} exception: demo — remaining documents to be furnished at the hearing` }, { id: 'ex-nr2', label: 'NR2 Missing documents', prompt: `run NR2 ${g.notice.ref}` }, { id: 'ex-tc3', label: 'TC3 Tax audit', prompt: `run TC3 Tax audit for ${g.client}, turnover: 12 crore, cash_pct: 20` }] } });
+        return { handled: true, text: `Demo data created: notice ${g.notice.ref} for ${g.notice.client} (Section 142(1), 3 points, due in 15 days) and client ${g.client}. Pick a workflow below, or say "run NR4" (or any code) to get a filled example.` };
+      }
+      if (!nameQuery || (nameQuery.length > 160 && !taxCode)) return { handled: false };
       // only fast-path explicit run commands or exact-ish name matches
       if (!m && /\s/.test(nameQuery) && nameQuery.split(/\s+/).length > 8) return { handled: false };
       const cacheKey = playbookCacheKey(userId);
@@ -518,8 +527,16 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       if (!rows.length) return { handled: false };
       const norm = (v:string)=>v.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
       const q = norm(nameQuery);
-      const match = (leadCode ? rows.find((p:any)=>(p.metadata as any)?.leadCatalogCode === leadCode) : null) || rows.find((p:any)=>norm(p.name)===q) || (m ? rows.find((p:any)=>norm(p.name).includes(q) || q.includes(norm(p.name))) : null);
+      const match = (leadCode ? rows.find((p:any)=>(p.metadata as any)?.leadCatalogCode === leadCode) : null) || (taxCode ? rows.find((p:any)=>(p.metadata as any)?.code === taxCode) || (taxCode === 'NR3' ? rows.find((p:any)=>p.name === 'Tax notice reply') : null) : null) || rows.find((p:any)=>norm(p.name)===q) || (m ? rows.find((p:any)=>norm(p.name).includes(q) || q.includes(norm(p.name))) : null);
       if (!match) return { handled: false };
+      // "run NR6" with nothing after the code but its name (or "example"/"demo") -> a filled example, not a run that stops for missing facts.
+      const leftover = taxCode ? norm(m![1].trim().slice(taxCode.length)).replace(norm(String(match.name).replace(/^(?:NR|TC)\d+\s*/i, "")), "").replace(/\b(?:example|demo|sample)\b/g, "").trim() : "x";
+      if (taxCode && !leftover && !["TC5", "TC8"].includes(taxCode)) {
+        const { workflowExample, tcFirm } = await import("./tax-notices.js");
+        const ex = await workflowExample(await tcFirm(req.user!), taxCode);
+        cards.push({ type: 'ui', card: { kind: 'buttons', title: ex.text ? 'Example ready' : 'Nothing to run on yet', buttons: ex.text ? [{ id: 'ex-run', label: 'Run this example', variant: 'primary', prompt: ex.text }] : [{ id: 'ex-demo', label: 'Generate demo data', variant: 'primary', prompt: 'generate demo data' }] } });
+        return { handled: true, text: ex.text ? `To run ${match.name}, send this (or press **Run this example**):\n\n\`\`\`\n${ex.text}\n\`\`\`\n${ex.note}` : ex.note };
+      }
       // prefer published latest version, else latest version
       const verKey = `${cacheKey}:v:${match.id}`;
       let ver = cacheGet<any>(verKey);
@@ -594,7 +611,7 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
     };
 
     // Lead chat commands (lead_chat.md §6): answered from real data, no model needed. Headers go out before any card (stream rule).
-    const leadCmd = await (async () => { const { runLeadCommand } = await import("../lib/re-lead-commands.js"); try { return await runLeadCommand(req.user!, body.prompt); } catch (e: any) { return { text: `Could not do that: ${e?.message || e}` }; } })();
+    const leadCmd = null as null | { text: string; card?: any }; // CA tax workspace: real-estate lead chat commands are off
     if (leadCmd) {
       full = leadCmd.text;
       if (wantsStream) {
@@ -751,6 +768,7 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       agentPov ? `Point of view / personality instructions: ${agentPov}` : "",
       "Use tools when they match the request. Step 11 real task tools (execute directly when asked): create_goal, list_goals, list_tasks, read_email, search_email, draft_email, remember, open_screen. propose_event creates an approval-gated calendar action (no direct calendar mutation) and you must say approval is required. track_website is not implemented. For UI cards use show_* tools. For browser/desktop requests call open_browser_session. For Playwright browser sessions (brs_*) use browser_action to navigate/click/type/key/scroll/wait/select/read/screenshot in sequence. For desktop control use desktop_action/desktop_workflow. For sensitive/external actions also use create_approval_action when appropriate; never claim external side effects are done without approval flow. Keep text concise and report actual tool results.",
       "Format replies as short plain Markdown (bold, lists). Never output HTML tags or buttons; suggest follow-ups as plain text.",
+      "This is a tax notice workspace. For notices use the tax_* tools (tax_list_notices, tax_case_status, tax_find_evidence, tax_investigate, tax_draft_reply). To run the whole case with a CA approval step, tell the user to say: run Tax notice reply <notice ref>. Notice-to-reply workflows: NR0 Notice to reply (end to end), NR1 Notice intake (paste the notice after the command), NR2 Missing documents, NR3 Tax notice reply, NR4 Approve & lock reply, NR5 Return & redraft (task: …), NR6 Submission record (ack: …), NR7 Follow-up & closure (outcome: …); tell the user to say e.g. \"run NR6 <notice ref> ack: <number>\"; every CA decision is the workflow's approval step. If the user wants an example or test data: \"run <code>\" alone returns a filled example with a Run button, and \"generate demo data\" creates a demo notice and client to try them on. Firm operations are workflows TC1 Client onboarding, TC2 Compliance calendar, TC3 Tax audit (44AB / Form 3CD), TC4 Document request, TC5 Deadline scan, TC6 Filing acknowledgement, TC7 Fee invoice, TC8 Staff workload: tell the user to say e.g. \"run TC2 Compliance calendar for <client>, gst: monthly, tds: yes\"; tc_* tools work on those cases and tc_send only runs after the workflow's approval step. You never approve, verify law, validate strategy or submit: those are CA decisions.",
       UNTRUSTED_SYSTEM_RULE,
     ].filter(Boolean).join(" ");
 

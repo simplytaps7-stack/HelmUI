@@ -406,9 +406,9 @@ export default function ChatScreen({ embedded = false }: { embedded?: boolean })
   function submit() { const text = draft.trim(); if (!text || busy || aiBusy || uploading) return; send(text); }
 
   const starters: { label: string; run: () => void }[] = [
-    { label: 'Summarize my property leads', run: () => send('Summarize my property leads and what needs attention today.') },
-    { label: 'Prepare a follow-up plan for today', run: () => send('Prepare a follow-up plan for today for my real-estate leads.') },
-    { label: 'Compare recent listings in Whitefield', run: () => send('Compare recent listings in Whitefield and highlight the best options.') },
+    { label: 'Which notices are due this week?', run: () => send('Which tax notices are due this week, and what is still missing on each?') },
+    { label: 'Draft a client document request', run: () => send('Draft an email to a client asking for the documents a tax notice needs.') },
+    { label: 'Research a section with sources', run: () => send('Research the latest rules for a tax notice section and cite official sources.') },
     { label: 'Review pending approvals', run: () => send('Show pending approvals and what needs my review.') },
   ];
 

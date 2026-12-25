@@ -14,6 +14,7 @@ export type AiCallContext = {
   purpose: string;
   signal?: AbortSignal;
   timeoutMs?: number;
+  maxRetries?: number; // long single calls (drafts) skip the SDK's retries
   turn?: { tokens: number }; // shared across the rounds of one chat turn
 };
 
@@ -82,7 +83,7 @@ export async function aiComplete(params: Record<string, any>, ctx: AiCallContext
   let lastErr: any;
   for (const [i, { client, model }] of steps.entries()) {
     try {
-      const out: any = await client.chat.completions.create({ ...params, model, stream: false } as any, { signal: ctx.signal, ...(ctx.timeoutMs ? { timeout: ctx.timeoutMs } : {}) });
+      const out: any = await client.chat.completions.create({ ...params, model, stream: false } as any, { signal: ctx.signal, ...(ctx.timeoutMs ? { timeout: ctx.timeoutMs } : {}), ...(ctx.maxRetries !== undefined ? { maxRetries: ctx.maxRetries } : {}) });
       await record(ctx, model, out?.usage, i === 0 ? "ok" : "fallback");
       return Object.assign(out, { modelUsed: model });
     } catch (e: any) {

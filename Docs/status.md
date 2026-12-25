@@ -12,6 +12,8 @@ Complete frontend replacement for CA Tax Notice workflow. Backend preserved (API
 - [ ] `Docs/ca-tax/CA_PRODUCT_SPEC.md` normalized from provided full CA spec (next doc step).
 - [ ] `implement.md` source-set/rule text migration to CA (blocked by locked-rules policy; requires explicit user instruction).
 - [x] Step plan ready: `Docs/ca-tax/CA_IMPLEMENTATION_STEPS.md` (backend CA-0..CA-15, frontend F-0..F-6, MVP cut, open decisions). Domain-Plan-03 retired (no longer maintained).
+- [x] Tax engine ported from Domain-Plan-03 and all tax tests pass on this branch (Docs/test.md CA-PORT-01).
+- [x] New frontend: website -> sign-in (judge/user free, Google) -> premium tax dashboard with AI assistant + browser/computer (CA-FE-01). Physical sign-off pending.
 - [ ] Frontend code replacement (`apps/web/src`) not started.
 - [ ] Build/typecheck/smoke not run (no code changes yet).
 

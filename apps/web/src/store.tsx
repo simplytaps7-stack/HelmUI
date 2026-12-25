@@ -136,7 +136,7 @@ export function Provider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<string>('paper');
   const [autoWorkflowRecording, setAutoWorkflowRecordingState] = useState<boolean>(false);
   const [workspaceRole, setWorkspaceRoleState] = useState<'agent' | 'broker'>('agent');
-  const [section, setSection] = useState<Section>('chat');
+  const [section, setSection] = useState<Section>('tax'); // tax pages; assistant screens switch it via navigate()
   const [detail, setDetail] = useState<Detail | undefined>();
   const [threadId, setThreadId] = useState('main');
   const [toast, setToast] = useState('');
@@ -329,7 +329,7 @@ export function Provider({ children }: { children: ReactNode }) {
     setWorkspace(initialWorkspace);
     setAgent(initialAgent);
     setThreads(initialThreads);
-    setSection('chat');
+    setSection('tax');
     setDetail(undefined);
   };
 

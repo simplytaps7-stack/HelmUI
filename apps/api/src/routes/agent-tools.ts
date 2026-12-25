@@ -4,7 +4,7 @@ import { Router } from "express";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { getDb } from "../db/client.js";
-import { actions, activityEntries, agentToolRuns, calendarEventsCache, goalMilestones, goals, mailDrafts, mailMessages, taskEvents, tasks } from "../db/schema.js";
+import { actions, activityEntries, agentToolRuns, calendarEventsCache, goalMilestones, goals, mailDrafts, mailMessages, taskEvents, tasks, users } from "../db/schema.js";
 import { newId } from "../lib/ids.js";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError, validateBody } from "../middleware/errors.js";
@@ -14,7 +14,8 @@ import { assertActionKindAllowed, computeActionHash } from "../lib/approval-poli
 import { searchDocumentEvidence } from "../lib/document-search.js";
 
 import { WORKFLOW_TOOLS } from "../lib/re-lead-workflows.js";
-import { OPS_TOOLS } from "../lib/re-ops.js";
+import { TC_TOOLS } from "../lib/tc-ops.js";
+import { TAX_TOOLS, tcFirm } from "./tax-notices.js";
 import { SELF_IMPROVE_TOOLS } from "../lib/self-improve.js";
 import { OBSERVABILITY_TOOLS } from "../lib/observability.js";
 import { leadApprovalGate, leadDraftMessage, leadAssign, leadBookViewing, leadCapture, leadCloseWon, leadEnrich, leadMatchProperties, leadOutreach, leadQualify, leadRecordOffer, leadSendMessage, leadSetNextAction, leadViewingOutcome } from "../lib/re-lead-tools.js";
@@ -301,8 +302,13 @@ const defs: ToolDef[] = [
 
 // Lead workflow catalog tools (A2-A14 / B1-B15); policy v2: no approval click, sends are guardrailed inside the tool.
 for (const t of [...WORKFLOW_TOOLS, ...SELF_IMPROVE_TOOLS, ...OBSERVABILITY_TOOLS]) defs.push({ name: t.name as ToolName, description: t.description, risk: t.risk, requiresApproval: false, inputSchema: { type: "object", properties: t.props, ...(t.required ? { required: t.required } : {}) }, execute: ({ userId, input }) => t.run(userId, input) });
-// Real estate operations workflows N1-N36; ops_send needs the run key to confirm the run's approval step.
-for (const t of OPS_TOOLS) defs.push({ name: t.name as ToolName, description: t.description, risk: t.risk, requiresApproval: false, inputSchema: { type: "object", properties: t.props, ...(t.required ? { required: t.required } : {}) }, execute: ({ userId, input, idempotencyKey }) => t.run(userId, input, idempotencyKey ?? null) });
+// CA tax notice workspace: the case steps (tax_*, NR0-NR7) and firm operations (tc_*, TC1-TC8) are the agent's tools.
+// The real-estate lead/deal/ops tools stay in the code but are not offered to the AI on this branch.
+for (const t of TAX_TOOLS) defs.push({ name: t.name as ToolName, description: t.description, risk: t.risk, requiresApproval: false, inputSchema: { type: "object", properties: t.props, ...(t.required ? { required: t.required } : {}) }, execute: ({ userId, input }) => t.run(userId, input) });
+const REAL_ESTATE = /^(lead_|deal_|viewing_|ops_|report_(ai_vs_human|source_roi)$)/;
+for (let k = defs.length; k--;) if (REAL_ESTATE.test(defs[k].name)) defs.splice(k, 1);
+for (const t of TC_TOOLS) defs.push({ name: t.name as ToolName, description: t.description, risk: t.risk, requiresApproval: false, inputSchema: { type: "object", properties: t.props, ...(t.required ? { required: t.required } : {}) },
+  execute: async ({ userId, input, idempotencyKey }) => { const [u] = await getDb().select({ id: users.id, name: users.name, email: users.email }).from(users).where(eq(users.id, userId)).limit(1); return t.run(await tcFirm(u, " · via Helm agent"), input, idempotencyKey ?? null); } });
 const toolMap = new Map(defs.map((d) => [d.name, d]));
 function manifest(d: ToolDef) { return { name: d.name, description: d.description, risk: d.risk, requiresApproval: d.requiresApproval, inputSchema: d.inputSchema }; }
 

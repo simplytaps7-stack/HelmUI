@@ -1,33 +1,24 @@
-import { useMemo, useState, useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { useStore } from './store';
-import { RealEstateLanding } from './real-estate/Landing';
-import RealEstateWorkspace from './real-estate/Workspace';
-import './real-estate/real-estate.css';
-import './real-estate/real-estate-workspace.css';
+import CaPublic from './ca/CaPublic';
+import TaxWorkspace from './tax/Workspace';
+import ClientUpload from './tax/ClientUpload';
 
 export default function AppShell() {
-  const { authRequired, shellReady, workspaceRole, setWorkspaceRole, signInWithGoogle, signInDev, toast } = useStore() as any;
+  const { authRequired, shellReady, workspace, signInWithGoogle, signInDev, signOut, toast } = useStore() as any;
+  useEffect(() => { document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#faf7f2'); }, []);
 
-  // Apply pending role from Google OAuth roundtrip
-  useEffect(() => {
-    if (!shellReady || authRequired) return;
-    try {
-      const pending = localStorage.getItem('helm:pendingWorkspaceRole');
-      if (pending === 'agent' || pending === 'broker') {
-        localStorage.removeItem('helm:pendingWorkspaceRole');
-        if (workspaceRole !== pending) void setWorkspaceRole(pending);
-      }
-    } catch {}
-  }, [shellReady, authRequired]);
+  const link = location.pathname.match(/^\/r\/([\w-]{20,})$/); // client upload link: no login (TN-2 / G6)
+  if (link) return <ClientUpload token={link[1]} />;
 
   if (!shellReady) {
-    return <div style={{minHeight:'100vh',display:'grid',placeItems:'center',background:'#f7f6f3',color:'#77736f',fontFamily:'DM Sans,Arial,sans-serif'}}>Loading workspace…</div>;
+    return <div style={{minHeight:'100vh',display:'grid',placeItems:'center',background:'#faf7f2',color:'#777c83',fontFamily:'DM Sans,Arial,sans-serif'}}>Loading workspace…</div>;
   }
 
+  // Website -> sign-in (Google, or free judge/user sign-in without Google) -> dashboard.
   if (authRequired) {
-    return <RealEstateLanding role={workspaceRole || 'broker'} onRoleChange={(r)=>void setWorkspaceRole(r).catch(()=>{})} onGoogleSignIn={signInWithGoogle} onDevSignIn={signInDev} notice={toast || ''} />;
+    return <CaPublic onGoogleSignIn={() => signInWithGoogle()} onDevSignIn={(email) => signInDev('agent', email)} notice={toast || ''} />;
   }
 
-  return <RealEstateWorkspace />;
+  return <TaxWorkspace userName={workspace?.profile?.name || 'Tax Consultant'} onSignOut={() => { history.replaceState(null, '', '/'); void signOut(); }} />;
 }
-

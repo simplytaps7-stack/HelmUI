@@ -196,42 +196,45 @@ filesRouter.get("/:id/fields", requireAuth, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+/** Store an upload for userId (type/size checks, then background text extraction). Shared with the tax client-upload link (TN-2). */
+export async function storeUpload(userId: string, body: { name: string; mimeType?: string; contentBase64?: string; text?: string; source?: string; folder?: string; metadata?: Record<string, unknown> }) {
+  const mimeType = normalizeMime(body.mimeType);
+  assertAllowedMime(mimeType);
+  const buf = decodeContent(body) ?? Buffer.from("");
+  if (buf.length > MAX_FILE_BYTES) throw new AppError({ code: "file_too_large", message: `File exceeds max size (${MAX_FILE_BYTES} bytes)`, status: 413, retryable: false });
+  const id = newId("file");
+  const name = body.name;
+  const storageKey = fileStorageKey(userId, id, name);
+  await ensureFilesDir();
+  await writeStoredFile(storageKey, buf);
+  const now = new Date();
+  const metadata = { ...safeMetadata(body.metadata), folder: (body.folder || (safeMetadata(body.metadata).folder as string) || "Unsorted").trim() || "Unsorted" };
+  const [row] = await getDb().insert(files).values({
+    id,
+    userId,
+    name,
+    mimeType,
+    sizeBytes: buf.length,
+    storageKey,
+    source: body.source?.trim() || "upload",
+    status: "ready",
+    metadata,
+    createdAt: now,
+    updatedAt: now,
+  }).returning();
+  try {
+    await detectAndEnqueueDocumentProcessing({ userId, fileId: row.id, buffer: buf });
+    const [fresh] = await getDb().select().from(files).where(and(eq(files.id, row.id), eq(files.userId, userId))).limit(1);
+    return fresh ?? row;
+  } catch {
+    // Detection/enqueue failure must not break upload; original file remains downloadable.
+    return row;
+  }
+}
+
 filesRouter.post("/upload", requireAuth, validateBody(uploadSchema), async (req, res, next) => {
   try {
-    const userId = req.user!.id;
-    const body = req.body as z.infer<typeof uploadSchema>;
-    const mimeType = normalizeMime(body.mimeType);
-    assertAllowedMime(mimeType);
-    const buf = decodeContent(body) ?? Buffer.from("");
-    if (buf.length > MAX_FILE_BYTES) throw new AppError({ code: "file_too_large", message: `File exceeds max size (${MAX_FILE_BYTES} bytes)`, status: 413, retryable: false });
-    const id = newId("file");
-    const name = body.name;
-    const storageKey = fileStorageKey(userId, id, name);
-    await ensureFilesDir();
-    await writeStoredFile(storageKey, buf);
-    const now = new Date();
-    const metadata = { ...safeMetadata(body.metadata), folder: (body.folder || (safeMetadata(body.metadata).folder as string) || "Unsorted").trim() || "Unsorted" };
-    const [row] = await getDb().insert(files).values({
-      id,
-      userId,
-      name,
-      mimeType,
-      sizeBytes: buf.length,
-      storageKey,
-      source: body.source?.trim() || "upload",
-      status: "ready",
-      metadata,
-      createdAt: now,
-      updatedAt: now,
-    }).returning();
-    try {
-      await detectAndEnqueueDocumentProcessing({ userId, fileId: row.id, buffer: buf });
-      const [fresh] = await getDb().select().from(files).where(and(eq(files.id, row.id), eq(files.userId, userId))).limit(1);
-      res.status(201).json({ file: toPublicFile(fresh ?? row) });
-    } catch {
-      // Detection/enqueue failure must not break upload; original file remains downloadable.
-      res.status(201).json({ file: toPublicFile(row) });
-    }
+    res.status(201).json({ file: toPublicFile(await storeUpload(req.user!.id, req.body as z.infer<typeof uploadSchema>)) });
   } catch (err) { next(err); }
 });
 
