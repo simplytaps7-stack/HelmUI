@@ -1,6 +1,6 @@
 # CA Tax Notice → Reply — Implementation Steps (Domain-Plan-09)
 
-Status: **READY, NOT STARTED.** This doc turns the CA source set into ordered, testable steps. No code exists yet for any step below.
+Status (2026-12-25): **MVP code in place, user sign-off pending.** Evidence: `Docs/test.md` rows CA-PORT-01, CA-FE-01, CA-ALERT-01, CA-DESK-01. Partly done: CA-6 (advanced reconciliation), CA-7 (live legal research) and the admin part of CA-15.
 Branch: `Domain-Plan-09-Tax-Notice-To-Reply-Workspace` only. `Domain-Plan-03-Taxation-Auditing-Workspace` is the old branch and is no longer maintained.
 
 Sources:

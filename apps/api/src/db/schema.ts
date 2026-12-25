@@ -1190,7 +1190,7 @@ export const taxDocRequests = pgTable("tax_doc_requests", {
   noticeId: varchar("notice_id", { length: 64 }).notNull().references(() => taxNotices.id, { onDelete: "cascade" }),
   userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
   tokenHash: varchar("token_hash", { length: 64 }).notNull(),
-  docs: jsonb("docs").$type<{ doc: string; issue: string; received?: { fileId: string; name: string; at: string }[] }[]>().notNull().default([]),
+  docs: jsonb("docs").$type<{ doc: string; issue: string; received?: { fileId: string; name: string; at: string }[]; unavailable?: { note: string; at: string }; rejected?: { reason: string; by: string; at: string }; thread?: { from: "client" | "ca"; name?: string; text: string; at: string }[] }[]>().notNull().default([]),
   message: text("message").notNull().default(""),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   revokedAt: timestamp("revoked_at", { withTimezone: true }),

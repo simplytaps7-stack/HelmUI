@@ -18,6 +18,7 @@ const devSessionSchema = z.object({
 
 const demoSessionSchema = z.object({
   role: z.enum(["agent", "broker"]),
+  guestKey: z.string().regex(/^[\w-]{32,64}$/).optional(), // random secret kept by the browser: its own private guest workspace
 }).strict();
 
 function cookieSecure() {
@@ -187,7 +188,7 @@ authRouter.post("/demo-session", (req, res, next) => {
   }
   const parsed = demoSessionSchema.safeParse(req.body ?? {});
   if (!parsed.success) return next(parsed.error);
-  createDemoSession(parsed.data.role)
+  createDemoSession(parsed.data.role, parsed.data.guestKey)
     .then(({ token, expiresAt, user }) => {
       res.cookie(SESSION_COOKIE_NAME, token, cookieOptions(expiresAt));
       res.json({ ok: true, expiresAt: expiresAt.toISOString(), user });

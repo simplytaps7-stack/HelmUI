@@ -622,7 +622,7 @@ export default function PlaybooksScreen() {
       </div>
     </div>
 
-    <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:16}}>
+    <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,280px),1fr))',gap:16}}>
       {items.length ? items.map(p => { const count = (p.latest?.steps||[]).length || 0; const ver = p.latestVersion ? `Version ${p.latestVersion}${String(p.latestVersion).includes('.') ? '' : '.0'}` : 'Draft'; const status = String((p.latest as any)?.status || (p.latestVersion ? 'ready' : 'draft')); const tone = (status==='ready'||status==='published'||status==='active') ? 'green' : 'amber';
         return <div key={p.id} className="re-card section-card" style={{padding:22,display:'flex',flexDirection:'column',gap:10,minHeight:220,border: sel?.id===p.id ? '1px solid #cfe3de' : '1px solid var(--line)', background:'#fff', boxShadow:'0 1px 2px rgba(20,20,20,.03)'}}>
           <div className="between" style={{gap:10,alignItems:'flex-start'}}>

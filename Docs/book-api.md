@@ -446,4 +446,11 @@ UI follow-up (2026-12-08): Node detail panel now includes action/input, executio
 | `GET /api/chat` | adds `fallback {model, provider: same|separate}|null` | Never returns keys |
 | `GET /v1/me/ai-usage` | today's tokens/calls + caps | Ledger `ai_usage.outcome` = ok / fallback / error |
 | `/manifest.webmanifest` | name, standalone, icons 192/512 | Install: Chrome/Edge (Windows, Mac, Android) "Install app"; iPhone Safari Share -> Add to Home Screen (needed for push on iOS 16.4+) |
-
+| `POST /v1/tax/notices/:id/explain` · `/explain/accept` | Plain + professional notice explanation; accept needs owner/CA | Rule summary when no AI model |
+| `POST /v1/tax/notices/:id/submission/failed` | `{reason}` on an Approved case; status stays Approved | Owner/CA |
+| `POST /v1/tax/requests/:token/reply` | `{index, kind: question/unavailable, text}` from the client link | Public link, 50 messages per document |
+| `POST /v1/tax/notices/:id/requests/:rid/docs/:index` | `{action: reply/reject, text}` | 409 when the link is closed or nothing was received |
+| `GET /v1/tax/desk/reports` · `/export/register.csv` · `/export/audit.csv` | Firm report and exports | Audit export needs owner/CA |
+| `GET/PUT /v1/tax/desk/digest` · `POST /v1/tax/desk/digest/email` | `{frequency: off/daily/weekly}` per person; email creates an `awaiting_review` action | Never sends by itself |
+| `POST /v1/tax/desk/compute` · `/advance` · `/ids` | FY 2025-26 estimate, instalments, PAN/GSTIN/TAN format | Estimates; CA confirms |
+| `POST /v1/auth/demo-session` | optional `guestKey` (32-64 chars) gives a private guest workspace | Without it, the shared demo user |

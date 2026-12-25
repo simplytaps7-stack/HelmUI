@@ -153,7 +153,7 @@ export function auditApplies(fl: Record<string, any>, s: TcSettings) {
   const why = prof ? "profession: gross receipts limit" : cash != null && cash <= s.auditCashPct ? `cash receipts and payments ≤ ${s.auditCashPct}%: higher limit` : cash == null ? "cash share not given: basic limit used" : `cash share ${cash}% > ${s.auditCashPct}%: basic limit`;
   return { applies: turnover > limit, turnover: inr(turnover), limit: inr(limit), reason: `${inr(turnover)} ${turnover > limit ? ">" : "≤"} ${inr(limit)} (${why}) — Section 44AB.` };
 }
-const CALC: Record<string, (c: Ctx) => Promise<Record<string, any>>> = {
+export const CALC: Record<string, (c: Ctx) => Promise<Record<string, any>>> = {
   async client_check({ fl }) {
     const pan = String(fl.pan ?? "").toUpperCase(), gstin = String(fl.gstin ?? "").toUpperCase(), issues: string[] = [];
     if (!/^[A-Z]{5}\d{4}[A-Z]$/.test(pan)) issues.push(pan ? `PAN ${pan} is not in the AAAAA9999A format` : "PAN missing");
@@ -314,7 +314,7 @@ export async function tcPortalSubmit(f: Firm, actionId: string, value: string) {
 
 const dto = (r: Rec) => { const d = r.data as any; return { id: r.id, kind: r.kind, title: r.title, status: r.status, clientId: r.clientId, dueAt: r.dueAt?.toISOString() ?? null, updatedAt: r.updatedAt.toISOString(), fields: d.fields ?? {}, missing: d.missing ?? [], numbers: Object.fromEntries(Object.entries(d.numbers ?? {}).map(([k, x]: any) => [k, x.value])), computed: d.computed ?? {}, queued: (d.outbox ?? []).filter((o: Out) => !o.status).length, sent: (d.outbox ?? []).filter((o: Out) => o.status === "sent").length }; };
 export async function listTc(f: Firm, kind?: string) {
-  const rows = await getDb().select().from(tcRecords).where(and(eq(tcRecords.firmId, f.firmId), kind ? eq(tcRecords.kind, kind) : sql`${tcRecords.kind} <> 'settings'`)).orderBy(desc(tcRecords.updatedAt)).limit(200);
+  const rows = await getDb().select().from(tcRecords).where(and(eq(tcRecords.firmId, f.firmId), kind ? eq(tcRecords.kind, kind) : sql`${tcRecords.kind} not in ('settings', 'digest')`)).orderBy(desc(tcRecords.updatedAt)).limit(200);
   return rows.map(dto);
 }
 export async function setAuditStage(f: Firm, id: string, stage: string) { const r = await getRec(f, id); if (r.kind !== "audit") throw bad("case_not_found", "Audit not found", 404); return tcSet(f, { recordId: id, status: stage }); }

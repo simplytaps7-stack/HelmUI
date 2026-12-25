@@ -21,9 +21,9 @@ mk = lambda c, ref, dl: c("POST", "/v1/tax/notices", {"ref": ref, "client": "Spi
 soon, late, far = mk(a, f"AL-S-{ts[-6:]}", day(1)), mk(a, f"AL-L-{ts[-6:]}", day(-2)), mk(a, f"AL-F-{ts[-6:]}", day(30))
 other = mk(b, f"AL-O-{ts[-6:]}", day(1))
 s, r = a("POST", "/v1/tax/notices/deadline-scan"); ok("scan alerts due-soon and overdue only", s == 200 and r["sent"] == 2, r)
-al = {x.get("noticeId"): x for x in a("GET", "/v1/notifications")[1]["notifications"]}
+al = {x.get("noticeId"): x for x in a("GET", "/v1/notifications")[1]["notifications"] if "New notice" not in x["title"]}
 ok("due-soon alert links its case", soon in al and "Due" in al[soon]["title"], al.get(soon))
-ok("overdue alert says overdue", late in al and "Overdue" in al[late]["title"], al.get(late))
+ok("overdue alert says overdue", late in al and "overdue since" in al[late]["title"], al.get(late))
 ok("far deadline not alerted", far not in al)
 ok("other firm's notice not in my alerts", other not in al)
 ok("second scan the same day sends nothing", a("POST", "/v1/tax/notices/deadline-scan")[1]["sent"] == 0)

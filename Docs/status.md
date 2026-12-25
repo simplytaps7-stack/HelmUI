@@ -22,3 +22,7 @@ Complete frontend replacement for CA Tax Notice workflow. Backend preserved (API
 - `Docs/implement.md` and `Docs/Plan_Backend.md` are locked/read-only by project rule text.
 - Existing backend domain tables/routes include RE-specific modules; they remain backend-side until separate approved deprecation.
 - P0 uses task/file/action/workflow metadata for Notice Case model; additive backend schema only if metadata proves insufficient.
+
+## 2026-12-25
+- [x] Website, sign-in and dashboard from the three mockups; tax engine; alerts; reports; client replies; calculators; guide tour (`Docs/test.md` CA-PORT-01 to CA-DESK-01).
+- [ ] User sign-off, live AI wording, Google sign-in on the owner's machine, department portal checks.

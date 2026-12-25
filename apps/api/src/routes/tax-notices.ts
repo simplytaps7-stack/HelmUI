@@ -63,7 +63,7 @@ const createSchema = z.object({ ...fields, din: fields.din.optional(), title: fi
 const patchSchema = z.object(Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v.optional()])) as { [K in keyof typeof fields]: z.ZodOptional<(typeof fields)[K]> })
   .extend({ draft: draftIn.optional(), legal: z.array(legalItem).max(100).optional(), strategy: strategyIn.optional(), event: s(2000).min(1).optional() }).strict();
 
-type Row = typeof taxNotices.$inferSelect;
+export type Row = typeof taxNotices.$inferSelect;
 // What Helm is doing in the background per case (AI drafts can take minutes). shortcut: in-memory, one API process; a restart leaves status "Drafting" and the CA simply drafts again.
 const jobs = new Map<string, string>();
 type EvRow = typeof taxNoticeEvents.$inferSelect;
@@ -77,12 +77,12 @@ function dto(r: Row, events: EvRow[]) {
     received: r.received, deadline: r.deadline, priority: r.priority, status: r.status, assignedCA: r.assignedCA,
     issues: d.issues ?? [], evidence: d.evidence ?? [], reconcile: d.reconcile ?? [], draft: d.draft ?? undefined, approval: d.approval ?? undefined, intake: d.intake ?? undefined,
     findings: d.findings ?? [], strategy: d.strategy ?? undefined, legal: d.legal ?? [], annexures: d.annexures ?? [], versions: (d.versions ?? []).map(({ text, ...v }: any) => v),
-    chat: d.chat ?? [], rounds: d.rounds ?? 0, loopFlag: d.loopFlag ?? null, submission: d.submission ?? undefined, followups: d.followups ?? [], linkedTo: d.linkedTo ?? undefined, related: d.related ?? [],
+    chat: d.chat ?? [], rounds: d.rounds ?? 0, loopFlag: d.loopFlag ?? null, submission: d.submission ?? undefined, followups: d.followups ?? [], brief: d.brief ?? undefined, linkedTo: d.linkedTo ?? undefined, related: d.related ?? [],
     timeline: events.filter((e) => e.noticeId === r.id).map((e) => ({ at: e.createdAt.toISOString(), text: e.text, actor: e.actor })),
     working: jobs.get(r.id) ?? null, createdAt: r.createdAt.toISOString(), updatedAt: r.updatedAt.toISOString(),
   };
 }
-const caseOf = (r: Row): Case => ({ ...(r.data as any), client: r.client, dept: r.dept, section: r.section, period: r.period, din: r.din ?? undefined, assignedCA: r.assignedCA, received: r.received,
+export const caseOf = (r: Row): Case => ({ ...(r.data as any), client: r.client, dept: r.dept, section: r.section, period: r.period, din: r.din ?? undefined, assignedCA: r.assignedCA, received: r.received,
   issues: (r.data as any).issues ?? [], evidence: (r.data as any).evidence ?? [], reconcile: (r.data as any).reconcile ?? [] });
 const bad = (code: string, message: string, status = 400) => new AppError({ code, message, status, retryable: false });
 const notFound = () => bad("not_found", "Notice not found", 404);
@@ -91,8 +91,8 @@ async function eventsFor(ids: string[]) {
 }
 
 // ---------- G4 firm context ----------
-type Ctx = { firmId: string; role: "owner" | "ca" | "associate"; actor: string; userIds: string[] };
-async function firm(req: Request): Promise<Ctx> { return firmOf(req.user!); }
+export type Ctx = { firmId: string; role: "owner" | "ca" | "associate"; actor: string; userIds: string[] };
+export async function firm(req: Request): Promise<Ctx> { return firmOf(req.user!); }
 async function firmOf(me: { id: string; name?: string | null; email?: string | null }, via = ""): Promise<Ctx> {
   const actor = (me.name || me.email || "") + via;
   const [m] = await getDb().select().from(taxFirmMembers).where(eq(taxFirmMembers.email, (me.email || "").toLowerCase())).limit(1);
@@ -101,8 +101,8 @@ async function firmOf(me: { id: string; name?: string | null; email?: string | n
   const ids = emails.length ? (await getDb().select({ id: users.id }).from(users).where(inArray(users.email, emails))).map((u) => u.id) : [];
   return { firmId, role: firmId === me.id ? "owner" : (m!.role as Ctx["role"]), actor, userIds: [...new Set([firmId, ...ids])] };
 }
-const needCA = (c: Ctx, what: string) => { if (c.role === "associate") throw bad("forbidden", `Only a CA can ${what} — ask a CA in your firm`, 403); };
-async function own(c: Ctx, id: string) {
+export const needCA = (c: Ctx, what: string) => { if (c.role === "associate") throw bad("forbidden", `Only a CA can ${what} — ask a CA in your firm`, 403); };
+export async function own(c: Ctx, id: string) {
   const [row] = await getDb().select().from(taxNotices).where(and(eq(taxNotices.id, id), eq(taxNotices.userId, c.firmId))).limit(1);
   if (!row) throw notFound();
   return row;
@@ -111,14 +111,20 @@ async function ownFile(c: Ctx, fileId: string) {
   const [f] = await getDb().select({ id: files.id }).from(files).where(and(eq(files.id, fileId), inArray(files.userId, c.userIds))).limit(1);
   if (!f) throw bad("not_found", "File not found", 404);
 }
-async function addEvent(noticeId: string, userId: string, actor: string, text: string) {
+export async function addEvent(noticeId: string, userId: string, actor: string, text: string) {
   await getDb().insert(taxNoticeEvents).values({ id: newId("txe"), noticeId, userId, actor, text });
 }
-/** In-app alert for a case event (CA-12). shortcut: goes to the firm owner only; route by role when members get their own inboxes. */
-async function alert(firmId: string, n: { id: string; ref: string; client: string }, title: string, body = "", key?: string) {
-  await getDb().insert(notifications).values({ id: newId("ntf"), userId: firmId, title: `${n.ref} · ${title}`.slice(0, 300), body: `${n.client}${body ? ` — ${body}` : ""}`.slice(0, 2000), metadata: { kind: "tax", noticeId: n.id, ...(key ? { key } : {}) } });
+/** Firm people an alert goes to: the owner always, plus members with an account ("ca" leaves associates out). */
+async function firmPeople(firmId: string, who: "all" | "ca") {
+  const rows = await getDb().select({ id: users.id }).from(users).innerJoin(taxFirmMembers, sql`lower(${users.email}) = ${taxFirmMembers.email}`)
+    .where(and(eq(taxFirmMembers.ownerUserId, firmId), ...(who === "ca" ? [eq(taxFirmMembers.role, "ca")] : [])));
+  return [...new Set([firmId, ...rows.map((r) => r.id)])];
 }
-const NOT_OPEN = ["Approved", "Submitted", ...OUTCOMES];
+/** In-app alert for a case event (CA-12), one row per recipient; web push picks new rows up when it is configured. */
+export async function alert(firmId: string, n: { id: string; ref: string; client: string }, title: string, body = "", o: { key?: string; who?: "all" | "ca" } = {}) {
+  await getDb().insert(notifications).values((await firmPeople(firmId, o.who ?? "all")).map((userId) => ({ id: newId("ntf"), userId, title: `${n.ref} · ${title}`.slice(0, 300), body: `${n.client}${body ? ` — ${body}` : ""}`.slice(0, 2000), metadata: { kind: "tax", noticeId: n.id, ...(o.key ? { key: o.key } : {}) } })));
+}
+export const NOT_OPEN = ["Approved", "Submitted", ...OUTCOMES];
 /** Deadline reminders (CA-12 core rule): open notices due within `days` or overdue get one alert per notice per day. */
 export async function taxDeadlineScan(firmId?: string, days = 3) {
   const today = new Date().toISOString().slice(0, 10);
@@ -130,18 +136,18 @@ export async function taxDeadlineScan(firmId?: string, days = 3) {
     const [dup] = await getDb().select({ id: notifications.id }).from(notifications).where(and(eq(notifications.userId, r.userId), sql`${notifications.metadata}->>'key' = ${key}`)).limit(1);
     if (dup) continue;
     const late = r.deadline < today;
-    await alert(r.userId, r, late ? `Overdue since ${r.deadline}` : `Due ${r.deadline === today ? "today" : `on ${r.deadline}`}`, `status ${r.status}${r.assignedCA ? `, owner ${r.assignedCA}` : ""}`, key);
+    await alert(r.userId, r, late ? `Escalated: overdue since ${r.deadline}` : `Due ${r.deadline === today ? "today" : `on ${r.deadline}`}`, `status ${r.status}${r.assignedCA ? `, owner ${r.assignedCA}` : ""}`, { key });
     await addEvent(r.id, r.userId, "Helm", late ? `Reminder: deadline ${r.deadline} has passed and the reply is not approved` : `Reminder: deadline ${r.deadline} is close and the reply is not approved`);
     sent++;
   }
   return { checked: rows.length, sent };
 }
-async function store(c: Ctx, row: Row, data: Record<string, unknown>, set: Record<string, unknown> = {}, event?: string) {
+export async function store(c: Ctx, row: Row, data: Record<string, unknown>, set: Record<string, unknown> = {}, event?: string) {
   const [upd] = await getDb().update(taxNotices).set({ ...set, data, updatedAt: new Date() }).where(and(eq(taxNotices.id, row.id), eq(taxNotices.userId, c.firmId))).returning();
   if (event) await addEvent(row.id, c.firmId, c.actor, event);
   return dto(upd, await eventsFor([row.id]));
 }
-const isSubmitted = (r: Row) => r.status === "Submitted" || (OUTCOMES as readonly string[]).includes(r.status);
+export const isSubmitted = (r: Row) => r.status === "Submitted" || (OUTCOMES as readonly string[]).includes(r.status);
 /** Recompute rule checks + WU-13 validation for the current draft text (facts may have changed). */
 function refreshDraft(data: any, r: Row) {
   if (!data.draft?.text) return;
@@ -222,6 +228,7 @@ export async function createNotice(c: Ctx, b: z.infer<typeof createSchema>) {
     const timeline = b.timeline?.length ? b.timeline : [{ at: new Date().toISOString(), text: b.intake ? `Notice registered from ${b.intake.fileName || "pasted text"}; taxpayer identity, authenticity and dates confirmed by ${b.intake.checkpoint.by}` : parent ? `Follow-up notice registered for ${parent.ref}` : "Notice registered" }];
     await getDb().insert(taxNoticeEvents).values(timeline.map((t) => ({ id: newId("txe"), noticeId: row.id, userId: c.firmId, actor: c.actor, text: t.text, createdAt: new Date(t.at) })));
     if (parent) await store(c, parent, { ...(parent.data as any), related: [...((parent.data as any).related ?? []), { id: row.id, ref: row.ref, section: row.section, at: new Date().toISOString() }] }, {}, `Follow-up notice ${row.ref} (section ${row.section}) registered`);
+    await alert(c.firmId, row, "New notice registered", `${row.dept} section ${row.section}, reply due ${row.deadline}`, { who: "ca" });
     return dto(row, await eventsFor([row.id]));
 }
 taxNoticesRouter.post("/", requireAuth, validateBody(createSchema), async (req, res, next) => {
@@ -321,7 +328,7 @@ taxNoticesRouter.post("/:id/evidence/match", requireAuth, async (req, res, next)
 
 const MISSING = ["Missing", "Incomplete", "Conflicting"];
 const reqSchema = z.object({ docs: z.array(z.object({ doc: s(300).min(1), issue: s(120) }).strict()).min(1).max(30).optional(), days: z.number().int().min(1).max(30).default(14) }).strict();
-const reqDto = (r: typeof taxDocRequests.$inferSelect) => ({ id: r.id, docs: r.docs.map((d) => ({ doc: d.doc, issue: d.issue, received: d.received?.length ?? 0 })), message: r.message, expiresAt: r.expiresAt.toISOString(), revoked: !!r.revokedAt, createdAt: r.createdAt.toISOString() });
+export const reqDto = (r: typeof taxDocRequests.$inferSelect) => ({ id: r.id, docs: r.docs.map((d) => ({ doc: d.doc, issue: d.issue, received: d.received?.length ?? 0, unavailable: d.unavailable ?? null, rejected: d.rejected ?? null, thread: d.thread ?? [] })), message: r.message, expiresAt: r.expiresAt.toISOString(), revoked: !!r.revokedAt, createdAt: r.createdAt.toISOString() });
 
 export async function createDocRequest(c: Ctx, row: Row, b: z.infer<typeof reqSchema>) {
     const docs = b.docs ?? (((row.data as any).evidence ?? []) as any[]).filter((e) => e.auto && MISSING.includes(e.verification)).map((e) => ({ doc: e.doc, issue: e.issue })).slice(0, 30);
@@ -463,7 +470,7 @@ async function stepDraft(c: Ctx, row: Row, instruction: string) {
     const fails = r.checks.filter((x) => !x.ok).length + r.validation.checks.filter((x: any) => !x.ok && x.blocking).length;
     const text = r.ok ? `Draft v${r.v} passes every rule and validation check — sent for CA approval` : `Draft v${r.v}: ${fails} check(s) still fail — consultant input needed`;
     await store(c, now, d, { status: r.ok ? "Pending approval" : "Needs consultant input" }, text);
-    await alert(c.firmId, now, r.ok ? "Draft ready for your approval" : "Draft needs consultant input");
+    await alert(c.firmId, now, r.ok ? "Draft ready for your approval" : "Draft needs consultant input", "", { who: r.ok ? "ca" : "all" });
     return text + ".";
   });
 }
@@ -515,6 +522,7 @@ export async function returnDraft(c: Ctx, row: Row, b: z.infer<typeof returnSche
     data.chat = chat.slice(-200); data.rounds = rounds;
     if (rounds === 3) data.loopFlag = { at: now(), rounds };
     await store(c, row, data, { status: "Drafting" }, `${c.actor} returned v${fromV} to the AI (${b.kind}): ${b.task}`);
+    await alert(c.firmId, row, "Changes requested", b.task.slice(0, 200));
     const out = await inBackground(c, row.id, b.kind === "re-verify" ? "Re-verifying and redrafting" : "Redrafting", async () => {
     const row2 = await own(c, row.id), data2: any = { ...(row2.data as any) };
     const did: string[] = [];
@@ -533,7 +541,7 @@ export async function returnDraft(c: Ctx, row: Row, b: z.infer<typeof returnSche
       ...(unresolved.length ? [`Could not resolve without you: ${unresolved.join(" · ")}`] : [])].join(" ") };
     data2.chat = [...(data2.chat ?? []), msg].slice(-200);
     await store(c, row2, data2, { status: r.ok ? "Pending approval" : "Needs consultant input" });
-    await alert(c.firmId, row2, r.ok ? "Rebuilt draft ready for your approval" : "Rebuilt draft needs consultant input");
+    await alert(c.firmId, row2, r.ok ? "Rebuilt draft ready for your approval" : "Rebuilt draft needs consultant input", "", { who: r.ok ? "ca" : "all" });
     await addEvent(row.id, c.firmId, "Helm", `Version ${r.v} returned to CA review${rounds === 3 ? " — 3 rounds without approval: flagged for the CA to take over manually" : ""}`);
     return msg.text;
     });
@@ -579,7 +587,7 @@ export async function recordSubmission(c: Ctx, row: Row, b: z.infer<typeof submi
       const f = fl.find((x) => x.id === a.fileId);
       return { letter: a.letter, title: a.title, fileId: a.fileId, sha256: f ? await readStoredFile(f.storageKey).then(sha).catch(() => null) : null };
     }));
-    d.submission = { ackNumber: b.ackNumber, submittedOn: b.submittedOn, portal: b.portal, ackFileId: b.ackFileId ?? null, by: c.actor, at: new Date().toISOString(), version: d.approval.version, textHash: d.approval.textHash, text: d.draft.text, annexures: annex };
+    d.submission = { deadline: row.deadline, ackNumber: b.ackNumber, submittedOn: b.submittedOn, portal: b.portal, ackFileId: b.ackFileId ?? null, by: c.actor, at: new Date().toISOString(), version: d.approval.version, textHash: d.approval.textHash, text: d.draft.text, annexures: annex };
     await alert(c.firmId, row, "Reply submitted", `acknowledgement ${b.ackNumber}`);
     return (await store(c, row, d, { status: "Submitted" }, `Submitted on ${b.portal} on ${b.submittedOn} by ${c.actor} — acknowledgement ${b.ackNumber} (version ${d.approval.version})`));
 }
@@ -1029,7 +1037,7 @@ taxFirmRouter.delete("/members/:email", requireAuth, async (req, res, next) => {
 // Public: the client opens /r/<token> without logging in. The token is the only credential.
 export const taxRequestsRouter = Router();
 taxRequestsRouter.use(rateLimit("tax_requests", { windowMs: 60_000, max: 30 }));
-async function openRequest(token: string) {
+export async function openRequest(token: string) {
   const [r] = await getDb().select().from(taxDocRequests).where(eq(taxDocRequests.tokenHash, sha(token))).limit(1);
   if (!r) throw bad("not_found", "This link is not valid", 404);
   if (r.revokedAt || r.expiresAt.getTime() < Date.now()) throw bad("link_expired", "This link has expired — ask your consultant for a new one", 410);
@@ -1037,10 +1045,23 @@ async function openRequest(token: string) {
   if (!n) throw bad("not_found", "This link is not valid", 404);
   return { r, n };
 }
+/** Change one requested document under a row lock, so two uploads or replies at once never lose each other. */
+export async function editRequestDoc(id: string, index: number, fn: (d: ReqDoc) => ReqDoc): Promise<ReqDoc[]> {
+  return getDb().transaction(async (tx) => {
+    const [cur] = await tx.select({ docs: taxDocRequests.docs }).from(taxDocRequests).where(eq(taxDocRequests.id, id)).for("update");
+    if (!cur?.docs[index]) throw bad("validation_error", "Unknown document");
+    const docs = cur.docs.map((d, i) => (i === index ? fn(d) : d));
+    await tx.update(taxDocRequests).set({ docs }).where(eq(taxDocRequests.id, id));
+    return docs;
+  });
+}
+type ReqDoc = (typeof taxDocRequests.$inferSelect)["docs"][number];
 taxRequestsRouter.get("/:token", async (req, res, next) => {
   try {
     const { r, n } = await openRequest(String(req.params.token));
-    res.json({ request: { ref: n.ref, client: n.client, period: n.period, expiresAt: r.expiresAt.toISOString(), docs: r.docs.map((d) => ({ doc: d.doc, issue: d.issue, received: d.received?.length ?? 0 })) } });
+    res.json({ request: { ref: n.ref, client: n.client, period: n.period, expiresAt: r.expiresAt.toISOString(), // The client sees the plain explanation only after a CA accepted it.
+      explanation: (n.data as any).brief?.acceptedBy ? (n.data as any).brief.simple : null, deadline: n.deadline,
+      docs: r.docs.map((d) => ({ doc: d.doc, issue: d.issue, received: d.received?.length ?? 0, unavailable: !!d.unavailable, rejected: d.rejected?.reason ?? null, thread: (d.thread ?? []).map((t) => ({ from: t.from, text: t.text, at: t.at })) })) } });
   } catch (e) { next(e); }
 });
 const clientUpload = z.object({ index: z.number().int().min(0).max(29), name: s(200).min(1), mimeType: s(200).optional(), contentBase64: z.string().min(1) }).strict();
@@ -1050,8 +1071,7 @@ taxRequestsRouter.post("/:token/upload", validateBody(clientUpload), async (req,
     const d = r.docs[b.index]; if (!d) throw bad("validation_error", "Unknown document");
     if (r.docs.reduce((k, x) => k + (x.received?.length ?? 0), 0) >= 50) throw bad("limit_reached", "Upload limit for this link reached — contact your consultant", 429);
     const f = await storeUpload(n.userId, { name: b.name, mimeType: b.mimeType, contentBase64: b.contentBase64, source: "client_upload", folder: `Tax notices/${n.ref}`.slice(0, 120), metadata: { taxNoticeId: n.id, taxDoc: d.doc, taxRequestId: r.id } });
-    const docs = r.docs.map((x, i) => i === b.index ? { ...x, received: [...(x.received ?? []), { fileId: f.id, name: f.name, at: new Date().toISOString() }] } : x);
-    await getDb().update(taxDocRequests).set({ docs }).where(eq(taxDocRequests.id, r.id));
+    const docs = await editRequestDoc(r.id, b.index, (x) => ({ ...x, unavailable: undefined, rejected: undefined, received: [...(x.received ?? []), { fileId: f.id, name: f.name, at: new Date().toISOString() }] }));
     if (!isSubmitted(n)) {
       const ev = (((n.data as any).evidence ?? []) as any[]).map((e) => e.auto && e.doc === d.doc && e.issue === d.issue && e.verification !== "Verified"
         ? { ...e, availability: "Partial", verification: "Extracted, not verified", reason: "received from the client — run Find & verify", fileId: f.id, fileName: f.name } : e);

@@ -313,10 +313,12 @@ export function Provider({ children }: { children: ReactNode }) {
     const next = encodeURIComponent('/');
     window.location.href = `/v1/auth/google/start?next=${next}`;
   };
+  // Each browser keeps a random key, so a guest gets a private workspace and finds it again next time.
+  const guestKey = () => { try { let k = localStorage.getItem('helm:guestKey'); if (!k) { k = [...crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('helm:guestKey', k); } return k; } catch { return undefined; } };
   const signInDev = async (role: 'agent' | 'broker' = workspaceRole, _email?: string) => {
     try { localStorage.setItem('helm:pendingWorkspaceRole', role); } catch {}
     // Demo/judge login (no Google, no email required). Falls back to dev-session for local dev.
-    let res = await api.post<any>('/v1/auth/demo-session', { role }).catch(() => null);
+    let res = await api.post<any>('/v1/auth/demo-session', { role, guestKey: guestKey() }).catch(() => null);
     if (!res?.ok) res = await api.post<any>('/v1/auth/dev-session', {});
     if (!res?.ok) throw new Error('Demo sign-in unavailable');
     await api.patch('/v1/me/preferences', { workspaceRole: role }).catch(() => {});

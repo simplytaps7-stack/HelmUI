@@ -13,6 +13,7 @@ export type Notice = {
   approval?: { by: string; at: string; exception?: string; version?: number };
   // TN-3..6 server fields (shapes documented in Docs/book-api.md)
   findings?: any[]; strategy?: any; legal?: any[]; annexures?: any[]; versions?: any[]; chat?: any[]; rounds?: number; loopFlag?: any;
+  brief?: { simple: string; professional: string; source: string; at: string; refs: any[]; acceptedBy?: string; acceptedAt?: string };
   submission?: any; followups?: any[]; linkedTo?: any; related?: any[]; updatedAt?: string; working?: string | null;
   intake?: { fileId: string | null; fileName: string | null; summary: string; flags: string[]; checkpoint: { by: string; at: string } };
   timeline: { at: string; text: string }[];

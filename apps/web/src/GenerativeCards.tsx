@@ -186,7 +186,7 @@ function AskApproval({ steps, reload }: { steps: any[]; reload: () => void }) {
     <b style={{fontSize:13}}>{draft || caseDraft ? 'Your approval is needed before Helm messages the client' : `Your approval is needed: ${String(waiting.title||'').replace(/^Approve: /,'')}`}</b>
     {!draft && caseDraft && <div className="small"><span className="muted">To {String(caseDraft.to).startsWith('lead:') ? 'the client' : String(caseDraft.to).replace(/^email:/,'')}{caseDraft.queued>1?` · ${caseDraft.queued} messages queued`:''}</span><pre style={{whiteSpace:'pre-wrap',font:'inherit',margin:'6px 0 0',background:'#fff',border:'1px solid var(--line, #eee)',borderRadius:8,padding:8}}>{caseDraft.subject}{'\n\n'}{caseDraft.body}</pre></div>}
     {draft && <div className="small"><span className="muted">To {draft.lead} via {draft.channel}{draft.to ? ` (${draft.to})` : ''}</span><pre style={{whiteSpace:'pre-wrap',font:'inherit',margin:'6px 0 0',background:'#fff',border:'1px solid var(--line, #eee)',borderRadius:8,padding:8}}>{draft.preview}</pre></div>}
-    <div className="small muted">Approve: Helm runs the automatic safety checks (consent, quiet hours, frequency) and sends. Decline: nothing is sent.</div>
+    <div className="small muted">Approve: Helm continues with this step. Decline: this step does not happen.</div>
     {err && <div className="small" role="alert" style={{color:'var(--danger, #c33)'}}>{err}</div>}
     <div className="row" style={{gap:8}}><Btn small primary disabled={busy} onClick={()=>void decide('approve')}>{draft || caseDraft ? 'Approve and send' : 'Approve'}</Btn><Btn small danger disabled={busy} onClick={()=>void decide('deny')}>Decline</Btn></div>
   </div>;

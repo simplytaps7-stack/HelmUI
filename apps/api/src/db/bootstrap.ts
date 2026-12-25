@@ -111,8 +111,11 @@ export async function createDevSession(input?: { email?: string; name?: string }
   return { token, expiresAt, user };
 }
 
-export async function createDemoSession(role: "agent" | "broker"): Promise<{ token: string; expiresAt: Date; user: { id: string; email: string; name: string; workspaceRole: "agent" | "broker" } }> {
-  const demo = role === "broker"
+export async function createDemoSession(role: "agent" | "broker", guestKey?: string): Promise<{ token: string; expiresAt: Date; user: { id: string; email: string; name: string; workspaceRole: "agent" | "broker" } }> {
+  const guest = guestKey ? createHash("sha256").update(guestKey).digest("hex").slice(0, 24) : "";
+  const demo = guest
+    ? { id: `usr_guest_${guest}`, email: `guest-${guest}@helm.demo`, name: "Guest CA" }
+    : role === "broker"
     ? { id: "usr_demo_broker", email: "demo-broker@helm.demo", name: "Demo Broker (Judge)" }
     : { id: "usr_demo_agent", email: "demo-agent@helm.demo", name: "Demo Agent (Judge)" };
   await ensureUserShell(demo);
