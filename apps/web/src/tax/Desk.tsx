@@ -91,13 +91,3 @@ export function LinkDocs({ noticeId, link, toast, onChange }: { noticeId: string
     {d.thread.map((m: any, i: number) => <small key={i}><b>{m.from === 'ca' ? m.name || 'CA' : 'Client'}:</b> {m.text}</small>)}
     {!closed && (d.received > 0 || d.thread.length > 0) && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}><input aria-label={`Message about ${d.doc}`} placeholder="Reply, or why it is rejected" value={t[k] || ''} onChange={(e) => setT({ ...t, [k]: e.target.value })} style={{ flex: 1, minWidth: 160 }} /><button className="tx-btn" disabled={!t[k]?.trim()} onClick={() => void send(k, 'reply')}>Reply</button>{d.received > 0 && !d.rejected && <button className="tx-btn" disabled={!t[k]?.trim()} onClick={() => void send(k, 'reject')}>Reject file</button>}</div>}</li>)}</ul>;
 }
-
-export const TAX_TOUR = [
-  { page: 'dashboard', target: '.tx-hero', title: 'Welcome to HelmUI', text: 'Every tax notice, from receipt to an approved reply, in one place. Six short steps; skip anytime.' },
-  { page: 'dashboard', target: '[data-tour="new"]', title: '1 · Register a notice', text: 'Upload or paste a notice. Helm reads it and you confirm the client, authenticity and dates.' },
-  { page: 'catalog', target: '.tx-wf-grid', title: '2 · Workflows', text: 'Open a card, press "Generate demo data" if you have no case yet, then "Run now".' },
-  { page: 'ai', target: '.re-chat-composer', title: '3 · AI assistant', text: 'Ask in plain words or type "run NR0". Switch to Browser or Computer to research with Helm.' },
-  { page: 'approvals', target: '.tx-page.tx-active h1', title: '4 · You approve', text: 'Helm drafts and checks. Nothing is final or sent until a CA approves the exact version.' },
-  { page: 'reports', target: '.tx-page.tx-active h1', title: '5 · Reports', text: 'Overdue work, workload and exports. Turn on a daily or weekly digest here.' },
-  { page: '', target: '.fb-launch', title: '6 · Tell us what you think', text: 'Press Feedback on any screen: a testimonial, an issue or an idea, with a screenshot if you like.', feedback: true },
-];

@@ -81,3 +81,4 @@ export const PACKS: Record<string, RulePack> = {
 
 export const packFor = (n: Notice) => PACKS[`${n.dept}|${n.section}`];
 // Drafting, checking and rebuilding moved to the API (apps/api/src/lib/tax-case.ts, TN-4); these packs only label the UI.
+export const fmtDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { packFor, PACKS, type Notice } from './rules';
+import { fmtDate, packFor, PACKS, type Notice } from './rules';
 import GlobalDock from './GlobalDock';
 import { AuditsPage, ClientsPage, CompliancePage, WorkflowsPage } from './Operations';
 import { CaseActivity, CaseWorkflow, CycleTimeline, ReviewBoard } from './CaseFlow';
@@ -14,8 +14,9 @@ import { AppsScreen, GoalsScreen, MemoryScreen, TasksScreen } from '../AgentScre
 import PlaybooksScreen from '../PlaybooksScreen';
 import './tax-workspace.css';
 import '../real-estate/real-estate-workspace.css'; // scoped under .re21: only the feedback dialog uses it
-import { FeedbackDialog, GuideTour } from '../real-estate/Feedback';
-import { AdvancePage, Brief, ComputationPage, LinkDocs, ReportsPage, TAX_TOUR, VerificationPage } from './Desk';
+import { FeedbackDialog } from '../real-estate/Feedback';
+import { JourneyPage, STEPS, WalkBar, type JourneyState } from './Journey';
+import { AdvancePage, Brief, ComputationPage, LinkDocs, ReportsPage, VerificationPage } from './Desk';
 
 // Cases are stored by the API (/v1/tax/notices). Older builds kept them in this browser under KEY; they are moved to the account once.
 const KEY = 'helm:tax:notices';
@@ -26,7 +27,7 @@ const toCreate = (x: Notice) => ({
   draft: x.draft || null, approval: x.approval || null, timeline: [...x.timeline].slice(0, 200).reverse(),
 });
 
-type Page = 'dashboard' | 'overview' | 'case' | 'approvals' | 'clients' | 'compliance' | 'audits' | 'catalog' | 'tax' | 'advance' | 'verification' | 'reports' | AssistPage;
+type Page = 'dashboard' | 'overview' | 'case' | 'approvals' | 'clients' | 'compliance' | 'audits' | 'catalog' | 'guide' | 'tax' | 'advance' | 'verification' | 'reports' | AssistPage;
 // Shared assistant screens (same as the other domains). The store's section drives them, so their own navigate() calls land here too.
 type AssistPage = 'ai' | 'computer' | 'activity' | 'workflows' | 'tasks' | 'library' | 'apps' | 'settings';
 const ASSIST: [AssistPage, string, string, string][] = [
@@ -42,7 +43,6 @@ const MARKS = [['#edf3ee', '#416d5b'], ['#f2eee7', '#947348'], ['#eeeefa', '#686
 
 const today = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
 const daysLeft = (iso: string) => Math.round((new Date(`${iso}T00:00:00`).getTime() - today().getTime()) / 86400000);
-const fmtDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 const ago = (iso: string) => { const m = Math.max(1, Math.round((Date.now() - new Date(iso).getTime()) / 60000)); return m < 60 ? `${m} minutes ago` : m < 1440 ? `${Math.round(m / 60)} hours ago` : `${Math.round(m / 1440)} days ago`; };
 const initials = (s: string) => s.split(/\s+/).filter((w) => /^[A-Za-z]/.test(w)).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 
@@ -142,7 +142,28 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
   const [research, setResearch] = useState('');
   const pending = (store.workspace?.actions ?? []).filter((a: any) => a.status === 'awaiting_review').length;
   useEffect(() => { const p = SECTION_PAGE[store.section]; if (p) setPage(p); }, [store.section]);
-  const go = (p: Page, id?: string, t: Tab = 'overview') => { if (id) setCaseId(id); setPage(p); setTab(t); setNote(''); store.navigate(ASSIST.find((a) => a[0] === p)?.[3] || 'tax'); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const [journey, setJourney] = useState(null as JourneyState | null); const [walk, setWalk] = useState(null as number | null); const [guideMode, setGuideMode] = useState('see' as 'see' | 'do'); const [feedback, setFeedback] = useState(false);
+  const go = (p: Page, id?: string, t: Tab = 'overview') => { setWalk(null); if (id) setCaseId(id); setPage(p); setTab(t); setNote(''); store.navigate(ASSIST.find((a) => a[0] === p)?.[3] || 'tax'); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+
+  const walkTo = (i: number) => { if (!journey?.finished) return; go('case', journey.finished, STEPS[i].tab as Tab); setWalk(i); };
+  // First visit opens the guide. Guests (judges, free sign-in) get the example data at once; a real account adds it with one button.
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return; started.current = true;
+    (async () => {
+      const get = () => api.get<JourneyState>('/v1/tax/journey');
+      try {
+        const email = (await api.get<{ user: { email: string } }>('/v1/auth/me')).user.email; // the store shows a placeholder until it has loaded
+        const seen = `helm:guide:${email}`; if (!localStorage.getItem(seen)) { localStorage.setItem(seen, '1'); go('guide'); }
+        let st = await get(); setJourney(st);
+        if (!st.finished && email.endsWith('@helm.demo') && !localStorage.getItem(seen + ':data')) {
+          setJourney({ ...st, preparing: true });
+          st = await api.post<JourneyState>('/v1/tax/journey/start', {}); localStorage.setItem(seen + ':data', '1'); await reload(); setJourney(st); // once: a guest who removes the example does not get it back
+        }
+      } catch (e: any) { toast(e?.message || String(e)); get().then(setJourney, () => {}); }
+    })();
+  }, []);
+  useEffect(() => { if (page === 'guide' && journey) api.get<JourneyState>('/v1/tax/journey').then((x) => { if (!x.preparing) setJourney(x); }, () => {}); }, [page]); // steps done by hand on the case count
 
   const open = notices.filter((x) => !DONE.includes(x.status));
   const stats = [
@@ -240,7 +261,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
   }
 
   const pill = (p: string) => <span className={`tx-pill tx-${p.toLowerCase()}`}>{p}</span>;
-  const crumb = page === 'case' ? 'Notice Investigation' : page === 'approvals' ? 'Review & Approval' : page === 'clients' ? 'Clients' : page === 'compliance' ? 'Compliance calendar' : page === 'audits' ? 'Tax audits' : page === 'catalog' ? 'Workflows' : page === 'overview' ? 'Overview' : page === 'tax' ? 'Tax Computation' : page === 'advance' ? 'Advance Tax' : page === 'verification' ? 'Tax Verification' : page === 'reports' ? 'Reports & Export' : ASSIST.find((a) => a[0] === page)?.[2] || 'Notice & Response';
+  const crumb = page === 'case' ? 'Notice Investigation' : page === 'approvals' ? 'Review & Approval' : page === 'clients' ? 'Clients' : page === 'compliance' ? 'Compliance calendar' : page === 'audits' ? 'Tax audits' : page === 'catalog' ? 'Workflows' : page === 'guide' ? 'Start here' : page === 'overview' ? 'Overview' : page === 'tax' ? 'Tax Computation' : page === 'advance' ? 'Advance Tax' : page === 'verification' ? 'Tax Verification' : page === 'reports' ? 'Reports & Export' : ASSIST.find((a) => a[0] === page)?.[2] || 'Notice & Response';
   const userInitials = initials(props.userName) || 'ME';
   const allOk = !!n && draftReady(n);
   const pack = n && packFor(n);
@@ -248,8 +269,8 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
   const caseTab = !n ? null : {
     overview: <div className="tx-issue-grid">
       <Brief n={n} role={role} act={(p, body) => act(n, p, body)} busy={busy} />
-      <div className="tx-panel tx-issue"><div className="tx-eyebrow">Notice understanding</div><h4>What the department is asking</h4><p>{n.title}. The notice raises {n.issues.length} point(s): {n.issues.map((i) => i.ask).join('; ')}.</p><div className="tx-evidence">Source: {n.intake ? `${n.intake.fileName || 'pasted notice text'} · confirmed by ${n.intake.checkpoint.by}` : 'original notice'} · {n.din ? `DIN ${n.din}` : 'DIN not captured yet'}{n.intake?.flags.length ? ` · ${n.intake.flags.length} intake warning(s): ${n.intake.flags.join('; ')}` : ''}</div></div>
-      <div className="tx-panel tx-issue"><div className="tx-eyebrow">Next best action</div><h4>{n.draft ? (allOk ? 'Review and approve the draft' : 'Resolve failing rules') : 'Generate the AI draft'}</h4><p>{n.draft ? `Draft attempt ${n.draft.attempts.length} — ${n.draft.checks.filter((c) => c.ok).length}/${n.draft.checks.length} rules matched.` : 'Helm drafts a point-wise reply from the case facts and checks it against the rules for this section.'}</p><div className="tx-evidence">{n.evidence.filter((e) => e.availability !== 'Available').length} evidence gap(s) flagged</div></div>
+      <div className="tx-panel tx-issue" data-tour="notice"><div className="tx-eyebrow">Notice understanding</div><h4>What the department is asking</h4><p>{n.title}. The notice raises {n.issues.length} point(s): {n.issues.map((i) => i.ask).join('; ')}.</p><div className="tx-evidence">Source: {n.intake ? `${n.intake.fileName || 'pasted notice text'} · confirmed by ${n.intake.checkpoint.by}` : 'original notice'} · {n.din ? `DIN ${n.din}` : 'DIN not captured yet'}{n.intake?.flags.length ? ` · ${n.intake.flags.length} intake warning(s): ${n.intake.flags.join('; ')}` : ''}</div></div>
+      <div className="tx-panel tx-issue"><div className="tx-eyebrow">Next best action</div><h4>{n.approval ? 'Nothing to do here: the reply is approved' : n.draft ? (allOk ? 'Review and approve the draft' : 'Resolve failing rules') : 'Generate the AI draft'}</h4><p>{n.draft ? `Draft attempt ${n.draft.attempts.length} — ${n.draft.checks.filter((c) => c.ok).length}/${n.draft.checks.length} rules matched.` : 'Helm drafts a point-wise reply from the case facts and checks it against the rules for this section.'}</p><div className="tx-evidence">{n.evidence.filter((e) => e.availability !== 'Available').length} evidence gap(s) flagged</div></div>
       <div className="tx-panel tx-issue"><div className="tx-eyebrow">Rule pack</div><h4>{pack ? `${n.dept} · Section ${n.section}` : 'No rule pack'}</h4><p>{pack ? `${pack.rules.length} rules from the ${pack.act} must hold before the reply can be approved.` : 'This section has no rule pack yet; the consultant reviews the draft manually.'}</p><div className="tx-evidence">Rules are checked on every draft and every edit</div></div>
       <div className="tx-panel tx-issue"><div className="tx-eyebrow">Professional control</div><h4>Approval remains with the CA</h4><p>Helm prepares and rebuilds the draft. A draft that fails a rule cannot be approved unless an authorised reviewer records an exception.</p><div className="tx-evidence">No automatic submission</div></div>
     </div>,
@@ -299,6 +320,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
         <aside className="tx-sidebar">
           <div className="tx-brand"><div className="tx-brandmark">H</div><div className="tx-brandname">HelmUI.<small>LEGAL / TAX INTELLIGENCE</small></div></div>
           <nav className="tx-nav">
+            <button className={page === 'guide' ? 'tx-active' : ''} onClick={() => go('guide')}><span className="tx-ico">★</span>Start here: 12-step guide</button>
             <button className={page === 'dashboard' || page === 'case' ? 'tx-active' : ''} onClick={() => go('dashboard')}><span className="tx-ico">▣</span>Notice &amp; Response <span className="tx-count">{open.length}</span></button>
             <button className={page === 'overview' ? 'tx-active' : ''} onClick={() => go('overview' as Page)}><span className="tx-ico">⌂</span>Overview</button>
           </nav>
@@ -321,6 +343,8 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
         <main>
           <header className="tx-topbar"><div className="tx-crumb">HelmUI / Workspace <span style={{ padding: '0 8px', color: '#c1c9c3' }}>/</span> <strong>{crumb}</strong></div><div className="tx-top-actions"><input className="tx-search" placeholder="⌕  Search notices, clients..." value={q} onChange={(e) => { setQ(e.target.value); if (page !== 'dashboard') go('dashboard'); }} aria-label="Search notices" /><Bell open={(id) => go('case', id)} /><button className="tx-iconbtn" onClick={() => go('approvals')} aria-label="Review queue">♧{review.length > 0 && <i className="tx-dot"></i>}</button><button className="tx-iconbtn" onClick={props.onSignOut} aria-label="Sign out" title="Sign out">⎋</button><div className="tx-avatar" style={{ width: 32, height: 32, fontSize: 11 }}>{userInitials}</div></div></header>
           <div className="tx-content">
+            {page === 'guide' && <JourneyPage st={journey} setSt={setJourney} reload={reload} notices={notices} walk={walkTo} openCase={(id, t) => go('case', id, t as Tab)} onFeedback={() => setFeedback(true)} toast={toast} role={role} start={guideMode} />}
+            {page === 'case' && walk !== null && <WalkBar step={walk} go={walkTo} stop={(end) => { setGuideMode(end ? 'do' : 'see'); go('guide'); }} />}
             {page === 'overview' && <section className="tx-page tx-active">
               <div className="tx-pagehead"><div><div className="tx-eyebrow">Practice at a glance</div><h1>Overview.</h1><p>Open notices, deadlines and what is waiting for you.</p></div></div>
               <div className="tx-stats">{stats.map(([l, i, v, s]) => <div className="tx-stat" key={l}><div className="tx-stat-top">{l} <span className="tx-stat-icon">{i}</span></div><strong>{String(v).padStart(2, '0')}</strong><small>{s}</small></div>)}</div>
@@ -357,10 +381,10 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
 
             {page === 'case' && n && <section className="tx-page tx-active">
               <div className="tx-pagehead"><div><div className="tx-eyebrow">Notice investigation · {n.ref || n.id}</div><h1>{n.client}</h1><p>{n.dept} · Notice under Section {n.section} · {n.period}</p></div><div className="tx-actions"><button className="tx-btn" onClick={() => go('dashboard')}>← Back to register</button><button className="tx-btn tx-primary" disabled={!!busy || !!n.working || !!n.approval || SUBMITTED.includes(n.status)} onClick={() => generate(n)}>{busy === 'draft' ? 'Drafting…' : n.draft ? '↻ Rebuild AI draft' : '✦ Generate AI draft'}</button></div></div>
-              <div className="tx-case-hero"><div>{pill(n.priority)}<h3 className="tx-case-title">{n.title}</h3><div className="tx-sub">Notice received {n.received} · {n.din ? `DIN ${n.din}` : 'DIN not captured'}</div><div className="tx-case-meta"><span>Response deadline<b>{fmtDate(n.deadline)}</b></span><span>Assigned CA<b>{n.assignedCA}</b></span><span>Case status<b>{n.status}</b></span><span>Rule check<b>{n.draft ? `${n.draft.checks.filter((c) => c.ok).length}/${n.draft.checks.length} matched` : 'No draft yet'}</b></span></div></div><div style={{ textAlign: 'right' }}><div className="tx-sub">TIME REMAINING</div><div className="tx-countdown" style={{ color: daysLeft(n.deadline) <= 3 ? '#b84c47' : '#a66b22' }}>{daysLeft(n.deadline) < 0 ? 'Overdue' : `${String(daysLeft(n.deadline)).padStart(2, '0')} days`}</div><div className="tx-sub">Deadline requires verification</div></div></div>
+              <div className="tx-case-hero"><div>{pill(n.priority)}<h3 className="tx-case-title">{n.title}</h3><div className="tx-sub">Notice received {n.received} · {n.din ? `DIN ${n.din}` : 'DIN not captured'}</div><div className="tx-case-meta"><span>Response deadline<b>{fmtDate(n.deadline)}</b></span><span>Assigned CA<b>{n.assignedCA}</b></span><span>Case status<b>{n.status}</b></span><span>Rule check<b>{n.draft ? `${n.draft.checks.filter((c) => c.ok).length}/${n.draft.checks.length} matched` : 'No draft yet'}</b></span></div></div><div style={{ textAlign: 'right' }}><div className="tx-sub">TIME REMAINING</div><div className="tx-countdown" style={{ color: !SUBMITTED.includes(n.status) && daysLeft(n.deadline) <= 3 ? '#b84c47' : '#a66b22' }}>{SUBMITTED.includes(n.status) ? 'Reply filed' : daysLeft(n.deadline) < 0 ? 'Overdue' : `${String(daysLeft(n.deadline)).padStart(2, '0')} days`}</div><div className="tx-sub">Deadline requires verification</div></div></div>
               {n.working && <div className="tx-evidence" role="status" data-testid="working" style={{ marginBottom: 10 }}>✦ {n.working}… the AI is writing; this page updates itself.</div>}
               <div className="tx-tabs" role="tablist">{TABS.map(([id, l]) => <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'tx-active' : ''} onClick={() => setTab(id)}>{l}</button>)}</div>
-              <CycleTimeline n={n} />{caseTab}
+              <CycleTimeline n={n} /><div className="tx-case-body">{caseTab}</div>
             </section>}
 
             {page === 'ai' && <section className="tx-page tx-active">
@@ -407,7 +431,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
           </div>
         </main>
       </div>
-      <nav className="tx-mobile-nav"><button className={page === 'dashboard' ? 'tx-active' : ''} onClick={() => go('dashboard')}><span>▣</span>Notices</button><button className={page === 'case' ? 'tx-active' : ''} onClick={() => go('case', n?.id)}><span>⌕</span>Investigate</button><button className={page === 'approvals' ? 'tx-active' : ''} onClick={() => go('approvals')}><span>◉</span>Approval</button><button className={page === 'ai' ? 'tx-active' : ''} onClick={() => go('ai')}><span>✳</span>AI</button><button onClick={() => setModal(true)}><span>＋</span>New</button><label className="tx-more"><span>☰</span>More<select aria-label="More pages" value="" onChange={(e) => go(e.target.value as Page)}><option value="" disabled>Go to…</option>{[['overview', 'Overview'], ['activity', 'Activity & History'], ['workflows', 'Playbooks'], ['catalog', 'Notice workflows'], ['clients', 'Clients'], ['library', 'Documents'], ['tax', 'Tax Computation'], ['advance', 'Advance Tax'], ['verification', 'Tax Verification'], ['compliance', 'Compliance calendar'], ['audits', 'Tax audits'], ['reports', 'Reports & Export'], ['computer', 'Browser & computer'], ['apps', 'Connectors & apps'], ['settings', 'Memory & settings']].map(([id, l]) => <option key={id} value={id}>{l}</option>)}</select></label></nav>
+      <nav className="tx-mobile-nav"><button className={page === 'dashboard' ? 'tx-active' : ''} onClick={() => go('dashboard')}><span>▣</span>Notices</button><button className={page === 'case' ? 'tx-active' : ''} onClick={() => go('case', n?.id)}><span>⌕</span>Investigate</button><button className={page === 'approvals' ? 'tx-active' : ''} onClick={() => go('approvals')}><span>◉</span>Approval</button><button className={page === 'ai' ? 'tx-active' : ''} onClick={() => go('ai')}><span>✳</span>AI</button><button onClick={() => setModal(true)}><span>＋</span>New</button><label className="tx-more"><span>☰</span>More<select aria-label="More pages" value="" onChange={(e) => go(e.target.value as Page)}><option value="" disabled>Go to…</option>{[['guide', 'Start here: guide'], ['overview', 'Overview'], ['activity', 'Activity & History'], ['workflows', 'Playbooks'], ['catalog', 'Notice workflows'], ['clients', 'Clients'], ['library', 'Documents'], ['tax', 'Tax Computation'], ['advance', 'Advance Tax'], ['verification', 'Tax Verification'], ['compliance', 'Compliance calendar'], ['audits', 'Tax audits'], ['reports', 'Reports & Export'], ['computer', 'Browser & computer'], ['apps', 'Connectors & apps'], ['settings', 'Memory & settings']].map(([id, l]) => <option key={id} value={id}>{l}</option>)}</select></label></nav>
       <div className={`tx-overlay${modal ? ' tx-show' : ''}`} onClick={(e) => { if (e.target === e.currentTarget) setModal(false); }}>
         <form className="tx-modal" ref={formRef} onSubmit={(e) => { e.preventDefault(); register(e.currentTarget); }}>
           <h3>{linkTo ? `Register follow-up notice for ${linkTo.ref}` : 'Register a new notice'}</h3><p>Upload the original notice and capture what the rule check needs.</p>
@@ -434,7 +458,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
         </form>
       </div>
       {page === 'case' && n && <Assistant key={n.id} n={n} onNotice={putNotice} toast={toast} />}
-      <FeedbackLauncher page={page} go={(p) => go(p as Page)} />
+      <FeedbackLauncher page={page} open={feedback} setOpen={setFeedback} onGuide={() => go('guide')} />
       {page !== 'case' && page !== 'ai' && <GlobalDock onOpenChat={() => go('ai')} toast={toast} />}
       {team && <Team onClose={() => setTeam(false)} toast={toast} />}
       <Details />
@@ -460,13 +484,11 @@ function Bell({ open }: { open: (noticeId: string) => void }) {
   </div>;
 }
 
-/** Feedback for users and judges (CA-14), same dialog and API as the real-estate workspace. */
-export function FeedbackLauncher({ page, go }: { page: string; go: (p: string) => void }) {
-  const [open, setOpen] = useState(false); const [step, setStep] = useState(() => (localStorage.getItem('helm.tour.done.tax') ? -1 : 0)); // the tour opens on the first visit
+/** Feedback for users and judges (CA-14), same dialog and API as the real-estate workspace, plus the way back to the guide. */
+export function FeedbackLauncher({ page, open, setOpen, onGuide }: { page: string; open: boolean; setOpen: (v: boolean) => void; onGuide: () => void }) {
   return <div className="re21" style={{ minHeight: 0, background: 'transparent' }}>
     <button className="fb-launch tx-fb-launch" onClick={() => setOpen(true)} aria-label="Send feedback">✎ Feedback</button>
-    {step < 0 && <button className="fb-launch tx-fb-launch tx-tour-launch" onClick={() => setStep(0)}>? Guide</button>}
-    <GuideTour steps={TAX_TOUR} doneKey="tax" step={step} setStep={setStep} go={go} onFeedback={() => setOpen(true)} />
+    {page !== 'guide' && <button className="fb-launch tx-fb-launch tx-tour-launch" onClick={onGuide}>? Guide</button>}
     <FeedbackDialog open={open} onClose={() => setOpen(false)} page={page} />
   </div>;
 }

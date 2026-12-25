@@ -57,7 +57,7 @@ const fields = {
   issues: z.array(issue).max(200), evidence: z.array(evidence).max(500), reconcile: z.array(reconcile).max(200), intake: intake.nullable(),
 };
 const timelineItem = z.object({ at: z.string().datetime(), text: s(2000).min(1) }).strict();
-const createSchema = z.object({ ...fields, din: fields.din.optional(), title: fields.title.optional(), received: fields.received.optional(), assignedCA: fields.assignedCA.optional(),
+export const createSchema = z.object({ ...fields, din: fields.din.optional(), title: fields.title.optional(), received: fields.received.optional(), assignedCA: fields.assignedCA.optional(),
   status: s(60).optional(), reconcile: fields.reconcile.optional(), evidence: fields.evidence.optional(), intake: fields.intake.optional(), draft: draftIn.nullable().optional(), approval: z.null().optional(),
   timeline: z.array(timelineItem).max(200).optional(), linkedTo: s(64).optional() }).strict();
 const patchSchema = z.object(Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v.optional()])) as { [K in keyof typeof fields]: z.ZodOptional<(typeof fields)[K]> })
@@ -77,7 +77,7 @@ function dto(r: Row, events: EvRow[]) {
     received: r.received, deadline: r.deadline, priority: r.priority, status: r.status, assignedCA: r.assignedCA,
     issues: d.issues ?? [], evidence: d.evidence ?? [], reconcile: d.reconcile ?? [], draft: d.draft ?? undefined, approval: d.approval ?? undefined, intake: d.intake ?? undefined,
     findings: d.findings ?? [], strategy: d.strategy ?? undefined, legal: d.legal ?? [], annexures: d.annexures ?? [], versions: (d.versions ?? []).map(({ text, ...v }: any) => v),
-    chat: d.chat ?? [], rounds: d.rounds ?? 0, loopFlag: d.loopFlag ?? null, submission: d.submission ?? undefined, followups: d.followups ?? [], brief: d.brief ?? undefined, linkedTo: d.linkedTo ?? undefined, related: d.related ?? [],
+    chat: d.chat ?? [], rounds: d.rounds ?? 0, loopFlag: d.loopFlag ?? null, submission: d.submission ?? undefined, followups: d.followups ?? [], brief: d.brief ?? undefined, sample: d.sample?.kind ?? undefined, linkedTo: d.linkedTo ?? undefined, related: d.related ?? [],
     timeline: events.filter((e) => e.noticeId === r.id).map((e) => ({ at: e.createdAt.toISOString(), text: e.text, actor: e.actor })),
     working: jobs.get(r.id) ?? null, createdAt: r.createdAt.toISOString(), updatedAt: r.updatedAt.toISOString(),
   };
@@ -149,7 +149,7 @@ export async function store(c: Ctx, row: Row, data: Record<string, unknown>, set
 }
 export const isSubmitted = (r: Row) => r.status === "Submitted" || (OUTCOMES as readonly string[]).includes(r.status);
 /** Recompute rule checks + WU-13 validation for the current draft text (facts may have changed). */
-function refreshDraft(data: any, r: Row) {
+export function refreshDraft(data: any, r: Row) {
   if (!data.draft?.text) return;
   const c: Case = { ...caseOf(r), ...data };
   const ann = annexures(c); data.annexures = ann;
@@ -168,7 +168,7 @@ async function inBackground(c: Ctx, id: string, label: string, work: () => Promi
   const text = await Promise.race([p, new Promise<null>((ok) => setTimeout(() => ok(null), 20_000))]);
   return { notice: dto(await own(c, id), await eventsFor([id])), text: text ?? `${label} — the AI is still writing; the case updates itself when it is done.` };
 }
-const draftReady = (d: any) => !!d?.checks?.every((x: any) => x.ok) && !!d?.validation?.ready;
+export const draftReady = (d: any) => !!d?.checks?.every((x: any) => x.ok) && !!d?.validation?.ready;
 
 // WU-01..03: read an uploaded notice (its extracted text) or pasted text into fields, classification and issue rows. Nothing is saved.
 const extractSchema = z.object({ fileId: s(64).min(1).optional(), text: z.string().max(200_000).optional() }).strict().refine((b) => !!b.fileId !== !!b.text?.trim(), "Send fileId or text");
@@ -312,7 +312,7 @@ async function runMatch(c: Ctx, row: Row) {
 }
 
 // Case steps shared by the buttons and the assistant. Each re-checks its own preconditions.
-async function stepMatch(c: Ctx, row: Row) {
+export async function stepMatch(c: Ctx, row: Row) {
   notBusy(row.id);
   if (isSubmitted(row)) throw bad("submitted", "This reply was submitted — evidence is frozen", 409);
   const m = await runMatch(c, row);
@@ -376,7 +376,7 @@ function investigateInto(data: any, row: Row) {
   refreshDraft(data, row);
   return inv;
 }
-async function stepInvestigate(c: Ctx, row: Row) {
+export async function stepInvestigate(c: Ctx, row: Row) {
   notBusy(row.id);
   if (isSubmitted(row)) throw bad("submitted", "This reply was submitted — investigation is frozen", 409);
   const data: any = { ...(row.data as any) }; const inv = investigateInto(data, row);
@@ -391,27 +391,29 @@ taxNoticesRouter.post("/:id/investigate", requireAuth, async (req, res, next) =>
 });
 
 const verifySchema = z.object({ url: s(500).min(1), note: s(500).optional() }).strict();
+export async function verifyLegal(c: Ctx, row: Row, lid: string, b: z.infer<typeof verifySchema>) {
+  needCA(c, "verify a legal citation"); notBusy(row.id);
+  if (!officialSource(b.url)) throw bad("unofficial_source", "Verify against an official source (https on a .gov.in or .nic.in site)");
+  const data: any = { ...(row.data as any) }; const list = (data.legal ?? []) as any[];
+  const l = list.find((x) => x.id === lid); if (!l) throw bad("not_found", "Citation not found", 404);
+  data.legal = list.map((x) => (x === l ? { ...x, status: "Verified", verifiedBy: c.actor, verifiedAt: new Date().toISOString(), verifiedUrl: b.url, ...(b.note ? { note: b.note } : {}) } : x));
+  refreshDraft(data, row);
+  return store(c, row, data, {}, `${l.provision} of the ${l.act} verified by ${c.actor} against ${new URL(b.url).hostname}`);
+}
 taxNoticesRouter.post("/:id/legal/:lid/verify", requireAuth, validateBody(verifySchema), async (req, res, next) => {
-  try {
-    const c = await firm(req); needCA(c, "verify a legal citation"); const row = await own(c, String(req.params.id)); notBusy(row.id); const b = req.body as z.infer<typeof verifySchema>;
-    if (!officialSource(b.url)) throw bad("unofficial_source", "Verify against an official source (https on a .gov.in or .nic.in site)");
-    const data: any = { ...(row.data as any) }; const list = (data.legal ?? []) as any[];
-    const l = list.find((x) => x.id === String(req.params.lid)); if (!l) throw bad("not_found", "Citation not found", 404);
-    data.legal = list.map((x) => (x === l ? { ...x, status: "Verified", verifiedBy: c.actor, verifiedAt: new Date().toISOString(), verifiedUrl: b.url, ...(b.note ? { note: b.note } : {}) } : x));
-    refreshDraft(data, row);
-    res.json({ notice: await store(c, row, data, {}, `${l.provision} of the ${l.act} verified by ${c.actor} against ${new URL(b.url).hostname}`) });
-  } catch (e) { next(e); }
+  try { const c = await firm(req); res.json({ notice: await verifyLegal(c, await own(c, String(req.params.id)), String(req.params.lid), req.body as z.infer<typeof verifySchema>) }); } catch (e) { next(e); }
 });
 
 // ---------- TN-4: strategy checkpoint (WU-10), drafting (WU-11/12) and validation (WU-13) ----------
+export async function validateStrategy(c: Ctx, row: Row) {
+  needCA(c, "validate the response strategy"); notBusy(row.id);
+  const data: any = { ...(row.data as any) };
+  if (!data.strategy?.rows?.length) throw bad("no_strategy", "Run the investigation first — there is no strategy to validate");
+  data.strategy = { ...data.strategy, validatedBy: c.actor, validatedAt: new Date().toISOString() }; refreshDraft(data, row);
+  return store(c, row, data, {}, `Response strategy validated by ${c.actor}`);
+}
 taxNoticesRouter.post("/:id/strategy/validate", requireAuth, async (req, res, next) => {
-  try {
-    const c = await firm(req); needCA(c, "validate the response strategy"); const row = await own(c, String(req.params.id)); notBusy(row.id);
-    const data: any = { ...(row.data as any) };
-    if (!data.strategy?.rows?.length) throw bad("no_strategy", "Run the investigation first — there is no strategy to validate");
-    data.strategy = { ...data.strategy, validatedBy: c.actor, validatedAt: new Date().toISOString() }; refreshDraft(data, row);
-    res.json({ notice: await store(c, row, data, {}, `Response strategy validated by ${c.actor}`) });
-  } catch (e) { next(e); }
+  try { const c = await firm(req); res.json({ notice: await validateStrategy(c, await own(c, String(req.params.id))) }); } catch (e) { next(e); }
 });
 
 const AI_SYS = "You draft replies to Indian tax notices for a chartered accountant. Use ONLY the facts given; never invent amounts, dates, DINs, documents or legal authorities. " +
@@ -433,15 +435,15 @@ async function aiLetter(userId: string, c: Case, ann: any[], previous: string, f
   } catch (e: any) { logger.warn({ err: e?.message }, "tax draft AI failed; using the rule template"); return null; }
 }
 /** Draft → check → rebuild (max 3); saves a new version. Used by /draft and by the CA's return-to-AI loop. */
-async function draftVersion(c: Ctx, row: Row, data: any, instruction: string, task?: { kind: string; text: string }) {
+export async function draftVersion(c: Ctx, row: Row, data: any, instruction: string, task?: { kind: string; text: string }, useAi = true) {
   const cs: Case = { ...caseOf(row), ...data }; const ann = annexures(cs);
   const prevText: string = data.draft?.text ?? "";
   const attempts = [...(data.draft?.attempts ?? [])];
   let text = "", checks: any[] = [], validation: any = { checks: [], ready: false }, source = "";
   for (let k = 0; k < 3; k++) {
     const failed = k ? [...checks.filter((x) => !x.ok).map((x) => x.label), ...validation.checks.filter((x: any) => !x.ok && x.blocking).map((x: any) => `${x.label} (${x.detail})`)] : [];
-    const ai = await aiLetter(c.firmId, cs, ann, k ? text : "", failed, instruction);
-    text = ai?.text ?? templateDraft(cs, ann); source = ai?.source ?? (aiConfig.apiKey ? "Rule template (AI unavailable or empty)" : "Rule template (no AI model connected)");
+    const ai = !useAi ? null : await aiLetter(c.firmId, cs, ann, k ? text : "", failed, instruction);
+    text = ai?.text ?? templateDraft(cs, ann); source = ai?.source ?? (!useAi ? "Rule template (example)" : aiConfig.apiKey ? "Rule template (AI unavailable or empty)" : "Rule template (no AI model connected)");
     checks = checkRules(text, cs); validation = validateDraft(text, cs, ann);
     attempts.push({ n: attempts.length + 1, at: new Date().toISOString(), source, failed: [...checks.filter((x) => !x.ok).map((x) => x.label), ...validation.checks.filter((x: any) => !x.ok && x.blocking).map((x: any) => `${x.label} — ${x.detail}`.slice(0, 300))] });
     if ((checks.every((x) => x.ok) && validation.ready) || !ai) break; // a template rebuild gives the same letter again
@@ -1065,20 +1067,20 @@ taxRequestsRouter.get("/:token", async (req, res, next) => {
   } catch (e) { next(e); }
 });
 const clientUpload = z.object({ index: z.number().int().min(0).max(29), name: s(200).min(1), mimeType: s(200).optional(), contentBase64: z.string().min(1) }).strict();
+export async function receiveUpload(r: typeof taxDocRequests.$inferSelect, n: Row, b: z.infer<typeof clientUpload>) {
+  const d = r.docs[b.index]; if (!d) throw bad("validation_error", "Unknown document");
+  if (r.docs.reduce((k, x) => k + (x.received?.length ?? 0), 0) >= 50) throw bad("limit_reached", "Upload limit for this link reached — contact your consultant", 429);
+  const f = await storeUpload(n.userId, { name: b.name, mimeType: b.mimeType, contentBase64: b.contentBase64, source: "client_upload", folder: `Tax notices/${n.ref}`.slice(0, 120), metadata: { taxNoticeId: n.id, taxDoc: d.doc, taxRequestId: r.id } });
+  const docs = await editRequestDoc(r.id, b.index, (x) => ({ ...x, unavailable: undefined, rejected: undefined, received: [...(x.received ?? []), { fileId: f.id, name: f.name, at: new Date().toISOString() }] }));
+  if (!isSubmitted(n)) {
+    const ev = (((n.data as any).evidence ?? []) as any[]).map((e) => e.auto && e.doc === d.doc && e.issue === d.issue && e.verification !== "Verified"
+      ? { ...e, availability: "Partial", verification: "Extracted, not verified", reason: "received from the client — run Find & verify", fileId: f.id, fileName: f.name } : e);
+    await getDb().update(taxNotices).set({ data: { ...(n.data as any), evidence: ev }, updatedAt: new Date() }).where(eq(taxNotices.id, n.id));
+  }
+  await addEvent(n.id, n.userId, "Client", `Client uploaded "${f.name}" for ${d.doc} (${d.issue})`);
+  await alert(n.userId, n, "Client uploaded a document", `${f.name} for ${d.doc}`);
+  return { ok: true, doc: d.doc, received: docs[b.index].received!.length };
+}
 taxRequestsRouter.post("/:token/upload", validateBody(clientUpload), async (req, res, next) => {
-  try {
-    const { r, n } = await openRequest(String(req.params.token)); const b = req.body as z.infer<typeof clientUpload>;
-    const d = r.docs[b.index]; if (!d) throw bad("validation_error", "Unknown document");
-    if (r.docs.reduce((k, x) => k + (x.received?.length ?? 0), 0) >= 50) throw bad("limit_reached", "Upload limit for this link reached — contact your consultant", 429);
-    const f = await storeUpload(n.userId, { name: b.name, mimeType: b.mimeType, contentBase64: b.contentBase64, source: "client_upload", folder: `Tax notices/${n.ref}`.slice(0, 120), metadata: { taxNoticeId: n.id, taxDoc: d.doc, taxRequestId: r.id } });
-    const docs = await editRequestDoc(r.id, b.index, (x) => ({ ...x, unavailable: undefined, rejected: undefined, received: [...(x.received ?? []), { fileId: f.id, name: f.name, at: new Date().toISOString() }] }));
-    if (!isSubmitted(n)) {
-      const ev = (((n.data as any).evidence ?? []) as any[]).map((e) => e.auto && e.doc === d.doc && e.issue === d.issue && e.verification !== "Verified"
-        ? { ...e, availability: "Partial", verification: "Extracted, not verified", reason: "received from the client — run Find & verify", fileId: f.id, fileName: f.name } : e);
-      await getDb().update(taxNotices).set({ data: { ...(n.data as any), evidence: ev }, updatedAt: new Date() }).where(eq(taxNotices.id, n.id));
-    }
-    await addEvent(n.id, n.userId, "Client", `Client uploaded "${f.name}" for ${d.doc} (${d.issue})`);
-    await alert(n.userId, n, "Client uploaded a document", `${f.name} for ${d.doc}`);
-    res.status(201).json({ ok: true, doc: d.doc, received: docs[b.index].received!.length });
-  } catch (e) { next(e); }
+  try { const { r, n } = await openRequest(String(req.params.token)); res.status(201).json(await receiveUpload(r, n, req.body as z.infer<typeof clientUpload>)); } catch (e) { next(e); }
 });

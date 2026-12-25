@@ -45,6 +45,7 @@ import { reDealsRouter } from "./routes/re-deals.js";
 import { taxFirmRouter, taxNoticesRouter, taxRequestsRouter, taxActivityRouter } from "./routes/tax-notices.js";
 import { tcOpsRouter } from "./routes/tc-ops.js";
 import { taxDeskRouter } from "./routes/tax-desk.js";
+import { taxJourneyRouter } from "./routes/tax-journey.js";
 import { reTeamRouter } from "./routes/re-team.js";
 import { goalsRouter } from "./routes/goals.js";
 import { meRouter } from "./routes/me.js";
@@ -106,6 +107,7 @@ export function createApp() {
   app.use("/v1/re/properties", rePropertiesRouter);
   app.use("/v1/re/deals", reDealsRouter);
   app.use("/v1/tax/firm", taxFirmRouter);
+  app.use("/v1/tax/journey", taxJourneyRouter);
   app.use("/v1/tax/desk", taxDeskRouter);
   app.use("/v1/tax/notices", taxNoticesRouter);
   app.use("/v1/tax/activity", taxActivityRouter);

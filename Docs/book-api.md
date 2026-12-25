@@ -454,3 +454,7 @@ UI follow-up (2026-12-08): Node detail panel now includes action/input, executio
 | `GET/PUT /v1/tax/desk/digest` · `POST /v1/tax/desk/digest/email` | `{frequency: off/daily/weekly}` per person; email creates an `awaiting_review` action | Never sends by itself |
 | `POST /v1/tax/desk/compute` · `/advance` · `/ids` | FY 2025-26 estimate, instalments, PAN/GSTIN/TAN format | Estimates; CA confirms |
 | `POST /v1/auth/demo-session` | optional `guestKey` (32-64 chars) gives a private guest workspace | Without it, the shared demo user |
+| `GET /v1/tax/journey` | `{finished, practice, next (1-13), link, preparing}` | Start-here guide state |
+| `POST /v1/tax/journey/start` | `{reset?}` builds the finished example (about 2 s) | Owner/CA; removes only cases marked as examples |
+| `POST /v1/tax/journey/step` | `{step}` does the next step on the practice case | 409 `wrong_step` when out of order |
+| `DELETE /v1/tax/journey` | removes example cases, files and clients | Owner/CA |

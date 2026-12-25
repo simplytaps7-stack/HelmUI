@@ -35,6 +35,8 @@ export default function CaPublic({ onGoogleSignIn, onDevSignIn, notice }: { onGo
       if (a) { e.preventDefault(); go('website'); return; }
       const section = t.closest('a[href^="#"]:not([data-dialog])')?.getAttribute('href'); // the browser cannot jump to an id inside a shadow root
       if (section && section.length > 1) { e.preventDefault(); root.querySelector('#mobileNav')?.classList.remove('open'); root.querySelector(section)?.scrollIntoView({ behavior: 'smooth' }); return; }
+      const demo = t.closest('[data-demo]') as HTMLButtonElement | null;
+      if (demo) { e.preventDefault(); demo.disabled = true; demo.textContent = 'Opening the demo…'; onDevSignIn('').catch(() => { demo.disabled = false; demo.textContent = 'Demo unavailable, try again'; }); return; }
       if (t.closest('[data-dialog]')) { e.preventDefault(); go('signin'); return; }
       if (t.closest('#google')) { e.preventDefault(); onGoogleSignIn(); return; }
       if (t.closest('.menu')) { const nav = root.querySelector('#mobileNav'); const open = nav?.classList.toggle('open'); t.closest('.menu')!.setAttribute('aria-expanded', String(!!open)); }

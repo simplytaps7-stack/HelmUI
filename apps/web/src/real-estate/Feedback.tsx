@@ -86,8 +86,8 @@ export const TOUR = (broker: boolean) => [
   { page: '', target: '.fb-launch', title: '5 · Tell us what you think', text: 'Press Feedback on any screen: a testimonial, an issue, an idea, with a screenshot if you like. Name and email are enough.', feedback: true },
 ];
 
-export function GuideTour({ broker = false, steps: own, doneKey, step, setStep, go, onFeedback }: { broker?: boolean; steps?: ReturnType<typeof TOUR>; doneKey?: string; step: number; setStep: (n: number) => void; go: (p: string) => void; onFeedback: () => void }) {
-  const steps = own ?? TOUR(broker); const s = steps[step];
+export function GuideTour({ broker, step, setStep, go, onFeedback }: { broker: boolean; step: number; setStep: (n: number) => void; go: (p: string) => void; onFeedback: () => void }) {
+  const steps = TOUR(broker); const s = steps[step];
   useEffect(() => {
     if (!s) return;
     if (s.page) go(s.page);
@@ -96,7 +96,7 @@ export function GuideTour({ broker = false, steps: own, doneKey, step, setStep, 
     return () => { clearTimeout(t); el?.classList.remove('tour-focus'); };
   }, [step]);
   if (!s) return null;
-  const end = () => { localStorage.setItem(`helm.tour.done.${doneKey ?? (broker ? 'broker' : 'agent')}`, '1'); setStep(-1); };
+  const end = () => { localStorage.setItem(`helm.tour.done.${broker ? 'broker' : 'agent'}`, '1'); setStep(-1); };
   return <div className="tour-card" role="dialog" aria-label={`Guide step ${step + 1} of ${steps.length}`} aria-live="polite">
     <div className="wf-card-top"><span className="wf-code">GUIDE · STEP {step + 1} OF {steps.length}</span><button className="btn light" aria-label="Close guide" onClick={end}>✕</button></div>
     <h3>{s.title}</h3><p>{s.text}</p>
