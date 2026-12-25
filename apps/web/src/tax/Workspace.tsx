@@ -16,6 +16,8 @@ import './tax-workspace.css';
 import AccountData from './AccountData';
 import '../real-estate/real-estate-workspace.css'; // scoped under .re21: only the feedback dialog uses it
 import { FeedbackDialog } from '../real-estate/Feedback';
+import DemoGuide from './DemoGuide';
+import { DEMO_NOTICE } from './demoNotice';
 import { JourneyPage, STEPS, WalkBar, type JourneyState } from './Journey';
 import { AdvancePage, Brief, ComputationPage, LinkDocs, ReportsPage, VerificationPage } from './Desk';
 
@@ -28,7 +30,7 @@ const toCreate = (x: Notice) => ({
   draft: x.draft || null, approval: x.approval || null, timeline: [...x.timeline].slice(0, 200).reverse(),
 });
 
-type Page = 'dashboard' | 'overview' | 'case' | 'approvals' | 'clients' | 'compliance' | 'audits' | 'catalog' | 'guide' | 'tax' | 'advance' | 'verification' | 'reports' | AssistPage;
+type Page = 'demo' | 'dashboard' | 'overview' | 'case' | 'approvals' | 'clients' | 'compliance' | 'audits' | 'catalog' | 'guide' | 'tax' | 'advance' | 'verification' | 'reports' | AssistPage;
 // Shared assistant screens (same as the other domains). The store's section drives them, so their own navigate() calls land here too.
 type AssistPage = 'ai' | 'computer' | 'activity' | 'workflows' | 'tasks' | 'library' | 'apps' | 'settings';
 const ASSIST: [AssistPage, string, string, string][] = [
@@ -262,7 +264,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
   }
 
   const pill = (p: string) => <span className={`tx-pill tx-${p.toLowerCase()}`}>{p}</span>;
-  const crumb = page === 'case' ? 'Notice Investigation' : page === 'approvals' ? 'Review & Approval' : page === 'clients' ? 'Clients' : page === 'compliance' ? 'Compliance calendar' : page === 'audits' ? 'Tax audits' : page === 'catalog' ? 'Workflows' : page === 'guide' ? 'Start here' : page === 'overview' ? 'Overview' : page === 'tax' ? 'Tax Computation' : page === 'advance' ? 'Advance Tax' : page === 'verification' ? 'Tax Verification' : page === 'reports' ? 'Reports & Export' : ASSIST.find((a) => a[0] === page)?.[2] || 'Notice & Response';
+  const crumb = page === 'demo' ? 'Demo guide' : page === 'case' ? 'Notice Investigation' : page === 'approvals' ? 'Review & Approval' : page === 'clients' ? 'Clients' : page === 'compliance' ? 'Compliance calendar' : page === 'audits' ? 'Tax audits' : page === 'catalog' ? 'Workflows' : page === 'guide' ? 'Start here' : page === 'overview' ? 'Overview' : page === 'tax' ? 'Tax Computation' : page === 'advance' ? 'Advance Tax' : page === 'verification' ? 'Tax Verification' : page === 'reports' ? 'Reports & Export' : ASSIST.find((a) => a[0] === page)?.[2] || 'Notice & Response';
   const userInitials = initials(props.userName) || 'ME';
   const allOk = !!n && draftReady(n);
   const pack = n && packFor(n);
@@ -322,6 +324,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
           <div className="tx-brand"><div className="tx-brandmark">H</div><div className="tx-brandname">HelmUI.<small>LEGAL / TAX INTELLIGENCE</small></div></div>
           <nav className="tx-nav">
             <div className="tx-nav-label">Workspace</div>
+            <button className={page === 'demo' ? 'tx-active' : ''} onClick={() => go('demo')}><span className="tx-ico">★</span>Demo guide (judges)</button>
             <button className={page === 'dashboard' || page === 'case' ? 'tx-active' : ''} onClick={() => go('dashboard')}><span className="tx-ico">▣</span>Notice &amp; Response <span className="tx-count">{open.length}</span></button>
             <button className={page === 'catalog' ? 'tx-active' : ''} onClick={() => go('catalog')}><span className="tx-ico">⌘</span>Notice workflows (NR / TC)</button>
             <button className={page === 'guide' ? 'tx-active' : ''} onClick={() => go('guide')}><span className="tx-ico">★</span>Start here: 12-step guide</button>
@@ -346,6 +349,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
         <main>
           <header className="tx-topbar"><div className="tx-crumb">HelmUI / Workspace <span style={{ padding: '0 8px', color: '#5f6861' }}>/</span> <strong>{crumb}</strong></div><div className="tx-top-actions"><input className="tx-search" placeholder="⌕  Search notices, clients..." value={q} onChange={(e) => { setQ(e.target.value); if (page !== 'dashboard') go('dashboard'); }} aria-label="Search notices" /><Bell open={(id) => go('case', id)} /><button className="tx-iconbtn" onClick={() => go('approvals')} aria-label="Review queue">♧{review.length > 0 && <i className="tx-dot"></i>}</button><button className="tx-iconbtn" onClick={props.onSignOut} aria-label="Sign out" title="Sign out">⎋</button><div className="tx-avatar" style={{ width: 32, height: 32, fontSize: 11 }}>{userInitials}</div></div></header>
           <div className="tx-content">
+            {page === 'demo' && <DemoGuide hasCase={!!n} caseRef={n?.ref} onLoadNotice={() => { setModal(true); void readNotice({ text: DEMO_NOTICE }); }} openCase={(t) => go('case', n?.id, t as Tab)} openPage={(p) => go(p as Page)} />}
             {page === 'guide' && <JourneyPage st={journey} setSt={setJourney} reload={reload} notices={notices} walk={walkTo} openCase={(id, t) => go('case', id, t as Tab)} onFeedback={() => setFeedback(true)} toast={toast} role={role} start={guideMode} />}
             {page === 'case' && walk !== null && <WalkBar step={walk} go={walkTo} stop={(end) => { setGuideMode(end ? 'do' : 'see'); go('guide'); }} />}
             {page === 'overview' && <section className="tx-page tx-active">

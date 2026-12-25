@@ -34,7 +34,9 @@ export function matchEvidence(c: CaseInfo, files: Candidate[]) {
     const named = !!nameKey && t.toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").includes(nameKey);
     const foreign = found.filter((x) => !ours.includes(x) && !found.some((y) => y !== x && y.includes(x)));
     if (!ours.length && foreign.length && !named && f.forNotice !== c.id) { irrelevant.push({ fileName: f.name, reason: `belongs to another taxpayer (${foreign[0]})` }); continue; }
-    const periods = [...new Set((t.match(/20\d{2}\s*-\s*(?:20)?\d{2}\b/g) ?? []).map((p) => p.replace(/\s+/g, "")))];
+    // "2020-21", and date spans of a financial year such as "01.04.2020 to 31.03.2021" (read as 2020-21)
+    const fyDates = [...t.matchAll(/\b\d{2}[.\/-]04[.\/-](20\d{2})\s*(?:to|-|–)\s*\d{2}[.\/-]03[.\/-](20\d{2})/gi)].map((m) => `${m[1]}-${m[2].slice(2)}`);
+    const periods = [...new Set([...(t.match(/20\d{2}\s*-\s*(?:20)?\d{2}\b/g) ?? []).map((p) => p.replace(/\s+/g, "")), ...fyDates])];
     const inPeriod = periods.some((p) => tokens.includes(p));
     if (periods.length && !inPeriod && f.forNotice !== c.id) { irrelevant.push({ fileName: f.name, reason: `covers ${periods.slice(0, 2).join(", ")}, not ${c.period}` }); continue; }
     let state: State = "Verified";

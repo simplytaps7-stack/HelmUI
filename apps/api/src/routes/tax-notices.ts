@@ -25,7 +25,7 @@ import { AppError, validateBody } from "../middleware/errors.js";
 export const taxNoticesRouter = Router();
 
 const s = (max: number) => z.string().trim().max(max);
-const issue = z.object({ ask: s(1000).min(1), action: s(4000), status: s(60), ref: s(60).optional(), amount: s(60).nullable().optional(), period: s(40).nullable().optional(), expectedEvidence: z.array(s(120)).max(10).optional() }).strict();
+const issue = z.object({ ask: s(3000).min(1), action: s(4000), status: s(60), ref: s(60).optional(), amount: s(60).nullable().optional(), period: s(40).nullable().optional(), expectedEvidence: z.array(s(120)).max(10).optional() }).strict();
 const evidence = z.object({ doc: s(300).min(1), issue: s(120), availability: z.enum(["Available", "Partial", "Missing"]), verification: s(120), reason: s(500).optional(), fileId: s(64).optional(), fileName: s(500).optional(), auto: z.boolean().optional() }).strict();
 const amt = s(60).nullable().optional();
 const reconcile = z.object({ particular: s(300), amount: s(60), result: s(300), issue: s(20).optional(), sourceA: s(300).optional(), sourceB: s(300).optional(), amountA: amt, amountB: amt, difference: amt,

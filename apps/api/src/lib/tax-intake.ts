@@ -26,6 +26,21 @@ const CATEGORY: Record<string, [string, string]> = {
   "61": ["Return scrutiny", "Explain the discrepancies in Form GST ASMT-11"],
   "16": ["Input tax credit eligibility", "Show the credit meets every condition"],
 };
+// Section 142(1) information requests (the 11 requests of a Income Tax notice). When a request matches one of these, only these apply.
+const REQUESTS_142: [RegExp, string[]][] = [
+  [/nature of (your )?business|business\/ ?income/i, ["Business profile and nature of operations", "Business-wise income summary"]],
+  [/computation of (the )?total income/i, ["Computation of total income", "Reconciliation with the filed ITR"]],
+  [/bank accounts? details|all bank accounts?/i, ["Bank account master list", "Bank statements"]],
+  [/final accounts|annexure\(s\)/i, ["Final accounts", "Balance sheet", "Profit & loss account", "Notes to accounts", "Audit report"]],
+  [/expenses claimed|trading and P&L/i, ["Expense-wise ledger extracts", "Trading and P&L schedules"]],
+  [/TDS (return|challan|deduction)|challan/i, ["TDS deduction summary", "TDS returns", "TDS challans"]],
+  [/194JB|194C|194J|194JA|party.?wise|purchaser/i, ["Party-wise receipts statement (name, PAN, amount, date)", "TDS certificates for each party"]],
+  [/squared up|unsecured loan|creditworth/i, ["Lender-wise loan statement", "Lender confirmations", "Lender PAN and creditworthiness evidence", "Loan agreements", "Lender ledger accounts"]],
+  [/sundry debtors|debtors and creditors|debtor/i, ["Debtors list", "Creditors list", "Party-wise ledger accounts (opening and closing)", "Balance confirmations"]],
+  [/foreign customers?|ledger account of foreign/i, ["Foreign customer ledger accounts", "Bank statements highlighting foreign credits"]],
+  [/you have received foreign remittances|\bremitter\b/i, ["Remittance details (remitter name, address, PAN/TIN, country, purpose, date)", "Foreign remittance bank advices (FIRC)"]],
+  [/SEBI|penalty/i, ["SEBI penalty order", "Penalty payment proofs", "Penalty and interest ledger", "Contingent liability ledger (Note 22)", "Accounting entries for the penalty"]],
+];
 // WU-04: documents each kind of question needs (spec table in tax_notice_response_reply.md); only matching rows apply.
 export const EVIDENCE: [RegExp, string[]][] = [
   // Specific asks first: requiredDocs keeps the first 8 documents.
@@ -52,7 +67,10 @@ export const EVIDENCE: [RegExp, string[]][] = [
   [/loan|unsecured/i, ["Loan confirmations", "Lender bank statements"]], [/capital gain|sale deed|property/i, ["Sale / purchase deeds"]],
   [/stock|inventory/i, ["Stock register"]], [/books of account/i, ["Books of account"]],
 ];
-export const requiredDocs = (ask: string) => [...new Set(EVIDENCE.filter(([re]) => re.test(ask)).flatMap(([, d]) => d))].slice(0, 8);
+export const requiredDocs = (ask: string) => {
+  const specific = REQUESTS_142.filter(([re]) => re.test(ask)).flatMap(([, d]) => d);
+  return [...new Set(specific.length ? specific : EVIDENCE.filter(([re]) => re.test(ask)).flatMap(([, d]) => d))].slice(0, 8);
+};
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const DATE = String.raw`(\d{4}-\d{2}-\d{2}|\d{1,2}[\/.-]\d{1,2}[\/.-]\d{4}|\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9},?\s+\d{4}|[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4})`;
 
@@ -114,18 +132,35 @@ export function extractNotice(text: string, today = new Date()): Extraction {
   }
 
   // Questions: numbered items ("1.", "(2)", "Q3:", "(a)"); following lines join until a blank or the next item.
-  const issues: IntakeIssue[] = [];
+  // A notice's ANNEXURE lists its requests as 1, 2, 3 … in order. The points under a request (i, ii, a, b) belong to it;
+  // the cover letter's own "1." lines, the Hindi lines and the page footers are not requests.
+  type Req = { n: string; main: string; subs: string[]; at: { page: number; line: number } };
+  const reqs: Req[] = [];
   const item = /^\s*(?:Q\.?\s*)?\(?(\d{1,2}|[a-h]|[ivx]{1,4})(?:[.):]\s+|\t+)(.{8,})/i; // "1. …", "(2) …", "3<tab>…" (tables pasted from a portal)
+  const annex = lines.findIndex((l) => /ANNEXURE/.test(l));
+  const footer = /^(Page \d+ of \d+|A\.Y\. \d{4}-\d{2}|ITBA\/AST\S*|[A-Z]{5}\d{4}[A-Z]-|Assessment Unit\/|Income Tax Department|NOTE:)/;
+  const instruction = /is\/are sought|following .*sought|[\u0900-\u097F]/i;
+  let next = 1;
   for (let i = 0; i < lines.length; i++) {
     const m = lines[i].match(item); if (!m) continue;
-    let ask = m[2].trim(); const at = pos[i];
-    while (i + 1 < lines.length && lines[i + 1].trim() && !item.test(lines[i + 1]) && ask.length < 1000) ask += " " + lines[++i].trim();
+    const start = i; let ask = m[2].trim(); const at = pos[i];
+    while (i + 1 < lines.length && lines[i + 1].trim() && !item.test(lines[i + 1]) && !footer.test(lines[i + 1].trim()) && ask.length < 1000) ask += " " + lines[++i].trim();
     if (/^(?:enclosure|copy to|place|signature)/i.test(ask) || /^mark .*not applicable/i.test(ask)) continue; // an instruction to the reader, not a question
-    const amt = ask.match(/(?:Rs\.?|INR|₹)\s*([\d,]+(?:\.\d+)?)/i);
-    const per = ask.match(/(?:A\.?Y\.?|F\.?Y\.?|year)\s*(20\d{2}-\d{2,4})/i);
-    const ev = requiredDocs(ask);
-    issues.push({ n: m[1], ask: ask.slice(0, 1000), ...at, amount: amt ? amt[1] : null, period: per ? per[1] : f.period?.value ?? null, expectedEvidence: ev.length ? ev : ["Supporting documents (CA to specify)"] });
+    if (annex >= 0 && start < annex) continue; // the cover letter's own points are not requests
+    if (annex >= 0 && start > annex) {
+      if (/^\d+$/.test(m[1])) { if (+m[1] === next && !instruction.test(ask)) { reqs.push({ n: m[1], main: ask, subs: [], at }); next++; } }
+      else if (reqs.length) reqs[reqs.length - 1].subs.push(`${m[1]}) ${ask}`);
+      continue;
+    }
+    reqs.push({ n: m[1], main: ask, subs: [], at });
   }
+  const issues: IntakeIssue[] = reqs.map((r) => {
+    const full = [r.main, ...r.subs].join(" | ");
+    const amt = full.match(/(?:Rs\.?|INR|₹)\s*([\d,]+(?:\.\d+)?)/i);
+    const per = full.match(/(?:A\.?Y\.?|F\.?Y\.?|year)\s*(20\d{2}-\d{2,4})/i);
+    const ev = requiredDocs(r.main); // the request itself decides the documents; its points only add detail
+    return { n: r.n, ask: full.slice(0, 3000), ...r.at, amount: amt ? amt[1] : null, period: per ? per[1] : f.period?.value ?? null, expectedEvidence: ev.length ? ev : ["Supporting documents (CA to specify)"] };
+  });
 
   const deadline = f.deadline && /^\d{4}-\d{2}-\d{2}$/.test(f.deadline.value) ? f.deadline.value : null;
   const daysLeft = deadline ? Math.round((Date.parse(deadline) - Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())) / 864e5) : null;
