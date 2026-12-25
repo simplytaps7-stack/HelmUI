@@ -6,7 +6,7 @@
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-helm}
       POSTGRES_DB: ${POSTGRES_DB:-helm}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432" # this computer only; the API reaches it over the compose network
     volumes:
       - helm_pg:/var/lib/postgresql/data
     healthcheck:
@@ -29,7 +29,7 @@
       NODE_ENV: ${NODE_ENV:-development}
       PORT: 8787
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
-      SESSION_SECRET: ${SESSION_SECRET:-dev-session-secret-change-me}
+      SESSION_SECRET: ${SESSION_SECRET:-}
       DATABASE_URL: postgres://${POSTGRES_USER:-helm}:${POSTGRES_PASSWORD:-helm}@postgres:5432/${POSTGRES_DB:-helm}
       ALLOW_DEV_SESSION: ${ALLOW_DEV_SESSION:-true}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
@@ -54,6 +54,8 @@
     depends_on:
       postgres:
         condition: service_healthy
+    volumes:
+      - helm_files:/repo/apps/api/data/files # uploaded client documents must survive a rebuild
     ports:
       - "8787:8787"
     healthcheck:
@@ -86,7 +88,7 @@
     volumes:
       - helm_browser_profiles:/data/browser-profiles
     ports:
-      - "8790:8790"
+      - "127.0.0.1:8790:8790"
     healthcheck:
       test: ["CMD-SHELL", "node -e \"fetch('http://localhost:8790/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
       interval: 10s
@@ -146,15 +148,16 @@
       KDE_CONTROL_TOKEN: ${KDE_CONTROL_TOKEN:-change-me}
       SUBFOLDER: /desktop/
     ports:
-      - "${KDE_DESKTOP_PORT:-3000}:3000"
-      - "${KDE_DESKTOP_HTTPS_PORT:-3001}:3001"
-      - "${KDE_CONTROL_PORT:-8080}:8080"
+      - "127.0.0.1:${KDE_DESKTOP_PORT:-3000}:3000"
+      - "127.0.0.1:${KDE_DESKTOP_HTTPS_PORT:-3001}:3001"
+      - "127.0.0.1:${KDE_CONTROL_PORT:-8080}:8080"
     volumes:
       - helm_kde_config:/config
     shm_size: "2gb"
 
 volumes:
   helm_pg:
+  helm_files:
   helm_kde_config:
   helm_browser_profiles:
   paddleocr_models:

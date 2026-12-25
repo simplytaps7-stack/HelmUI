@@ -76,6 +76,8 @@ docker compose down
 ```
 
 > [!NOTE]
+> Uploaded files live in the `helm_files` volume (`docker compose down -v` deletes it). Upgrading from a build without it: run `docker compose cp api:/repo/apps/api/data/files ./files-backup` before the rebuild, then `docker compose cp ./files-backup/. api:/repo/apps/api/data/files` after it.
+>
 > Docker web runs on `http://localhost:5173` (Nginx) and proxies `/v1/*` and `/api/*` to the `api` container. The API is also exposed at `http://localhost:8787` for debugging.
 
 ---
@@ -120,6 +122,7 @@ pnpm db:migrate
 | AI safety | `AI_TIMEOUT_MS` (45000), `AI_MAX_RETRIES` (2), `LLM_FALLBACK_MODEL`, `AI_TURN_TOKEN_CAP` (60000), `AI_SESSION_TOKEN_CAP` (400000), `AI_DAILY_TOKEN_CAP` (1000000), `NET_GUARD_ALLOW_PRIVATE` (false) | timeouts, fallback model, spend caps, blocking internal URLs |
 | Mail / calendar | `COMPOSIO_API_KEY`, `COMPOSIO_GMAIL_AUTH_CONFIG_ID`, `COMPOSIO_GOOGLECALENDAR_AUTH_CONFIG_ID` | Gmail and Google Calendar connections |
 | Computer | `BROWSER_WORKER_URL`, `WORKER_TOKEN`, `KDE_CONTROL_URL` (`http://localhost:8080`; `http://desktop:8080` only inside docker-compose), `KDE_CONTROL_TOKEN`, `DESKTOP_URL` | browser sessions and the KDE desktop |
+| Retention | `DATA_RETENTION_DAYS` (7), `RE_AUDIT_RETENTION_DAYS` (365), `DATA_PURGE_ON_STARTUP` | chats and temporary data; activity, approvals, workflow runs and tasks. Uploaded files are never removed automatically |
 | Documents | `PADDLEOCR_VL_*`, `HELM_OCR_ARTIFACT_SECRET` | optional OCR service |
 
 Never commit `apps/api/.env`.

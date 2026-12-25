@@ -428,7 +428,7 @@ async function aiLetter(userId: string, c: Case, ann: any[], previous: string, f
   const ask = previous ? `Rebuild this draft. It failed: ${failed.join("; ")}.${instruction ? ` CA instruction: ${instruction}` : ""}\nFacts: ${JSON.stringify(facts)}\nPrevious draft:\n${previous}` : `Draft the reply.${instruction ? ` CA instruction: ${instruction}` : ""}\nFacts: ${JSON.stringify(facts)}`;
   try {
     // Reasoning models spend part of max_tokens thinking; the letter needs room after that.
-    const r: any = await aiComplete({ temperature: 0.2, max_tokens: 12000, messages: [{ role: "system", content: AI_SYS }, { role: "user", content: ask }] }, { userId, purpose: "tax_notice_draft", timeoutMs: 240_000, maxRetries: 0 });
+    const r: any = await aiComplete({ temperature: 0.2, max_tokens: 12000, messages: [{ role: "system", content: AI_SYS }, { role: "user", content: ask }] }, { userId, purpose: "tax_notice_draft", hide: [c.client], timeoutMs: 240_000, maxRetries: 0 });
     const text = String(r?.choices?.[0]?.message?.content ?? "").trim();
     if (!text) logger.warn({ finish: r?.choices?.[0]?.finish_reason, usage: r?.usage }, "tax draft AI returned no letter; using the rule template");
     return text ? { text, source: `AI · ${r.modelUsed}` } : null;
@@ -675,7 +675,7 @@ async function assistantReply(c: Ctx, id: string, message: string) {
         ...((d.chat ?? []) as any[]).slice(-10).map((m) => ({ role: m.who === "AI" ? "assistant" : "user", content: m.text })), { role: "user", content: message }];
       const tools = Object.entries(STEPS).map(([name, x]) => ({ type: "function", function: { name, description: x.about, parameters: { type: "object", properties: {} } } }));
       for (let k = 0; k < 4; k++) {
-        const r: any = await aiComplete({ temperature: 0.2, max_tokens: 800, messages, tools, tool_choice: "auto" }, { userId: c.firmId, purpose: "tax_case_assistant", timeoutMs: 60_000 });
+        const r: any = await aiComplete({ temperature: 0.2, max_tokens: 800, messages, tools, tool_choice: "auto" }, { userId: c.firmId, purpose: "tax_case_assistant", hide: [row.client], timeoutMs: 60_000 });
         const msg = r?.choices?.[0]?.message;
         if (!msg?.tool_calls?.length) { const t = String(msg?.content ?? "").trim(); if (t) return { text: t, done }; break; }
         messages.push(msg);
@@ -1067,7 +1067,10 @@ taxRequestsRouter.get("/:token", async (req, res, next) => {
   } catch (e) { next(e); }
 });
 const clientUpload = z.object({ index: z.number().int().min(0).max(29), name: s(200).min(1), mimeType: s(200).optional(), contentBase64: z.string().min(1) }).strict();
-export async function receiveUpload(r: typeof taxDocRequests.$inferSelect, n: Row, b: z.infer<typeof clientUpload>) {
+// The client must accept the privacy notice shown on the page; its version is kept in the case history with every upload.
+export const PRIVACY_VERSION = "2026-12-25";
+const publicUpload = clientUpload.extend({ consent: z.literal(PRIVACY_VERSION, { errorMap: () => ({ message: "Accept the privacy notice before uploading" }) }) });
+export async function receiveUpload(r: typeof taxDocRequests.$inferSelect, n: Row, b: z.infer<typeof clientUpload> & { consent?: string }) {
   const d = r.docs[b.index]; if (!d) throw bad("validation_error", "Unknown document");
   if (r.docs.reduce((k, x) => k + (x.received?.length ?? 0), 0) >= 50) throw bad("limit_reached", "Upload limit for this link reached — contact your consultant", 429);
   const f = await storeUpload(n.userId, { name: b.name, mimeType: b.mimeType, contentBase64: b.contentBase64, source: "client_upload", folder: `Tax notices/${n.ref}`.slice(0, 120), metadata: { taxNoticeId: n.id, taxDoc: d.doc, taxRequestId: r.id } });
@@ -1077,10 +1080,10 @@ export async function receiveUpload(r: typeof taxDocRequests.$inferSelect, n: Ro
       ? { ...e, availability: "Partial", verification: "Extracted, not verified", reason: "received from the client — run Find & verify", fileId: f.id, fileName: f.name } : e);
     await getDb().update(taxNotices).set({ data: { ...(n.data as any), evidence: ev }, updatedAt: new Date() }).where(eq(taxNotices.id, n.id));
   }
-  await addEvent(n.id, n.userId, "Client", `Client uploaded "${f.name}" for ${d.doc} (${d.issue})`);
+  await addEvent(n.id, n.userId, "Client", `Client uploaded "${f.name}" for ${d.doc} (${d.issue})${b.consent ? ` · accepted privacy notice ${b.consent}` : ""}`);
   await alert(n.userId, n, "Client uploaded a document", `${f.name} for ${d.doc}`);
   return { ok: true, doc: d.doc, received: docs[b.index].received!.length };
 }
-taxRequestsRouter.post("/:token/upload", validateBody(clientUpload), async (req, res, next) => {
-  try { const { r, n } = await openRequest(String(req.params.token)); res.status(201).json(await receiveUpload(r, n, req.body as z.infer<typeof clientUpload>)); } catch (e) { next(e); }
+taxRequestsRouter.post("/:token/upload", validateBody(publicUpload), async (req, res, next) => {
+  try { const { r, n } = await openRequest(String(req.params.token)); res.status(201).json(await receiveUpload(r, n, req.body as z.infer<typeof publicUpload>)); } catch (e) { next(e); }
 });

@@ -15,6 +15,7 @@ export type AiCallContext = {
   signal?: AbortSignal;
   timeoutMs?: number;
   maxRetries?: number; // long single calls (drafts) skip the SDK's retries
+  hide?: (string | null | undefined)[]; // names to keep from the provider, in addition to PAN/GSTIN/Aadhaar
   turn?: { tokens: number }; // shared across the rounds of one chat turn
 };
 
@@ -73,6 +74,25 @@ const aborted = (e: any) => e?.name === "AbortError" || e?.name === "APIUserAbor
 // Fallback only for provider-side failures; bad requests/auth are our problem and would fail the same way.
 const fallbackWorthy = (e: any) => !aborted(e) && (e?.status === undefined || e?.status === 408 || e?.status === 409 || e?.status === 429 || e?.status >= 500);
 
+const TAX_IDS = /\b(?:(?<GSTIN>\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d])|(?<PAN>[A-Z]{5}\d{4}[A-Z])|(?<AADHAAR>[2-9]\d{3} \d{4} \d{4}))\b/gi;
+const mapText = (v: any, fn: (s: string) => string): any => typeof v === "string" ? (v.startsWith("data:") ? v : fn(v)) // attached images stay as they are
+  : Array.isArray(v) ? v.map((x) => mapText(x, fn)) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, mapText(x, fn)])) : v;
+/** Tax IDs and client names are replaced before a prompt leaves the server and put back in the answer. */
+export function maskIds(messages: any, hide: AiCallContext["hide"] = []) {
+  const real = new Map<string, string>(), tag = new Map<string, string>();
+  const swap = (kind: string, value: string) => {
+    if (!tag.has(value)) { const t = `[${kind}-${tag.size + 1}]`; tag.set(value, t); real.set(t, value); }
+    return tag.get(value)!;
+  };
+  // JSON.stringify form: names sit inside JSON facts, where quotes are escaped.
+  const names = hide.map((n) => n?.trim() ?? "").filter((n) => n.length > 2).flatMap((n) => [n, JSON.stringify(n).slice(1, -1)]).sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const nameRe = names.length ? new RegExp(names.join("|"), "gi") : null;
+  return {
+    messages: mapText(messages, (s) => (nameRe ? s.replace(nameRe, (n) => swap("CLIENT", n)) : s).replace(TAX_IDS, (...a) => swap(Object.entries(a.at(-1) as Record<string, string>).find(([, v]) => v)![0], a[0]))),
+    restore: (v: any) => mapText(v, (s) => s.replace(/\[(?:CLIENT|GSTIN|PAN|AADHAAR)-\d+\]/g, (t) => real.get(t) ?? t)),
+  };
+}
+
 export async function aiComplete(params: Record<string, any>, ctx: AiCallContext): Promise<OpenAI.Chat.Completions.ChatCompletion & { modelUsed: string }> {
   await assertAiBudget(ctx);
   const main = params.model || aiConfig.model;
@@ -80,12 +100,13 @@ export async function aiComplete(params: Record<string, any>, ctx: AiCallContext
   // A separate fallback provider is worth trying even with the same model name.
   const steps: { client: OpenAI; model: string }[] = [{ client: aiClient(), model: main },
     ...(fb && (fb !== main || aiLimits.fallbackApiKey) ? [{ client: fallbackClient(), model: fb }] : [])];
+  const safe = maskIds(params.messages, ctx.hide);
   let lastErr: any;
   for (const [i, { client, model }] of steps.entries()) {
     try {
-      const out: any = await client.chat.completions.create({ ...params, model, stream: false } as any, { signal: ctx.signal, ...(ctx.timeoutMs ? { timeout: ctx.timeoutMs } : {}), ...(ctx.maxRetries !== undefined ? { maxRetries: ctx.maxRetries } : {}) });
+      const out: any = await client.chat.completions.create({ ...params, messages: safe.messages, model, stream: false } as any, { signal: ctx.signal, ...(ctx.timeoutMs ? { timeout: ctx.timeoutMs } : {}), ...(ctx.maxRetries !== undefined ? { maxRetries: ctx.maxRetries } : {}) });
       await record(ctx, model, out?.usage, i === 0 ? "ok" : "fallback");
-      return Object.assign(out, { modelUsed: model });
+      return Object.assign(out, { choices: safe.restore(out.choices), modelUsed: model });
     } catch (e: any) {
       lastErr = e;
       if (!fallbackWorthy(e)) throw e;

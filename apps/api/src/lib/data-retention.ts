@@ -1,12 +1,12 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { and, lt, inArray, not, or, sql, type SQL } from "drizzle-orm";
+import { lt } from "drizzle-orm";
 import { getDb } from "../db/client.js";
 import { logger } from "./logger.js";
 import {
   actionAudits, actions, activityEntries, agentRunCycles, agentRunEvents, agentRuns, agentToolRuns,
   browserSessionEvents, browserSessions, calendarEventsCache, chatRunEvents, chatRuns, choiceSelections,
-  computerSessions, fileDerivatives, files, ideas, jobs, mailDrafts, mailMessages, messageAttachments, notifications,
+  computerSessions, ideas, jobs, mailDrafts, mailMessages, messageAttachments, notifications,
   oauthStates, playbookVersions, playbooks, procedureSkillRuns, procedureSkillVersions, procedureSkills,
   skillScans, taskEvents, tasks, threadMessages, threads, workflowRecordings,
   workflowRunEvents, workflowRuns, workflowStepRuns,
@@ -14,19 +14,17 @@ import {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const DATA_RETENTION_DAYS = Math.max(1, Number(process.env.DATA_RETENTION_DAYS || 7));
-// Lead audit trail (sends, blocks, stage changes, pause) and lead send receipts outlive generic data: Autonomy policy v2 requires full audit.
+// Audit trail and work records (approvals, sends, activity, workflow runs, tasks, drafted mail) outlive chat and cache data.
 export const RE_AUDIT_RETENTION_DAYS = Math.max(DATA_RETENTION_DAYS, Number(process.env.RE_AUDIT_RETENTION_DAYS || 365));
-const LEAD_AUDIT_KEEP: Record<string, () => SQL> = {
-  activity_entries: () => sql`${activityEntries.metadata}->>'kind' like 're_lead%'`,
-  actions: () => sql`${actions.id} like 'action_lead_%'`,
-  action_audits: () => sql`${actionAudits.actionId} like 'action_lead_%'`,
-};
+const AUDIT_TABLES = new Set(["activity_entries", "actions", "action_audits", "workflow_runs", "workflow_step_runs", "workflow_run_events", "tasks", "task_events", "mail_drafts"]);
 export const DATA_PURGE_ON_STARTUP = process.env.DATA_PURGE_ON_STARTUP !== "false";
 export const DATA_PURGE_INTERVAL_MS = Math.max(60_000, Number(process.env.DATA_PURGE_INTERVAL_MS || DAY_MS));
 
 type TableLike = any;
 
 // Generated/runtime data only. Schema + auth/users/preferences/connections are preserved.
+// Uploaded files are client evidence: they are never purged here, only deleted by the user.
+// shortcut: no automatic file expiry, add a per-case schedule once the CA firm sets its retention period.
 const RETENTION_TABLES: Array<{ name: string; table: TableLike; col: any }> = [
   { name: "agent_run_events", table: agentRunEvents, col: agentRunEvents.createdAt },
   { name: "agent_run_cycles", table: agentRunCycles, col: agentRunCycles.createdAt },
@@ -51,8 +49,6 @@ const RETENTION_TABLES: Array<{ name: string; table: TableLike; col: any }> = [
   { name: "mail_messages", table: mailMessages, col: mailMessages.createdAt },
   { name: "mail_drafts", table: mailDrafts, col: mailDrafts.createdAt },
   { name: "calendar_events_cache", table: calendarEventsCache, col: calendarEventsCache.createdAt },
-  { name: "file_derivatives", table: fileDerivatives, col: fileDerivatives.createdAt },
-  { name: "files", table: files, col: files.createdAt },
   { name: "browser_session_events", table: browserSessionEvents, col: browserSessionEvents.createdAt },
   { name: "browser_sessions", table: browserSessions, col: browserSessions.createdAt },
   { name: "computer_sessions", table: computerSessions, col: computerSessions.createdAt },
@@ -87,14 +83,12 @@ async function purgeDirOlderThan(dir: string, cutoffMs: number): Promise<{ scann
 
 export async function purgeExpiredGeneratedData(now = new Date()): Promise<Record<string, unknown>> {
   const cutoff = new Date(now.getTime() - DATA_RETENTION_DAYS * DAY_MS);
+  const auditCutoff = new Date(now.getTime() - RE_AUDIT_RETENTION_DAYS * DAY_MS);
   const db = getDb();
   const deleted: Record<string, number> = {};
   for (const t of RETENTION_TABLES) {
     try {
-      const keep = LEAD_AUDIT_KEEP[t.name];
-      const leadCutoff = new Date(now.getTime() - RE_AUDIT_RETENTION_DAYS * DAY_MS);
-      const where = keep ? and(lt(t.col, cutoff), or(not(keep()), lt(t.col, leadCutoff))) : lt(t.col, cutoff);
-      const rows = await db.delete(t.table).where(where).returning({ id: (t.table as any).id });
+      const rows = await db.delete(t.table).where(lt(t.col, AUDIT_TABLES.has(t.name) ? auditCutoff : cutoff)).returning({ id: (t.table as any).id });
       deleted[t.name] = rows.length;
     } catch (err: any) {
       deleted[t.name] = -1;
@@ -102,11 +96,8 @@ export async function purgeExpiredGeneratedData(now = new Date()): Promise<Recor
     }
   }
 
-  // Local generated/cache dirs (safe: runtime data only)
-  const dataDirs = [
-    path.resolve(process.cwd(), ".data"),
-    process.env.FILES_DATA_DIR?.trim() || path.resolve(process.cwd(), "data", "files"),
-  ];
+  // Local cache dir only; the uploaded files folder is never touched.
+  const dataDirs = [path.resolve(process.cwd(), ".data")];
   const fsDeleted: Record<string, unknown> = {};
   for (const dir of dataDirs) {
     try {

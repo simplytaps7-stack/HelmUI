@@ -1,7 +1,7 @@
 ﻿import { createHmac, timingSafeEqual } from "node:crypto";
 import { env } from "../config/env.js";
 
-function secret() { return (env.SESSION_SECRET || "dev-session-secret-change-me").trim(); }
+function secret() { return env.SESSION_SECRET.trim(); }
 
 export function signFileAccess(fileId: string, userId: string, expiresAtMs: number) {
   const payload = `${fileId}.${userId}.${expiresAtMs}`;

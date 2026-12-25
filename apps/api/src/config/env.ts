@@ -1,4 +1,5 @@
 import { config as loadDotenv } from "dotenv";
+import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -30,7 +31,8 @@ const EnvSchema = z.object({
   LLM_API_KEY: z.string().optional(),
   LLM_BASE_URL: z.string().optional(),
   LLM_MODEL: z.string().optional(),
-  SESSION_SECRET: z.string().default("dev-session-secret-change-me"),
+  // Never run on the published example value: file links signed with it could be forged. Unset = a new secret on every start.
+  SESSION_SECRET: z.string().optional().transform((v) => (v && !v.includes("change-me") ? v : randomBytes(32).toString("hex"))),
   DATABASE_URL: z.string().optional(),
   REDIS_URL: z.string().optional(),
   BROWSER_WORKER_URL: z.string().optional(),

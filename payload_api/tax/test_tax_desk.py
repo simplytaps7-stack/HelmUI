@@ -60,7 +60,7 @@ ok("firm is alerted", any("Client question" in x["title"] for x in alerts(assoc)
 ok("reject needs a received file", a("POST", f"/v1/tax/notices/{nid}/requests/{rid}/docs/0", {"action": "reject", "text": "wrong year"})[0] == 409)
 ok("CA replies on the link", a("POST", f"/v1/tax/notices/{nid}/requests/{rid}/docs/0", {"action": "reply", "text": "HDFC current account"})[0] == 200 and doc()["thread"][-1]["text"] == "HDFC current account")
 pub("POST", f"/v1/tax/requests/{tok}/reply", {"index": 0, "kind": "unavailable", "text": "bank branch closed"}); ok("client marks it unavailable", doc()["unavailable"] is True)
-up = lambda n: pub("POST", f"/v1/tax/requests/{tok}/upload", {"index": 0, "name": n, "mimeType": "text/plain", "contentBase64": base64.b64encode(b"HDFC statement").decode()})[0]
+up = lambda n: pub("POST", f"/v1/tax/requests/{tok}/upload", {"consent": "2026-12-25", "index": 0, "name": n, "mimeType": "text/plain", "contentBase64": base64.b64encode(b"HDFC statement").decode()})[0]
 ok("upload clears unavailable", up("hdfc.txt") == 201 and doc()["unavailable"] is False and doc()["received"] == 1)
 ok("other firm cannot act on the request", other("POST", f"/v1/tax/notices/{nid}/requests/{rid}/docs/0", {"action": "reject", "text": "x"})[0] == 404)
 a("POST", f"/v1/tax/notices/{nid}/requests/{rid}/docs/0", {"action": "reject", "text": "Wrong year, need FY 2024-25"}); ok("client sees why it was rejected", doc()["rejected"] == "Wrong year, need FY 2024-25")

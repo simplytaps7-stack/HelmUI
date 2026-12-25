@@ -116,7 +116,7 @@ Common vars: `--bg --surface --surface-2 --surface-3 --overlay --text --muted --
 | Asset | Path | Use |
 |---|---|---|
 | Capybara/avatars | `apps/web/public/capybara.png`, `avatar-bunny.jpg`, `avatar-man.jpg`, `avatar-woman.webp` | mascot, identity/avatar picker, sign-in |
-| Login background | `apps/web/public/login-bg.jpg` | sign-in |
+| Public page illustrations (own work) | `apps/web/public/tax/desk.svg`, `books.svg` | website, sign-in, dashboard |
 | Fonts | `@fontsource-variable/plus-jakarta-sans` | UI typography |
 | Icons | `lucide-react` | system icons |
 | Markdown | `markdown-it` | assistant messages |
