@@ -1,4 +1,4 @@
-﻿# CA Docs Source Set and Doc Cleanup Plan
+# CA Docs Source Set and Doc Cleanup Plan
 
 ## Canonical CA source (active)
 - Docs/ca-tax/ADDITIONAL_WORKFLOW_URGENT_NOTICE.md — urgent 19-item scrutiny/ITR notice requirement pack template (integrated).
@@ -8,6 +8,7 @@
 - `Docs/CA_FRONTEND_REPLACEMENT_PLAN.md` — frontend replacement execution plan.
 - `Docs/CA_UI_TO_BACKEND_MAPPING.md` — UI -> existing backend mapping.
 - `Docs/app.md` — active product direction entrypoint.
+- `Docs/ca-tax/CA_IMPLEMENTATION_STEPS.md` — ordered implementation steps (backend + frontend), tests and gates.
 
 ## Docs to keep (backend/harness truth)
 - `Docs/Plan_Backend.md` (read-only by rule).

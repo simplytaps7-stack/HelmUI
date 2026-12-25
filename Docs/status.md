@@ -1,4 +1,4 @@
-﻿# CA Frontend Replacement Status
+# CA Frontend Replacement Status
 
 ## Scope
 Complete frontend replacement for CA Tax Notice workflow. Backend preserved (API/DB/jobs/harness/approvals/connectors/OCR/browser/desktop).
@@ -11,6 +11,7 @@ Complete frontend replacement for CA Tax Notice workflow. Backend preserved (API
 - [x] Urgent CA notice requirement pack integrated (`Docs/ca-tax/ADDITIONAL_WORKFLOW_URGENT_NOTICE.md`).
 - [ ] `Docs/ca-tax/CA_PRODUCT_SPEC.md` normalized from provided full CA spec (next doc step).
 - [ ] `implement.md` source-set/rule text migration to CA (blocked by locked-rules policy; requires explicit user instruction).
+- [x] Step plan ready: `Docs/ca-tax/CA_IMPLEMENTATION_STEPS.md` (backend CA-0..CA-15, frontend F-0..F-6, MVP cut, open decisions). Domain-Plan-03 retired (no longer maintained).
 - [ ] Frontend code replacement (`apps/web/src`) not started.
 - [ ] Build/typecheck/smoke not run (no code changes yet).
 
