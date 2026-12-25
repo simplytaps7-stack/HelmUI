@@ -1,70 +1,41 @@
-# Future Apps Integration (Helm)
+﻿# Helm CA Tax Notice Product (active frontend direction)
 
-> Status: planning/reference only. Gmail + Google Calendar are the only Composio connectors implemented/signed off (Step 6/7/8). Other apps are future work.
+> Backend is preserved. This file defines the CA frontend replacement target and how it maps to existing Helm backend capabilities.
 
-## Current implemented connectors
+## Product
+Helm is a Tax Notice Intelligence, Compliance and Response Management workspace for CAs, tax teams, and business clients.
+Primary object: **Notice Case**.
+Core flow: Notice received -> Understand -> Organize -> Collect -> Verify -> Draft -> Review -> Approve -> Submit -> Monitor -> Close.
 
-| Provider | Kind | Status | Notes |
-|---|---|---|---|
-| `google-gmail` | Composio | ✅ implemented | Mail sync/read/draft; send only via Step 3 approved action |
-| `google-calendar` | Composio | ✅ implemented | Calendar sync/read; create/update/delete only via Step 3 approved action |
-| `computer` | local | ✅ implemented | Local runtime/browser/desktop |
+## Non-negotiables
+- Human approval required before final response submission.
+- AI output is assistive; uncertain extraction/legal interpretation must be flagged.
+- No "submitted" state without acknowledgement/reference evidence.
+- Preserve existing backend: auth, DB, jobs, harness/skills/workflows, approvals/audit/idempotency, connectors, OCR, browser/desktop.
+- No backend contract break; additive only.
 
-## Why only Gmail and Calendar show today
+## Frontend modules (replace RE UI)
+- Workspace: Overview, Notices & Responses, Clients, Documents & Evidence.
+- Intelligence: Helm AI, Tax Intelligence / Research.
+- Execution: Workflows, Review & Approvals, Submissions, Compliance Calendar.
+- Management: Team, Reports, Activity & Audit, Settings/Help.
+- Case tabs: Summary, Notice, Issues, Documents, Reconciliation, Research, Response, Review, Submission, Activity.
 
-Helm UI shows only what the backend exposes. The backend catalog is intentionally limited in:
-- `apps/api/src/lib/connectors.ts` (`CATALOG`, toolkit mapping, auth-config mapping)
-- `apps/api/src/routes/connections.ts` (provider schema/start/callback handling)
-- `apps/api/src/config/env.ts` (per-app auth config env vars)
+## Backend mapping (existing)
+- Case = task (`kind=notice_case`) + metadata.
+- Case chat/drafting = thread + `/v1/chat/runs` SSE + cards/tool traces.
+- Evidence = files + metadata/version/issue links + OCR/document jobs.
+- Approval gate = `/v1/actions` approve/deny/audit/hash/expiry/idempotency + workflow approvals.
+- Submission = action result metadata + acknowledgement file + activity event.
+- Audit = action audits + activity entries + workflow run events + file/job logs.
+- Ops surfaces reused: playbooks/workflow-runs, skills/procedure-skills, browser/computer sessions, connections/mail/calendar, notifications, search.
 
-Composio may support many apps, but Helm only lists apps it has catalog + config + safe handling for.
-
-## How to add a new Composio app (future)
-
-1. **Composio setup (per app)**
-   - Create/enable the app toolkit auth config in Composio.
-   - Configure OAuth/scopes/redirect for that app.
-   - Copy the app's auth config ID (one per app/toolkit config).
-
-2. **Helm config (per app)**
-   - Add env var for auth config ID (example pattern: `COMPOSIO_<APP>_AUTH_CONFIG_ID`).
-   - Add provider mapping in `apps/api/src/config/env.ts`.
-   - Add catalog entry in `apps/api/src/lib/connectors.ts` (provider id, name, toolkit, capabilities, description).
-   - Add provider to schema/allowlist in `apps/api/src/routes/connections.ts`.
-   - Keep secrets in env only; never commit.
-
-3. **Product behavior (per app)**
-   - Define read vs write capabilities.
-   - Route external side effects through Step 3 approval/idempotency/audit.
-   - Add normalized Helm API/domain model before wiring UI.
-   - Add smoke tests + `test.md`/`appprove.md` evidence before sign-off.
-
-4. **Scale cleanly (recommended refactor)**
-   - Move to a data-driven provider registry (provider -> toolkit, authConfigId env, scopes, capabilities, risk).
-   - Avoid adding one-off env/code paths per app where possible.
-   - Keep deep sync/action handlers per app only where domain behavior differs.
-
-## Candidate apps (Personal + Professional)
-
-### Core (recommended first)
-- Google Drive (files/library/vault)
-- Google Contacts (people/contacts)
-- Microsoft 365 (Outlook mail/calendar, OneDrive, Teams)
-- Slack (team communication/check-ins)
-- Notion (projects/plans/tasks/journal/learning/templates)
-- WhatsApp (personal/professional messaging)
-
-### Business / operations
-- HubSpot or Pipedrive (contacts/pipeline)
-- QuickBooks or Xero (finance)
-- Stripe (payments/finance)
-- DocuSign (vault/contracts)
-
-### Personal / life
-- Google Fit / Apple Health (wellness)
-- Zoom / Google Meet (meetings)
-- Dropbox (files)
-
-## Positioning note
-
-Prefer fewer certified deep connectors over many shallow connectors. Each certified connector should have clear scopes, owner-scoped storage, approval-gated side effects, and audit evidence.
+## Implementation plan
+See:
+- `Docs/CA_FRONTEND_REPLACEMENT_PLAN.md`
+- `Docs/CA_UI_TO_BACKEND_MAPPING.md`
+- `Docs/CA_DOC_CLEANUP_PLAN.md`
+- `Docs/ca-tax/end_to_end.md` (canonical full CA spec)
+- `Docs/ca-tax/CA_PRODUCT_SPEC.md` (condensed spec)
+- `Docs/ca-tax/NOTICE_CASE_WORKFLOW.md` (states/gates)
+- `Docs/ca-tax/ADDITIONAL_WORKFLOW_URGENT_NOTICE.md` (urgent 19-item scrutiny/ITR notice requirement pack; instantiate as case issues/requirements/evidence).
