@@ -13,6 +13,8 @@ import { ActivityScreen, ComputerScreen, FilesScreen } from '../Screens';
 import { AppsScreen, GoalsScreen, MemoryScreen, TasksScreen } from '../AgentScreens';
 import PlaybooksScreen from '../PlaybooksScreen';
 import './tax-workspace.css';
+import '../real-estate/real-estate-workspace.css'; // scoped under .re21: only the feedback dialog uses it
+import { FeedbackDialog } from '../real-estate/Feedback';
 
 // Cases are stored by the API (/v1/tax/notices). Older builds kept them in this browser under KEY; they are moved to the account once.
 const KEY = 'helm:tax:notices';
@@ -315,7 +317,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
             <div className="tx-profile"><div className="tx-avatar">{userInitials}</div><div><b>{props.userName}</b><small>Tax Consultant</small></div><button style={{ marginLeft: 'auto', border: 0, background: 'none', color: '#8da99c', fontSize: 11 }} onClick={props.onSignOut} title="Sign out">Sign out</button></div></div>
         </aside>
         <main>
-          <header className="tx-topbar"><div className="tx-crumb">HelmUI / Workspace <span style={{ padding: '0 8px', color: '#c1c9c3' }}>/</span> <strong>{crumb}</strong></div><div className="tx-top-actions"><input className="tx-search" placeholder="⌕  Search notices, clients..." value={q} onChange={(e) => { setQ(e.target.value); if (page !== 'dashboard') go('dashboard'); }} aria-label="Search notices" /><button className="tx-iconbtn" onClick={() => go('approvals')} aria-label="Review queue">♧{review.length > 0 && <i className="tx-dot"></i>}</button><button className="tx-iconbtn" onClick={props.onSignOut} aria-label="Sign out" title="Sign out">⎋</button><div className="tx-avatar" style={{ width: 32, height: 32, fontSize: 11 }}>{userInitials}</div></div></header>
+          <header className="tx-topbar"><div className="tx-crumb">HelmUI / Workspace <span style={{ padding: '0 8px', color: '#c1c9c3' }}>/</span> <strong>{crumb}</strong></div><div className="tx-top-actions"><input className="tx-search" placeholder="⌕  Search notices, clients..." value={q} onChange={(e) => { setQ(e.target.value); if (page !== 'dashboard') go('dashboard'); }} aria-label="Search notices" /><Bell open={(id) => go('case', id)} /><button className="tx-iconbtn" onClick={() => go('approvals')} aria-label="Review queue">♧{review.length > 0 && <i className="tx-dot"></i>}</button><button className="tx-iconbtn" onClick={props.onSignOut} aria-label="Sign out" title="Sign out">⎋</button><div className="tx-avatar" style={{ width: 32, height: 32, fontSize: 11 }}>{userInitials}</div></div></header>
           <div className="tx-content">
             {page === 'overview' && <section className="tx-page tx-active">
               <div className="tx-pagehead"><div><div className="tx-eyebrow">Practice at a glance</div><h1>Overview.</h1><p>Open notices, deadlines and what is waiting for you.</p></div></div>
@@ -427,10 +429,37 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
         </form>
       </div>
       {page === 'case' && n && <Assistant key={n.id} n={n} onNotice={putNotice} toast={toast} />}
+      <FeedbackLauncher page={page} />
       {page !== 'case' && page !== 'ai' && <GlobalDock onOpenChat={() => go('ai')} toast={toast} />}
       {team && <Team onClose={() => setTeam(false)} toast={toast} />}
       <Details />
       <div className="tx-toast" style={{ opacity: toastMsg ? 1 : 0 }} role="status">{toastMsg}</div>
     </div>
   );
+}
+
+type Alert = { id: string; title: string; body: string; read: boolean; noticeId?: string; createdAt: string };
+/** Top-bar alerts (CA-12): case events and deadline reminders from /v1/notifications. */
+function Bell({ open }: { open: (noticeId: string) => void }) {
+  const [list, setList] = useState([] as Alert[]); const [show, setShow] = useState(false);
+  const load = () => api.get<{ notifications: Alert[] }>('/v1/notifications').then((r) => setList(r.notifications.slice(0, 30))).catch(() => {});
+  useEffect(() => { void load(); const t = setInterval(load, 60_000); return () => clearInterval(t); }, []);
+  const unread = list.filter((x) => !x.read).length;
+  const pick = (a: Alert) => { setShow(false); if (!a.read) void api.patch(`/v1/notifications/${a.id}/read`, {}).then(load); if (a.noticeId) open(a.noticeId); };
+  return <div style={{ position: 'relative' }}>
+    <button className="tx-iconbtn" aria-label={`Alerts${unread ? `, ${unread} unread` : ''}`} aria-expanded={show} onClick={() => { setShow(!show); if (!show) void load(); }}>🔔{unread > 0 && <i className="tx-dot"></i>}</button>
+    {show && <div className="tx-alerts" role="dialog" aria-label="Alerts">
+      <div className="tx-alerts-head"><b>Alerts</b>{unread > 0 && <button className="tx-textlink" onClick={() => void api.post('/v1/notifications/read-all', {}).then(load)}>Mark all read</button>}</div>
+      {list.length ? list.map((a) => <button key={a.id} className={`tx-alert${a.read ? '' : ' tx-unread'}`} onClick={() => pick(a)}><b>{a.title}</b><small>{a.body}</small><small className="tx-alert-time">{new Date(a.createdAt).toLocaleString()}</small></button>) : <p className="tx-alerts-empty">No alerts yet. Deadlines, client uploads, drafts and approvals show up here.</p>}
+    </div>}
+  </div>;
+}
+
+/** Feedback for users and judges (CA-14), same dialog and API as the real-estate workspace. */
+export function FeedbackLauncher({ page }: { page: string }) {
+  const [open, setOpen] = useState(false);
+  return <div className="re21" style={{ minHeight: 0, background: 'transparent' }}>
+    <button className="fb-launch tx-fb-launch" onClick={() => setOpen(true)} aria-label="Send feedback">✎ Feedback</button>
+    <FeedbackDialog open={open} onClose={() => setOpen(false)} page={page} />
+  </div>;
 }

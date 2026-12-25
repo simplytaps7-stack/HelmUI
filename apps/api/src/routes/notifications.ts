@@ -25,6 +25,7 @@ notificationsRouter.get("/", requireAuth, async (req, res, next) => {
         read: n.read,
         taskId: n.taskId,
         actionId: n.actionId,
+        noticeId: typeof (n.metadata as any)?.noticeId === "string" ? (n.metadata as any).noticeId : undefined, // tax case alerts open their case
         createdAt: n.createdAt.toISOString(),
       })),
     });

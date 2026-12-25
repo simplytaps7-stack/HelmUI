@@ -144,6 +144,12 @@ s, body = a("POST", "/v1/tax/notices", {"ref": ref + "-F", "client": "ABC Techno
 ok("follow-up notice linked to original", s == 201 and body["notice"]["linkedTo"]["id"] == nid, s)
 p = a("GET", f"/v1/tax/notices/{nid}")[1]["notice"]
 ok("original lists related notice", p["related"] and p["related"][0]["ref"] == ref + "-F")
+# --- CA-11 closure rules + CA-12 alerts
+ok("closing needs a note", a("POST", f"/v1/tax/notices/{nid}/followups", {"outcome": "Closed", "note": ""})[0] == 400)
+ok("associate cannot close", assoc("POST", f"/v1/tax/notices/{nid}/followups", {"outcome": "Closed", "note": "done"})[0] == 403)
+al = [x for x in a("GET", "/v1/notifications")[1]["notifications"] if x.get("noticeId") == nid]
+ok("alerts for approval, submission and hearing", all(any(w in x["title"] for x in al) for w in ["approved", "Reply submitted", "Hearing scheduled"]), [x["title"] for x in al])
+ok("other firm gets none of these alerts", not any(x.get("noticeId") == nid for x in other("GET", "/v1/notifications")[1]["notifications"]))
 s, body = a("POST", f"/v1/tax/notices/{nid}/followups", {"outcome": "Closed", "note": "Assessment completed, no addition"})
 ok("case closed", s == 200 and body["notice"]["status"] == "Closed" and len(body["notice"]["followups"]) == 2)
 ok("timeline records approval, return, submission", all(any(w in t["text"] for t in body["notice"]["timeline"]) for w in ["approved and locked", "returned v", "acknowledgement ITBA/EPR/2026/778899", "Closed"]))

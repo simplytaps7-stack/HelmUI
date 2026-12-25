@@ -53,6 +53,9 @@ export async function main() {
     retentionTimer = setInterval(() => {
       void purgeExpiredGeneratedData().catch((err) => logger.error({ err }, "scheduled data retention purge failed"));
     }, DATA_PURGE_INTERVAL_MS);
+    // Tax notice deadline reminders: hourly; each notice alerts at most once a day.
+    const scanTax = () => void import("./routes/tax-notices.js").then((m) => m.taxDeadlineScan()).catch((err) => logger.error({ err }, "tax deadline scan failed"));
+    setInterval(scanTax, 60 * 60 * 1000).unref(); setTimeout(scanTax, 30_000).unref();
     logger.info({ retentionDays: DATA_RETENTION_DAYS, intervalMs: DATA_PURGE_INTERVAL_MS, startupPurge: DATA_PURGE_ON_STARTUP }, "data retention enabled");
   }
 
