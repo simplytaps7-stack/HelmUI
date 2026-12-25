@@ -1,8 +1,7 @@
 ﻿import { and, eq } from "drizzle-orm";
-import fs from "node:fs/promises";
 import { getDb } from "../db/client.js";
 import { fileDerivatives, files } from "../db/schema.js";
-import { resolveStoragePath } from "./file-storage.js";
+import { readStoredFile } from "./file-storage.js";
 
 type DiffOp = { type: "same" | "add" | "del"; line: string };
 export type DocumentCompareResult = {
@@ -59,7 +58,7 @@ async function loadOwnedDerivative(userId: string, fileId: string) {
   const [der] = await db.select().from(fileDerivatives).where(and(eq(fileDerivatives.fileId, fileId), eq(fileDerivatives.userId, userId), eq(fileDerivatives.kind, "markdown"), eq(fileDerivatives.status, "succeeded"))).limit(1);
   if (!der || !der.storageKey) return { error: "derivative_not_found" as const, file: fileRow };
   let md = "";
-  try { md = (await fs.readFile(resolveStoragePath(der.storageKey))).toString("utf8"); } catch { return { error: "derivative_missing" as const, file: fileRow, derivative: der }; }
+  try { md = (await readStoredFile(der.storageKey)).toString("utf8"); } catch { return { error: "derivative_missing" as const, file: fileRow, derivative: der }; }
   return { file: fileRow, derivative: der, markdown: md };
 }
 

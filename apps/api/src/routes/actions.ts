@@ -21,7 +21,7 @@ const actionStatusSchema = z.enum(["awaiting_review", "executing", "succeeded", 
 const createActionSchema = z.object({
   title: z.string().trim().min(1).max(500),
   kind: actionKindSchema,
-  data: z.record(z.unknown()).default({}),
+  data: z.record(z.string(), z.unknown()).default({}),
   account: z.string().trim().max(320).optional(),
   expiresAt: z.string().datetime().optional(),
 }).strict();

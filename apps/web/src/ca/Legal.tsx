@@ -50,7 +50,7 @@ export default function Legal({ page }: { page: 'privacy' | 'terms' }) {
       <p>Version {PRIVACY_VERSION}</p>
       <p role="note" style={{ background: '#e8ebd9', padding: '12px 16px', borderRadius: 6 }}>Draft. A lawyer has not reviewed this text yet.</p>
       {page === 'privacy' ? <Privacy /> : <Terms />}
-      <p style={{ marginTop: 36 }}><a href={`/${other}`}><u>{other === 'terms' ? 'Terms of use' : 'Privacy notice'}</u></a></p>
+      <p style={{ marginTop: 36 }}><a href={`/${other}`}><u>{other === 'terms' ? 'Terms of use' : 'Privacy notice'}</u></a> · <a href="/third-party-notices.txt"><u>Open-source licences</u></a></p>
     </main>
   </div>;
 }

@@ -44,7 +44,7 @@ const uploadSchema = z.object({
   url: z.string().optional(),
   source: z.string().trim().min(1).max(64).optional(),
   folder: z.string().trim().min(1).max(120).optional(),
-  metadata: z.record(z.unknown()).optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
 }).strict();
 
 const importSchema = z.object({
@@ -55,11 +55,11 @@ const importSchema = z.object({
   url: z.string().url().optional(),
   source: z.string().trim().min(1).max(64).optional(),
   folder: z.string().trim().min(1).max(120).optional(),
-  metadata: z.record(z.unknown()).optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
 }).strict().refine((v) => !!v.contentBase64 || typeof v.text === "string" || !!v.url, { message: "contentBase64, text, or url is required" });
 
 const fillSchema = z.object({
-  values: z.record(z.union([z.string(), z.boolean(), z.number()])).default({}),
+  values: z.record(z.string(), z.union([z.string(), z.boolean(), z.number()])).default({}),
   name: z.string().trim().min(1).max(500).optional(),
   folder: z.string().trim().min(1).max(120).optional(),
 }).strict();

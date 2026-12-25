@@ -1,13 +1,12 @@
 import { and, eq } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import path from "node:path";
-import fs from "node:fs/promises";
 import { getDb } from "../db/client.js";
 import { fileDerivatives, files } from "../db/schema.js";
 import { newId } from "./ids.js";
 import { enqueueJob } from "./jobs.js";
 import { detectDocument, detectionSummary, type DocumentDetection } from "./document-detection.js";
-import { ensureFilesDir, readStoredFile, resolveStoragePath, writeStoredFile } from "./file-storage.js";
+import { ensureFilesDir, readStoredFile, writeStoredFile } from "./file-storage.js";
 import { extractDigitalPdfToMarkdown, extractJsonToMarkdown, extractTextToMarkdown, extractPdfWithPaddleOcr, extractImageWithPaddleOcr, isUsableDigitalPageText, type ExtractionResult } from "./document-extract.js";
 import { classifyBusinessDocumentText, businessClassificationUnavailable, type BusinessClassificationResult } from "./business-document-classifier.js";
 
@@ -302,7 +301,7 @@ function markdownStorageKey(userId: string, fileId: string, derivativeId: string
 
 async function readDerivativeMarkdown(storageKey: string | null | undefined): Promise<string | null> {
   if (!storageKey) return null;
-  try { return (await fs.readFile(resolveStoragePath(storageKey))).toString("utf8"); } catch { return null; }
+  try { return (await readStoredFile(storageKey)).toString("utf8"); } catch { return null; }
 }
 
 async function buildExtraction(args: { userId: string; fileId: string; name: string; mimeType: string; sourceHash: string; detection: DocumentDetection; buffer: Buffer }): Promise<ExtractionResult> {

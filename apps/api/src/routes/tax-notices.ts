@@ -15,9 +15,7 @@ import { aiConfig } from "../config/env.js";
 import { logger } from "../lib/logger.js";
 import { rateLimit } from "../middleware/rate-limit.js";
 import { storeUpload } from "./files.js";
-import fs from "node:fs/promises";
 import { getFileProcessingState } from "../lib/document-processing.js";
-import { resolveStoragePath } from "../lib/file-storage.js";
 import { extractNotice } from "../lib/tax-intake.js";
 import { newId } from "../lib/ids.js";
 import { requireAuth } from "../middleware/auth.js";
@@ -40,7 +38,7 @@ const found = z.object({ value: s(300), page: z.number().int().min(1), line: z.n
 // WU-01 human checkpoint: an intake is only stored once the CA confirmed identity, authenticity and dates.
 const intake = z.object({
   fileId: s(64).nullable(), fileName: s(500).nullable(), extractedAt: s(40), summary: s(2000), flags: z.array(s(500)).max(50),
-  fields: z.record(found), category: s(120), template: s(40).nullable(),
+  fields: z.record(z.string(), found), category: s(120), template: s(40).nullable(),
   checkpoint: z.object({ identity: z.literal(true), authenticity: z.literal(true), dates: z.literal(true), by: s(200), at: s(40) }).strict(),
 }).strict();
 const legalItem = z.object({ id: s(60).optional(), issue: s(20), act: s(200).min(1), provision: s(200).min(1), point: s(1000), source: s(300), url: s(500), status: z.enum(["Verified", "Unverified"]),
@@ -181,7 +179,7 @@ taxNoticesRouter.post("/extract", requireAuth, validateBody(extractSchema), asyn
       const d = st.derivative;
       if (!d || d.status === "queued" || d.status === "running") throw new AppError({ code: "processing", message: "The notice is still being read — try again in a few seconds", status: 409, retryable: true });
       if (d.status !== "succeeded" || !d.storageKey) throw bad("unreadable", "Could not read text from this file — upload a clearer copy or paste the text", 422);
-      text = (await fs.readFile(resolveStoragePath(d.storageKey))).toString("utf8");
+      text = (await readStoredFile(d.storageKey)).toString("utf8");
       source = { fileId: st.file.id, fileName: st.file.name };
     }
     if (!text.trim()) throw bad("unreadable", "The notice has no readable text — upload a clearer copy or paste the text", 422);
@@ -299,7 +297,7 @@ async function runMatch(c: Ctx, row: Row) {
     const d = ders.find((x) => x.fileId === f.id); const m = (f.metadata || {}) as any;
     let text: string | null = null, h = f.id;
     if (sizes.get(f.sizeBytes)! > 1) try { h = sha(await readStoredFile(f.storageKey)); } catch { /* file gone from disk: treated as unique */ } // only same-size files can be duplicates
-    if (d?.status === "succeeded" && d.storageKey) text = await fs.readFile(resolveStoragePath(d.storageKey), "utf8").then((t) => t.slice(0, 200_000)).catch(() => null);
+    if (d?.status === "succeeded" && d.storageKey) text = await readStoredFile(d.storageKey).then((t) => t.toString("utf8").slice(0, 200_000)).catch(() => null);
     cands.push({ id: f.id, name: f.name, text, readable: text !== null, hash: h, createdAt: f.createdAt.toISOString(), forNotice: m.taxNoticeId, forDoc: m.taxDoc });
   }
   const fields = (n.intake as any)?.fields ?? {};
@@ -1069,7 +1067,7 @@ taxRequestsRouter.get("/:token", async (req, res, next) => {
 const clientUpload = z.object({ index: z.number().int().min(0).max(29), name: s(200).min(1), mimeType: s(200).optional(), contentBase64: z.string().min(1) }).strict();
 // The client must accept the privacy notice shown on the page; its version is kept in the case history with every upload.
 export const PRIVACY_VERSION = "2026-12-25";
-const publicUpload = clientUpload.extend({ consent: z.literal(PRIVACY_VERSION, { errorMap: () => ({ message: "Accept the privacy notice before uploading" }) }) });
+const publicUpload = clientUpload.extend({ consent: z.literal(PRIVACY_VERSION, { message: "Accept the privacy notice before uploading" }) });
 export async function receiveUpload(r: typeof taxDocRequests.$inferSelect, n: Row, b: z.infer<typeof clientUpload> & { consent?: string }) {
   const d = r.docs[b.index]; if (!d) throw bad("validation_error", "Unknown document");
   if (r.docs.reduce((k, x) => k + (x.received?.length ?? 0), 0) >= 50) throw bad("limit_reached", "Upload limit for this link reached — contact your consultant", 429);

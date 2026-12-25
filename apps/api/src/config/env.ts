@@ -33,6 +33,8 @@ const EnvSchema = z.object({
   LLM_MODEL: z.string().optional(),
   // Never run on the published example value: file links signed with it could be forged. Unset = a new secret on every start.
   SESSION_SECRET: z.string().optional().transform((v) => (v && !v.includes("change-me") ? v : randomBytes(32).toString("hex"))),
+  // AES-256 key for uploaded files (openssl rand -hex 32). Losing it means losing the files.
+  FILE_ENCRYPTION_KEY: z.string().regex(/^[0-9a-f]{64}$/i, "must be 64 hex characters: openssl rand -hex 32").optional(),
   DATABASE_URL: z.string().optional(),
   REDIS_URL: z.string().optional(),
   BROWSER_WORKER_URL: z.string().optional(),
@@ -125,7 +127,7 @@ const rawEnv = Object.fromEntries(Object.entries(process.env).filter(([, v]) => 
 const parsed = EnvSchema.safeParse(rawEnv);
 if (!parsed.success) {
   const lines = Object.entries(parsed.error.flatten().fieldErrors)
-    .map(([k, errs]) => `  - ${k}=${JSON.stringify(process.env[k])}: ${(errs || []).join("; ")}. Fix the value or delete the line in apps/api/.env.`);
+    .map(([k, errs]) => `  - ${k}${/KEY|SECRET|TOKEN|DATABASE_URL/.test(k) ? "" : `=${JSON.stringify(process.env[k])}`}: ${(errs || []).join("; ")}. Fix the value or delete the line in apps/api/.env.`);
   console.error(`[helm-api] Invalid environment variables:\n${lines.join("\n")}`);
   // No values in this message: it is shown in the web app.
   throw new Error(`Invalid settings in apps/api/.env: ${Object.entries(parsed.error.flatten().fieldErrors).map(([k, e]) => `${k} (${(e || []).join("; ")})`).join(", ")}. Fix or delete those lines and restart the API.`);
@@ -175,6 +177,7 @@ export function missingConfig(): { key: string; effect: string }[] {
   const has = (...ks: (string | undefined)[]) => ks.every((v) => Boolean(v?.trim()));
   const checks: [boolean, string, string][] = [
     [has(env.DATABASE_URL), "DATABASE_URL", "nothing is saved; DB-backed endpoints fail"],
+    [has(env.FILE_ENCRYPTION_KEY), "FILE_ENCRYPTION_KEY", "uploaded client files are stored unencrypted"],
     [aiConfig.provider !== "scripted", "LLM_API_KEY (or OPENAI_API_KEY)", "AI replies use scripted templates"],
     [has(env.LLM_FALLBACK_API_KEY), "LLM_FALLBACK_API_KEY", "no second LLM if the main one fails"],
     [has(env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET), "GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET", "Google Sign-In is off"],

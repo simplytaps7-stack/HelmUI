@@ -13,7 +13,7 @@ const stepSchema = z.object({
   kind: z.string().trim().max(40).optional().default("tool"),
   title: z.string().trim().max(240).optional().default("Step"),
   tool: z.string().trim().max(120).optional(),
-  inputs: z.record(z.unknown()).optional().default({}),
+  inputs: z.record(z.string(), z.unknown()).optional().default({}),
   requiresApproval: z.boolean().optional().default(false),
   notes: z.string().trim().max(1000).optional().default(""),
 }).strict();
@@ -22,13 +22,13 @@ const draftSchema = z.object({
   name: z.string().trim().min(1).max(240),
   description: z.string().trim().min(1).max(5000),
   instructions: z.string().trim().max(20000).optional().default(""),
-  inputs: z.array(z.record(z.unknown())).optional().default([]),
+  inputs: z.array(z.record(z.string(), z.unknown())).optional().default([]),
   prerequisites: z.array(z.string().trim().max(240)).optional().default([]),
   toolRequirements: z.array(z.string().trim().max(120)).optional().default([]),
   steps: z.array(stepSchema).optional().default([]),
   sourceType: z.string().trim().max(32).optional(),
   sourceId: z.string().trim().max(64).optional(),
-  provenance: z.record(z.unknown()).optional().default({}),
+  provenance: z.record(z.string(), z.unknown()).optional().default({}),
 }).strict();
 
 const versionSchema = draftSchema.omit({name:true, sourceType:true, sourceId:true}).partial().extend({
@@ -44,7 +44,7 @@ const fromRunSchema = z.object({
 
 const rollbackSchema = z.object({ version: z.number().int().min(1) }).strict();
 const statusSchema = z.object({ status: z.enum(["active","disabled","deprecated"]) }).strict();
-const runSchema = z.object({ status: z.enum(["succeeded","failed"]), skillVersion: z.number().int().min(1).optional(), sourceRunId: z.string().trim().max(64).optional(), note: z.string().trim().max(2000).optional(), error: z.string().trim().max(2000).optional(), metadata: z.record(z.unknown()).optional().default({}) }).strict();
+const runSchema = z.object({ status: z.enum(["succeeded","failed"]), skillVersion: z.number().int().min(1).optional(), sourceRunId: z.string().trim().max(64).optional(), note: z.string().trim().max(2000).optional(), error: z.string().trim().max(2000).optional(), metadata: z.record(z.string(), z.unknown()).optional().default({}) }).strict();
 
 const improveSchema = z.object({ version: z.number().int().min(1).optional(), k: z.number().int().min(1).max(5).optional() }).strict();
 procedureSkillsRouter.get("/harness2/lessons", requireAuth, async (req,res,next)=>{ try { res.json(await getHarnessLessons(req.user!.id)); } catch(err){ next(err);} });

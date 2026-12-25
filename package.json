@@ -15,6 +15,18 @@
     "desktop:build": "pnpm --filter @helm/desktop tauri:build",
     "mobile:sync": "pnpm --filter @helm/mobile cap:sync",
     "mobile:android": "pnpm --filter @helm/mobile cap:android",
-    "mobile:ios": "pnpm --filter @helm/mobile cap:ios"
+    "mobile:ios": "pnpm --filter @helm/mobile cap:ios",
+    "notices": "node scripts/third-party-notices.mjs"
+  },
+  "pnpm": {
+    "overrides": {
+      "adm-zip": "^0.6.1",
+      "cross-spawn": "^7.1.1",
+      "tar": "^8.2.1",
+      "glob@13": "^14.0.6",
+      "minimatch@10": "^11.0.10",
+      "minimatch@11": "^11.0.10",
+      "@esbuild-kit/core-utils>esbuild": "^0.25.0"
+    }
   }
 }

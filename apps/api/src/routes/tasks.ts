@@ -21,7 +21,7 @@ const createTaskSchema = z.object({
 }).strict();
 
 const inputSchema = z.object({
-  input: z.record(z.unknown()).default({}),
+  input: z.record(z.string(), z.unknown()).default({}),
 }).strict();
 
 function taskDto(row: typeof tasks.$inferSelect) {

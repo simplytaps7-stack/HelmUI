@@ -136,7 +136,7 @@ export function CheckRow({ label, checked, onChange }: { label: string; checked:
 }
 
 const halos = { bunny: 'var(--accent-soft)', man: 'var(--warm-soft)', woman: 'var(--violet-soft)', sky: 'var(--accent-soft)', sand: 'var(--warm-soft)', lilac: 'var(--violet-soft)' } as const;
-const presetSrc: Record<string, string> = { bunny: `${import.meta.env.BASE_URL}avatar-bunny.jpg`, man: `${import.meta.env.BASE_URL}avatar-man.jpg`, woman: `${import.meta.env.BASE_URL}avatar-woman.webp`, sky: `${import.meta.env.BASE_URL}avatar-bunny.jpg`, sand: `${import.meta.env.BASE_URL}avatar-man.jpg`, lilac: `${import.meta.env.BASE_URL}avatar-woman.webp` };
+const presetSrc: Record<string, string> = { bunny: `${import.meta.env.BASE_URL}avatar-bunny.svg`, man: `${import.meta.env.BASE_URL}avatar-man.svg`, woman: `${import.meta.env.BASE_URL}avatar-woman.svg`, sky: `${import.meta.env.BASE_URL}avatar-bunny.svg`, sand: `${import.meta.env.BASE_URL}avatar-man.svg`, lilac: `${import.meta.env.BASE_URL}avatar-woman.svg` };
 export function Mascot({ size = 42, variant = 'bunny', busy }: { size?: number; variant?: string; busy?: boolean }) {
   const preset = variant && presetSrc[variant] ? variant : null;
   const halo = halos[(preset as keyof typeof halos) || 'bunny'];

@@ -20,7 +20,7 @@ const createSessionSchema = z.object({
 const actionSchema = z.object({
   sessionId: z.string().min(1),
   type: z.string().min(1).max(64),
-  payload: z.record(z.any()).optional().default({}),
+  payload: z.record(z.string(), z.any()).optional().default({}),
 }).strict();
 
 computerRouter.get("/session", requireAuth, async (req, res, next) => {

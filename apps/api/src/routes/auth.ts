@@ -138,12 +138,7 @@ authRouter.get("/google/callback", async (req, res) => {
     if (!token.access_token) throw new AppError({ code: "google_oauth_failed", message: "Google token response missing access_token", status: 502, retryable: true });
     const profile = await fetchGoogleProfile(token.access_token);
     if (!profile?.sub) throw new AppError({ code: "google_profile_failed", message: "Google profile missing subject", status: 502, retryable: true });
-    const user = await upsertGoogleUser(profile, {
-      accessToken: token.access_token,
-      refreshToken: token.refresh_token,
-      expiresAt: token.expires_in ? new Date(Date.now() + token.expires_in * 1000) : undefined,
-      scope: token.scope,
-    });
+    const user = await upsertGoogleUser(profile, token.scope);
     await ensureUserShell({ id: user.id, email: user.email, name: user.name, avatarUrl: (user as any).avatarUrl ?? null });
     const session = await createSessionForUser(user.id);
     res.clearCookie("helm_google_oauth_state", { path: "/" });

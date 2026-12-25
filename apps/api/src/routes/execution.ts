@@ -16,7 +16,7 @@ const routeSchema = z.object({
   objective: z.string().trim().max(4000).optional(),
   playbookId: z.string().trim().min(1).optional(),
   playbookVersion: z.number().int().min(1).optional(),
-  input: z.record(z.unknown()).optional().default({}),
+  input: z.record(z.string(), z.unknown()).optional().default({}),
   idempotencyKey: z.string().trim().max(200).optional(),
   threadId: z.string().trim().min(1).optional(),
   maxCycles: z.number().int().min(1).max(20).optional(),

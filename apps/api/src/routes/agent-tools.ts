@@ -43,8 +43,8 @@ const schemas = {
   read_email: z.object({ id: z.string().trim().min(1) }).strict(),
   search_email: z.object({ q: z.string().trim().min(1).max(200), limit: z.number().int().min(1).max(50).optional().default(20) }).strict(),
   search_document_evidence: z.object({ query: z.string().trim().min(1).max(500), fileId: z.string().trim().max(80).optional(), limit: z.number().int().min(1).max(10).optional().default(5), maxCharsPerSnippet: z.number().int().min(80).max(1200).optional().default(500) }).strict(),
-  list_mail: z.object({ q: z.string().trim().max(200).optional(), label: z.string().trim().max(64).optional(), unread: z.boolean().optional(), limit: z.number().int().min(1).max(50).optional().default(20) }).strict().optional().default({}),
-  list_drafts: z.object({ limit: z.number().int().min(1).max(50).optional().default(20) }).strict().optional().default({}),
+  list_mail: z.object({ q: z.string().trim().max(200).optional(), label: z.string().trim().max(64).optional(), unread: z.boolean().optional(), limit: z.number().int().min(1).max(50).optional().default(20) }).strict().prefault({}),
+  list_drafts: z.object({ limit: z.number().int().min(1).max(50).optional().default(20) }).strict().prefault({}),
   get_draft: z.object({ id: z.string().trim().min(1) }).strict(),
   update_draft: z.object({ id: z.string().trim().min(1), to: z.array(z.string().trim().min(1)).optional(), cc: z.array(z.string().trim().min(1)).optional(), bcc: z.array(z.string().trim().min(1)).optional(), subject: z.string().trim().min(1).max(500).optional(), body: z.string().trim().min(1).max(10000).optional(), attachmentIds: z.array(z.string().trim().min(1)).optional() }).strict(),
   triage_email: z.object({ id: z.string().trim().min(1), unread: z.boolean().optional(), label: z.string().trim().min(1).max(64).optional() }).strict(),
@@ -53,14 +53,14 @@ const schemas = {
   propose_event: z.object({ title: z.string().trim().min(1).max(500), start: z.string().trim().min(1), end: z.string().trim().min(1), timeZone: z.string().trim().min(1).max(100).optional().default("UTC"), description: z.string().trim().max(5000).optional().default(""), location: z.string().trim().max(500).optional().default(""), attendees: z.array(z.string().trim().min(1)).optional().default([]), calendarId: z.string().trim().optional().default("primary") }).strict(),
   send_email: z.object({ to: z.array(z.string().trim().min(1)).min(1), subject: z.string().trim().min(1).max(500), body: z.string().trim().min(1).max(10000), cc: z.array(z.string().trim().min(1)).optional().default([]), bcc: z.array(z.string().trim().min(1)).optional().default([]), draftId: z.string().trim().max(64).optional() }).strict(),
   create_goal: z.object({ title: z.string().trim().min(1).max(500), description: z.string().trim().max(5000).optional().default(""), category: z.string().trim().min(1).max(120).optional().default("Personal"), milestones: z.array(z.string().trim().min(1).max(500)).max(20).optional().default([]) }).strict(),
-  list_goals: z.object({ status: z.enum(["active", "paused", "completed"]).optional() }).strict().optional().default({}),
-  list_tasks: z.object({ status: z.string().trim().optional(), limit: z.number().int().min(1).max(100).optional().default(50) }).strict().optional().default({}),
-  open_screen: z.object({ screen: z.string().trim().min(1).max(100), params: z.record(z.unknown()).optional().default({}) }).strict(),
+  list_goals: z.object({ status: z.enum(["active", "paused", "completed"]).optional() }).strict().prefault({}),
+  list_tasks: z.object({ status: z.string().trim().optional(), limit: z.number().int().min(1).max(100).optional().default(50) }).strict().prefault({}),
+  open_screen: z.object({ screen: z.string().trim().min(1).max(100), params: z.record(z.string(), z.unknown()).optional().default({}) }).strict(),
   remember: z.object({ key: z.string().trim().min(1).max(120), value: z.string().trim().min(1).max(5000) }).strict(),
   track_website: z.object({ url: z.string().url(), instruction: z.string().trim().min(1).max(1000).optional(), notify: z.boolean().optional().default(false) }).strict(),
-  skills_list: z.object({}).strict().optional().default({}),
+  skills_list: z.object({}).strict().prefault({}),
   skill_view: z.object({ name: z.string().trim().min(1).max(64).regex(/^[a-z0-9][a-z0-9_-]{1,63}$/) }).strict(),
-  procedure_skills_list: z.object({}).strict().optional().default({}),
+  procedure_skills_list: z.object({}).strict().prefault({}),
   procedure_skill_view: z.object({ id: z.string().trim().min(1).max(64) }).strict(),
 };
 
@@ -361,7 +361,7 @@ agentToolsRouter.get("/:name", requireAuth, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-const execSchema = z.object({ input: z.record(z.unknown()).optional().default({}), idempotencyKey: z.string().trim().max(200).optional() }).strict();
+const execSchema = z.object({ input: z.record(z.string(), z.unknown()).optional().default({}), idempotencyKey: z.string().trim().max(200).optional() }).strict();
 
 agentToolsRouter.post("/:name/execute", requireAuth, validateBody(execSchema), async (req, res, next) => {
   try {

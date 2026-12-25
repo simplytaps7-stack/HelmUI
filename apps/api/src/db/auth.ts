@@ -11,7 +11,7 @@ export type GoogleProfile = {
   picture?: string;
 };
 
-export async function upsertGoogleUser(profile: GoogleProfile, tokens: { accessToken?: string; refreshToken?: string; expiresAt?: Date; scope?: string }) {
+export async function upsertGoogleUser(profile: GoogleProfile, scope?: string) {
   const db = getDb();
   const provider = "google";
   const providerAccountId = String(profile.sub || "").trim();
@@ -42,10 +42,8 @@ export async function upsertGoogleUser(profile: GoogleProfile, tokens: { accessT
     emailVerified: !!profile.email_verified,
     displayName: name,
     avatarUrl,
-    scope: tokens.scope || null,
-    accessToken: tokens.accessToken || null,
-    refreshToken: tokens.refreshToken || existingAccount?.refreshToken || null,
-    tokenExpiresAt: tokens.expiresAt || null,
+    scope: scope || null,
+    accessToken: null, refreshToken: null, tokenExpiresAt: null, // Google tokens are used once to read the profile and never kept
     rawProfile: profile as any,
     updatedAt: new Date(),
     createdAt: existingAccount?.createdAt || new Date(),

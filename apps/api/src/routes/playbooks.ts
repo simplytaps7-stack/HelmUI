@@ -30,12 +30,12 @@ const stepSchema = z.object({
   id: z.string().trim().min(1).max(64).optional(),
   kind: stepKindSchema,
   title: z.string().trim().min(1).max(240),
-  inputs: z.record(z.unknown()).optional().default({}),
+  inputs: z.record(z.string(), z.unknown()).optional().default({}),
   dependsOn: z.array(z.string().trim().min(1).max(64)).optional().default([]),
   successCriteria: z.string().trim().max(2000).optional().default(""),
   errorPolicy: z.enum(["fail", "continue", "retry"]).optional().default("fail"),
   requiresApproval: z.boolean().optional().default(false),
-  evidence: z.array(z.record(z.unknown())).optional().default([]),
+  evidence: z.array(z.record(z.string(), z.unknown())).optional().default([]),
 }).strict().superRefine((step, ctx) => {
   if (step.kind !== "email_send") return;
   const input = emailStepInputSchema.parse(step.inputs || {});

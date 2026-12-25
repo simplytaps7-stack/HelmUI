@@ -36,7 +36,7 @@ const fields = {
   consent: z.enum(CONSENT_STATES).optional(),
   score: z.number().int().min(0).max(100).nullable().optional(),
   scoreReasons: z.array(z.string().max(300)).max(20).optional(),
-  qualification: z.record(z.unknown()).optional(),
+  qualification: z.record(z.string(), z.unknown()).optional(),
   nextAction: z.string().trim().max(300).optional(),
   lostReason: z.string().trim().max(300).optional(),
 };
@@ -311,7 +311,7 @@ const ruleSchema = z.object({
   id: z.string().trim().min(1).max(40).optional(),
   event: z.enum(RULE_EVENTS),
   match: z.object({ source: z.string().trim().min(1).max(80).optional(), keyword: z.string().trim().min(2).max(60).optional(), stage: z.enum(LEAD_STAGES).optional(),
-    intent: z.enum(["handoff", "bought_elsewhere", "not_interested", "viewing", "info", "other"]).optional() }).strict().default({}),
+    intent: z.enum(["handoff", "bought_elsewhere", "not_interested", "viewing", "info", "other"]).optional() }).strict().prefault({}),
   action: z.enum(RULE_ACTIONS),
   value: z.string().trim().max(500).default(""),
 }).strict().superRefine((r, ctx) => {

@@ -1,8 +1,7 @@
 import { and, desc, eq } from "drizzle-orm";
-import fs from "node:fs/promises";
 import { getDb } from "../db/client.js";
 import { fileDerivatives, files } from "../db/schema.js";
-import { resolveStoragePath } from "./file-storage.js";
+import { readStoredFile } from "./file-storage.js";
 
 export type DocumentEvidenceHit = {
   fileId: string;
@@ -40,7 +39,7 @@ export async function searchDocumentEvidence(args: {
     const [fileRow] = await db.select().from(files).where(and(eq(files.id, d.fileId), eq(files.userId, args.userId))).limit(1);
     if (!fileRow) continue;
     let md = "";
-    try { md = (await fs.readFile(resolveStoragePath(d.storageKey))).toString("utf8"); } catch { continue; }
+    try { md = (await readStoredFile(d.storageKey)).toString("utf8"); } catch { continue; }
     const lower = md.toLowerCase();
     let score = 0; for (const t of terms) { if (lower.includes(t)) score++; }
     if (score === 0) continue;

@@ -16,7 +16,7 @@ export const workflowRunsRouter = Router();
 
 const startRunSchema = z.object({
   version: z.number().int().min(1).optional(),
-  input: z.record(z.unknown()).optional().default({}),
+  input: z.record(z.string(), z.unknown()).optional().default({}),
   idempotencyKey: z.string().trim().max(200).optional(),
 }).strict();
 

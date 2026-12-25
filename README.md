@@ -123,6 +123,7 @@ pnpm db:migrate
 | Mail / calendar | `COMPOSIO_API_KEY`, `COMPOSIO_GMAIL_AUTH_CONFIG_ID`, `COMPOSIO_GOOGLECALENDAR_AUTH_CONFIG_ID` | Gmail and Google Calendar connections |
 | Computer | `BROWSER_WORKER_URL`, `WORKER_TOKEN`, `KDE_CONTROL_URL` (`http://localhost:8080`; `http://desktop:8080` only inside docker-compose), `KDE_CONTROL_TOKEN`, `DESKTOP_URL` | browser sessions and the KDE desktop |
 | Retention | `DATA_RETENTION_DAYS` (7), `RE_AUDIT_RETENTION_DAYS` (365), `DATA_PURGE_ON_STARTUP` | chats and temporary data; activity, approvals, workflow runs and tasks. Uploaded files are never removed automatically |
+| File encryption | `FILE_ENCRYPTION_KEY` (`openssl rand -hex 32`) | uploaded files are encrypted on disk. Keep a safe copy of the key: without it the files cannot be opened. To encrypt older files: stop the API, back up, then run `pnpm exec tsx scripts/encrypt-files.ts` in `apps/api` |
 | Documents | `PADDLEOCR_VL_*`, `HELM_OCR_ARTIFACT_SECRET` | optional OCR service |
 
 Never commit `apps/api/.env`.

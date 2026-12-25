@@ -309,9 +309,9 @@ export function MemoryScreen() {
       <div className="muted">How your agent appears.</div>
       {(() => {
         const presets = [
-          { id: 'bunny', label: 'Bunny', src: `${import.meta.env.BASE_URL}avatar-bunny.jpg` },
-          { id: 'man', label: 'Man', src: `${import.meta.env.BASE_URL}avatar-man.jpg` },
-          { id: 'woman', label: 'Woman', src: `${import.meta.env.BASE_URL}avatar-woman.webp` },
+          { id: 'bunny', label: 'Bunny', src: `${import.meta.env.BASE_URL}avatar-bunny.svg` },
+          { id: 'man', label: 'Man', src: `${import.meta.env.BASE_URL}avatar-man.svg` },
+          { id: 'woman', label: 'Woman', src: `${import.meta.env.BASE_URL}avatar-woman.svg` },
         ] as const;
         const presetIds = new Set(presets.map(p => p.id));
         const legacy: Record<string,string> = { sky: presets[0].src, sand: presets[1].src, lilac: presets[2].src };

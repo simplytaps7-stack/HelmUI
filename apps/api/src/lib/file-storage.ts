@@ -1,5 +1,7 @@
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { env } from "../config/env.js";
 
 const DATA_DIR = process.env.FILES_DATA_DIR?.trim() || path.resolve(process.cwd(), "data", "files");
 
@@ -23,14 +25,33 @@ export function resolveStoragePath(storageKey: string): string {
   return full;
 }
 
+// At rest: "HELMENC1" + 12-byte IV + 16-byte tag + AES-256-GCM data, bound to its storage key. Files saved before a key was set stay readable.
+const MAGIC = Buffer.from("HELMENC1");
+const boundTo = (storageKey: string) => Buffer.from(storageKey.replace(/\\/g, "/"));
+export const isSealed = (raw: Buffer) => raw.subarray(0, MAGIC.length).equals(MAGIC);
+export function sealFile(storageKey: string, buf: Buffer): Buffer {
+  if (!env.FILE_ENCRYPTION_KEY) return buf;
+  const iv = randomBytes(12), c = createCipheriv("aes-256-gcm", Buffer.from(env.FILE_ENCRYPTION_KEY, "hex"), iv).setAAD(boundTo(storageKey));
+  const body = Buffer.concat([c.update(buf), c.final()]);
+  return Buffer.concat([MAGIC, iv, c.getAuthTag(), body]);
+}
+export function openFile(storageKey: string, raw: Buffer): Buffer {
+  if (!isSealed(raw)) return raw;
+  if (!env.FILE_ENCRYPTION_KEY) throw new Error("This file is encrypted and FILE_ENCRYPTION_KEY is not set");
+  try {
+    const d = createDecipheriv("aes-256-gcm", Buffer.from(env.FILE_ENCRYPTION_KEY, "hex"), raw.subarray(8, 20)).setAAD(boundTo(storageKey)).setAuthTag(raw.subarray(20, 36));
+    return Buffer.concat([d.update(raw.subarray(36)), d.final()]);
+  } catch { throw new Error("This file cannot be decrypted: FILE_ENCRYPTION_KEY is not the key it was saved with, or the file was changed"); }
+}
+
 export async function writeStoredFile(storageKey: string, buf: Buffer): Promise<void> {
   const full = resolveStoragePath(storageKey);
   await fs.mkdir(path.dirname(full), { recursive: true });
-  await fs.writeFile(full, buf);
+  await fs.writeFile(full, sealFile(storageKey, buf));
 }
 
 export async function readStoredFile(storageKey: string): Promise<Buffer> {
-  return fs.readFile(resolveStoragePath(storageKey));
+  return openFile(storageKey, await fs.readFile(resolveStoragePath(storageKey)));
 }
 
 export async function deleteStoredFile(storageKey: string): Promise<void> {
