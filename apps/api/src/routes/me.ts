@@ -1,9 +1,12 @@
 ﻿import { Router } from "express";
 import { eq } from "drizzle-orm";
+import { z } from "zod";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError, validateBody } from "../middleware/errors.js";
 import { getDb } from "../db/client.js";
 import { userPreferences } from "../db/schema.js";
+import { SESSION_COOKIE_NAME } from "../db/bootstrap.js";
+import { deleteAccount, exportEntries, writeZip } from "../lib/account-data.js";
 import { aiUsageToday } from "../lib/ai.js";
 import { aiLimits } from "../config/env.js";
 import { getMePayload, getOrCreatePreferences, preferencesPatchSchema } from "./shell.js";
@@ -38,6 +41,17 @@ meRouter.patch("/preferences", requireAuth, validateBody(preferencesPatchSchema)
   } catch (err) {
     next(err);
   }
+});
+
+// Your data: download everything, or delete the account and all its records.
+meRouter.get("/export", requireAuth, async (req, res, next) => {
+  try {
+    res.set({ "Content-Type": "application/zip", "Content-Disposition": `attachment; filename="helm-data-${new Date().toISOString().slice(0, 10)}.zip"`, "Cache-Control": "no-store" });
+    await writeZip(res, exportEntries(req.user!.id)); res.end();
+  } catch (err) { if (res.headersSent) res.destroy(err as Error); else next(err); } // a broken download must not look complete
+});
+meRouter.post("/delete", requireAuth, validateBody(z.object({ confirm: z.literal("DELETE") }).strict()), async (req, res, next) => {
+  try { await deleteAccount(req.user!.id); res.clearCookie(SESSION_COOKIE_NAME, { path: "/" }); res.json({ ok: true }); } catch (err) { next(err); }
 });
 
 // Today's AI spend against the caps (0 = cap disabled).

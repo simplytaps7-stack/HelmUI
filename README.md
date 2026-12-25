@@ -122,11 +122,12 @@ pnpm db:migrate
 | AI safety | `AI_TIMEOUT_MS` (45000), `AI_MAX_RETRIES` (2), `LLM_FALLBACK_MODEL`, `AI_TURN_TOKEN_CAP` (60000), `AI_SESSION_TOKEN_CAP` (400000), `AI_DAILY_TOKEN_CAP` (1000000), `NET_GUARD_ALLOW_PRIVATE` (false) | timeouts, fallback model, spend caps, blocking internal URLs |
 | Mail / calendar | `COMPOSIO_API_KEY`, `COMPOSIO_GMAIL_AUTH_CONFIG_ID`, `COMPOSIO_GOOGLECALENDAR_AUTH_CONFIG_ID` | Gmail and Google Calendar connections |
 | Computer | `BROWSER_WORKER_URL`, `WORKER_TOKEN`, `KDE_CONTROL_URL` (`http://localhost:8080`; `http://desktop:8080` only inside docker-compose), `KDE_CONTROL_TOKEN`, `DESKTOP_URL` | browser sessions and the KDE desktop |
-| Retention | `DATA_RETENTION_DAYS` (7), `RE_AUDIT_RETENTION_DAYS` (365), `DATA_PURGE_ON_STARTUP` | chats and temporary data; activity, approvals, workflow runs and tasks. Uploaded files are never removed automatically |
+| Retention | `DATA_RETENTION_DAYS` (7), `RE_AUDIT_RETENTION_DAYS` (365), `DATA_PURGE_ON_STARTUP` | chats and temporary data; activity, approvals, workflow runs and tasks. Uploaded files are never removed automatically, except with a guest demo workspace unused for 60 days |
 | File encryption | `FILE_ENCRYPTION_KEY` (`openssl rand -hex 32`) | uploaded files are encrypted on disk. Keep a safe copy of the key: without it the files cannot be opened. To encrypt older files: stop the API, back up, then run `pnpm exec tsx scripts/encrypt-files.ts` in `apps/api` |
+| Virus scan | `CLAMAV_HOST` (`host:3310`, e.g. a `clamav/clamav` container) | every upload is scanned before it is saved; if the scanner is down, uploads are refused. Without it only the file type is checked. Set ClamAV `StreamMaxLength` above `MAX_FILE_BYTES` |
 | Documents | `PADDLEOCR_VL_*`, `HELM_OCR_ARTIFACT_SECRET` | optional OCR service |
 
-Never commit `apps/api/.env`.
+Never commit `apps/api/.env`. Incident plan, backups and licence checks: `Docs/legal_followup.md`.
 
 **Run locally (two terminals):**
 

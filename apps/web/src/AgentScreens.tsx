@@ -241,7 +241,7 @@ export function TasksScreen() {
 }
 
 export function MemoryScreen() {
-  const { agent, addMemory, updateMemory, forgetMemory, saveIdentity } = useStore();
+  const { agent, addMemory, updateMemory, forgetMemory, saveIdentity, notify } = useStore();
   const [memory, setMemory] = useState('');
   const [name, setName] = useState(agent.identity.name);
   const [tone, setTone] = useState(agent.identity.tone);
@@ -265,7 +265,6 @@ export function MemoryScreen() {
     if (!file) return;
     const isHeic = /\.(heic|heif)$/i.test(file.name) || /image\/hei(c|f)/i.test(file.type);
     if (!file.type.startsWith('image/') && !/\.(heic|heif|jpg|jpeg|png|webp|gif|bmp|tif|tiff|avif)$/i.test(file.name)) return;
-    let source: Blob = file;
     const loadImage = (blob: Blob) => new Promise<HTMLImageElement>((resolve, reject) => {
       const url = URL.createObjectURL(blob);
       const el = new Image();
@@ -275,14 +274,9 @@ export function MemoryScreen() {
     });
     let img: HTMLImageElement;
     try {
-      img = await loadImage(source);
-    } catch (err) {
-      if (!isHeic) throw err;
-      // HEIC/HEIF may not decode natively (common on Windows/Chrome); convert then retry.
-      const mod: any = await import(/* @vite-ignore */ 'https://esm.sh/heic2any@0.0.4');
-      const converted = await mod.default({ blob: file, toType: 'image/jpeg', quality: 0.92 });
-      source = Array.isArray(converted) ? converted[0] : converted;
-      img = await loadImage(source);
+      img = await loadImage(file);
+    } catch {
+      notify(isHeic ? 'This browser cannot open iPhone HEIC photos. Save the photo as JPG and try again.' : 'This picture could not be opened. Try a JPG or PNG.'); return;
     }
     const size = 256;
     const canvas = document.createElement('canvas');

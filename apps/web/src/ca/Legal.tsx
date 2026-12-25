@@ -18,13 +18,13 @@ function Privacy() {
       <li>The tax professional and the members of their firm. A client sees only their own upload link.</li>
       <li>The people who run the HelmUI server.</li>
       <li>An AI provider, when AI help is used. PAN, GSTIN and Aadhaar numbers written in the usual form are replaced before text is sent, and so is the client’s name when a tax reply is drafted. Amounts, questions and other details are sent, and attached images are sent as they are.</li>
-      <li>Google, if you sign in with Google or connect Gmail or Calendar. Fonts are loaded from Google, which sees your internet address.</li></ul></S>
+      <li>Google, if you sign in with Google or connect Gmail or Calendar.</li></ul></S>
     <S h="How long we keep it"><ul>
-      <li>Documents and case records stay until the professional deletes them.</li>
+      <li>Documents and case records stay until the professional deletes them. Guest demo workspaces are removed 60 days after the last sign-in.</li>
       <li>Activity, approvals and tasks are kept for one year by default. The history inside each tax case stays with the case.</li>
       <li>Chats and temporary data are removed after 7 days by default.</li></ul></S>
     <S h="Cookies"><p>One cookie keeps you signed in for up to 30 days. There are no advertising or analytics cookies. The demo also keeps its settings in your browser.</p></S>
-    <S h="Your choices"><p>You can ask to see, correct or delete your data, or withdraw consent. If you are a client, ask your tax professional first, because they decide how your records are used and may have to keep some by law.</p></S>
+    <S h="Your choices"><p>Account holders can download all their data and delete their account in Memory &amp; settings. Anyone can ask to see, correct or delete their data, or withdraw consent. If you are a client, ask your tax professional first, because they decide how your records are used and may have to keep some by law.</p></S>
     <S h="Contact"><p>{contact}</p></S>
   </>;
 }

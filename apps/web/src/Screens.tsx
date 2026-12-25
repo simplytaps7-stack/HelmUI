@@ -333,8 +333,8 @@ export function FilesScreen() {
     {!visible.length && <Card><Empty icon={FileText} title={folder === 'All files' ? 'Your documents live here' : `No files in ${folder}`} detail="Upload a supported digital file (PDF/TXT/MD/JSON), move files into folders, or open a file to fill and save a copy." /></Card>}
     <Card><div className="section-title">Compare documents (basic)</div><div className="muted" style={{marginBottom:8}}>Deterministic line diff of two processed markdown derivatives (owner-scoped).</div>
       <div className="row" style={{gap:8,flexWrap:'wrap',alignItems:'center'}}>
-        <select className="input" value={leftId} onChange={e=>setLeftId(e.target.value)} style={{minWidth:220}}><option value="">Left document</option>{(w.files||[]).map((f:any)=><option key={f.id} value={f.id}>{f.name}</option>)}</select>
-        <select className="input" value={rightId} onChange={e=>setRightId(e.target.value)} style={{minWidth:220}}><option value="">Right document</option>{(w.files||[]).map((f:any)=><option key={f.id} value={f.id}>{f.name}</option>)}</select>
+        <select className="input" aria-label="Left document" value={leftId} onChange={e=>setLeftId(e.target.value)} style={{minWidth:220}}><option value="">Left document</option>{(w.files||[]).map((f:any)=><option key={f.id} value={f.id}>{f.name}</option>)}</select>
+        <select className="input" aria-label="Right document" value={rightId} onChange={e=>setRightId(e.target.value)} style={{minWidth:220}}><option value="">Right document</option>{(w.files||[]).map((f:any)=><option key={f.id} value={f.id}>{f.name}</option>)}</select>
         <Btn small disabled={comparing || !leftId || !rightId} onClick={()=>void runCompare()}>{comparing ? 'Comparing...' : 'Compare'}</Btn>
       </div>
       {compareErr ? <div className="small" style={{color:'var(--danger,#b42318)',marginTop:8}}>Compare error: {compareErr}</div> : null}

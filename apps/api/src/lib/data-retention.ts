@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { lt } from "drizzle-orm";
 import { getDb } from "../db/client.js";
+import { purgeIdleGuests } from "./account-data.js";
 import { logger } from "./logger.js";
 import {
   actionAudits, actions, activityEntries, agentRunCycles, agentRunEvents, agentRuns, agentToolRuns,
@@ -23,7 +24,7 @@ export const DATA_PURGE_INTERVAL_MS = Math.max(60_000, Number(process.env.DATA_P
 type TableLike = any;
 
 // Generated/runtime data only. Schema + auth/users/preferences/connections are preserved.
-// Uploaded files are client evidence: they are never purged here, only deleted by the user.
+// Uploaded files are client evidence: they are never purged here, only deleted by the user (or with an unused guest demo account).
 // shortcut: no automatic file expiry, add a per-case schedule once the CA firm sets its retention period.
 const RETENTION_TABLES: Array<{ name: string; table: TableLike; col: any }> = [
   { name: "agent_run_events", table: agentRunEvents, col: agentRunEvents.createdAt },
@@ -108,7 +109,9 @@ export async function purgeExpiredGeneratedData(now = new Date()): Promise<Recor
     }
   }
 
-  const summary = { ok: true, retentionDays: DATA_RETENTION_DAYS, cutoff: cutoff.toISOString(), deleted, fsDeleted };
+  const guests = await purgeIdleGuests(now).catch((err) => { logger.warn({ err }, "guest account cleanup failed"); return -1; });
+
+  const summary = { ok: true, retentionDays: DATA_RETENTION_DAYS, cutoff: cutoff.toISOString(), deleted, guests, fsDeleted };
   logger.info({ retentionDays: DATA_RETENTION_DAYS, cutoff: cutoff.toISOString() }, "data retention purge completed");
   return summary;
 }

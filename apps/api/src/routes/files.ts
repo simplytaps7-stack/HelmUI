@@ -5,6 +5,7 @@ import { z } from "zod";
 import { getDb } from "../db/client.js";
 import { files } from "../db/schema.js";
 import { newId } from "../lib/ids.js";
+import { checkUpload } from "../lib/upload-scan.js";
 import { deleteStoredFile, ensureFilesDir, fileStorageKey, readStoredFile, toPublicFile, writeStoredFile } from "../lib/file-storage.js";
 import { signFileAccess, verifyFileAccess } from "../lib/file-access.js";
 import { requireAuth } from "../middleware/auth.js";
@@ -179,10 +180,13 @@ filesRouter.get("/:id/content", async (req, res, next) => {
     if (!userId) throw new AppError({ code: "unauthorized", message: "Authentication required", status: 401, retryable: false });
     const row = await getOwnedFile(userId, id);
     const buf = await readStoredFile(row.storageKey);
-    res.setHeader("Content-Type", row.mimeType || "application/octet-stream");
+    const type = row.mimeType || "application/octet-stream", shown = type === "application/pdf" || type.startsWith("image/") || type.startsWith("text/") || type === "application/json";
+    // Uploads come from outsiders (client links): text of any kind is shown as plain text and never runs as a page on this site.
+    res.setHeader("Content-Type", type.startsWith("text/") ? "text/plain; charset=utf-8" : type);
+    if (type !== "application/pdf") res.setHeader("Content-Security-Policy", "sandbox"); // the browser's PDF viewer does not open in a sandbox
     res.setHeader("Content-Length", String(buf.length));
     res.setHeader("Cache-Control", "private, max-age=0, no-store");
-    res.setHeader("Content-Disposition", `inline; filename="${row.name.replace(/[^a-zA-Z0-9._-]/g, "_")}"`);
+    res.setHeader("Content-Disposition", `${shown ? "inline" : "attachment"}; filename="${row.name.replace(/[^a-zA-Z0-9._-]/g, "_")}"`);
     res.status(200).send(buf);
   } catch (err) { next(err); }
 });
@@ -202,6 +206,7 @@ export async function storeUpload(userId: string, body: { name: string; mimeType
   assertAllowedMime(mimeType);
   const buf = decodeContent(body) ?? Buffer.from("");
   if (buf.length > MAX_FILE_BYTES) throw new AppError({ code: "file_too_large", message: `File exceeds max size (${MAX_FILE_BYTES} bytes)`, status: 413, retryable: false });
+  await checkUpload(mimeType, buf);
   const id = newId("file");
   const name = body.name;
   const storageKey = fileStorageKey(userId, id, name);
@@ -256,6 +261,7 @@ filesRouter.post("/import", requireAuth, validateBody(importSchema), async (req,
       source = "url_import";
       metadata.importedFromUrl = body.url;
     }
+    if (buf) await checkUpload(mimeType, buf);
     if (!buf) throw new AppError({ code: "invalid_file", message: "No import content provided", status: 400, retryable: false });
     const id = newId("file");
     const storageKey = fileStorageKey(userId, id, body.name);

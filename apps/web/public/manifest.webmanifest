@@ -1,7 +1,7 @@
 {
   "name": "HelmUI",
   "short_name": "Helm",
-  "description": "Helm workspace — AI sales workforce for real estate",
+  "description": "HelmUI: workspace for tax notices, evidence and replies",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

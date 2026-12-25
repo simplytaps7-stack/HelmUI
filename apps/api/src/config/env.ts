@@ -35,6 +35,7 @@ const EnvSchema = z.object({
   SESSION_SECRET: z.string().optional().transform((v) => (v && !v.includes("change-me") ? v : randomBytes(32).toString("hex"))),
   // AES-256 key for uploaded files (openssl rand -hex 32). Losing it means losing the files.
   FILE_ENCRYPTION_KEY: z.string().regex(/^[0-9a-f]{64}$/i, "must be 64 hex characters: openssl rand -hex 32").optional(),
+  CLAMAV_HOST: z.string().optional(), // host[:3310] of a ClamAV server; when set, uploads are refused unless the scan is clean
   DATABASE_URL: z.string().optional(),
   REDIS_URL: z.string().optional(),
   BROWSER_WORKER_URL: z.string().optional(),
@@ -178,6 +179,7 @@ export function missingConfig(): { key: string; effect: string }[] {
   const checks: [boolean, string, string][] = [
     [has(env.DATABASE_URL), "DATABASE_URL", "nothing is saved; DB-backed endpoints fail"],
     [has(env.FILE_ENCRYPTION_KEY), "FILE_ENCRYPTION_KEY", "uploaded client files are stored unencrypted"],
+    [has(env.CLAMAV_HOST), "CLAMAV_HOST", "uploads are checked by type but not scanned for viruses"],
     [aiConfig.provider !== "scripted", "LLM_API_KEY (or OPENAI_API_KEY)", "AI replies use scripted templates"],
     [has(env.LLM_FALLBACK_API_KEY), "LLM_FALLBACK_API_KEY", "no second LLM if the main one fails"],
     [has(env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET), "GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET", "Google Sign-In is off"],

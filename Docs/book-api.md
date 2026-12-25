@@ -458,3 +458,5 @@ UI follow-up (2026-12-08): Node detail panel now includes action/input, executio
 | `POST /v1/tax/journey/start` | `{reset?}` builds the finished example (about 2 s) | Owner/CA; removes only cases marked as examples |
 | `POST /v1/tax/journey/step` | `{step}` does the next step on the practice case | 409 `wrong_step` when out of order |
 | `DELETE /v1/tax/journey` | removes example cases, files and clients | Owner/CA |
+| `GET /v1/me/export` | ZIP: `data.json` (all own records) and `files/` | No tokens or hashes; lists files that are missing |
+| `POST /v1/me/delete` | `{confirm:"DELETE"}` deletes the account, all records and files | 409 `firm_has_members`, 409 `shared_account` |

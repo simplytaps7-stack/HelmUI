@@ -1,3 +1,4 @@
+// NOT USED: old real-estate page, not part of the tax app or its build. Listings are invented samples; replace the Unsplash photos before any use.
 // @ts-nocheck
 // M31 broker god's-eye map: live portfolio map on the broker Overview (properties, hot leads, today's viewings, deal value heat, attention).
 import { useEffect, useRef, useState } from 'react';

@@ -13,6 +13,7 @@ import { ActivityScreen, ComputerScreen, FilesScreen } from '../Screens';
 import { AppsScreen, GoalsScreen, MemoryScreen, TasksScreen } from '../AgentScreens';
 import PlaybooksScreen from '../PlaybooksScreen';
 import './tax-workspace.css';
+import AccountData from './AccountData';
 import '../real-estate/real-estate-workspace.css'; // scoped under .re21: only the feedback dialog uses it
 import { FeedbackDialog } from '../real-estate/Feedback';
 import { JourneyPage, STEPS, WalkBar, type JourneyState } from './Journey';
@@ -338,10 +339,10 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
             {ASSIST.filter(([id]) => !['ai', 'activity', 'workflows', 'library', 'tasks'].includes(id)).map(([id, i, l]) => <button key={id} className={page === id ? 'tx-active' : ''} onClick={() => go(id)}><span className="tx-ico">{i}</span>{l}</button>)}
           </nav>
           <div className="tx-side-bottom"><div className="tx-help-card"><b>Professional control.</b><p>AI-assisted research. Evidence-first drafting. Final approval by you.</p><button onClick={() => go('activity')}>View audit history ↗</button></div>
-            <div className="tx-profile"><div className="tx-avatar">{userInitials}</div><div><b>{props.userName}</b><small>Tax Consultant</small></div><button style={{ marginLeft: 'auto', border: 0, background: 'none', color: '#8da99c', fontSize: 11 }} onClick={props.onSignOut} title="Sign out">Sign out</button></div></div>
+            <div className="tx-profile"><div className="tx-avatar">{userInitials}</div><div><b>{props.userName}</b><small>Tax Consultant</small></div><button style={{ marginLeft: 'auto', border: 0, background: 'none', color: '#5f6861', fontSize: 11 }} onClick={props.onSignOut} title="Sign out">Sign out</button></div></div>
         </aside>
         <main>
-          <header className="tx-topbar"><div className="tx-crumb">HelmUI / Workspace <span style={{ padding: '0 8px', color: '#c1c9c3' }}>/</span> <strong>{crumb}</strong></div><div className="tx-top-actions"><input className="tx-search" placeholder="⌕  Search notices, clients..." value={q} onChange={(e) => { setQ(e.target.value); if (page !== 'dashboard') go('dashboard'); }} aria-label="Search notices" /><Bell open={(id) => go('case', id)} /><button className="tx-iconbtn" onClick={() => go('approvals')} aria-label="Review queue">♧{review.length > 0 && <i className="tx-dot"></i>}</button><button className="tx-iconbtn" onClick={props.onSignOut} aria-label="Sign out" title="Sign out">⎋</button><div className="tx-avatar" style={{ width: 32, height: 32, fontSize: 11 }}>{userInitials}</div></div></header>
+          <header className="tx-topbar"><div className="tx-crumb">HelmUI / Workspace <span style={{ padding: '0 8px', color: '#5f6861' }}>/</span> <strong>{crumb}</strong></div><div className="tx-top-actions"><input className="tx-search" placeholder="⌕  Search notices, clients..." value={q} onChange={(e) => { setQ(e.target.value); if (page !== 'dashboard') go('dashboard'); }} aria-label="Search notices" /><Bell open={(id) => go('case', id)} /><button className="tx-iconbtn" onClick={() => go('approvals')} aria-label="Review queue">♧{review.length > 0 && <i className="tx-dot"></i>}</button><button className="tx-iconbtn" onClick={props.onSignOut} aria-label="Sign out" title="Sign out">⎋</button><div className="tx-avatar" style={{ width: 32, height: 32, fontSize: 11 }}>{userInitials}</div></div></header>
           <div className="tx-content">
             {page === 'guide' && <JourneyPage st={journey} setSt={setJourney} reload={reload} notices={notices} walk={walkTo} openCase={(id, t) => go('case', id, t as Tab)} onFeedback={() => setFeedback(true)} toast={toast} role={role} start={guideMode} />}
             {page === 'case' && walk !== null && <WalkBar step={walk} go={walkTo} stop={(end) => { setGuideMode(end ? 'do' : 'see'); go('guide'); }} />}
@@ -397,20 +398,20 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
                   <input className="tx-search" style={{ flex: 1, minWidth: 220 }} aria-label="Research a section, client or URL" placeholder="A section, rule, portal page or URL…" value={research} onChange={(e) => setResearch(e.target.value)} /><button className="tx-btn tx-primary" type="submit">Research ↗</button></form>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>{['https://www.incometaxindia.gov.in', 'https://cbic-gst.gov.in', 'Section 142(1) Income-tax Act', 'Section 73 CGST Act DRC-06'].map((x) => <button key={x} className="tx-btn" style={{ minHeight: 30, padding: '4px 10px' }} onClick={() => setResearch(x)}>{x.replace(/^https:\/\/(www\.)?/, '')}</button>)}</div></div>
                 <div className="tx-panel" style={{ padding: 20, marginBottom: 16 }}><h3 style={{ margin: '0 0 8px' }}>Browser sessions</h3>
-                  {(store.workspace?.browsers || []).slice(0, 10).map((b: any) => <div key={b.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '8px 0', borderTop: '1px solid #f0efeb' }}><div style={{ minWidth: 0 }}><b style={{ fontSize: 12 }}>{b.title || b.url || 'Browser session'}</b><small style={{ display: 'block', color: '#8a958e', overflow: 'hidden', textOverflow: 'ellipsis' }}>{b.mode === 'desktop' ? 'Computer' : 'Browser'} · {b.status} · {b.url}</small></div><button className="tx-btn" onClick={() => store.open?.({ type: 'browser', browser: b })}>Open</button></div>)}
-                  {!(store.workspace?.browsers || []).length && <small style={{ color: '#8a958e' }}>No browser sessions yet. Research above, or ask Helm in chat to open a page.</small>}</div>
+                  {(store.workspace?.browsers || []).slice(0, 10).map((b: any) => <div key={b.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '8px 0', borderTop: '1px solid #f0efeb' }}><div style={{ minWidth: 0 }}><b style={{ fontSize: 12 }}>{b.title || b.url || 'Browser session'}</b><small style={{ display: 'block', color: '#5f6861', overflow: 'hidden', textOverflow: 'ellipsis' }}>{b.mode === 'desktop' ? 'Computer' : 'Browser'} · {b.status} · {b.url}</small></div><button className="tx-btn" onClick={() => store.open?.({ type: 'browser', browser: b })}>Open</button></div>)}
+                  {!(store.workspace?.browsers || []).length && <small style={{ color: '#5f6861' }}>No browser sessions yet. Research above, or ask Helm in chat to open a page.</small>}</div>
                 <ComputerScreen /></>}
               {page === 'activity' && <><div className="tx-panel" style={{ padding: 20, marginBottom: 16 }}><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><h3 style={{ margin: 0 }}>Chat sessions</h3>
                 <button className="tx-btn" onClick={async () => { const id = await store.newThread?.({ name: `Session ${(store.threads || []).filter((t: any) => !t.archived).length + 1}`, select: true }); if (id) go('ai'); }}>＋ New session</button></div>
                 {(store.threads || []).filter((t: any) => !t.archived).slice().sort((x: any, y: any) => String(y.updatedAt || '').localeCompare(String(x.updatedAt || ''))).slice(0, 12).map((t: any) => { const lastMsg = [...(t.messages || [])].reverse().find((m: any) => m.text);
-                  return <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '8px 0', borderTop: '1px solid #f0efeb' }}><div style={{ minWidth: 0 }}><b style={{ fontSize: 12 }}>{t.name || 'Chat session'}{t.id === store.threadId ? ' · current' : ''}</b><small style={{ display: 'block', color: '#8a958e', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{String(lastMsg?.text || 'No messages yet').slice(0, 140)}</small></div><button className="tx-btn" onClick={() => { store.setThreadId(t.id); go('ai'); }}>Open</button></div>; })}
-                {!(store.threads || []).length && <small style={{ color: '#8a958e' }}>No chat sessions yet.</small>}</div>
+                  return <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '8px 0', borderTop: '1px solid #f0efeb' }}><div style={{ minWidth: 0 }}><b style={{ fontSize: 12 }}>{t.name || 'Chat session'}{t.id === store.threadId ? ' · current' : ''}</b><small style={{ display: 'block', color: '#5f6861', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{String(lastMsg?.text || 'No messages yet').slice(0, 140)}</small></div><button className="tx-btn" onClick={() => { store.setThreadId(t.id); go('ai'); }}>Open</button></div>; })}
+                {!(store.threads || []).length && <small style={{ color: '#5f6861' }}>No chat sessions yet.</small>}</div>
                 <ActivityScreen /></>}
               {page === 'workflows' && <PlaybooksScreen />}
               {page === 'tasks' && <><TasksScreen /><GoalsScreen /></>}
               {page === 'library' && <FilesScreen />}
               {page === 'apps' && <AppsScreen />}
-              {page === 'settings' && <MemoryScreen />}
+              {page === 'settings' && <><MemoryScreen /><AccountData toast={toast} /></>}
             </section>}
 
             {page === 'clients' && <ClientsPage toast={toast} />}
@@ -462,7 +463,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
       {page !== 'case' && page !== 'ai' && <GlobalDock onOpenChat={() => go('ai')} toast={toast} />}
       {team && <Team onClose={() => setTeam(false)} toast={toast} />}
       <Details />
-      <div className="tx-toast" style={{ opacity: toastMsg ? 1 : 0 }} role="status">{toastMsg}</div>
+      <div className="tx-toast" style={{ opacity: toastMsg || store.toast ? 1 : 0 }} role="status">{toastMsg || store.toast}</div>
     </div>
   );
 }

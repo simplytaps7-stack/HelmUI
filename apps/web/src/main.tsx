@@ -6,6 +6,7 @@ import { DeviceProvider } from './device'
 import { Provider } from './store'
 import { AppErrorBanner, AppErrorBoundary } from './AppErrors'
 import '@fontsource-variable/plus-jakarta-sans'
+import './fonts';
 import './styles.css'
 import { installImageFallback } from './imageFallback'
 

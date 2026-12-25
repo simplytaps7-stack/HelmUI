@@ -1,3 +1,4 @@
+// NOT USED: old real-estate page, not part of the tax app or its build. Listings are invented samples; replace the Unsplash photos before any use.
 // @ts-nocheck
 // M33 live voice agent: persona settings + a browser test call through LiveKit (mic in, agent voice out, live transcript).
 import { useEffect, useRef, useState } from 'react';

@@ -1,3 +1,4 @@
+// NOT USED: old real-estate page, not part of the tax app or its build. Listings are invented samples; replace the Unsplash photos before any use.
 // @ts-nocheck
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { lazyRetry } from '../AppErrors';
