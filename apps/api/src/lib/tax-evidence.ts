@@ -15,7 +15,8 @@ export function periodTokens(period: string) {
   const y = +m[1], other = /^\s*AY/i.test(period) ? y - 1 : y + 1;
   return [y, other].flatMap((a) => [`${a}-${String(a + 1).slice(2)}`, `${a}-${a + 1}`]);
 }
-const docRe = (doc: string) => new RegExp(doc.split(" / ").map((p) => p.trim().split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/s$/i, "") + (w.length > 3 ? "s?" : "")).join("\\W*")).map((x) => `\\b${x}\\b`).join("|"), "i");
+// Plurals are optional on words longer than 3 letters only, so "TDS" and "GST" stay whole.
+const docRe = (doc: string) => new RegExp(doc.split(" / ").map((p) => p.trim().split(/\s+/).map((w) => { const e = w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); return /^(&|and)$/i.test(w) ? "(?:&|and)" : w.length > 3 ? `${e.replace(/s$/i, "")}s?` : e; }).join("\\W*")).map((x) => `\\b${x}\\b`).join("|"), "i");
 
 export function matchEvidence(c: CaseInfo, files: Candidate[]) {
   const tokens = periodTokens(c.period), ids = [c.pan, c.gstin].filter(Boolean) as string[];

@@ -1,56 +1,100 @@
-// Judge demo guide: the 16 stages of the Section 142(1) information-request workflow, on the real MPS Infotecnics notice.
-import { DEMO_NOTICE } from './demoNotice';
+// Judge demo: the Section 142(1) workflow on the real MPS Infotecnics notice. Every button runs the existing playbooks (NR1 to NR7); statuses come from the live case.
+import { useEffect, useState } from 'react';
+import { api } from '../api';
+import { askHelm } from './Operations';
+import { DEMO_DOCS, DEMO_NOTICE } from './demoNotice';
 
-type Stage = { n: number; title: string; does: string; where: string; tab?: string; page?: string; loadNotice?: boolean; see: string };
+type Ev = { doc: string; verification: string; fileName?: string; reason?: string };
+export type DemoCase = { id: string; ref: string; status: string; evidence?: Ev[] };
+const DIN = 'ITBA/AST/F/142(1)/2026-27/1091283052';
+export const demoCase = (list: (DemoCase & { din?: string })[]) => list.find((n) => n.din?.startsWith(DIN));
 
-const STAGES: Stage[] = [
-  { n: 1, title: 'Notice intake and registration', does: 'Helm reads the notice (DIN, PAN, assessment year, section, deadline) and asks the CA to confirm the taxpayer, the notice and the dates before the case is registered.', where: 'Load the demo notice, then press Read notice and Register', loadNotice: true, see: 'DIN ITBA/AST/F/142(1)/2026-27/1091283052, PAN AAACV4805B, AY 2021-22, deadline 3 Aug 2026 flagged as already passed.' },
-  { n: 2, title: 'Interpretation and the 11 requests', does: 'Every numbered request is extracted with its own points: 9 has i to vi, 11 has i to iii and a, b.', where: 'Case screen, Issues & questions', page: 'case', tab: 'issues', see: 'Exactly 11 requests, in the notice order. The cover letter lines are not counted as requests.' },
-  { n: 3, title: 'Documents needed for each request', does: 'Each request is mapped to the documents the Assessing Officer expects (for example the SEBI penalty order and payment proof for request 11).', where: 'Case screen, Documents & evidence', page: 'case', tab: 'evidence', see: 'A document list per request, with the request it serves.' },
-  { n: 4, title: 'Client documents retrieved', does: 'Files the client has already sent are matched to a request by name and content, and checked against the company PAN and the period.', where: 'Documents & evidence (uploaded files are matched automatically)', page: 'case', tab: 'evidence', see: 'Bank statements and final accounts for FY 2020-21 matched and verified (sample files).' },
-  { n: 5, title: 'Missing documents and client requests', does: 'Helm lists what is still missing and creates a secure upload link for the client. The link is shown to the CA; Helm does not send it.', where: 'Documents & evidence, Upload links', page: 'case', tab: 'evidence', see: 'Upload link created and marked as not sent.' },
-  { n: 6, title: 'Evidence verification', does: 'Each file is marked Verified, Extracted (not verified), Incomplete, Conflicting or Missing. A file of another company is never used.', where: 'Documents & evidence', page: 'case', tab: 'evidence', see: 'A party-wise receipts file with another company PAN is flagged, not used.' },
-  { n: 7, title: 'Business and income (Q1 and Q2)', does: 'Helm checks the business note and the total income computation against the filed return.', where: 'Issues & questions, Reconciliation', page: 'case', tab: 'issues', see: 'Missing items listed as to be furnished; nothing assumed.' },
-  { n: 8, title: 'Financial statements and expenses (Q4 and Q5)', does: 'Helm checks the final accounts, the expense ledgers and the TDS details.', where: 'Issues & questions', page: 'case', tab: 'issues', see: 'Documents needed for each expense head and TDS return.' },
-  { n: 9, title: 'Bank accounts and transactions (Q3)', does: 'The reconciliation tab sets the figures in the notice against the figures in the records. The CA explains any difference; Helm does not treat an unmatched item as income.', where: 'Reconciliation', page: 'case', tab: 'reconcile', see: 'Differences shown for the CA to explain.' },
-  { n: 10, title: 'Party-wise receipts (Q6)', does: 'Receipts are grouped by the party that paid, with the TDS sections (194JB, 194C, 194J, 194JA).', where: 'Documents & evidence', page: 'case', tab: 'evidence', see: 'Receipts file of another company flagged as conflicting.' },
-  { n: 11, title: 'Unsecured loans (Q7)', does: 'Lender confirmations, PAN, creditworthiness and ledgers are requested for each loan, including loans repaid in the year.', where: 'Documents & evidence', page: 'case', tab: 'evidence', see: 'Lender confirmations and ledgers listed as missing until received.' },
-  { n: 12, title: 'Debtors and creditors (Q8)', does: 'Debtor and creditor lists, party ledgers and balance confirmations are requested.', where: 'Issues & questions', page: 'case', tab: 'issues', see: 'Lists requested; balances are not assumed.' },
-  { n: 13, title: 'Foreign remittances (Q9 and Q10)', does: 'Each remittance needs remitter name, address, PAN or TIN, country, purpose, date, amount and the receiving account. Q10 needs the foreign customer ledgers.', where: 'Issues & questions', page: 'case', tab: 'issues', see: 'Q9 points i to vi and Q10 ledgers each listed.' },
-  { n: 14, title: 'SEBI penalty (Q11)', does: 'The request asks for the SEBI order, the payment proof, the penalty and interest ledger, and whether the liability crystallised. Documents for it are listed per request.', where: 'Issues & questions', page: 'case', tab: 'issues', see: 'Documents listed. The notice quotes Note 22 from A.Y. 2025-26, not the notice year: the CA must check it (Helm does not flag this automatically yet).' },
-  { n: 15, title: 'Point-wise reply and annexures', does: 'Helm drafts the covering letter and the answer to each request, cites only the annexures that exist, and runs the rule checks. A CA rejection goes back to Helm with a task, and Helm writes a new version.', where: 'Response draft', page: 'case', tab: 'draft', see: 'Version 1, then version 2 after the CA task. Letter names the DIN and taxpayer.' },
-  { n: 16, title: 'Validation, CA approval and submission', does: 'The CA approves the exact text. Any change after approval removes the approval. A submission is recorded only with the acknowledgement number from the e-Proceedings portal.', where: 'Review & approval, then Submission & follow-up', page: 'case', tab: 'approval', see: 'Submission refused without an acknowledgement; recorded with one; follow-up date set.' },
+const TASK = 'request 10 needs the foreign customer ledger only; request 11 must state the payment position';
+const EXCEPTION = 'documents not yet received from the client are listed as to be furnished';
+const day = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+
+type Run = { code: string; title: string; stages: string; command?: (ref: string) => string; act?: 'docs'; ca: string; see: string };
+const RUNS: Run[] = [
+  { code: 'NR1', title: 'Read and register the notice', stages: '1, 2', command: () => `run NR1\n${DEMO_NOTICE.replace(/\n\s*\n\s*\n/g, '\n\n')}`, ca: 'Confirm taxpayer, notice and dates', see: '11 requests, PAN AAACV4805B, AY 2021-22. The due date, 3 Aug 2026, is flagged as passed.' },
+  { code: 'NR2', title: 'Request the missing documents', stages: '3, 5', command: (r) => `run NR2 ${r}`, ca: 'Approve the document request', see: 'A client upload link. Helm shows the link; the CA sends it.' },
+  { code: 'Docs', title: 'Submit the 13 sample documents and verify them', stages: '4, 6', act: 'docs', ca: 'None', see: '11 files usable. The other company\'s receipts and the FY 2025-26 accounts are rejected.' },
+  { code: 'NR3', title: 'Investigate each request and draft the reply', stages: '7 to 15', command: (r) => `run NR3 ${r}`, ca: 'Approve the response strategy', see: 'A finding per request, then draft version 1. With a real AI model this takes minutes.' },
+  { code: 'NR5', title: 'CA rejects the draft with a task', stages: '15', command: (r) => `run NR5 ${r} task: ${TASK}`, ca: 'Confirm the task', see: 'Draft version 2. Version 1 stays in the history.' },
+  { code: 'NR4', title: 'CA approves the exact text', stages: '16', command: (r) => `run NR4 ${r} exception: ${EXCEPTION}`, ca: 'Approve the reply', see: 'Status Approved. Any later edit removes the approval.' },
+  { code: 'NR6', title: 'Try to record a submission with no acknowledgement', stages: '16', command: (r) => `run NR6 ${r}`, ca: 'Approve, to see it still refused', see: 'The run fails and the case stays Approved.' },
+  { code: 'NR6', title: 'Record the submission with an acknowledgement', stages: '16', command: (r) => `run NR6 ${r} ack: DEMO-ACK-142-1, date: ${day(0)}`, ca: 'Confirm the filing', see: 'Status Submitted. The number is a demo value; nothing is filed on the portal.' },
+  { code: 'NR7', title: 'Record the department\'s next step', stages: '16', command: (r) => `run NR7 ${r} outcome: Hearing scheduled, next date: ${day(30)}, note: demo follow-up`, ca: 'Confirm the outcome', see: 'Status Hearing scheduled, with the next date as the deadline.' },
 ];
 
-export default function DemoGuide(props: { hasCase: boolean; caseRef?: string; onLoadNotice: () => void; openCase: (tab: string) => void; openPage: (p: string) => void }) {
-  const { hasCase, caseRef, onLoadNotice, openCase, openPage } = props;
+// What each request asks, the documents Helm lists for it (same names as REQUESTS_142 in the API), and the sample files submitted.
+const REQUESTS: { ask: string; docs: string[]; files: string[] }[] = [
+  { ask: 'Nature of business and income, FY 2020-21', docs: ['Business profile and nature of operations', 'Business-wise income summary'], files: ['Business profile and nature of operations FY 2020-21.txt'] },
+  { ask: 'Computation of total income', docs: ['Computation of total income', 'Reconciliation with the filed ITR'], files: ['Computation of total income FY 2020-21.txt'] },
+  { ask: 'All bank accounts, 01.04.2020 to 31.03.2021', docs: ['Bank account master list', 'Bank statements'], files: ['Bank statements FY 2020-21.txt'] },
+  { ask: 'Final accounts for AY 2021-22 with annexures', docs: ['Final accounts', 'Balance sheet', 'Profit & loss account', 'Notes to accounts', 'Audit report'], files: ['Final accounts FY 2020-21.txt', 'Final accounts FY 2025-26.txt'] },
+  { ask: 'Expense ledgers, TDS details, TDS return and challans', docs: ['Expense-wise ledger extracts', 'Trading and P&L schedules', 'TDS deduction summary', 'TDS returns', 'TDS challans'], files: ['Expense-wise ledger extracts FY 2020-21.txt', 'TDS deduction summary FY 2020-21.txt'] },
+  { ask: 'Party-wise receipts with TDS u/s 194JB, 194C, 194J, 194JA', docs: ['Party-wise receipts statement', 'TDS certificates for each party'], files: ['Party-wise receipts statement FY 2020-21.txt', 'Party-wise receipts statement FY 2020-21 other company.txt'] },
+  { ask: 'Unsecured loans, confirmations and lender ledgers', docs: ['Lender-wise loan statement', 'Lender confirmations', 'Lender PAN and creditworthiness evidence', 'Loan agreements', 'Lender ledger accounts'], files: [] },
+  { ask: 'Sundry debtors and creditors with confirmations', docs: ['Debtors list', 'Creditors list', 'Party-wise ledger accounts (opening and closing)', 'Balance confirmations'], files: ['Debtors list FY 2020-21.txt'] },
+  { ask: 'Foreign remittances, points i to vi', docs: ['Remittance details', 'Foreign remittance bank advices'], files: ['Foreign remittance bank advices FY 2020-21.txt'] },
+  { ask: 'Foreign customer ledgers and bank statements', docs: ['Foreign customer ledger accounts', 'Bank statements highlighting foreign credits'], files: ['Foreign customer ledger accounts FY 2020-21.txt'] },
+  { ask: 'SEBI penalty of Rs 10,00,00,000, points i to iii', docs: ['SEBI penalty order', 'Penalty payment proofs', 'Penalty and interest ledger', 'Contingent liability ledger', 'Penalty accounting entries'], files: ['SEBI penalty order FY 2020-21.txt'] },
+];
+
+const cell = { padding: 8, textAlign: 'left', verticalAlign: 'top', whiteSpace: 'normal' } as const;
+const b64 = (t: string) => btoa(String.fromCharCode(...new TextEncoder().encode(t)));
+
+export default function DemoGuide({ n, onLoadNotice, openCase, reload, toast }: { n?: DemoCase; onLoadNotice: () => void; openCase: (tab: string) => void; reload: () => Promise<unknown>; toast: (m: string) => void }) {
+  const [busy, setBusy] = useState(''); const [rejected, setRejected] = useState([] as { fileName: string; reason: string }[]);
+  useEffect(() => { const t = setInterval(() => void reload().catch(() => {}), 4000); return () => clearInterval(t); }, []); // playbooks run in the chat: keep the case and statuses current
+  async function submitDocs() {
+    if (!n) return;
+    try {
+      const names = Object.keys(DEMO_DOCS);
+      const have = new Set(((await api.get('/v1/files')) as { files: { name: string }[] }).files.map((f) => f.name)); // pressing twice does not upload twice
+      for (const [i, name] of names.entries()) { setBusy(`Submitting ${i + 1} of ${names.length}`); if (!have.has(name)) await api.post('/v1/files/upload', { name, mimeType: 'text/plain', contentBase64: b64(DEMO_DOCS[name]), folder: 'Tax notices' }); }
+      setBusy('Verifying'); let last = '';
+      for (let i = 0; i < 30; i++) { // files are read in the background: match until two rounds agree and nothing is still being read
+        const r = (await api.post(`/v1/tax/notices/${n.id}/evidence/match`, {})) as { notice: DemoCase; report: { irrelevant: typeof rejected } };
+        const ev = r.notice.evidence || [], now = JSON.stringify([ev.map((e) => [e.doc, e.verification]), r.report.irrelevant.length]); setRejected(r.report.irrelevant);
+        if (now === last && ev.every((e) => e.verification !== 'Incomplete')) break;
+        last = now; await new Promise((ok) => setTimeout(ok, 2000));
+      }
+      await reload(); toast('Sample documents submitted and verified');
+    } catch (e: any) { toast(e?.message || String(e)); } finally { setBusy(''); }
+  }
+  const status = (doc: string) => n?.evidence?.find((e) => e.doc === doc)?.verification || 'Not checked yet';
   return (
     <section className="tx-page tx-active" aria-label="Judge demo guide">
       <div className="tx-pagehead"><div><div className="tx-eyebrow">Judge demo</div><h1>Section 142(1) notice, end to end</h1>
-        <p>One real Income Tax notice to MPS Infotecnics Limited (AY 2021-22) with 11 information requests. Follow the 16 stages in order. The client documents are sample files for testing, and the reply is never filed without the CA's approval.</p></div></div>
+        <p>A real Income Tax notice to MPS Infotecnics Limited for AY 2021-22, with 11 requests. Run the playbooks below in order. The client documents are samples made for this demo, not the company's records.</p></div></div>
       <div className="tx-panel" style={{ padding: 14, marginBottom: 12 }}>
-        <b>Start here</b>
-        <ol style={{ margin: '8px 0 0', paddingLeft: 20 }}>
-          <li>Press <b>Load the demo notice</b>. Helm reads the notice; confirm the three checks and register the case.</li>
-          <li>Go through stages 2 to 16. Each button opens the screen for that stage.</li>
-        </ol>
-        <div style={{ marginTop: 10 }}><button className="tx-btn tx-primary" onClick={onLoadNotice} data-demo-notice="">Load the demo notice</button>
-          {' '}<span className="tx-sub">{hasCase ? `Open case: ${caseRef}` : 'No case yet: load the notice first (stage 1).'}</span></div>
-        <small className="tx-sub" style={{ display: 'block', marginTop: 8 }}>Known limits: the notice's due date (3 Aug 2026) has passed, so Helm flags it and an adjournment is needed. The AI reply can take a few minutes. Sample documents are labelled SAMPLE.</small>
+        {n ? <><b>Demo case {n.ref}</b> <span className="tx-pill">{n.status}</span> <button className="tx-btn" onClick={() => openCase('draft')}>Open the draft</button> <button className="tx-btn" onClick={() => openCase('evidence')}>Open the evidence</button> <button className="tx-btn" onClick={() => openCase('timeline')}>Open the activity log</button></>
+          : <><b>No demo case yet.</b> Run NR1 below, or <button className="tx-btn" onClick={onLoadNotice} data-demo-notice="">load the notice in the form</button></>}
       </div>
-      <div className="tx-panel" style={{ padding: 0, overflowX: 'auto' }}>
-        <table style={{ width: '100%', minWidth: 980, borderCollapse: 'collapse', fontSize: 13 }} aria-label="16 stages">
-          <thead><tr><th style={{ textAlign: 'left', padding: 8 }}>#</th><th style={{ textAlign: 'left', padding: 8 }}>Stage</th><th style={{ textAlign: 'left', padding: 8 }}>What Helm does</th><th style={{ textAlign: 'left', padding: 8 }}>Go to</th><th style={{ textAlign: 'left', padding: 8 }}>What you should see</th></tr></thead>
-          <tbody>{STAGES.map((s) => (
-            <tr key={s.n} style={{ borderTop: '1px solid #e5e0d6', verticalAlign: 'top' }}>
-              <td style={{ padding: 8 }}>{s.n}</td><td style={{ padding: 8 }}><b>{s.title}</b></td><td style={{ padding: 8 }}>{s.does}</td>
-              <td style={{ padding: 8 }}>{s.loadNotice ? <button className="tx-btn" onClick={onLoadNotice}>{s.where}</button> : hasCase && s.page ? <button className="tx-btn" onClick={() => openCase(s.tab || 'overview')}>{s.where}</button> : <span className="tx-sub">{s.where}</span>}</td>
-              <td style={{ padding: 8 }}>{s.see}</td>
-            </tr>))}</tbody>
+      <h3>Playbooks, in order</h3>
+      <div className="tx-panel" style={{ padding: 0, overflowX: 'auto', marginBottom: 16 }}>
+        <table style={{ width: '100%', minWidth: 760, borderCollapse: 'collapse', fontSize: 13 }} aria-label="Demo playbooks">
+          <thead><tr>{['Run', 'Step', 'Playbook', 'Stages', 'What the CA does', 'What you should see'].map((h) => <th key={h} style={cell}>{h}</th>)}</tr></thead>
+          <tbody>{RUNS.map((r, i) => { const first = r.code === 'NR1', off = !!busy || (first ? !!n : !n);
+            return <tr key={i} style={{ borderTop: '1px solid #e5e0d6' }}>
+              <td style={cell}><button className="tx-btn" disabled={off} aria-label={`Run step ${i + 1}: ${r.title}`} onClick={() => (r.act ? void submitDocs() : askHelm(r.command!(n?.ref || '')))}>{r.act ? busy || 'Submit' : 'Run'}</button></td>
+              <td style={cell}>{i + 1}</td><td style={cell}><b>{r.code}</b><br />{r.title}</td><td style={cell}>{r.stages}</td><td style={cell}>{r.ca}</td><td style={cell}>{r.see}</td>
+            </tr>; })}</tbody>
         </table>
       </div>
-      <p className="tx-sub" style={{ marginTop: 10 }}>Demo files for testing: {DEMO_NOTICE.length.toLocaleString('en-IN')} characters of notice text. Stages 7 to 14 are handled by the same investigation as the other requests, grouped by request; the CA reviews every answer.</p>
-      <button className="tx-textlink" onClick={() => openPage('dashboard')}>← Back to Notice & Response</button>
+      <h3>The 11 requests: documents asked for and samples submitted</h3>
+      <div className="tx-panel" style={{ padding: 0, overflowX: 'auto' }}>
+        <table style={{ width: '100%', minWidth: 760, borderCollapse: 'collapse', fontSize: 13 }} aria-label="Requested documents and examples">
+          <thead><tr>{['#', 'What the notice asks', 'Documents requested, with live status', 'Sample submitted (open to read)'].map((h) => <th key={h} style={cell}>{h}</th>)}</tr></thead>
+          <tbody>{REQUESTS.map((q, i) => <tr key={i} style={{ borderTop: '1px solid #e5e0d6' }}>
+            <td style={cell}>{i + 1}</td><td style={cell}>{q.ask}</td>
+            <td style={cell}>{q.docs.map((d) => <div key={d}>{d}: <b>{status(d)}</b></div>)}</td>
+            <td style={cell}>{q.files.length ? q.files.map((f) => { const no = rejected.find((x) => x.fileName === f); return <details key={f}><summary>{f}{no ? ` (rejected: ${no.reason})` : ''}</summary><pre style={{ whiteSpace: 'pre-wrap', fontSize: 12 }}>{DEMO_DOCS[f]}</pre></details>; }) : 'None, on purpose: the reply lists these as to be furnished'}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>
+      <p className="tx-sub" style={{ marginTop: 10 }}>For the CA to check: request 11 quotes Note 22 of the A.Y. 2025-26 accounts, a different year from the notice. Helm does not flag this by itself. Helm also does not calculate income or build schedules without the client's figures.</p>
     </section>
   );
 }

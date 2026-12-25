@@ -71,6 +71,7 @@ def up(name, text):
     return s
 ok("3 evidence: bank statements FY 2020-21 uploaded (sample)", up("Bank statements FY 2020-21.txt", "SAMPLE — FOR TESTING ONLY\nBank statement, MPS INFOTECNICS LIMITED, PAN AAACV4805B\nPeriod: 01.04.2020 to 31.03.2021\nAccount 1: current account") == 201)
 ok("3 evidence: final accounts FY 2020-21 uploaded (sample)", up("Final accounts FY 2020-21.txt", "SAMPLE — FOR TESTING ONLY\nMPS INFOTECNICS LIMITED, PAN AAACV4805B\nProfit & loss account, year ended 31.03.2021") == 201)
+ok("3 evidence: TDS summary uploaded (sample)", up("TDS deduction summary FY 2020-21.txt", "SAMPLE — FOR TESTING ONLY\nTDS deduction summary, MPS INFOTECNICS LIMITED, PAN AAACV4805B\nPeriod: 01.04.2020 to 31.03.2021") == 201)
 ok("3 conflict: a party-wise receipts file with another company's PAN uploaded", up("Party wise receipts.txt", "SAMPLE — FOR TESTING ONLY\nReceipts register, PAN AAACZ9999Q, period 01.04.2020 to 31.03.2021") == 201)
 for _ in range(60):  # the client's files are read in the background; then the case matches them to the requests
     if a("POST", f"/v1/tax/notices/{case(ref)['id']}/evidence/match", {})[0] < 300 and all(e.get("verification") != "Incomplete" for e in case(ref).get("evidence", []) if e.get("fileName")): break
@@ -78,7 +79,9 @@ for _ in range(60):  # the client's files are read in the background; then the c
 c = case(ref); ev = c.get("evidence", [])
 state = {e["doc"]: (e.get("availability"), e.get("verification")) for e in ev}
 ok("3 evidence: bank statements matched and verified", any(d.startswith("Bank statements") and v[1] == "Verified" for d, v in state.items()), state)
-ok("3 conflict: the other company's receipts file is flagged, not used", any(v[1] in ("Conflicting", "Partially") or (v[0] != "Available") for d, v in state.items() if "Party-wise" in d), state)
+ok("3 evidence: TDS summary matched and verified (short words such as TDS keep their s)", state.get("TDS deduction summary", ("", ""))[1] == "Verified", state)
+rep = a("POST", f"/v1/tax/notices/{c['id']}/evidence/match", {})[1]["report"]
+ok("3 conflict: the other company's receipts file is named as another taxpayer's and not used", any(x["fileName"] == "Party wise receipts.txt" and "another taxpayer" in x["reason"] for x in rep["irrelevant"]) and not any(e.get("fileName") == "Party wise receipts.txt" for e in ev), rep["irrelevant"])
 ok("3 missing: documents not yet received stay listed as missing", any(v[0] == "Missing" for v in state.values()), state)
 
 # 4 Investigation and draft: CA reviews the strategy, the reply is drafted and checked
@@ -110,7 +113,8 @@ c = settle(ref); ok("7 re-approval after the edit", c["status"] == "Approved", (
 
 # 8 Submission: no record without an acknowledgement, then the actual acknowledgement is recorded
 r = start("NR6", f"run NR6 {ref}")
-ok("8 submission: record refused without an acknowledgement number", r["status"] == "failed" or "ack" in json.dumps(r).lower(), r["status"])
+if r["status"] == "waiting_approval": r = approve(r)  # even with the CA's approval, no acknowledgement means no record
+c = settle(ref); ok("8 submission: refused without an acknowledgement number, case not submitted", r["status"] == "failed" and c["status"] == "Approved" and not c.get("submission"), (r["status"], r.get("error"), c["status"]))
 ack = f"ITBA/COM/F/17/2026-27/{ts[-10:]}"
 r = start("NR6", f"run NR6 {ref} ack: {ack}, date: {datetime.date.today().isoformat()}")
 if r["status"] == "waiting_approval": r = approve(r)

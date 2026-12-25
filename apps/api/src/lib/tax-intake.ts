@@ -34,12 +34,12 @@ const REQUESTS_142: [RegExp, string[]][] = [
   [/final accounts|annexure\(s\)/i, ["Final accounts", "Balance sheet", "Profit & loss account", "Notes to accounts", "Audit report"]],
   [/expenses claimed|trading and P&L/i, ["Expense-wise ledger extracts", "Trading and P&L schedules"]],
   [/TDS (return|challan|deduction)|challan/i, ["TDS deduction summary", "TDS returns", "TDS challans"]],
-  [/194JB|194C|194J|194JA|party.?wise|purchaser/i, ["Party-wise receipts statement (name, PAN, amount, date)", "TDS certificates for each party"]],
+  [/194JB|194C|194J|194JA|party.?wise|purchaser/i, ["Party-wise receipts statement", "TDS certificates for each party"]],
   [/squared up|unsecured loan|creditworth/i, ["Lender-wise loan statement", "Lender confirmations", "Lender PAN and creditworthiness evidence", "Loan agreements", "Lender ledger accounts"]],
   [/sundry debtors|debtors and creditors|debtor/i, ["Debtors list", "Creditors list", "Party-wise ledger accounts (opening and closing)", "Balance confirmations"]],
   [/foreign customers?|ledger account of foreign/i, ["Foreign customer ledger accounts", "Bank statements highlighting foreign credits"]],
-  [/you have received foreign remittances|\bremitter\b/i, ["Remittance details (remitter name, address, PAN/TIN, country, purpose, date)", "Foreign remittance bank advices (FIRC)"]],
-  [/SEBI|penalty/i, ["SEBI penalty order", "Penalty payment proofs", "Penalty and interest ledger", "Contingent liability ledger (Note 22)", "Accounting entries for the penalty"]],
+  [/you have received foreign remittances|\bremitter\b/i, ["Remittance details", "Foreign remittance bank advices"]],
+  [/SEBI|penalty/i, ["SEBI penalty order", "Penalty payment proofs", "Penalty and interest ledger", "Contingent liability ledger", "Penalty accounting entries"]],
 ];
 // WU-04: documents each kind of question needs (spec table in tax_notice_response_reply.md); only matching rows apply.
 export const EVIDENCE: [RegExp, string[]][] = [

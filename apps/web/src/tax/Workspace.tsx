@@ -16,7 +16,7 @@ import './tax-workspace.css';
 import AccountData from './AccountData';
 import '../real-estate/real-estate-workspace.css'; // scoped under .re21: only the feedback dialog uses it
 import { FeedbackDialog } from '../real-estate/Feedback';
-import DemoGuide from './DemoGuide';
+import DemoGuide, { demoCase } from './DemoGuide';
 import { DEMO_NOTICE } from './demoNotice';
 import { JourneyPage, STEPS, WalkBar, type JourneyState } from './Journey';
 import { AdvancePage, Brief, ComputationPage, LinkDocs, ReportsPage, VerificationPage } from './Desk';
@@ -349,7 +349,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
         <main>
           <header className="tx-topbar"><div className="tx-crumb">HelmUI / Workspace <span style={{ padding: '0 8px', color: '#5f6861' }}>/</span> <strong>{crumb}</strong></div><div className="tx-top-actions"><input className="tx-search" placeholder="⌕  Search notices, clients..." value={q} onChange={(e) => { setQ(e.target.value); if (page !== 'dashboard') go('dashboard'); }} aria-label="Search notices" /><Bell open={(id) => go('case', id)} /><button className="tx-iconbtn" onClick={() => go('approvals')} aria-label="Review queue">♧{review.length > 0 && <i className="tx-dot"></i>}</button><button className="tx-iconbtn" onClick={props.onSignOut} aria-label="Sign out" title="Sign out">⎋</button><div className="tx-avatar" style={{ width: 32, height: 32, fontSize: 11 }}>{userInitials}</div></div></header>
           <div className="tx-content">
-            {page === 'demo' && <DemoGuide hasCase={!!n} caseRef={n?.ref} onLoadNotice={() => { setModal(true); void readNotice({ text: DEMO_NOTICE }); }} openCase={(t) => go('case', n?.id, t as Tab)} openPage={(p) => go(p as Page)} />}
+            {page === 'demo' && <DemoGuide n={demoCase(notices)} onLoadNotice={() => { setModal(true); void readNotice({ text: DEMO_NOTICE }); }} openCase={(t) => go('case', demoCase(notices)?.id, t as Tab)} reload={reload} toast={toast} />}
             {page === 'guide' && <JourneyPage st={journey} setSt={setJourney} reload={reload} notices={notices} walk={walkTo} openCase={(id, t) => go('case', id, t as Tab)} onFeedback={() => setFeedback(true)} toast={toast} role={role} start={guideMode} />}
             {page === 'case' && walk !== null && <WalkBar step={walk} go={walkTo} stop={(end) => { setGuideMode(end ? 'do' : 'see'); go('guide'); }} />}
             {page === 'overview' && <section className="tx-page tx-active">
