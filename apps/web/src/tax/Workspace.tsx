@@ -313,7 +313,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
           </nav>
           <div className="tx-workspace-label">Assistant tools</div>
           <nav className="tx-nav">
-            {ASSIST.filter(([id]) => !['ai', 'activity', 'workflows', 'library'].includes(id)).map(([id, i, l]) => <button key={id} className={page === id ? 'tx-active' : ''} onClick={() => go(id)}><span className="tx-ico">{i}</span>{l}</button>)}
+            {ASSIST.filter(([id]) => !['ai', 'activity', 'workflows', 'library', 'tasks'].includes(id)).map(([id, i, l]) => <button key={id} className={page === id ? 'tx-active' : ''} onClick={() => go(id)}><span className="tx-ico">{i}</span>{l}</button>)}
           </nav>
           <div className="tx-side-bottom"><div className="tx-help-card"><b>Professional control.</b><p>AI-assisted research. Evidence-first drafting. Final approval by you.</p><button onClick={() => go('activity')}>View audit history ↗</button></div>
             <div className="tx-profile"><div className="tx-avatar">{userInitials}</div><div><b>{props.userName}</b><small>Tax Consultant</small></div><button style={{ marginLeft: 'auto', border: 0, background: 'none', color: '#8da99c', fontSize: 11 }} onClick={props.onSignOut} title="Sign out">Sign out</button></div></div>
@@ -364,8 +364,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
             </section>}
 
             {page === 'ai' && <section className="tx-page tx-active">
-              <div className="tx-pagehead"><div><div className="tx-eyebrow">Your AI assistant</div><h1>Chat</h1><p>Chat sessions with Browser and Computer: research, browse and work on the desktop with the assistant.</p></div></div>
-              <div className="tx-panel" style={{ padding: 0, overflow: 'hidden', minHeight: 560 }}><ChatScreen embedded /></div>
+              <div className="tx-panel tx-chat-box"><ChatScreen embedded /></div>
             </section>}
             {page !== 'ai' && ASSIST.some((a) => a[0] === page) && <section className="tx-page tx-active tx-assist">
               <div className="tx-pagehead"><div><div className="tx-eyebrow">Your AI assistant</div><h1>{ASSIST.find((a) => a[0] === page)?.[2]}</h1></div></div>
