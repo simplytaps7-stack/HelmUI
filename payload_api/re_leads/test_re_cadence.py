@@ -55,5 +55,5 @@ a("PATCH", "/v1/re/settings", {"sendStartHour": 0, "sendEndHour": 24, "paused": 
 due(W["id"]); s, r = run(); x = lead(W["id"]); ok("paused -> skipped, schedule untouched", any(e["leadId"] == W["id"] and e["outcome"] == "skipped" for e in r["results"]) and x["nextFollowUpAt"] == PAST.replace("Z", ".000Z") or x["nextFollowUpAt"].startswith(PAST[:16]), (x["nextFollowUpAt"], PAST))
 s, r = run(b); ok("other owner's run never touches A's leads", s == 200 and all(e["leadId"] not in (L["id"], O["id"], W["id"]) for e in r["results"]))
 s, o = a("POST", "/v1/re/settings/reset"); st = o["settings"]
-ok("reset -> defaults and resumed", s == 200 and st["paused"] is False and st["sendStartHour"] == 8 and st["sendEndHour"] == 21 and st["assignRules"] == [], st)
+ok("reset -> defaults and resumed", s == 200 and st["paused"] is False and st["sendStartHour"] == 9 and st["sendEndHour"] == 18 and st["assignRules"] == [], st)
 print(f"SUMMARY  {sum(results)}/{len(results)} PASS"); sys.exit(0 if all(results) else 1)

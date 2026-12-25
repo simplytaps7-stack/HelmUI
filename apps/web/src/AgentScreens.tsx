@@ -279,7 +279,7 @@ export function MemoryScreen() {
     } catch (err) {
       if (!isHeic) throw err;
       // HEIC/HEIF may not decode natively (common on Windows/Chrome); convert then retry.
-      const mod: any = await import(/* @vite-ignore */ 'https://esm.sh/heic2any@0.0.4');
+      const mod: any = await import('heic2any');
       const converted = await mod.default({ blob: file, toType: 'image/jpeg', quality: 0.92 });
       source = Array.isArray(converted) ? converted[0] : converted;
       img = await loadImage(source);
