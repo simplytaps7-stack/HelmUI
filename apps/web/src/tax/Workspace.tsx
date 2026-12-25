@@ -321,17 +321,18 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
         <aside className="tx-sidebar">
           <div className="tx-brand"><div className="tx-brandmark">H</div><div className="tx-brandname">HelmUI.<small>LEGAL / TAX INTELLIGENCE</small></div></div>
           <nav className="tx-nav">
-            <button className={page === 'guide' ? 'tx-active' : ''} onClick={() => go('guide')}><span className="tx-ico">★</span>Start here: 12-step guide</button>
+            <div className="tx-nav-label">Workspace</div>
             <button className={page === 'dashboard' || page === 'case' ? 'tx-active' : ''} onClick={() => go('dashboard')}><span className="tx-ico">▣</span>Notice &amp; Response <span className="tx-count">{open.length}</span></button>
+            <button className={page === 'catalog' ? 'tx-active' : ''} onClick={() => go('catalog')}><span className="tx-ico">⌘</span>Notice workflows (NR / TC)</button>
             <button className={page === 'overview' ? 'tx-active' : ''} onClick={() => go('overview' as Page)}><span className="tx-ico">⌂</span>Overview</button>
           </nav>
           <div className="tx-workspace-label">Intelligence</div>
           <nav className="tx-nav">
             {([['ai', '✦', 'Chat – AI Assistant'], ['activity', '◷', 'Activity & History'], ['workflows', '⌘', 'Workflows']] as [Page, string, string][]).map(([id, i, l]) => <button key={id} className={page === id ? 'tx-active' : ''} onClick={() => go(id)}><span className="tx-ico">{i}</span>{l}{id === 'activity' && pending > 0 && <span className="tx-count">{pending}</span>}</button>)}
           </nav>
-          <div className="tx-workspace-label">Workspace</div>
+          <div className="tx-workspace-label">Practice</div>
           <nav className="tx-nav">
-            {([['clients', '♙', 'Clients'], ['library', '▤', 'Documents'], ['tax', '▦', 'Tax Computation'], ['advance', '◷', 'Advance Tax'], ['verification', '✓', 'Tax Verification'], ['compliance', '◷', 'Compliance calendar'], ['audits', '✓', 'Tax audits'], ['catalog', '⌘', 'Notice workflows (NR / TC)'], ['approvals', '◉', 'Review & Approval'], ['reports', '▥', 'Reports & Export']] as [Page, string, string][]).map(([id, i, l]) => <button key={id} className={page === id ? 'tx-active' : ''} onClick={() => go(id)}><span className="tx-ico">{i}</span>{l}</button>)}
+            {([['clients', '♙', 'Clients'], ['library', '▤', 'Documents'], ['tax', '▦', 'Tax Computation'], ['advance', '◷', 'Advance Tax'], ['verification', '✓', 'Tax Verification'], ['compliance', '◷', 'Compliance calendar'], ['audits', '✓', 'Tax audits'], ['approvals', '◉', 'Review & Approval'], ['reports', '▥', 'Reports & Export']] as [Page, string, string][]).map(([id, i, l]) => <button key={id} className={page === id ? 'tx-active' : ''} onClick={() => go(id)}><span className="tx-ico">{i}</span>{l}</button>)}
             <button onClick={() => setTeam(true)}><span className="tx-ico">♙</span>Team &amp; roles</button>
           </nav>
           <div className="tx-workspace-label">Assistant tools</div>
