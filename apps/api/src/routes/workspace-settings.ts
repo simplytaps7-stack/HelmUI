@@ -7,7 +7,7 @@ import { getDb } from "../db/client.js";
 import { activityEntries, agentIdentities, userPreferences, users } from "../db/schema.js";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError, validateBody } from "../middleware/errors.js";
-import { aiConfig, aiLimits, env } from "../config/env.js";
+import { aiConfig, aiLimits, env, isFreeModelRoute, FREE_ROUTE_WARNING } from "../config/env.js";
 import { aiUsageToday } from "../lib/ai.js";
 import { newId } from "../lib/ids.js";
 import { getOrCreatePreferences } from "./shell.js";
@@ -101,7 +101,7 @@ workspaceSettingsRouter.get("/overview", requireAuth, async (req, res, next) => 
     res.json({ groups: [
       { id: "profile", title: "Profile & identity", items: [["Name", me?.name || "-"], ["Email", me?.email || "-"], ["Assistant name", idn?.name ?? "Helm"], ["Assistant tone", idn?.tone ?? "warm"]] },
       { id: "workspace", title: "Workspace", items: [["Workspace role", prefs.workspaceRole === "broker" ? "Broker" : "Agent"], ["Theme", prefs.theme], ["Auto-record workflows", prefs.autoWorkflowRecording ? "on" : "off"]] },
-      { id: "ai", title: "AI behaviour & safety", items: [["Main model", aiConfig.apiKey ? aiConfig.model : "not configured"], ["Fallback model", aiLimits.fallbackModel ? `${aiLimits.fallbackModel} (${aiLimits.fallbackApiKey ? "second provider" : "same provider"})` : "none"],
+      { id: "ai", title: "AI behaviour & safety", items: [["Main model", aiConfig.apiKey ? `${aiConfig.model}${isFreeModelRoute(aiConfig.model) ? ` ⚠ ${FREE_ROUTE_WARNING}` : ""}` : "not configured"], ["Fallback model", aiLimits.fallbackModel ? `${aiLimits.fallbackModel} (${aiLimits.fallbackApiKey ? "second provider" : "same provider"})${isFreeModelRoute(aiLimits.fallbackModel) ? ` ⚠ ${FREE_ROUTE_WARNING}` : ""}` : "none"],
         ["AI tokens today", `${usage.tokens.toLocaleString("en-US")} of ${aiLimits.dailyTokenCap ? aiLimits.dailyTokenCap.toLocaleString("en-US") : "no cap"}`], ["Lead automation", ls.paused ? "paused" : "active"],
         ["Send window", `${hours} ${ls.timezone}`], ["Max messages per lead per 24h", String(ls.maxSendsPer24h)], ["Lead routing", ls.assignMode === "owner_only" ? "owner only" : "lowest load"], ["Automation rules", String((ls.automationRules ?? []).length)]] },
       { id: "notifications", title: "Notifications", items: [["Unread", String(sess.unread ?? 0)], ["Background push", env.VAPID_PUBLIC_KEY ? `available · ${sess.push ?? 0} device${Number(sess.push) === 1 ? "" : "s"} subscribed` : "needs VAPID keys"]] },

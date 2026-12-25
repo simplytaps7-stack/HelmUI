@@ -17,12 +17,13 @@ def mock(tag, ok):
     s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=s.serve_forever, daemon=True).start(); return s.server_address[1]
 pp, fp = mock("p", False), mock("f", True)
 script = """
-import { aiComplete, aiChain } from './src/lib/ai.ts';
+import { aiComplete, aiChain } from './src/lib/ai.ts'; import { isFreeModelRoute, missingConfig } from './src/config/env.ts';
 import { getDb } from './src/db/client.ts'; import { sql } from 'drizzle-orm';
 const u = (await getDb().execute(sql`select id from users limit 1`) as any).rows?.[0]?.id ?? (await getDb().execute(sql`select id from users limit 1`) as any)[0]?.id;
 const r = await aiComplete({ messages: [{ role: 'user', content: 'hi' }] }, { userId: u, purpose: 'm30_test' });
 const led = await getDb().execute(sql`select model, outcome, total_tokens from ai_usage where purpose='m30_test' order by created_at desc limit 2`) as any;
-console.log(JSON.stringify({ text: r.choices[0].message.content, modelUsed: r.modelUsed, chain: aiChain(), ledger: led.rows ?? led }));
+const free = ['kilo-auto/free', 'meta-llama/llama-3.3-70b-instruct:free', 'x/free-tier', 'openai/gpt-oss-120b', 'freedom-7b', 'main-model'].map(isFreeModelRoute);
+console.log(JSON.stringify({ free, freeWarn: missingConfig().some((m) => /free AI route/.test(m.effect)), text: r.choices[0].message.content, modelUsed: r.modelUsed, chain: aiChain(), ledger: led.rows ?? led }));
 process.exit(0);
 """
 env = dict(os.environ, LLM_API_KEY="primary-test", LLM_BASE_URL=f"http://127.0.0.1:{pp}/v1", LLM_MODEL="main-model",
@@ -36,6 +37,8 @@ finally: os.remove(tmp)
 line = [l for l in out.stdout.splitlines() if l.startswith("{")]
 if not line: print(out.stdout[-2000:], out.stderr[-2000:]); sys.exit(1)
 d = json.loads(line[-1]); ok = 0; checks = [
+ ("free-route detector: free routes flagged, paid/plain names not", d["free"] == [True, True, True, False, False, False]),
+ ("no free-route warning for a paid model", d["freeWarn"] is False),
  ("primary tried with main model", hits["p"] >= 1 and hits.get("p_model") == "main-model"),
  ("primary got primary key", hits.get("p_auth") == "Bearer primary-test"),
  ("fallback provider answered", d["text"] == "from-f" and hits["f"] == 1),

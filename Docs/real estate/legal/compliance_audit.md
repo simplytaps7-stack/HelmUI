@@ -14,6 +14,9 @@
 | REG-01 (part) | Default call/message window **09:00–18:00 Asia/Dubai** (was 08:00–21:00). Existing saved settings are **not** changed; owners who saved a wider window keep it until they change or reset it. | `apps/api/src/routes/re-leads.ts` | `test_re_settings` 18/18, `test_re_cadence` 10/10, `test_re_settings_reset` 29/29, `test_re_m22` 32/32, `test_re_leads` 40/40, `test_re_agent_replies` 19/19, `test_re_outreach` 13/13, `test_re_safety_evals` 16/16 |
 | IMG-03 | Unused `login-bg.jpg` deleted | `apps/web/public/` | no references in code |
 | SEC-02 | `heic2any` 0.0.4 (MIT) bundled from npm; no code is loaded from esm.sh at runtime | `apps/web/src/AgentScreens.tsx`, `apps/web/package.json` | web build; 0 `esm.sh` strings in `dist/assets` |
+| AI-01 | Main AI moved off the free Kilo route to **Groq `openai/gpt-oss-120b`**, fallback Groq `openai/gpt-oss-20b` (this environment's `.env`; the owner's own machines need the same change). New startup + Settings warning whenever a main or fallback model is a free route (`isFreeModelRoute`). `.env.example` documents the recommended setup. | `apps/api/src/config/env.ts`, `routes/workspace-settings.ts`, `.env.example` | live call through `aiComplete` answered by `openai/gpt-oss-120b`; `test_re_llm_fallback` 11/11 (incl. detector cases); settings 18/18, settings_reset 29/29, ai_replies 9/9; api typecheck + build |
+
+**Still open from AI-01:** turn on **Zero Data Retention** in the Groq console (Data Controls) and accept Groq's DPA, which only the account owner can do. The fallback is now on the same provider (no second-provider redundancy). The Kilo key is still stored, commented out, in the local `.env`.
 
 **Still open from REG-01:** a Do-Not-Call Registry (DNCR) check needs TDRA registry access; call-recording announcement not yet added. Every other item in the master table is unchanged and still **Open**.
 
@@ -244,7 +247,7 @@ Which laws apply depends on facts the repository doesn't show (where the company
 
 | ID | Asset / Issue | Location | Evidence | Risk | Required action | Status |
 |---|---|---|---|---|---|---|
-| AI-01 | Client PII to a free AI route that may log/train | `apps/api/.env` (LLM host api.kilo.ai, model `kilo-auto/free`) | Config; secondary reports on Kilo free routes | HIGH | Paid zero-retention route + DPA | Open |
+| AI-01 | Client PII to a free AI route that may log/train | `apps/api/.env` (LLM host api.kilo.ai, model `kilo-auto/free`) | Config; secondary reports on Kilo free routes | HIGH | Paid zero-retention route + DPA | Partly fixed (Groq + free-route warning); ZDR toggle + DPA open |
 | PRV-01 | No privacy policy / terms / notices | `apps/web/src` | grep: 0 matches | HIGH | Draft and link the policies | Open |
 | REG-01 | Calling window 08–21 vs legal 09–18; no DNCR check | `routes/re-leads.ts:305` | Code; Cabinet Res. 56/2024 | HIGH | Default 09–18, DNCR check, recording notice | Partly fixed (default 09–18); DNCR + recording notice open |
 | TM-01 | "Helm/HelmUI" not cleared | Brand | CNCF "Helm" project; no database search | HIGH (unverified) | Professional clearance | Open |

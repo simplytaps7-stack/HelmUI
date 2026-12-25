@@ -143,6 +143,10 @@ const model = provider === "openai-compatible"
 
 export const aiConfig = { apiKey, baseURL, model, provider };
 
+// Free gateway routes (e.g. "kilo-auto/free", "...:free") may log or train on prompts, and prompts carry client data.
+export const isFreeModelRoute = (m?: string) => !!m && /(^|[/:_-])free($|[/:_-])/i.test(m.trim());
+export const FREE_ROUTE_WARNING = "free AI route: the provider may log or train on prompts, which carry client data; use a paid, zero-retention model";
+
 export const ocrConfig = {
   enabled: env.PADDLEOCR_VL_ENABLED === "true",
   url: env.PADDLEOCR_VL_URL?.trim() || "",
@@ -183,6 +187,8 @@ export function missingConfig(): { key: string; effect: string }[] {
     [has(env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY), "VAPID_PUBLIC_KEY + VAPID_PRIVATE_KEY", "no push alerts with the app closed"],
   ];
   const out = checks.filter(([ok]) => !ok).map(([, key, effect]) => ({ key, effect }));
+  if (aiConfig.apiKey && isFreeModelRoute(aiConfig.model)) out.push({ key: `LLM_MODEL=${aiConfig.model}`, effect: FREE_ROUTE_WARNING });
+  if (isFreeModelRoute(env.LLM_FALLBACK_MODEL)) out.push({ key: `LLM_FALLBACK_MODEL=${env.LLM_FALLBACK_MODEL?.trim()}`, effect: FREE_ROUTE_WARNING });
   const secure = typeof env.AUTH_COOKIE_SECURE === "string" ? env.AUTH_COOKIE_SECURE === "true" : env.NODE_ENV === "production";
   if (secure && env.APP_WEB_URL.startsWith("http://")) out.push({ key: "AUTH_COOKIE_SECURE=false (or serve over https)", effect: "login cookies are dropped on plain http, so sign-in loops back to the login page" });
   return out;
