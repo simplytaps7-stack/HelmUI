@@ -5,7 +5,8 @@ import websiteHtml from './website.html?raw';
 import signInHtml from './sign-in.html?raw';
 
 const split = (html: string) => ({
-  css: [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join('\n'),
+  // The page lives in a shadow root, so app styles (.nav, .hero, .actions…) cannot reach it; its html/body rules move to the host.
+  css: ':host{all:initial;display:block;min-height:100vh}\n' + [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join('\n').replace(/(^|[},\s])(?::root|body)(?=\s*[{,])/g, '$1:host'),
   body: html.slice(html.indexOf('>', html.indexOf('<body')) + 1, html.lastIndexOf('</body>')),
 });
 const PAGES = { website: split(websiteHtml), signin: split(signInHtml) };
@@ -21,10 +22,8 @@ export default function CaPublic({ onGoogleSignIn, onDevSignIn, notice }: { onGo
   }, []);
 
   useEffect(() => {
-    const root = ref.current!;
-    const style = document.createElement('style');
-    style.textContent = PAGES[page].css; // mockup CSS lives only while its page is shown
-    document.head.appendChild(style);
+    const root = ref.current!.shadowRoot ?? ref.current!.attachShadow({ mode: 'open' });
+    root.innerHTML = `<style>${PAGES[page].css}</style>${PAGES[page].body}`;
     window.scrollTo(0, 0);
     const go = (p: string) => { location.hash = p; };
     const status = root.querySelector('#status') as HTMLElement | null;
@@ -34,6 +33,8 @@ export default function CaPublic({ onGoogleSignIn, onDevSignIn, notice }: { onGo
       const t = e.target as HTMLElement;
       const a = t.closest('a[href="#website"]');
       if (a) { e.preventDefault(); go('website'); return; }
+      const section = t.closest('a[href^="#"]:not([data-dialog])')?.getAttribute('href'); // the browser cannot jump to an id inside a shadow root
+      if (section && section.length > 1) { e.preventDefault(); root.querySelector('#mobileNav')?.classList.remove('open'); root.querySelector(section)?.scrollIntoView({ behavior: 'smooth' }); return; }
       if (t.closest('[data-dialog]')) { e.preventDefault(); go('signin'); return; }
       if (t.closest('#google')) { e.preventDefault(); onGoogleSignIn(); return; }
       if (t.closest('.menu')) { const nav = root.querySelector('#mobileNav'); const open = nav?.classList.toggle('open'); t.closest('.menu')!.setAttribute('aria-expanded', String(!!open)); }
@@ -46,11 +47,11 @@ export default function CaPublic({ onGoogleSignIn, onDevSignIn, notice }: { onGo
       try { await onDevSignIn(((root.querySelector('#email') as HTMLInputElement)?.value || '').trim()); }
       catch (err: any) { say(String(err?.message || 'Sign-in failed. Try again or use Google.')); btn.disabled = false; }
     };
-    root.addEventListener('click', onClick);
+    root.addEventListener('click', onClick as EventListener);
     form?.addEventListener('submit', onSubmit);
     const year = root.querySelector('#year'); if (year) year.textContent = String(new Date().getFullYear());
-    return () => { style.remove(); root.removeEventListener('click', onClick); form?.removeEventListener('submit', onSubmit); };
+    return () => { root.removeEventListener('click', onClick as EventListener); form?.removeEventListener('submit', onSubmit); };
   }, [page, notice]);
 
-  return <div ref={ref} data-page={page} dangerouslySetInnerHTML={{ __html: PAGES[page].body }} />;
+  return <div ref={ref} data-page={page} />;
 }
