@@ -11,6 +11,18 @@ const split = (html: string) => ({
 });
 const PAGES = { website: split(websiteHtml), signin: split(signInHtml) };
 
+// Round photo when given; otherwise the initials (first and last name) on a colour taken from the name.
+function avatar(name: string, photo: string | null): HTMLElement {
+  const el = document.createElement(photo ? 'img' : 'div');
+  const base = 'width:56px;height:56px;border-radius:50%;margin-bottom:12px;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 3px #fff,0 0 0 4px #cfe5e1';
+  if (photo) { (el as HTMLImageElement).src = photo; (el as HTMLImageElement).alt = `Photo of ${name}`; el.style.cssText = base + ';object-fit:cover'; return el; }
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  const initials = ((words[0]?.[0] ?? '') + (words.length > 1 ? words[words.length - 1][0] : '')).toUpperCase() || '?';
+  const hue = [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 0);
+  el.textContent = initials; el.setAttribute('aria-label', `${name} initials`);
+  el.style.cssText = base + `;background:hsl(${hue} 45% 38%);color:#fff;font-weight:700;font-size:18px;letter-spacing:.5px`;
+  return el;
+}
 // Public testimonials (consenting consultants only): built with text nodes, never innerHTML, so the words cannot run as markup.
 async function addTestimonials(root: ShadowRoot) {
   try {
@@ -24,7 +36,7 @@ async function addTestimonials(root: ShadowRoot) {
     sec.append(h, sub, grid);
     for (const t of testimonials) {
       const card = document.createElement('figure'); card.style.cssText = 'margin:0;padding:18px;border:1px solid #e5e0d6;border-radius:14px;background:#fff';
-      if (t.photo) { const img = document.createElement('img'); img.src = t.photo; img.alt = `Photo of ${t.name}`; img.style.cssText = 'width:52px;height:52px;border-radius:50%;object-fit:cover;margin-bottom:10px;display:block'; card.append(img); }
+      card.append(avatar(t.name, t.photo));
       const q = document.createElement('blockquote'); q.textContent = `“${t.message}”`; q.style.cssText = 'margin:0;line-height:1.5';
       const cap = document.createElement('figcaption'); cap.style.cssText = 'margin-top:12px;color:#5b6678;font-size:14px';
       const who = document.createElement('b'); who.textContent = t.name; who.style.color = '#1b2333';
@@ -32,6 +44,9 @@ async function addTestimonials(root: ShadowRoot) {
       if (t.rating) cap.append(document.createTextNode(` · ${'★'.repeat(t.rating)}`));
       if (t.link && /^https:\/\//.test(t.link)) { const a = document.createElement('a'); a.href = t.link; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = ' · View profile'; cap.append(a); }
       card.append(q, cap); grid.append(card);
+    }
+    for (const host of [root.querySelector('.links'), root.querySelector('#mobileNav')]) { // the menu link only appears when there are testimonials
+      if (!host) continue; const a = document.createElement('a'); a.href = '#testimonials'; a.textContent = 'Testimonials'; host.insertBefore(a, host.querySelector('button') ?? null);
     }
     const footer = root.querySelector('footer'); (footer?.parentElement ?? root).insertBefore(sec, footer ?? null);
   } catch { /* no testimonials: the page is complete without them */ }

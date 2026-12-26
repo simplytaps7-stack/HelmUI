@@ -144,6 +144,15 @@ feedbackRouter.get("/admin/export.csv", async (req, res, next) => {
     res.send("\ufeff" + toCsv(rows.map(dto))); // BOM so Excel reads names in any language correctly
   } catch (e) { next(e); }
 });
+// Data for improving the product (sent to models for future development): feedback and testimonials, without email or phone.
+feedbackRouter.get("/admin/export.jsonl", async (req, res, next) => {
+  try {
+    requireAdminKey(req);
+    const rows = await getDb().select().from(feedback).orderBy(desc(feedback.createdAt));
+    res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8"); res.setHeader("Content-Disposition", `attachment; filename="helmui-feedback-${new Date().toISOString().slice(0, 10)}.jsonl"`); res.setHeader("Cache-Control", "private, no-store");
+    res.send(rows.map((r) => JSON.stringify({ id: r.id, createdAt: r.createdAt.toISOString(), kind: r.kind, audience: r.audience, role: r.role, page: r.page, rating: r.rating, status: r.status, message: r.message, hasImage: !!r.image, ...(r.kind === "testimonial" && r.mayPublish ? { publicName: r.publicName || r.name, publicLink: r.profileUrl || null, consentToPublish: true } : {}) })).join("\n") + "\n");
+  } catch (e) { next(e); }
+});
 feedbackRouter.get("/admin/:id/image", async (req, res, next) => {
   try {
     requireAdminKey(req);
