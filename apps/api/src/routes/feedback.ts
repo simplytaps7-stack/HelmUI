@@ -91,10 +91,10 @@ feedbackRouter.post("/", requireAuth, validateBody(submitSchema), async (req, re
 // Public: testimonials the consultant agreed to publish. Only the public name and role; no email, phone, link or account.
 feedbackRouter.get("/public/testimonials", async (_req, res, next) => {
   try {
-    const rows = await getDb().select({ name: feedback.name, publicName: feedback.publicName, role: feedback.role, rating: feedback.rating, message: feedback.message, createdAt: feedback.createdAt }).from(feedback)
+    const rows = await getDb().select({ name: feedback.name, publicName: feedback.publicName, role: feedback.role, rating: feedback.rating, message: feedback.message, createdAt: feedback.createdAt, image: feedback.image, imageType: feedback.imageType }).from(feedback)
       .where(and(eq(feedback.kind, "testimonial"), eq(feedback.mayPublish, true))).orderBy(desc(feedback.createdAt)).limit(100);
     res.setHeader("Cache-Control", "public, max-age=60");
-    res.json({ testimonials: rows.map((r) => ({ name: r.publicName || r.name, role: r.role.replace(/_/g, " "), rating: r.rating, message: r.message, date: r.createdAt.toISOString().slice(0, 10) })) });
+    res.json({ testimonials: rows.map((r) => ({ name: r.publicName || r.name, role: r.role.replace(/_/g, " "), rating: r.rating, message: r.message, date: r.createdAt.toISOString().slice(0, 10), photo: r.image && r.imageType ? `data:${r.imageType};base64,${r.image}` : null })) });
   } catch (e) { next(e); }
 });
 

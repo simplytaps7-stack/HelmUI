@@ -200,3 +200,4 @@
   .re21 .ai-chat-page>.pagehead .sub{display:none}
   .re21 .ai-chat-box .re-chat-head{display:none}
 }
+.fb-suggest{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.fb-suggest .btn{font-size:12px;padding:4px 9px}

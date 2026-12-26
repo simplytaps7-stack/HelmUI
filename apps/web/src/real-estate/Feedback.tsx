@@ -10,6 +10,13 @@ const KINDS = [
   { id: 'other', label: 'Other', hint: 'Anything else you want to tell us.' },
 ];
 const ME_KEY = 'helm.feedback.me';
+// One tap fills the box, so nobody has to write from scratch. The user can still edit the text before sending.
+const SUGGEST = {
+  testimonial: ['Helm made our notice replies faster and clearer.', 'The step-by-step workflow made a hard notice easy to manage.', 'The CA stays in control at every approval, which I trust.', 'The evidence checks caught missing documents before they mattered.'],
+  issue: ['Something did not work on this screen: ', 'A step got stuck or never finished: ', 'I could not find the button to: '],
+  idea: ['It would help if Helm could ', 'A useful feature would be ', 'I would use this more if '],
+  other: ['I have a question about ', 'Thank you. One thing I noticed: '],
+};
 
 // Phone screenshots are often large: shrink to max 1600px and JPEG so they stay under the 2 MB limit.
 export function shrinkImage(file: File): Promise<string> {
@@ -59,10 +66,11 @@ export function FeedbackDialog({ open, onClose, page, defaultKind = 'testimonial
     {audience === 'judge' && <p className="sub" style={{ margin: '0 0 6px' }}>Judges' feedback is private to the HelmUI team and is never shown as a testimonial.</p>}
     <div className="wf-filters" role="radiogroup" aria-label="Feedback type">{KINDS.filter((x) => audience === 'user' || x.id !== 'testimonial').map((x) => <button type="button" key={x.id} role="radio" aria-checked={kind === x.id} className={'wf-chip' + (kind === x.id ? ' on' : '')} onClick={() => setKind(x.id)}>{x.label}</button>)}</div>
     {kind === 'testimonial' && <div className="fb-stars" role="radiogroup" aria-label="Rating">{[1, 2, 3, 4, 5].map((n) => <button type="button" key={n} role="radio" aria-checked={rating === n} aria-label={`${n} star${n > 1 ? 's' : ''}`} className={n <= rating ? 'on' : ''} onClick={() => setRating(n)}>★</button>)}</div>}
+    <div className="fb-suggest" aria-label="Suggested text">{(SUGGEST[kind] || []).map((t) => <button type="button" key={t} className="btn light" onClick={() => setMessage(t)}>{t.length > 46 ? t.slice(0, 44) + '…' : t}</button>)}</div>
     <label className="fb-label">Your feedback<textarea className="search" rows={4} value={message} onChange={(e) => setMessage(e.target.value)} placeholder={k.hint} aria-label="Your feedback" /></label>
     <div className="fb-shot">
-      <label className="btn light" style={{ cursor: 'pointer' }}>{image ? 'Change screenshot' : 'Add screenshot'}<input type="file" accept="image/png,image/jpeg,image/webp" hidden aria-label="Screenshot file" onChange={(e) => void pick(e.target.files?.[0])} /></label>
-      {image ? <><img src={image} alt="Screenshot preview" /><button type="button" className="textlink" onClick={() => setImage('')}>Remove</button></> : <small>Optional. You can also paste a screenshot here (Ctrl+V).</small>}
+      <label className="btn light" style={{ cursor: 'pointer' }}>{kind === 'testimonial' ? (image ? 'Change photo' : 'Add your photo') : (image ? 'Change screenshot' : 'Add screenshot')}<input type="file" accept="image/png,image/jpeg,image/webp" hidden aria-label={kind === 'testimonial' ? 'Your photo file' : 'Screenshot file'} onChange={(e) => void pick(e.target.files?.[0])} /></label>
+      {image ? <><img src={image} alt={kind === 'testimonial' ? 'Your photo preview' : 'Screenshot preview'} /><button type="button" className="textlink" onClick={() => setImage('')}>Remove</button></> : <small>{kind === 'testimonial' ? 'Optional. Shown on the public page only with your permission below.' : 'Optional. You can also paste a screenshot here (Ctrl+V).'}</small>}
     </div>
     <div className="fb-row">
       <label className="fb-label">Name *<input className="search" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" aria-label="Your name" /></label>
