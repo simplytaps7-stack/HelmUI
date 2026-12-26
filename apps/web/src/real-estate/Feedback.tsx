@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import MyFeedback from '../MyFeedback';
 
 // Preliminary feedback (testimonial / issue / idea) with an optional screenshot, plus the guided tour for users and judges.
 const KINDS = [
@@ -87,6 +88,7 @@ export function FeedbackDialog({ open, onClose, page, defaultKind = 'testimonial
     {kind === 'testimonial' && <label className="fb-check"><input type="checkbox" checked={mayPublish} onChange={(e) => setMayPublish(e.target.checked)} /> You may show this as a testimonial with my name and role on the public page</label>}
     {err && <p role="alert" className="fb-err">{err}</p>}
     <div className="actions"><button className="btn" type="submit" disabled={busy}>{busy ? 'Sending…' : sent ? 'Send more feedback' : 'Send feedback'}</button><button type="button" className="btn light" onClick={onClose}>Close</button></div>
+    <MyFeedback key={sent} />
     <p className="sub" style={{ marginBottom: 0 }}>Your feedback goes only to the HelmUI team, to decide what to build next.</p>
   </form></div>;
 }

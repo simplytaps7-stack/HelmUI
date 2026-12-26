@@ -111,6 +111,15 @@ feedbackRouter.get("/mine", requireAuth, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// Owner deletes their own feedback or testimonial. A deleted testimonial also leaves the public page (it reads the same rows).
+feedbackRouter.delete("/:id", requireAuth, async (req, res, next) => {
+  try {
+    const [gone] = await getDb().delete(feedback).where(and(eq(feedback.id, String(req.params.id)), eq(feedback.userId, req.user!.id))).returning({ id: feedback.id });
+    if (!gone) throw bad("feedback_not_found", "That item was not found on your account.", 404);
+    res.status(204).end();
+  } catch (e) { next(e); }
+});
+
 // ---------- owner results (key-protected, no account needed) ----------
 const digest = (v: string) => createHash("sha256").update(v).digest();
 function requireAdminKey(req: Request) {

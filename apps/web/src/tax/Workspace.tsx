@@ -14,6 +14,7 @@ import { AppsScreen, GoalsScreen, MemoryScreen, TasksScreen } from '../AgentScre
 import PlaybooksScreen from '../PlaybooksScreen';
 import './tax-workspace.css';
 import AccountData from './AccountData';
+import MyFeedback from '../MyFeedback';
 import '../real-estate/real-estate-workspace.css'; // scoped under .re21: only the feedback dialog uses it
 import { FeedbackDialog } from '../real-estate/Feedback';
 import DemoGuide, { demoCase } from './DemoGuide';
@@ -417,7 +418,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
               {page === 'tasks' && <><TasksScreen /><GoalsScreen /></>}
               {page === 'library' && <FilesScreen />}
               {page === 'apps' && <AppsScreen />}
-              {page === 'settings' && <><MemoryScreen /><AccountData toast={toast} /></>}
+              {page === 'settings' && <><MemoryScreen /><MyFeedback /><AccountData toast={toast} /></>}
             </section>}
 
             {page === 'clients' && <ClientsPage toast={toast} />}
