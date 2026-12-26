@@ -11,6 +11,32 @@ const split = (html: string) => ({
 });
 const PAGES = { website: split(websiteHtml), signin: split(signInHtml) };
 
+// Public testimonials (consenting consultants only): built with text nodes, never innerHTML, so the words cannot run as markup.
+async function addTestimonials(root: ShadowRoot) {
+  try {
+    const { testimonials } = await fetch('/v1/feedback/public/testimonials').then((r) => (r.ok ? r.json() : Promise.reject(new Error('unavailable'))));
+    if (!testimonials.length || root.querySelector('#testimonials')) return;
+    const sec = document.createElement('section'); sec.id = 'testimonials';
+    sec.style.cssText = 'padding:56px 24px;max-width:1100px;margin:0 auto';
+    const h = document.createElement('h2'); h.textContent = 'What tax consultants say'; h.style.cssText = 'margin:0 0 6px;font-size:28px';
+    const sub = document.createElement('p'); sub.textContent = 'Shared with permission. Names and roles only.'; sub.style.cssText = 'margin:0 0 22px;color:#5b6678';
+    const grid = document.createElement('div'); grid.style.cssText = 'display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))';
+    sec.append(h, sub, grid);
+    for (const t of testimonials) {
+      const card = document.createElement('figure'); card.style.cssText = 'margin:0;padding:18px;border:1px solid #e5e0d6;border-radius:14px;background:#fff';
+      if (t.photo) { const img = document.createElement('img'); img.src = t.photo; img.alt = `Photo of ${t.name}`; img.style.cssText = 'width:52px;height:52px;border-radius:50%;object-fit:cover;margin-bottom:10px;display:block'; card.append(img); }
+      const q = document.createElement('blockquote'); q.textContent = `“${t.message}”`; q.style.cssText = 'margin:0;line-height:1.5';
+      const cap = document.createElement('figcaption'); cap.style.cssText = 'margin-top:12px;color:#5b6678;font-size:14px';
+      const who = document.createElement('b'); who.textContent = t.name; who.style.color = '#1b2333';
+      cap.append(who, document.createTextNode(t.role ? `, ${t.role}` : ''));
+      if (t.rating) cap.append(document.createTextNode(` · ${'★'.repeat(t.rating)}`));
+      if (t.link && /^https:\/\//.test(t.link)) { const a = document.createElement('a'); a.href = t.link; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = ' · View profile'; cap.append(a); }
+      card.append(q, cap); grid.append(card);
+    }
+    const footer = root.querySelector('footer'); (footer?.parentElement ?? root).insertBefore(sec, footer ?? null);
+  } catch { /* no testimonials: the page is complete without them */ }
+}
+
 export default function CaPublic({ onGoogleSignIn, onDevSignIn, notice }: { onGoogleSignIn: () => void; onDevSignIn: (email: string) => Promise<void>; notice?: string }) {
   const [page, setPage] = useState((location.hash === '#signin' ? 'signin' : 'website') as 'website' | 'signin');
   const ref = useRef(null as HTMLDivElement | null);
@@ -25,6 +51,7 @@ export default function CaPublic({ onGoogleSignIn, onDevSignIn, notice }: { onGo
     const root = ref.current!.shadowRoot ?? ref.current!.attachShadow({ mode: 'open' });
     root.innerHTML = `<style>${PAGES[page].css}</style>${PAGES[page].body}`;
     window.scrollTo(0, 0);
+    if (page === 'website') void addTestimonials(root);
     const go = (p: string) => { location.hash = p; };
     const status = root.querySelector('#status') as HTMLElement | null;
     const say = (t: string) => { if (status) { status.textContent = t; status.classList.toggle('hidden', !t); } };
