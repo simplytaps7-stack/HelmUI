@@ -97,6 +97,12 @@ export default function DemoGuide({ n, onLoadNotice, openCase, reload, toast }: 
           <div><button className="tx-btn" onClick={() => askHelm(`For ${n?.ref || 'this notice'}, step ${cur + 1} (${RUNS[cur].title}): ask me what should change, one question at a time, and wait for my answer before running anything.`)}>Ask Helm what should change</button></div>
         </div>
       </div>}
+      <div className="tx-actions" style={{ marginTop: 12 }} aria-label="Helm chat shortcuts">
+        <span className="tx-sub">Ask Helm:</span>
+        <button className="tx-btn" onClick={() => askHelm('Generate demo data')}>Generate demo data</button>
+        <button className="tx-btn" onClick={() => askHelm('run NR0')}>run NR0</button>
+        <button className="tx-btn" onClick={() => askHelm('Which notices are due this week?')}>Which notices are due this week?</button>
+      </div>
       <h3>The 11 requests: documents asked for and samples submitted</h3>
       <div className="tx-panel" style={{ padding: 0, overflowX: 'auto' }}>
         <table style={{ width: '100%', minWidth: 760, borderCollapse: 'collapse', fontSize: 13 }} aria-label="Requested documents and examples">

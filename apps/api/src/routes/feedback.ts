@@ -52,18 +52,20 @@ export function profileLink(raw: string): URL | null {
   if (u.protocol !== "https:" || !PROFILE_HOSTS.some((h) => u.hostname === h || u.hostname.endsWith("." + h))) throw bad("profile_invalid", "Paste a Google profile link (for example from share.google).");
   return u;
 }
-// Reads the public name from the page title (og:title first). Returns "" when the page cannot be read: the typed name is used then.
+// The identity a share link points to: the name Google searched for (the link lands on a search), else the page title unless it is generic.
+export function profileIdentity(finalUrl: string, html: string): string {
+  const q = new URL(finalUrl).searchParams.get("q");
+  const t = html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i) ?? html.match(/<title>([^<]+)<\/title>/i);
+  const title = (t?.[1] ?? "").replace(/\s*[-|·]\s*(Google|Google Search|Google Profile).*$/i, "").replace(/&amp;/g, "&").trim();
+  const generic = /^(google( search)?|google profile)?$/i.test(title);
+  return (q || (generic ? "" : title)).replace(/&amp;/g, "&").trim().slice(0, 120);
+}
+// Reads the public name from a profile link. Returns "" when the page cannot be read: the typed name is used then.
 export async function readProfileName(u: URL): Promise<string> {
   try {
     const r = await fetch(u, { signal: AbortSignal.timeout(8000), redirect: "follow", headers: { "User-Agent": "HelmUI-testimonial/1.0" } });
     if (!PROFILE_HOSTS.some((h) => new URL(r.url).hostname.endsWith(h))) return "";
-    // A share link lands on a Google search for the profile: the searched name is the identity. Otherwise the page title, unless it is generic.
-    const q = new URL(r.url).searchParams.get("q");
-    const html = (await r.text()).slice(0, 200_000);
-    const t = html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i) ?? html.match(/<title>([^<]+)<\/title>/i);
-    const title = (t?.[1] ?? "").replace(/\s*[-|·]\s*(Google|Google Search|Google Profile).*$/i, "").replace(/&amp;/g, "&").trim();
-    const generic = /^(google( search)?|google profile)?$/i.test(title);
-    return (q || (generic ? "" : title)).replace(/&amp;/g, "&").trim().slice(0, 120);
+    return profileIdentity(r.url, (await r.text()).slice(0, 200_000));
   } catch { return ""; }
 }
 
