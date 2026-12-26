@@ -44,12 +44,13 @@ const submitSchema = z.object({
   profileUrl: z.string().trim().max(300).optional().default(""),
 }).strict();
 
-// Only these hosts are read, and only over https: the profile link a consultant pastes must be a Google profile.
+// Any https link can be saved (Google, a website, LinkedIn...). Only Google links are read on the server to get a name.
 const PROFILE_HOSTS = ["share.google", "google.com", "www.google.com", "goo.gl", "maps.app.goo.gl"];
+export const isGoogleLink = (u: URL) => PROFILE_HOSTS.some((h) => u.hostname === h || u.hostname.endsWith("." + h));
 export function profileLink(raw: string): URL | null {
   if (!raw) return null;
   let u: URL; try { u = new URL(raw); } catch { throw bad("profile_invalid", "The profile link is not a valid web address."); }
-  if (u.protocol !== "https:" || !PROFILE_HOSTS.some((h) => u.hostname === h || u.hostname.endsWith("." + h))) throw bad("profile_invalid", "Paste a Google profile link (for example from share.google).");
+  if (u.protocol !== "https:") throw bad("profile_invalid", "The profile link must start with https://");
   return u;
 }
 // The identity a share link points to: the name Google searched for (the link lands on a search), else the page title unless it is generic.
@@ -77,7 +78,7 @@ feedbackRouter.post("/", requireAuth, validateBody(submitSchema), async (req, re
     if (b.audience === "judge" && b.kind === "testimonial") throw bad("testimonial_users_only", "Testimonials are for users. As a judge, please choose Issue, Idea or Other.");
     const img = b.image ? checkImage(b.image) : null;
     const link = b.kind === "testimonial" ? profileLink(b.profileUrl) : null;
-    const publicName = link ? (await readProfileName(link)) || b.name : "";
+    const publicName = link && isGoogleLink(link) ? (await readProfileName(link)) || b.name : "";
     const [pref] = await getDb().select({ role: userPreferences.workspaceRole }).from(userPreferences).where(eq(userPreferences.userId, req.user!.id)).limit(1);
     const [row] = await getDb().insert(feedback).values({
       id: newId("fb"), userId: req.user!.id, role: String(pref?.role ?? ""), audience: b.audience, name: b.name, email: b.email.toLowerCase(), phone: b.phone,
@@ -91,10 +92,10 @@ feedbackRouter.post("/", requireAuth, validateBody(submitSchema), async (req, re
 // Public: testimonials the consultant agreed to publish. Only the public name and role; no email, phone, link or account.
 feedbackRouter.get("/public/testimonials", async (_req, res, next) => {
   try {
-    const rows = await getDb().select({ name: feedback.name, publicName: feedback.publicName, role: feedback.role, rating: feedback.rating, message: feedback.message, createdAt: feedback.createdAt, image: feedback.image, imageType: feedback.imageType }).from(feedback)
+    const rows = await getDb().select({ name: feedback.name, publicName: feedback.publicName, role: feedback.role, rating: feedback.rating, message: feedback.message, createdAt: feedback.createdAt, image: feedback.image, imageType: feedback.imageType, profileUrl: feedback.profileUrl }).from(feedback)
       .where(and(eq(feedback.kind, "testimonial"), eq(feedback.mayPublish, true))).orderBy(desc(feedback.createdAt)).limit(100);
     res.setHeader("Cache-Control", "public, max-age=60");
-    res.json({ testimonials: rows.map((r) => ({ name: r.publicName || r.name, role: r.role.replace(/_/g, " "), rating: r.rating, message: r.message, date: r.createdAt.toISOString().slice(0, 10), photo: r.image && r.imageType ? `data:${r.imageType};base64,${r.image}` : null })) });
+    res.json({ testimonials: rows.map((r) => ({ name: r.publicName || r.name, role: r.role.replace(/_/g, " "), rating: r.rating, message: r.message, date: r.createdAt.toISOString().slice(0, 10), photo: r.image && r.imageType ? `data:${r.imageType};base64,${r.image}` : null, link: r.profileUrl || null })) });
   } catch (e) { next(e); }
 });
 
