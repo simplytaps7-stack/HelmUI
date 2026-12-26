@@ -44,7 +44,7 @@ export function FeedbackDialog({ open, onClose, page, defaultKind = 'testimonial
   const saved = (() => { try { return JSON.parse(localStorage.getItem(ME_KEY) || '{}'); } catch { return {}; } })();
   const [audience, setAudience] = useState(saved.audience || 'user'); const [kind, setKind] = useState(defaultKind); const [rating, setRating] = useState(0); const [message, setMessage] = useState('');
   const [name, setName] = useState(saved.name || ''); const [email, setEmail] = useState(saved.email || ''); const [phone, setPhone] = useState(saved.phone || '');
-  const [mayPublish, setMayPublish] = useState(true); const [profileUrl, setProfileUrl] = useState(''); const [image, setImage] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [sent, setSent] = useState(0);
+  const [mayPublish, setMayPublish] = useState(true); const [showAs, setShowAs] = useState('Tax agent'); const [profileUrl, setProfileUrl] = useState(''); const [image, setImage] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [sent, setSent] = useState(0);
   useEffect(() => { if (open) { setKind(audience === 'judge' && defaultKind === 'testimonial' ? 'issue' : defaultKind); setErr(''); } }, [open, defaultKind]);
   const pickAudience = (a: string) => { setAudience(a); if (a === 'judge' && kind === 'testimonial') setKind('issue'); };
   if (!open) return null;
@@ -56,7 +56,7 @@ export function FeedbackDialog({ open, onClose, page, defaultKind = 'testimonial
     if (message.trim().length < 3) return setErr('Please write a few words.');
     setBusy(true);
     try {
-      await api.post('/v1/feedback', { audience, kind, name: name.trim(), email: email.trim(), phone: phone.trim(), rating: kind === 'testimonial' && rating ? rating : null, message: message.trim(), page, mayPublish: kind === 'testimonial' && mayPublish, image: image || null, profileUrl: kind === 'testimonial' ? profileUrl.trim() : '' });
+      await api.post('/v1/feedback', { audience, kind, name: name.trim(), email: email.trim(), phone: phone.trim(), rating: kind === 'testimonial' && rating ? rating : null, showAs: kind === 'testimonial' ? showAs : undefined, message: message.trim(), page, mayPublish: kind === 'testimonial' && mayPublish, image: image || null, profileUrl: kind === 'testimonial' ? profileUrl.trim() : '' });
       localStorage.setItem(ME_KEY, JSON.stringify({ name: name.trim(), email: email.trim(), phone: phone.trim(), audience }));
       setSent((n) => n + 1); reset();
     } catch (e: any) { setErr(e?.message || 'Could not send. Please try again.'); } finally { setBusy(false); }
@@ -71,10 +71,11 @@ export function FeedbackDialog({ open, onClose, page, defaultKind = 'testimonial
     {audience === 'judge' && <p className="sub" style={{ margin: '0 0 6px' }}>Judges' feedback is private to the HelmUI team and is never shown as a testimonial.</p>}
     <div className="wf-filters" role="radiogroup" aria-label="Feedback type">{KINDS.filter((x) => audience === 'user' || x.id !== 'testimonial').map((x) => <button type="button" key={x.id} role="radio" aria-checked={kind === x.id} className={'wf-chip' + (kind === x.id ? ' on' : '')} onClick={() => setKind(x.id)}>{x.label}</button>)}</div>
     {kind === 'testimonial' && <div className="fb-stars" role="radiogroup" aria-label="Rating">{[1, 2, 3, 4, 5].map((n) => <button type="button" key={n} role="radio" aria-checked={rating === n} aria-label={`${n} star${n > 1 ? 's' : ''}`} className={n <= rating ? 'on' : ''} onClick={() => setRating(n)}>★</button>)}</div>}
+    {kind === 'testimonial' && <div className="wf-filters" role="radiogroup" aria-label="Shown as"><span className="fb-iam">Shown as</span>{['Tax agent', 'CA professional', 'Company'].map((x) => <button type="button" key={x} role="radio" aria-checked={showAs === x} className={'wf-chip' + (showAs === x ? ' on' : '')} onClick={() => setShowAs(x)}>{x}</button>)}</div>}
     <div className="fb-suggest" aria-label="Suggested text">{(SUGGEST[kind] || []).map((t) => <button type="button" key={t} className="btn light" onClick={() => setMessage(t)}>{t.length > 46 ? t.slice(0, 44) + '…' : t}</button>)}</div>
     <label className="fb-label">Your feedback<textarea className="search" rows={4} value={message} onChange={(e) => setMessage(e.target.value)} placeholder={k.hint} aria-label="Your feedback" /></label>
     <div className="fb-shot">
-      <label className="btn light" style={{ cursor: 'pointer' }}>{kind === 'testimonial' ? (image ? 'Change photo' : 'Add your photo') : (image ? 'Change screenshot' : 'Add screenshot')}<input type="file" accept="image/png,image/jpeg,image/webp" hidden aria-label={kind === 'testimonial' ? 'Your photo file' : 'Screenshot file'} onChange={(e) => void pick(e.target.files?.[0])} /></label>
+      <label className="btn light" style={{ cursor: 'pointer' }}>{kind === 'testimonial' ? (image ? 'Change ' + (showAs === 'Company' ? 'logo' : 'photo') : 'Add your ' + (showAs === 'Company' ? 'logo' : 'photo')) : (image ? 'Change screenshot' : 'Add screenshot')}<input type="file" accept="image/png,image/jpeg,image/webp" hidden aria-label={kind === 'testimonial' ? 'Your photo file' : 'Screenshot file'} onChange={(e) => void pick(e.target.files?.[0])} /></label>
       {image ? <><img src={image} alt={kind === 'testimonial' ? 'Your photo preview' : 'Screenshot preview'} /><button type="button" className="textlink" onClick={() => setImage('')}>Remove</button></> : <small>{kind === 'testimonial' ? 'Optional. Shown on the public page only with your permission below.' : 'Optional. You can also paste a screenshot here (Ctrl+V).'}</small>}
     </div>
     <div className="fb-row">

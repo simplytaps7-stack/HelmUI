@@ -30,7 +30,10 @@ export function checkImage(dataUrl: string): { type: string; b64: string } {
   return { type: real, b64: m[2] };
 }
 
+// How a testimonial is labelled on the public page. "Company" means a logo, not a person's photo.
+export const SHOW_AS = ["Tax agent", "CA professional", "Company"] as const;
 const submitSchema = z.object({
+  showAs: z.enum(SHOW_AS).optional(),
   audience: z.enum(["user", "judge"]).optional().default("user"),
   kind: z.enum(KINDS),
   name: z.string().trim().min(1, "Name is required").max(120),
@@ -81,7 +84,7 @@ feedbackRouter.post("/", requireAuth, validateBody(submitSchema), async (req, re
     const publicName = link && isGoogleLink(link) ? (await readProfileName(link)) || b.name : "";
     const [pref] = await getDb().select({ role: userPreferences.workspaceRole }).from(userPreferences).where(eq(userPreferences.userId, req.user!.id)).limit(1);
     const [row] = await getDb().insert(feedback).values({
-      id: newId("fb"), userId: req.user!.id, role: String(pref?.role ?? ""), audience: b.audience, name: b.name, email: b.email.toLowerCase(), phone: b.phone,
+      id: newId("fb"), userId: req.user!.id, role: b.kind === "testimonial" && b.showAs ? b.showAs : String(pref?.role ?? ""), audience: b.audience, name: b.name, email: b.email.toLowerCase(), phone: b.phone,
       kind: b.kind, rating: b.kind === "testimonial" ? (b.rating ?? null) : null, message: b.message, page: b.page, mayPublish: b.kind === "testimonial" && b.mayPublish, profileUrl: link?.href ?? "", publicName,
       image: img?.b64 ?? null, imageType: img?.type ?? null, userAgent: String(req.headers["user-agent"] ?? "").slice(0, 300),
     }).returning();

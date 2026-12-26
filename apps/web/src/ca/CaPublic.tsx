@@ -12,10 +12,10 @@ const split = (html: string) => ({
 const PAGES = { website: split(websiteHtml), signin: split(signInHtml) };
 
 // Round photo when given; otherwise the initials (first and last name) on a colour taken from the name.
-function avatar(name: string, photo: string | null): HTMLElement {
+function avatar(name: string, photo: string | null, company = false): HTMLElement {
   const el = document.createElement(photo ? 'img' : 'div');
-  const base = 'width:56px;height:56px;border-radius:50%;margin-bottom:12px;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 3px #fff,0 0 0 4px #cfe5e1';
-  if (photo) { (el as HTMLImageElement).src = photo; (el as HTMLImageElement).alt = `Photo of ${name}`; el.style.cssText = base + ';object-fit:cover'; return el; }
+  const base = `width:56px;height:56px;border-radius:${company ? '12px' : '50%'};margin-bottom:12px;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 3px #fff,0 0 0 4px #cfe5e1`;
+  if (photo) { (el as HTMLImageElement).src = photo; (el as HTMLImageElement).alt = `Photo of ${name}`; el.style.cssText = base + (company ? ';object-fit:contain;background:#fff' : ';object-fit:cover'); return el; }
   const words = name.trim().split(/\s+/).filter(Boolean);
   const initials = ((words[0]?.[0] ?? '') + (words.length > 1 ? words[words.length - 1][0] : '')).toUpperCase() || '?';
   const hue = [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 0);
@@ -36,7 +36,7 @@ async function addTestimonials(root: ShadowRoot) {
     sec.append(h, sub, grid);
     for (const t of testimonials) {
       const card = document.createElement('figure'); card.style.cssText = 'margin:0;padding:18px;border:1px solid #e5e0d6;border-radius:14px;background:#fff';
-      card.append(avatar(t.name, t.photo));
+      card.append(avatar(t.name, t.photo, t.role === 'Company'));
       const q = document.createElement('blockquote'); q.textContent = `“${t.message}”`; q.style.cssText = 'margin:0;line-height:1.5';
       const cap = document.createElement('figcaption'); cap.style.cssText = 'margin-top:12px;color:#5b6678;font-size:14px';
       const who = document.createElement('b'); who.textContent = t.name; who.style.color = '#1b2333';

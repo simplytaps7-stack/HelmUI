@@ -17,7 +17,7 @@ export default function Testimonials() {
       {rows && !rows.length && <p>No testimonials yet.</p>}
       {(rows || []).map((t, i) => (
         <figure key={i} style={{ border: '1px solid #e5e0d6', borderRadius: 12, padding: 18, margin: '0 0 14px' }}>
-          {t.photo && <img src={t.photo} alt={`Photo of ${t.name}`} style={{ width: 56, height: 56, borderRadius: '50%', objectFit: 'cover', float: 'left', marginRight: 12 }} />}
+          {t.photo && <img src={t.photo} alt={`${t.role === 'Company' ? 'Logo of' : 'Photo of'} ${t.name}`} style={{ width: 56, height: 56, borderRadius: t.role === 'Company' ? 12 : '50%', objectFit: t.role === 'Company' ? 'contain' : 'cover', background: '#fff', float: 'left', marginRight: 12 }} />}
           <blockquote style={{ margin: 0, fontSize: 16 }}>“{t.message}”</blockquote>
           <figcaption style={{ marginTop: 10, color: '#5b6678', fontSize: 14 }}><b style={{ color: '#1b2333' }}>{t.name}</b>{t.role ? `, ${t.role}` : ''}{t.rating ? ` · ${'★'.repeat(t.rating)}` : ''}{t.link && <> · <a href={t.link} target="_blank" rel="noopener noreferrer">View profile</a></>}</figcaption>
         </figure>
