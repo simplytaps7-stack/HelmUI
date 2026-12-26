@@ -58,7 +58,7 @@ export function FeedbackDialog({ open, onClose, page, defaultKind = 'testimonial
     try {
       await api.post('/v1/feedback', { audience, kind, name: name.trim(), email: email.trim(), phone: phone.trim(), rating: kind === 'testimonial' && rating ? rating : null, showAs: kind === 'testimonial' ? showAs : undefined, message: message.trim(), page, mayPublish: kind === 'testimonial' && mayPublish, image: image || null, profileUrl: kind === 'testimonial' ? profileUrl.trim() : '' });
       localStorage.setItem(ME_KEY, JSON.stringify({ name: name.trim(), email: email.trim(), phone: phone.trim(), audience }));
-      setSent((n) => n + 1); reset();
+      setSent((n) => n + 1); reset(); window.dispatchEvent(new Event('helm:feedback-saved'));
     } catch (e: any) { setErr(e?.message || 'Could not send. Please try again.'); } finally { setBusy(false); }
   };
   const k = KINDS.find((x) => x.id === kind) || KINDS[0];

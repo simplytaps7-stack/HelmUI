@@ -418,7 +418,7 @@ export default function TaxWorkspace(props: { userName: string; onSignOut: () =>
               {page === 'tasks' && <><TasksScreen /><GoalsScreen /></>}
               {page === 'library' && <FilesScreen />}
               {page === 'apps' && <AppsScreen />}
-              {page === 'settings' && <><MemoryScreen /><MyFeedback /><AccountData toast={toast} /></>}
+              {page === 'settings' && <><MyFeedback /><MemoryScreen /><AccountData toast={toast} /></>}
             </section>}
 
             {page === 'clients' && <ClientsPage toast={toast} />}
