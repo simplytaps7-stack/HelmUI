@@ -32,19 +32,19 @@ export function FeedbackDialog({ open, onClose, page, defaultKind = 'testimonial
   const saved = (() => { try { return JSON.parse(localStorage.getItem(ME_KEY) || '{}'); } catch { return {}; } })();
   const [audience, setAudience] = useState(saved.audience || 'user'); const [kind, setKind] = useState(defaultKind); const [rating, setRating] = useState(0); const [message, setMessage] = useState('');
   const [name, setName] = useState(saved.name || ''); const [email, setEmail] = useState(saved.email || ''); const [phone, setPhone] = useState(saved.phone || '');
-  const [mayPublish, setMayPublish] = useState(true); const [image, setImage] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [sent, setSent] = useState(0);
+  const [mayPublish, setMayPublish] = useState(true); const [profileUrl, setProfileUrl] = useState(''); const [image, setImage] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [sent, setSent] = useState(0);
   useEffect(() => { if (open) { setKind(audience === 'judge' && defaultKind === 'testimonial' ? 'issue' : defaultKind); setErr(''); } }, [open, defaultKind]);
   const pickAudience = (a: string) => { setAudience(a); if (a === 'judge' && kind === 'testimonial') setKind('issue'); };
   if (!open) return null;
   const pick = async (f?: File | null) => { if (!f) return; setErr(''); try { setImage(await shrinkImage(f)); } catch (e: any) { setErr(e.message); } };
-  const reset = () => { setMessage(''); setRating(0); setImage(''); setErr(''); };
+  const reset = () => { setMessage(''); setRating(0); setImage(''); setErr(''); setProfileUrl(''); };
   const submit = async (e: any) => {
     e.preventDefault(); setErr('');
     if (!name.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return setErr('Please enter your name and a valid email.');
     if (message.trim().length < 3) return setErr('Please write a few words.');
     setBusy(true);
     try {
-      await api.post('/v1/feedback', { audience, kind, name: name.trim(), email: email.trim(), phone: phone.trim(), rating: kind === 'testimonial' && rating ? rating : null, message: message.trim(), page, mayPublish: kind === 'testimonial' && mayPublish, image: image || null });
+      await api.post('/v1/feedback', { audience, kind, name: name.trim(), email: email.trim(), phone: phone.trim(), rating: kind === 'testimonial' && rating ? rating : null, message: message.trim(), page, mayPublish: kind === 'testimonial' && mayPublish, image: image || null, profileUrl: kind === 'testimonial' ? profileUrl.trim() : '' });
       localStorage.setItem(ME_KEY, JSON.stringify({ name: name.trim(), email: email.trim(), phone: phone.trim(), audience }));
       setSent((n) => n + 1); reset();
     } catch (e: any) { setErr(e?.message || 'Could not send. Please try again.'); } finally { setBusy(false); }
@@ -69,7 +69,8 @@ export function FeedbackDialog({ open, onClose, page, defaultKind = 'testimonial
       <label className="fb-label">Email *<input className="search" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" aria-label="Your email" /></label>
       <label className="fb-label">Phone (optional)<input className="search" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" aria-label="Your phone (optional)" /></label>
     </div>
-    {kind === 'testimonial' && <label className="fb-check"><input type="checkbox" checked={mayPublish} onChange={(e) => setMayPublish(e.target.checked)} /> You may show this as a testimonial with my name</label>}
+    {kind === 'testimonial' && <label className="fb-label">Your Google profile link (optional)<input className="search" value={profileUrl} onChange={(e) => setProfileUrl(e.target.value)} placeholder="https://share.google/…" aria-label="Your Google profile link (optional)" /><small>Helm reads only your public name from this link. Your link is not published.</small></label>}
+    {kind === 'testimonial' && <label className="fb-check"><input type="checkbox" checked={mayPublish} onChange={(e) => setMayPublish(e.target.checked)} /> You may show this as a testimonial with my name and role on the public page</label>}
     {err && <p role="alert" className="fb-err">{err}</p>}
     <div className="actions"><button className="btn" type="submit" disabled={busy}>{busy ? 'Sending…' : sent ? 'Send more feedback' : 'Send feedback'}</button><button type="button" className="btn light" onClick={onClose}>Close</button></div>
     <p className="sub" style={{ marginBottom: 0 }}>Your feedback goes only to the HelmUI team, to decide what to build next.</p>

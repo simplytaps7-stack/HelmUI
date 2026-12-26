@@ -41,7 +41,31 @@ const submitSchema = z.object({
   page: z.string().trim().max(60).optional().default(""),
   mayPublish: z.boolean().optional().default(false),
   image: z.string().max(Math.ceil(MAX_IMAGE * 1.4) + 100).nullable().optional(),
+  profileUrl: z.string().trim().max(300).optional().default(""),
 }).strict();
+
+// Only these hosts are read, and only over https: the profile link a consultant pastes must be a Google profile.
+const PROFILE_HOSTS = ["share.google", "google.com", "www.google.com", "goo.gl", "maps.app.goo.gl"];
+export function profileLink(raw: string): URL | null {
+  if (!raw) return null;
+  let u: URL; try { u = new URL(raw); } catch { throw bad("profile_invalid", "The profile link is not a valid web address."); }
+  if (u.protocol !== "https:" || !PROFILE_HOSTS.some((h) => u.hostname === h || u.hostname.endsWith("." + h))) throw bad("profile_invalid", "Paste a Google profile link (for example from share.google).");
+  return u;
+}
+// Reads the public name from the page title (og:title first). Returns "" when the page cannot be read: the typed name is used then.
+export async function readProfileName(u: URL): Promise<string> {
+  try {
+    const r = await fetch(u, { signal: AbortSignal.timeout(8000), redirect: "follow", headers: { "User-Agent": "HelmUI-testimonial/1.0" } });
+    if (!PROFILE_HOSTS.some((h) => new URL(r.url).hostname.endsWith(h))) return "";
+    // A share link lands on a Google search for the profile: the searched name is the identity. Otherwise the page title, unless it is generic.
+    const q = new URL(r.url).searchParams.get("q");
+    const html = (await r.text()).slice(0, 200_000);
+    const t = html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i) ?? html.match(/<title>([^<]+)<\/title>/i);
+    const title = (t?.[1] ?? "").replace(/\s*[-|·]\s*(Google|Google Search|Google Profile).*$/i, "").replace(/&amp;/g, "&").trim();
+    const generic = /^(google( search)?|google profile)?$/i.test(title);
+    return (q || (generic ? "" : title)).replace(/&amp;/g, "&").trim().slice(0, 120);
+  } catch { return ""; }
+}
 
 const dto = (r: typeof feedback.$inferSelect) => ({ id: r.id, audience: r.audience, kind: r.kind, role: r.role, name: r.name, email: r.email, phone: r.phone, rating: r.rating, message: r.message, page: r.page, mayPublish: r.mayPublish, hasImage: !!r.image, status: r.status, createdAt: r.createdAt.toISOString() });
 
@@ -50,13 +74,25 @@ feedbackRouter.post("/", requireAuth, validateBody(submitSchema), async (req, re
     const b = req.body as z.infer<typeof submitSchema>;
     if (b.audience === "judge" && b.kind === "testimonial") throw bad("testimonial_users_only", "Testimonials are for users. As a judge, please choose Issue, Idea or Other.");
     const img = b.image ? checkImage(b.image) : null;
+    const link = b.kind === "testimonial" ? profileLink(b.profileUrl) : null;
+    const publicName = link ? (await readProfileName(link)) || b.name : "";
     const [pref] = await getDb().select({ role: userPreferences.workspaceRole }).from(userPreferences).where(eq(userPreferences.userId, req.user!.id)).limit(1);
     const [row] = await getDb().insert(feedback).values({
       id: newId("fb"), userId: req.user!.id, role: String(pref?.role ?? ""), audience: b.audience, name: b.name, email: b.email.toLowerCase(), phone: b.phone,
-      kind: b.kind, rating: b.kind === "testimonial" ? (b.rating ?? null) : null, message: b.message, page: b.page, mayPublish: b.kind === "testimonial" && b.mayPublish,
+      kind: b.kind, rating: b.kind === "testimonial" ? (b.rating ?? null) : null, message: b.message, page: b.page, mayPublish: b.kind === "testimonial" && b.mayPublish, profileUrl: link?.href ?? "", publicName,
       image: img?.b64 ?? null, imageType: img?.type ?? null, userAgent: String(req.headers["user-agent"] ?? "").slice(0, 300),
     }).returning();
     res.status(201).json({ feedback: dto(row) });
+  } catch (e) { next(e); }
+});
+
+// Public: testimonials the consultant agreed to publish. Only the public name and role; no email, phone, link or account.
+feedbackRouter.get("/public/testimonials", async (_req, res, next) => {
+  try {
+    const rows = await getDb().select({ name: feedback.name, publicName: feedback.publicName, role: feedback.role, rating: feedback.rating, message: feedback.message, createdAt: feedback.createdAt }).from(feedback)
+      .where(and(eq(feedback.kind, "testimonial"), eq(feedback.mayPublish, true))).orderBy(desc(feedback.createdAt)).limit(100);
+    res.setHeader("Cache-Control", "public, max-age=60");
+    res.json({ testimonials: rows.map((r) => ({ name: r.publicName || r.name, role: r.role.replace(/_/g, " "), rating: r.rating, message: r.message, date: r.createdAt.toISOString().slice(0, 10) })) });
   } catch (e) { next(e); }
 });
 

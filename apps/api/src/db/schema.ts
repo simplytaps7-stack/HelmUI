@@ -1093,6 +1093,8 @@ export const feedback = pgTable("feedback", {
   message: text("message").notNull(),
   page: varchar("page", { length: 60 }).notNull().default(""),
   mayPublish: boolean("may_publish").notNull().default(false),
+  profileUrl: varchar("profile_url", { length: 300 }).notNull().default(""),
+  publicName: varchar("public_name", { length: 120 }).notNull().default(""),
   image: text("image"),
   imageType: varchar("image_type", { length: 30 }),
   status: varchar("status", { length: 20 }).notNull().default("new"),

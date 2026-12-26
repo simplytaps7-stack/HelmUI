@@ -45,6 +45,7 @@ const cell = { padding: 8, textAlign: 'left', verticalAlign: 'top', whiteSpace: 
 const b64 = (t: string) => btoa(String.fromCharCode(...new TextEncoder().encode(t)));
 
 export default function DemoGuide({ n, onLoadNotice, openCase, reload, toast }: { n?: DemoCase; onLoadNotice: () => void; openCase: (tab: string) => void; reload: () => Promise<unknown>; toast: (m: string) => void }) {
+  const [cur, setCur] = useState(null as number | null); const [sect, setSect] = useState(''); const [chg, setChg] = useState('');
   const [busy, setBusy] = useState(''); const [rejected, setRejected] = useState([] as { fileName: string; reason: string }[]);
   useEffect(() => { const t = setInterval(() => void reload().catch(() => {}), 4000); return () => clearInterval(t); }, []); // playbooks run in the chat: keep the case and statuses current
   async function submitDocs() {
@@ -78,11 +79,24 @@ export default function DemoGuide({ n, onLoadNotice, openCase, reload, toast }: 
           <thead><tr>{['Run', 'Step', 'Playbook', 'Stages', 'What the CA does', 'What you should see'].map((h) => <th key={h} style={cell}>{h}</th>)}</tr></thead>
           <tbody>{RUNS.map((r, i) => { const first = r.code === 'NR1', off = !!busy || (first ? !!n : !n);
             return <tr key={i} style={{ borderTop: '1px solid #e5e0d6' }}>
-              <td style={cell}><button className="tx-btn" disabled={off} aria-label={`Run step ${i + 1}: ${r.title}`} onClick={() => (r.act ? void submitDocs() : askHelm(r.command!(n?.ref || '')))}>{r.act ? busy || 'Submit' : 'Run'}</button></td>
+              <td style={cell}><button className="tx-btn" disabled={off} aria-label={`Run step ${i + 1}: ${r.title}`} onClick={() => { if (r.act) return void submitDocs(); setCur(i); askHelm(r.command!(n?.ref || '')); }}>{r.act ? busy || 'Submit' : 'Run'}</button></td>
               <td style={cell}>{i + 1}</td><td style={cell}><b>{r.code}</b><br />{r.title}</td><td style={cell}>{r.stages}</td><td style={cell}>{r.ca}</td><td style={cell}>{r.see}</td>
             </tr>; })}</tbody>
         </table>
       </div>
+      {cur !== null && <div className="tx-panel" style={{ padding: 14, marginTop: 12 }} role="region" aria-label="Next step">
+        <b>Step {cur + 1} ({RUNS[cur].code}, {RUNS[cur].title}) is in the chat.</b>
+        <p className="tx-sub" style={{ margin: '4px 0 10px' }}>Approve it in the chat first. Then choose what happens next:</p>
+        {cur + 1 < RUNS.length ? <div className="tx-actions"><button className="tx-btn tx-primary" onClick={() => setCur(null)}>Accept and go to step {cur + 2}: {RUNS[cur + 1].title}</button></div>
+          : <p>That was the last playbook step. The demo is complete.</p>}
+        <div style={{ marginTop: 12, display: 'grid', gap: 8, maxWidth: 720 }}>
+          <div><b>Send a section back with changes</b><div className="tx-actions" style={{ marginTop: 4 }}>
+            <input className="tx-search" aria-label="Section to change" placeholder="Section, e.g. request 10" value={sect} onChange={(e) => setSect(e.target.value)} style={{ flex: 1 }} />
+            <input className="tx-search" aria-label="Change to make" placeholder="What should change" value={chg} onChange={(e) => setChg(e.target.value)} style={{ flex: 2 }} />
+            <button className="tx-btn" disabled={!n || !sect.trim() || !chg.trim()} onClick={() => { askHelm(`run NR5 ${n?.ref} task: ${sect.trim()}: ${chg.trim()}`); setSect(''); setChg(''); }}>Send back</button></div></div>
+          <div><button className="tx-btn" onClick={() => askHelm(`For ${n?.ref || 'this notice'}, step ${cur + 1} (${RUNS[cur].title}): ask me what should change, one question at a time, and wait for my answer before running anything.`)}>Ask Helm what should change</button></div>
+        </div>
+      </div>}
       <h3>The 11 requests: documents asked for and samples submitted</h3>
       <div className="tx-panel" style={{ padding: 0, overflowX: 'auto' }}>
         <table style={{ width: '100%', minWidth: 760, borderCollapse: 'collapse', fontSize: 13 }} aria-label="Requested documents and examples">
