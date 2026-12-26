@@ -34,7 +34,7 @@ const submitSchema = z.object({
   audience: z.enum(["user", "judge"]).optional().default("user"),
   kind: z.enum(KINDS),
   name: z.string().trim().min(1, "Name is required").max(120),
-  email: z.string().trim().email("Enter a valid email").max(200),
+  email: z.string().trim().max(200).refine((v) => v === "" || z.string().email().safeParse(v).success, "Enter a valid email, or leave it empty").optional().default(""),
   phone: z.string().trim().max(40).regex(/^[+()\d\s-]*$/, "Phone can contain digits, spaces, +, - and brackets").optional().default(""),
   rating: z.number().int().min(1).max(5).nullable().optional(),
   message: z.string().trim().min(3, "Please write a few words").max(5000),

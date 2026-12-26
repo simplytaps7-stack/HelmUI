@@ -40,7 +40,7 @@ export function FeedbackDialog({ open, onClose, page, defaultKind = 'testimonial
   const reset = () => { setMessage(''); setRating(0); setImage(''); setErr(''); setProfileUrl(''); };
   const submit = async (e: any) => {
     e.preventDefault(); setErr('');
-    if (!name.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return setErr('Please enter your name and a valid email.');
+    if (!name.trim() || (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))) return setErr('Please enter your name, and a valid email if you give one.');
     if (message.trim().length < 3) return setErr('Please write a few words.');
     setBusy(true);
     try {
@@ -66,7 +66,7 @@ export function FeedbackDialog({ open, onClose, page, defaultKind = 'testimonial
     </div>
     <div className="fb-row">
       <label className="fb-label">Name *<input className="search" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" aria-label="Your name" /></label>
-      <label className="fb-label">Email *<input className="search" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" aria-label="Your email" /></label>
+      <label className="fb-label">Email (optional)<input className="search" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" aria-label="Your email" /></label>
       <label className="fb-label">Phone (optional)<input className="search" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" aria-label="Your phone (optional)" /></label>
     </div>
     {kind === 'testimonial' && <label className="fb-label">Your Google profile link (optional)<input className="search" value={profileUrl} onChange={(e) => setProfileUrl(e.target.value)} placeholder="https://share.google/…" aria-label="Your Google profile link (optional)" /><small>Helm reads only your public name from this link. Your link is not published.</small></label>}
