@@ -12,7 +12,12 @@ const KINDS = [
 const ME_KEY = 'helm.feedback.me';
 // One tap fills the box, so nobody has to write from scratch. The user can still edit the text before sending.
 const SUGGEST = {
-  testimonial: ['Helm made our notice replies faster and clearer.', 'The step-by-step workflow made a hard notice easy to manage.', 'The CA stays in control at every approval, which I trust.', 'The evidence checks caught missing documents before they mattered.'],
+  testimonial: [
+    'Helm made our notice replies faster and clearer. I could see every request, the documents it needed, and what was still missing in one place. The approval step kept me in control of every answer before anything went out. It saved our team a lot of time on a difficult notice.',
+    'The step-by-step workflow made a hard Section 142(1) notice easy to manage. Helm listed each question, the documents it needed, and which ones were still missing. I approved the wording at each stage, and nothing was sent without my sign-off. It is a practical tool for any tax practice.',
+    'The evidence checks caught missing and mismatched documents before they became a problem. Helm flagged a file that belonged to another company, which I could have missed. The draft reply cited only what was actually on file. I trust it more because the CA stays in control at every step.',
+    'Using Helm felt like having a careful assistant on every notice. The reply drafts were clear, and I could send any section back with changes. The workflow shows what happens next, so nothing is left to memory. I would recommend it to other tax consultants.',
+  ],
   issue: ['Something did not work on this screen: ', 'A step got stuck or never finished: ', 'I could not find the button to: '],
   idea: ['It would help if Helm could ', 'A useful feature would be ', 'I would use this more if '],
   other: ['I have a question about ', 'Thank you. One thing I noticed: '],
